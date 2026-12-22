@@ -7,13 +7,14 @@
 
 ## 1. Objective
 
-Introduce a **generic, pluggable native-ready codegen backend architecture** modeled on `refs/zig/src/codegen/`, refactor the existing C99 emitter behind it as the reference backend (`c`), and add a second backend starting with **Clang/LLVM (`llvm` / `clang`)**.
+Introduce a **generic, pluggable native-ready codegen backend architecture** modeled on `refs/zig/src/codegen/`, refactor the existing C99 emitter behind it as the reference backend (`c`), and add additional backends starting with **Clang/LLVM (`llvm` / `clang`)** and **WebAssembly (`wasm` / `wasm32`)**.
 
 Specifically:
 1. Extract backend-neutral lowering infrastructure (monomorphisation, layout, mangling, constant pool, drop glue, vtables, SIR legalization) out of `compiler/src/lower/` into `compiler/src/codegen/shared/`.
-2. Define a generic **`CodegenBackend` API** (`compiler/src/codegen/backend.h`) patterned after Zig's `codegen.zig` (`legalizeFeatures`, `wantsLiveness`, `generateFunction -> AnyMir`, `emitFunction`, `generateLazySymbol`) so both IR backends (`c`, `llvm`/`clang`) and future direct machine-code backends (`x86_64`, `aarch64`, `wasm`, `riscv64`) plug in without touching the driver, SIR, or Sema.
-3. Ship the **Clang/LLVM backend** (`--backend=clang` / `--backend=llvm`), lowering SIR directly to LLVM IR (`.ll`) and compiling/optimizing/linking through `clang` (with zero mandatory `libLLVM` C++ link dependency in v1, and an optional in-process LLVM-C API path later).
-4. Establish a **differential verification harness** running the conformance suite across `c` and `clang` backends and cross-backend ABI interop tests.
+2. Define a generic **`CodegenBackend` API** (`compiler/src/codegen/backend.h`) patterned after Zig's `codegen.zig` (`legalizeFeatures`, `wantsLiveness`, `generateFunction -> AnyMir`, `emitFunction`, `generateLazySymbol`) so both IR backends (`c`, `llvm`/`clang`) and direct native backends (`wasm`, `x86_64`, `aarch64`, `riscv64`) plug in without touching the driver, SIR, or Sema.
+3. Ship the **Clang/LLVM backend** (`--backend=clang` / `--backend=llvm`), lowering SIR directly to LLVM IR (`.ll`) and compiling/optimizing/linking through `clang` (also immediately enabling `--backend=clang --target=wasm32-wasi|wasm32-freestanding` via `clang` + `wasm-ld`).
+4. Ship a **direct native WebAssembly backend** (`--backend=wasm`, `src/codegen_wasm/`), emitting Wasm32 object/module bytes directly with zero external C/LLVM dependency — serving as the first direct non-text backend validating the full `CodegenBackend` + `ObjWriter` + `AnyMir` contract before `x86_64`/`aarch64`.
+5. Establish a **differential verification harness** running the conformance suite across `c`, `clang`, and `wasm` backends and cross-backend ABI interop tests.
 
 ---
 
@@ -58,11 +59,17 @@ compiler/src/codegen/
     ll_const.c            # Global constants, hex floats, byte strings, vtables, drop glue
     ll_dbg.c              # DWARF !DILocation / !DISubprogram metadata from SirOrigin
     ll_clang.c            # Invoking `clang -c` (flags, target triple, FP contract, sanitizers)
+  wasm/                   # Direct native WebAssembly backend (modeled on refs/zig/src/codegen/wasm/)
+    backend_wasm.c        # Implements CodegenBackend ("wasm", alias "wasm32")
+    wasm_abi.c            # Wasm32 C ABI (direct scalars, sret/shadow-stack aggregates, funcref)
+    wasm_mir.h / .c       # Wasm MIR (structured blocks, locals, typed instructions, relocs)
+    wasm_isel.c           # SIR -> Wasm MIR (reuses SirRegion + relooper/stackifier fallback)
+    wasm_emit.c           # Wasm MIR -> binary Wasm sections + linking/reloc section (.o / .wasm)
   x86_64/                 # Future native backend (same CodegenBackend interface)
   aarch64/                # Future native backend (same CodegenBackend interface)
 ```
 
-*(Note: Because `compiler/Makefile` collects `src/*/*.c` by wildcard into `libcomp.a` with `<dir>__<name>.o`, subdirectories under `src/codegen/` can either use flat `src/codegen_<name>/` directories — e.g. `src/codegen/`, `src/codegen_c/`, `src/codegen_llvm/` — to obey the existing single-level wildcard rule with **zero Makefile edits**! We will use `src/codegen/`, `src/codegen_c/`, `src/codegen_llvm/` to strictly honor `compiler/docs/architecture.md`.)*
+*(Note: Because `compiler/Makefile` collects `src/*/*.c` by wildcard into `libcomp.a` with `<dir>__<name>.o`, subdirectories under `src/codegen/` can either use flat `src/codegen_<name>/` directories — e.g. `src/codegen/`, `src/codegen_c/`, `src/codegen_llvm/`, `src/codegen_wasm/` — to obey the existing single-level wildcard rule with **zero Makefile edits**! We will use `src/codegen/`, `src/codegen_c/`, `src/codegen_llvm/`, `src/codegen_wasm/` to strictly honor `compiler/docs/architecture.md`.)*
 
 ---
 
@@ -86,10 +93,12 @@ enum {
     SIR_LEG_ENUM_SWITCH     = 1ull << 7, /* Lower RV_DISCR + tag checks */
     SIR_LEG_SAT_ARITH       = 1ull << 8, /* Expand saturating int intrinsics */
     SIR_LEG_SIMD_SCALARIZE  = 1ull << 9, /* Scalarize SIMD ops on targets without vector ISA */
+    SIR_LEG_I128_EMULATE    = 1ull << 10,/* Lower 128-bit ops if needed on 32-bit/wasm targets */
 };
 ```
 - **C backend** requests `SIR_LEG_STRUCTURED_CFG` (uses `chelp_*.c` or legalized traps).
 - **LLVM/Clang backend** uses native LLVM intrinsics (`@llvm.sadd.with.overflow.*`, `@llvm.usub.sat.*`, vector ops) and requests `SIR_LEG_DIV_ZERO_TRAP | SIR_LEG_SHIFT_BOUNDS | SIR_LEG_F2I_TRAP | SIR_LEG_INDEX_BOUNDS`.
+- **Wasm backend** requests `SIR_LEG_CHECKED_ARITH | SIR_LEG_DIV_ZERO_TRAP | SIR_LEG_SHIFT_BOUNDS | SIR_LEG_F2I_TRAP | SIR_LEG_INDEX_BOUNDS | SIR_LEG_SAT_ARITH | SIR_LEG_STRUCTURED_CFG` (reusing `SirRegion` directly for Wasm's structured `block`/`loop`/`if` control flow!).
 - **Future native backends (`x86_64`, `aarch64`)** request whichever ops their instruction selector does not handle directly, matching Zig's `legalizeFeatures`.
 
 ### 4.2 Tagged `AnyMir` and `CodegenBackend` Vtable
@@ -107,7 +116,8 @@ typedef enum {
     ART_C_SOURCE,   /* .c (+ optional .strict.c) -> needs cc -c */
     ART_LLVM_IR,    /* .ll (+ optional .strict.ll) -> needs clang -c */
     ART_ASM,        /* .s -> needs assembler */
-    ART_OBJECT,     /* .o directly emitted by backend (native backends) */
+    ART_OBJECT,     /* .o directly emitted by backend (ELF/Mach-O/COFF/Wasm relocatable .o) */
+    ART_WASM_MOD,   /* standalone .wasm module (single-unit freestanding output) */
 } ArtifactKind;
 
 typedef struct AnyMir {
@@ -115,6 +125,7 @@ typedef struct AnyMir {
     union {
         struct CMir    *c;
         struct LlvmMir *llvm;
+        struct WasmMir *wasm;
         void           *native; /* per-arch Mir* */
     } u;
 } AnyMir;
@@ -204,12 +215,46 @@ typedef struct CodegenBackend {
 
 ---
 
-## 6. Phased Implementation Plan
+## 6. WebAssembly Backend Design (`src/codegen_wasm/` & `--target=wasm32-*`)
+
+WebAssembly is both a high-value target (browsers, WASI plugins, sandboxed serverless/embedded) and the **ideal first direct native backend** to validate `CodegenBackend` + `ObjWriter` + `AnyMir`: Wasm is a typed stack machine with infinite local variables (no hardware register allocator required) and a clean binary format.
+
+### 6.1 Two-Track Delivery
+1. **Track A (Immediate, via Clang/LLVM backend):** Once Phase 3–4 lands, `--backend=clang --target=wasm32-wasi` (or `wasm32-freestanding`) works immediately by emitting `target triple = "wasm32-unknown-wasi"` LLVM IR and compiling/linking with `clang` + `wasm-ld`.
+2. **Track B (Direct Native Wasm Backend, `--backend=wasm`):** `src/codegen_wasm/` lowers SIR directly to Wasm MIR (`WasmMir`) and emits standard relocatable Wasm `.o` files (with `linking` + `reloc.CODE` + `reloc.DATA` custom sections compatible with `wasm-ld`) or standalone `.wasm` modules with **zero C/LLVM toolchain dependency**.
+
+### 6.2 Target Presets & Runtime Contract
+Add two built-in `TargetCfg` presets in `src/driver/target.c`:
+- **`wasm32-freestanding`**: `ptr_bits = 32`, little-endian, `os = none`, `thread = single`, `gc = none`, `math = soft/builtin`.
+- **`wasm32-wasi`**: `ptr_bits = 32`, little-endian, `os = wasi` (new minimal `runtime/os/wasi/` binding using `wasi_snapshot_preview1` for `fd_write`, `clock_time_get`, `args_get`, `proc_exit`), `thread = single`, `gc = none` (or linear-memory arena/GC).
+
+Runtime & language boundaries on Wasm32:
+- **`sc_trap*`:** emits diagnostic via WASI `fd_write(2, ...)` (when `os = wasi`) followed by Wasm `unreachable` instruction.
+- **Unsupported platform features:** `std/setjmp` and raw inline `asm` produce a clear compile-time target diagnostic on `wasm32-*` (matching `freestanding`/target capability rules).
+- **Exports & Imports:** `pub extern "C" fn` becomes a Wasm export (in the export section); `extern "C" fn` becomes a Wasm import (default module `"env"`, or configurable pragma/module name).
+
+### 6.3 SIR -> Wasm MIR -> Binary Mapping (Modeled on `refs/zig/src/codegen/wasm/`)
+
+| SIR Construct | Wasm32 Lowering |
+|---|---|
+| Scalar `SirLocal` (`i32`, `i64`, `f32`, `f64`, `ptr`/`usize` as `i32`) | Wasm typed local (`local.get` / `local.set`), no stack frame needed unless address-taken |
+| Address-taken / aggregate `SirLocal` | Shadow stack frame in linear memory via mutable global `$__stack_pointer` (16-byte aligned) |
+| Structured CFG (`SirRegion`: `SREG_IF`, `SREG_LOOP`) | Direct Wasm `block` / `loop` / `if` / `else` / `br` / `br_if` / `br_table` |
+| Irreducible CFG / `goto` fallback | Dispatcher loop (`loop { block { ... br_table $pc } }`) — keeps 100% SIR coverage |
+| Checked arith / bounds / f2i traps | Pre-expanded by `legalize.c` (`SIR_LEG_*`) -> branch to `call $sc_trap_*` + `unreachable` |
+| `CL_INDIRECT` (fn pointers & `dyn` vtables) | `call_indirect (type $sig)` indexing `__indirect_function_table` (`funcref`) with `R_WASM_TABLE_INDEX_SLEB` relocations |
+| Static data / string literals / vtables | Passive/active data segments in linear memory with `R_WASM_MEMORY_ADDR_SLEB` relocations |
+| `memory.copy` / `memory.fill` | Bulk-memory instructions for aggregate moves and zero-init |
+| `wasm_simd128` (optional feature) | Lowered directly when enabled, else `SIR_LEG_SIMD_SCALARIZE` |
+
+---
+
+## 7. Phased Implementation Plan
 
 ### Phase 1 — Backend Abstraction & C Backend Refactor (Zero Functional Change)
 - **Tasks:**
   1. Create `compiler/src/codegen/backend.h` and `backend.c` with `CodegenBackend`, `AnyMir`, `CodegenOut`, and registry.
-  2. Add `--backend=c|clang|llvm` CLI flag to `options.h` / `options.c` (default `c`), and include `backend=<name>` in `iface_config_hash` (`CfgKV`).
+  2. Add `--backend=c|clang|llvm|wasm` CLI flag to `options.h` / `options.c` (default `c`), and include `backend=<name>` in `iface_config_hash` (`CfgKV`).
   3. Generalize `UnitOut` (`unit_pipe.h`), `BuildArtifact` (`build.h`), and `build_run.c` from hardcoded `c_path` to `CodegenArtifact` + `backend->compile_to_obj(...)`.
   4. Wrap existing `compiler/src/lower/` as `src/codegen_c/backend_c.c` implementing `CodegenBackend`.
   5. Add `SAFEC_BACKEND` support to `compiler/tests/run.sh`.
@@ -219,8 +264,8 @@ typedef struct CodegenBackend {
 - **Tasks:**
   1. Implement `compiler/src/codegen/legalize.c` (SIR-to-SIR pass driven by `SirLegalizeMask`: div/rem zero traps, shift bounds, f2i traps, index bounds, saturating arith).
   2. Implement `compiler/src/codegen/liveness.c` (optional CFG liveness/live-range computation for native backends).
-  3. Implement `compiler/src/codegen/abi.c` starting with SysV AMD64 (`x86_64-linux`) and AAPCS64 (`aarch64-linux`), tested with unit tests verifying struct/union/enum/slice/tuple classification against `clang` C ABI.
-  4. Introduce `ObjWriter` (`src/codegen/obj.h`) supporting both text writers (`c`/`llvm`) and binary atom/reloc buffers (ready for native backends).
+  3. Implement `compiler/src/codegen/abi.c` starting with SysV AMD64 (`x86_64-linux`), AAPCS64 (`aarch64-linux`), and Wasm32 (`wasm32`), tested with unit tests verifying struct/union/enum/slice/tuple classification against `clang` C ABI.
+  4. Introduce `ObjWriter` (`src/codegen/obj.h`) supporting both text writers (`c`/`llvm`) and binary atom/reloc buffers (ELF/Wasm).
 - **Exit criterion:** Unit tests for `legalize.c`, `liveness.c`, and `abi.c` pass under ASan/UBSan; C backend continues passing 100%.
 
 ### Phase 3 — Clang/LLVM Backend Core (`src/codegen_llvm/`)
@@ -231,22 +276,31 @@ typedef struct CodegenBackend {
   4. Add `compiler/tests/codegen_llvm/` golden/smoke tests and `clang -c` object verification.
 - **Exit criterion:** Core language tests (`run`, `trap`, arithmetic, control flow, aggregates, drops, `examples/hello`, `examples/print`) build and pass with `--backend=clang`.
 
-### Phase 4 — Full Feature Parity & C Interop on Clang/LLVM Backend
+### Phase 4 — Full Feature Parity & C Interop on Clang/LLVM Backend (+ Wasm32 via Clang)
 - **Tasks:**
   1. Implement `ll_intrin.c` (checked/wrapping/saturating int ops, bit ops, `mem`/`alloc`, atomics, `setjmp`, SIMD vectors, inline `asm`).
   2. Implement closures, `dyn` trait objects / vtables, generics/monomorphisation, `pragma(dynamic)` units, concurrency (`std/thread`, channels), and relaxed-FP split (`FILE.ll` + `FILE.strict.ll`).
   3. Implement DWARF debug info (`ll_dbg.c`) mapping `SirOrigin` -> `!DILocation`.
-  4. Add **cross-backend ABI interop tests**: compile unit A with `--backend=c` and unit B with `--backend=clang`, link together, and verify struct/slice/enum/callback calls in both directions.
+  4. Add `wasm32-freestanding` and `wasm32-wasi` target presets + minimal `runtime/os/wasi/` binding, and verify `--backend=clang --target=wasm32-wasi` under `wasmtime`/`wasmer` (when installed).
+  5. Add **cross-backend ABI interop tests**: compile unit A with `--backend=c` and unit B with `--backend=clang`, link together, and verify struct/slice/enum/callback calls in both directions.
 - **Exit criterion:** `sh compiler/tests/run.sh --backend=clang` achieves parity on all backend-agnostic conformance areas (including `trap_*`, `std/*`, `examples/*`, and `ext-tests/`) under both `-O0` and `-O2 --release`, plus ASan/UBSan.
 
-### Phase 5 — Native Backend Readiness (First Prototype: `x86_64` or `aarch64`)
+### Phase 5 — Direct Native WebAssembly Backend (`src/codegen_wasm/`)
 - **Tasks:**
-  1. Validate the generic `CodegenBackend` + `ObjWriter` + `SirLegalizeMask` + `SirLiveness` surface by scaffolding a minimal `src/codegen_x86_64/` (or `aarch64`) backend (register allocator, instruction selector, ELF `.o` writer) covering integer/control-flow/call smoke tests.
-  2. Confirm zero changes are required to `src/driver/`, `src/sir/`, or `src/sema/` when adding the third backend.
+  1. Implement `wasm_abi.c`, `wasm_mir.c`, `wasm_isel.c`, `wasm_emit.c`, and `backend_wasm.c` (`--backend=wasm`).
+  2. Support both standalone `.wasm` emission (single-unit freestanding) and relocatable Wasm `.o` emission (`linking` + `reloc.*` sections) linked via `wasm-ld` with `libsafec` compiled for `wasm32`.
+  3. Add differential tests comparing `--backend=wasm` vs `--backend=clang --target=wasm32-wasi` vs `--backend=c` (host) on the core conformance suite and `wasm-validate`.
+  4. Confirm zero changes are required to `src/driver/`, `src/sir/`, or `src/sema/` when adding the third backend.
+- **Exit criterion:** `--backend=wasm` passes `wasm-validate` and matches `--backend=c` / `--backend=clang` output and traps on Wasm32 test suite with zero external C/LLVM dependency for compilation.
+
+### Phase 6 — Hardware Native Backends (`x86_64`, `aarch64`)
+- **Tasks:**
+  1. Scaffold `src/codegen_x86_64/` (or `src/codegen_aarch64/`) over the proven `CodegenBackend` + `ObjWriter` + `SirLegalizeMask` + `SirLiveness` surface (register allocator, instruction selector, ELF `.o` writer).
+  2. Validate differential parity against `--backend=c` and `--backend=clang`.
 
 ---
 
-## 7. Key Risks & Mitigations
+## 8. Key Risks & Mitigations
 
 | Risk | Mitigation |
 |---|---|
