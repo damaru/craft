@@ -349,7 +349,7 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
             }
         }
         if (npath == 0 && st->op == AS_SET)
-            copy = (CtVal *)rhs;
+            copy = (rhs && rhs->k == CV_TOKBUF) ? ctv_copy(cx, rhs) : (CtVal *)rhs;
         cx->binds[slotidx].val = copy;
         return 0;
     assign_fail:

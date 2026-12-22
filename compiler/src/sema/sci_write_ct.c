@@ -363,6 +363,8 @@ static SexpNode *val_sexp(SciCtx *cx, const CtVal *v) {
     }
     case CV_TOKEN:
         return ct_tag0(cx, "token");
+    case CV_TOKBUF:
+        return ct_tag0(cx, "tokens");
     case CV_PROP:
         return ct_tag0(cx, "prop");
     }

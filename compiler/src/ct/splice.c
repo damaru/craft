@@ -275,25 +275,26 @@ static bool bind_value(Scan *sc, Slot *sl, ParseCat want) {
     case CV_SLICE:
     case CV_ARRAY:
     case CV_TUPLE:
+    case CV_TOKBUF:
         if (!sl->indexed) {
             sema_diag(sc->s, SEV_ERROR, 604, sc->env->call, 0,
-                      "splice `$%s` binds a slice value, which cannot be "
+                      "splice `$%s` binds a sequence value, which cannot be "
                       "spliced as one element; write `$%s[i]` for one element "
                       "or use `$%s` in a sequence position",
                       name, name, name);
             return false;
         }
-        if (sl->index < 0 || (size_t)sl->index >= v->as.arr.n) {
+        if (sl->index < 0 || (size_t)sl->index >= ctv_seq_len(v)) {
             sema_diag(sc->s, SEV_ERROR, 604, sc->env->call, 0,
                       "splice `$%s` is out of range (length %zu)",
-                      name, v->as.arr.n);
+                      name, ctv_seq_len(v));
             return false;
         }
-        v = &v->as.arr.v[sl->index];
-        if (v->k != CV_TOKEN) {
+        v = ctv_seq_at(v, (size_t)sl->index);
+        if (!v || v->k != CV_TOKEN) {
             sema_diag(sc->s, SEV_ERROR, 604, sc->env->call, 0,
                       "splice `$%s` holds a %s value, not a token",
-                      name, ctv_kind_name(v->k));
+                      name, v ? ctv_kind_name(v->k) : "void");
             return false;
         }
         /* fall through -- the element is a token value */
@@ -314,7 +315,8 @@ static bool bind_value(Scan *sc, Slot *sl, ParseCat want) {
             if (!vc && tn == 1 && ts.v[0].kind == TK_IDENT &&
                 (want == PC_EXPR || want == PC_IDENT))
                 pc = PC_IDENT;
-            n = parse_toks(sc->s, v->as.tok.toks, pc, sc->env->org);
+            n = parse_toks(sc->s, v->as.tok.toks, pc,
+                           v->as.tok.org ? v->as.tok.org : sc->env->org);
             if (!n) {
                 sema_diag(sc->s, SEV_ERROR, 604, v->as.tok.pos, 0,
                           "splice `$%s` has no parsed syntax", name);
@@ -385,7 +387,8 @@ static const CtVal *env_bind(const Scan *sc, Sym name) {
 /* A sequence-valued binding in a list position stands for zero or more
  * elements. */
 static bool is_seq_val(const CtVal *v) {
-    return v && (v->k == CV_SLICE || v->k == CV_ARRAY || v->k == CV_TUPLE);
+    return v && (v->k == CV_SLICE || v->k == CV_ARRAY || v->k == CV_TUPLE ||
+                 v->k == CV_TOKBUF);
 }
 
 /* List position of slot 5 of P, or -1 when the slot is not a list the
@@ -555,10 +558,10 @@ static bool scan_indexed_splice(Scan *sc, Node *n, ParseCat ctx) {
                   "splice `$%s[...]` needs an integer index in the quote", bn);
         return false;
     }
-    if (k < 0 || (size_t)k >= v->as.arr.n) {
+    if (k < 0 || (size_t)k >= ctv_seq_len(v)) {
         sema_diag(sc->s, SEV_ERROR, 604, at, 0,
                   "splice `$%s[%lld]` is out of range (length %zu)",
-                  bn, (long long)k, v->as.arr.n);
+                  bn, (long long)k, ctv_seq_len(v));
         return false;
     }
     snprintf(buf, sizeof buf, "%s[%lld]", bn, (long long)k);
@@ -613,6 +616,22 @@ static bool scan_node(Scan *sc, const Node *n, ParseCat ctx) {
             if (e && e->kind == NK_SPLICE) {
                 if (!scan_splice(sc, e, ec, lp))
                     return false;
+            } else if (e && e->kind == NK_EXPR_STMT && e->a &&
+                       e->a->kind == NK_SPLICE && lp >= 0) {
+                const CtVal *sv = env_bind(sc, e->a->name);
+
+                if (sv && is_seq_val(sv)) {
+                    Node *mut = (Node *)e;
+                    Sym nm = e->a->name;
+
+                    mut->kind = NK_SPLICE;
+                    mut->name = nm;
+                    mut->a = NULL;
+                    if (!scan_splice(sc, mut, ec, lp))
+                        return false;
+                } else if (!scan_node(sc, e, ec)) {
+                    return false;
+                }
             } else if (!scan_node(sc, e, ec)) {
                 return false;
             }

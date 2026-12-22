@@ -50,7 +50,7 @@ static uint32_t trim_eof(const Token *t, uint32_t n) {
 }
 
 static bool is_seq_kind(CtKind k) {
-    return k == CV_SLICE || k == CV_ARRAY || k == CV_TUPLE;
+    return k == CV_SLICE || k == CV_ARRAY || k == CV_TUPLE || k == CV_TOKBUF;
 }
 
 /* The category of one element of POS: what a single element parses as. */
@@ -233,14 +233,98 @@ static bool val_runs(Sema *s, const CtVal *v, TokSlice **out, uint32_t *nout) {
     }
     if (!is_seq_kind(v->k))
         return false;
-    runs = arena_alloc(s->arena, (v->as.arr.n ? v->as.arr.n : 1) * sizeof *runs);
-    for (i = 0; i < v->as.arr.n; i++) {
-        if (!val_toks(s, &v->as.arr.v[i], &runs[n]))
+    runs = arena_alloc(s->arena, (ctv_seq_len(v) ? ctv_seq_len(v) : 1) * sizeof *runs);
+    for (i = 0; i < ctv_seq_len(v); i++) {
+        const CtVal *el = ctv_seq_at(v, i);
+
+        if (!val_toks(s, el, &runs[n]))
             return false;               /* element N is not syntax (E605 by caller) */
         n++;
     }
     *out = runs;
     *nout = n;
+    return true;
+}
+
+static const Node *parse_elem(Sema *, CtSeqPos, const Token *, uint32_t);
+
+static bool tokbuf_has_fixed_elem(const CtVal *v) {
+    if (!v || v->k != CV_TOKBUF)
+        return false;
+    for (size_t i = 0; i < v->as.tokbuf.n; i++) {
+        const CtVal *el = v->as.tokbuf.v[i];
+
+        if (!el || el->k != CV_TOKEN)
+            return false;
+        if (el->as.tok.node || el->as.tok.binds)
+            return true;
+    }
+    return false;
+}
+
+/* Splice a Tokens sequence element by element.  A quote element carrying its
+ * own captured environment is instantiated here in the target grammar, so its
+ * macro-origin and caller-origin sub-nodes keep their own stamps; an element
+ * that already carries a node in the right category is inserted directly. */
+static bool tokbuf_elems(Sema *s, CtSeqPos pos, Sym name, const CtVal *v, Pos at,
+                         NodeVec *out) {
+    ParseCat ec = elem_cat(pos);
+    ParseCat qc = ec;
+
+    switch (pos) {
+    case CTSEQ_PARAMS: qc = PC_PARAMS; break;
+    case CTSEQ_CONSTRAINTS: qc = PC_CONSTRAINTS; break;
+    case CTSEQ_FIELD_INITS: qc = PC_FIELD_INITS; break;
+    case CTSEQ_ARMS: qc = PC_ARMS; break;
+    default: break;
+    }
+
+    for (size_t i = 0; i < v->as.tokbuf.n; i++) {
+        const CtVal *el = v->as.tokbuf.v[i];
+        const Node *node = NULL;
+
+        if (!el || el->k != CV_TOKEN) {
+            splice_error(s, at, pos_cat(pos), (int)i, name);
+            return false;
+        }
+        if (el->as.tok.node &&
+            (el->as.tok.node->kind == NK_QUOTE || el->as.tok.node->kind == NK_TOKTREE ||
+             el->as.tok.binds)) {
+            node = ct_quote_instantiate_tok(s, el, qc, at);
+            if (!node) {
+                splice_error(s, at, pos_cat(pos), (int)i, name);
+                return false;
+            }
+            if (node->kind == NK_SEQ) {
+                for (uint32_t k = 0; k < node->list.n; k++)
+                    push_node_as(s, out, node->list.v[k]);
+            } else {
+                push_node_as(s, out, node);
+            }
+            continue;
+        }
+        if (el->as.tok.node && (int)el->as.tok.cat == (int)ec) {
+            push_node_as(s, out, el->as.tok.node);
+            continue;
+        }
+        {
+            TokSlice ts;
+
+            if (!val_toks(s, el, &ts)) {
+                splice_error(s, at, pos_cat(pos), (int)i, name);
+                return false;
+            }
+            node = parse_elem(s, pos, ts.v, ts.n);
+            if (!node) {
+                splice_error(s, at, pos_cat(pos), (int)i, name);
+                return false;
+            }
+            if (el->as.tok.node && el->as.tok.node->org)
+                push_node_org(s, out, node, el->as.tok.node->org);
+            else
+                push_node(s, out, node);
+        }
+    }
     return true;
 }
 
@@ -502,6 +586,8 @@ static bool splice_elems(Sema *s, CtSeqPos pos, Sym name, const CtVal *v, Pos at
        parsed into an item list becomes visible to the caller. */
     OriginId org = (v && v->k == CV_TOKEN && v->as.tok.node) ? v->as.tok.node->org : 0;
 
+    if (v && v->k == CV_TOKBUF && tokbuf_has_fixed_elem(v))
+        return tokbuf_elems(s, pos, name, v, at, out);
     if (v && v->k == CV_TOKEN && !v->as.tok.toks.n && v->as.tok.node) {
         NodeList l0;
 

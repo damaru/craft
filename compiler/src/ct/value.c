@@ -21,6 +21,7 @@ const char *ctv_kind_name(CtKind k) {
     case CV_SLICE: return "slice";
     case CV_TYPE: return "type";
     case CV_TOKEN: return "token";
+    case CV_TOKBUF: return "tokens";
     case CV_PROP: return "prop";
     }
     return "?";
@@ -70,9 +71,36 @@ CtVal *ctv_copy(CtCtx *cx, const CtVal *v) {
             memcpy(p, v->as.s.p, v->as.s.n);
         p[v->as.s.n] = 0;
         r->as.s.p = p;
+    } else if (v->k == CV_TOKBUF) {
+        const CtVal **elems = v->as.tokbuf.n
+            ? arena_alloc(cx->sema->arena, v->as.tokbuf.n * sizeof *elems) : NULL;
+
+        for (size_t i = 0; i < v->as.tokbuf.n; i++)
+            elems[i] = v->as.tokbuf.v[i];
+        r->as.tokbuf.v = elems;
+        r->as.tokbuf.cap = v->as.tokbuf.n;
     }
     return r;
 }
+
+size_t ctv_seq_len(const CtVal *v) {
+    if (!v)
+        return 0;
+    if (v->k == CV_TOKBUF)
+        return v->as.tokbuf.n;
+    if (v->k == CV_ARRAY || v->k == CV_TUPLE || v->k == CV_SLICE)
+        return v->as.arr.n;
+    return 0;
+}
+
+const CtVal *ctv_seq_at(const CtVal *v, size_t i) {
+    if (!v || i >= ctv_seq_len(v))
+        return NULL;
+    if (v->k == CV_TOKBUF)
+        return v->as.tokbuf.v[i];
+    return &v->as.arr.v[i];
+}
+
 
 bool ctv_eq(const CtVal *a, const CtVal *b) {
     if (!a || !b)
@@ -96,6 +124,13 @@ bool ctv_eq(const CtVal *a, const CtVal *b) {
             return false;
         for (size_t i = 0; i < a->as.arr.n; i++)
             if (!ctv_eq(&a->as.arr.v[i], &b->as.arr.v[i]))
+                return false;
+        return true;
+    case CV_TOKBUF:
+        if (a->as.tokbuf.n != b->as.tokbuf.n)
+            return false;
+        for (size_t i = 0; i < a->as.tokbuf.n; i++)
+            if (!ctv_eq(a->as.tokbuf.v[i], b->as.tokbuf.v[i]))
                 return false;
         return true;
     case CV_ENUM:
@@ -153,6 +188,15 @@ void ctv_print(Sb *out, const CtVal *v) {
             if (i)
                 sb_puts(out, ", ");
             ctv_print(out, &v->as.arr.v[i]);
+        }
+        sb_putc(out, ']');
+        break;
+    case CV_TOKBUF:
+        sb_puts(out, "tokens[");
+        for (size_t i = 0; i < v->as.tokbuf.n; i++) {
+            if (i)
+                sb_puts(out, ", ");
+            ctv_print(out, v->as.tokbuf.v[i]);
         }
         sb_putc(out, ']');
         break;

@@ -69,6 +69,9 @@ bool   ctv_eq(const CtVal *a, const CtVal *b);
 bool ct_catch_begin(CtCtx *cx);
 int  ct_catch_end(CtCtx *cx, int rc);
 int ct_step(CtCtx *cx, Pos at);                 /* 1 when the budget is exhausted (E600 already reported) */
+/* Charge N output nodes against the current expansion tree's --ct-nodes
+ * budget (E617), shared by meta.Tokens.push/extend and expansion output. */
+int ct_expand_charge_nodes(Sema *s, uint64_t n, Sym macro, Pos at);
 /* Q153: the position of the outermost call in run-time code of the expansion
  * that produced the current intrinsic call, or the call's own position when no
  * expansion produced it (file(), line(), meta.column()). */
@@ -109,6 +112,12 @@ int ct_call_body(CtCtx *, HirDef *, const CtVal *const *args, uint32_t n, Pos ca
  * -> a token value, carrying its token run) so both boundaries agree. */
 int   ct_call_args(CtCtx *, HirDef *, HirExpr *const *, uint32_t n, Pos call,
                    const CtVal ***out, uint32_t *outn);
+/* A compile-time method intrinsic call (std/meta.Tokens.{new,push,...}).
+ * SELF is the receiver for `x.m(args)`; NULL for a qualified call
+ * `T.m(args)` whose explicit arguments include the receiver.  Returns 2 when
+ * the method has no registered intrinsic. */
+int   ct_method_call(CtCtx *, HirDef *, const CtVal *self,
+                     HirExpr *const *, uint32_t n, Pos call, const CtVal **out);
 HirTy *ct_arg_hirty(Sema *, HirScope *, const Node *arg);
 /* A `T: type` argument written as a compile-time call (`type_of(x)`,
  * `underlying_of(E)`, a user `comptime fn` whose result is a type) is a type VALUE:
@@ -174,7 +183,8 @@ int  ct_declared_cat(Sema *, HirDef *fn);
  * interface, so the driver and the interpreter share this one table: a
  * `comptime fn` call made from inside another `comptime fn` binds exactly what the
  * expansion driver binds (expand_call.c, interp_call.c make_arg). */
-bool ct_intrinsic_syntax_arg(const char *fn, uint32_t i, bool rest);
+bool ct_intrinsic_syntax_arg(const HirDef *callee, const char *fn, uint32_t i,
+                             bool rest);
 /* The complementary table: a refinement parameter whose argument the intrinsic
  * evaluates as a value (to_text, to_hex, from_bytes, embed, embed_str, and the
  * rest parts of concat).  Without it a `v: expr` declaration would be bound to
@@ -202,5 +212,7 @@ typedef struct CtSpliceEnv {
 const Node *ct_splice_instantiate(Sema *, const Node *tmpl,
                                   const CtSpliceBind *binds, size_t nbinds,
                                   const CtSpliceEnv *env);
+/* Instantiate a quote token carrying its own captured environment. */
+const Node *ct_quote_instantiate_tok(Sema *, const CtVal *tok, int pcat, Pos at);
 
 #endif

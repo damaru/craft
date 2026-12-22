@@ -41,6 +41,10 @@ int main(void) {
     CHECK_EQ_INT(code, 103);
     CHECK(parse_err("quote { ", PC_EXPR, &code, &line, &col));
     CHECK_EQ_INT(code, 104);
+    /* A bare statement-list splice needs no semicolon before the next
+       statement, and a final pure splice still reads as the block tail. */
+    CHECK_EQ_INT(parse_nerr("{ $x const k: i32 = 1; $y }", PC_BLOCK), 0);
+    CHECK_EQ_INT(parse_nerr("{ $x }", PC_BLOCK), 0);
 
     TEST_MAIN_END()
 }

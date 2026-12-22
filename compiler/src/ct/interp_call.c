@@ -1,6 +1,7 @@
 #include "ct_int.h"
 
 #include <string.h>
+#include <stdio.h>
 
 #include "rest.h"
 #include "token_int.h"
@@ -506,7 +507,7 @@ static int make_arg(CtCtx *cx, HirDef *fn, uint32_t idx, HirDef *p, HirExpr *e,
 
         if (ct_intrinsic_raw_arg(nm, idx))
             return raw_arg(cx, e, cat > 0 ? cat : ct_arg_cat(e ? e->ast : NULL), out);
-        if (ct_intrinsic_syntax_arg(nm, idx, false))
+        if (ct_intrinsic_syntax_arg(fn, nm, idx, false))
             return tok_arg(cx, e, cat > 0 ? cat : ct_arg_cat(e ? e->ast : NULL), call, out);
     }
     if (cat != CT_REST_NONE && !intrinsic)
@@ -662,5 +663,58 @@ int ct_call_args(CtCtx *cx, HirDef *fn, HirExpr *const *exprs, uint32_t n, Pos c
         return 1;
     *out = argv;
     *outn = ps->n;
+    return 0;
+}
+
+int ct_method_call(CtCtx *cx, HirDef *fn, const CtVal *self,
+                   HirExpr *const *exprs, uint32_t n, Pos call, const CtVal **out) {
+    const HirDefs *ps;
+    const CtIntrinsic *in;
+    char key[160];
+    const char *mname, *tname;
+    bool has_self;
+    uint32_t start, i;
+    const CtVal **argv;
+    CtCall c;
+    CtVal *r;
+
+    if (!cx || !fn || fn->kind != DK_CTFN || fn->as.fn.body)
+        return 2;
+    if (!(fn->ast && fn->ast->kind == NK_FN && fn->ast->a &&
+          fn->ast->a->kind == NK_TYPE_HEAD && fn->ast->a->name))
+        return 2;
+    mname = fn->name ? intern_str(cx->sema->in, fn->name, NULL) : "?";
+    tname = intern_str(cx->sema->in, fn->ast->a->name, NULL);
+    snprintf(key, sizeof key, "%s.%s", tname, mname);
+    in = ct_intrinsic_for(fn->unit, key);
+    if (!in)
+        return 2;
+    ps = &fn->as.fn.params;
+    has_self = ps->n > 0 && ps->v[0] && ps->v[0]->name &&
+               strcmp(intern_str(cx->sema->in, ps->v[0]->name, NULL), "self") == 0;
+    start = (has_self && self) ? 1 : 0;
+    if (start + n != ps->n) {
+        sema_diag(cx->sema, SEV_ERROR, 601, call, 0,
+                  "compile-time function '%s' expects %u argument%s, got %u",
+                  mname, ps->n - start, ps->n - start == 1 ? "" : "s", n);
+        return 1;
+    }
+    argv = arena_alloc(cx->sema->arena, (ps->n ? ps->n : 1) * sizeof *argv);
+    if (self)
+        argv[0] = self;
+    for (i = 0; i < n; i++)
+        if (make_arg(cx, fn, start + i, ps->v[start + i], exprs[i], call, true,
+                     &argv[start + i]))
+            return 1;
+    c.in = in;
+    c.args = argv;
+    c.nargs = ps->n;
+    c.pos = call;
+    c.def = fn;
+    c.node = NULL;
+    r = ctv_new(cx, CV_VOID);
+    if (in->fn(cx, &c, r))
+        return 1;
+    *out = r;
     return 0;
 }

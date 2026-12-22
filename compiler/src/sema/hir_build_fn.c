@@ -64,6 +64,22 @@ static HirGenerics build_generics(Sema *s, HirScope *sc, const Node *gen) {
     return g;
 }
 
+static bool std_meta_struct(const HirDef *d) {
+    const Module *m;
+    const char *real, *rel;
+    const char *tail = "/std/meta.sc";
+    size_t tl = strlen(tail);
+
+    if (!d || d->kind != DK_STRUCT || !d->unit || !(m = d->unit->mod))
+        return false;
+    real = m->real ? m->real : "";
+    rel = m->rel ? m->rel : "";
+    if (strlen(real) >= tl && strcmp(real + strlen(real) - tl, tail) == 0)
+        return true;
+    if (strcmp(rel, "std/meta.sc") == 0)
+        return true;
+    return strlen(rel) >= tl && strcmp(rel + strlen(rel) - tl, tail) == 0;
+}
 static bool ct_only_type(Sema *s, const HirTy *t) {
     const char *n;
 
@@ -72,7 +88,8 @@ static bool ct_only_type(Sema *s, const HirTy *t) {
     if (t->def->flags & DF_COMPTIME_ONLY)
         return true;
     n = intern_str(s->in, t->def->name, NULL);
-    return strcmp(n, "token") == 0 || strcmp(n, "prop") == 0;
+    return strcmp(n, "token") == 0 || strcmp(n, "prop") == 0 ||
+           (strcmp(n, "Tokens") == 0 && std_meta_struct(t->def));
 }
 
 static void check_rt_types(Sema *s, HirDef *d, HirScope *sc) {

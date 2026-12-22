@@ -35,6 +35,24 @@ static bool has_err(const Type *t) {
 /* A compile-time-only type (§3.2): `type`, `token`, `prop`, or an aggregate
    holding one at any depth.  Only `token` is a declaration in the current
    prelude; DF_COMPTIME_ONLY lets a later producer mark other names. */
+/* True for the compiler-provided std/meta declaration of a name, never for a
+ * user declaration that happens to have the same spelling. */
+static bool std_meta_def(const HirDef *d) {
+    const Module *m;
+    const char *real, *rel;
+    const char *tail = "/std/meta.sc";
+    size_t tl = strlen(tail);
+
+    if (!d || d->kind != DK_STRUCT || !d->unit || !(m = d->unit->mod))
+        return false;
+    real = m->real ? m->real : "";
+    rel = m->rel ? m->rel : "";
+    if (strlen(real) >= tl && strcmp(real + strlen(real) - tl, tail) == 0)
+        return true;
+    if (strcmp(rel, "std/meta.sc") == 0)
+        return true;
+    return strlen(rel) >= tl && strcmp(rel + strlen(rel) - tl, tail) == 0;
+}
 static bool ct_only(Tc *tc, const Type *t, uint32_t depth) {
     const TyHost *h;
     const HirDef *d;
@@ -60,7 +78,8 @@ static bool ct_only(Tc *tc, const Type *t, uint32_t depth) {
             const char *n = tyctx_sym_str(tc->tctx, d->name);
 
             if (n && (strcmp(n, "token") == 0 || strcmp(n, "prop") == 0 ||
-                      strcmp(n, "type") == 0))
+                      strcmp(n, "type") == 0)) return true;
+            if (n && strcmp(n, "Tokens") == 0 && std_meta_def(d))
                 return true;
         }
         h = tyctx_host(tc->tctx);

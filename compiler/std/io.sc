@@ -18,6 +18,7 @@ use rw = include(std/rw.sc);
 use fmt = include(std/fmt.sc);
 use text = include(std/str.sc);
 use vec = include(std/vec.sc);
+use meta = include(std/meta.sc);
 use cstdio = cinclude("stdio.h");
 
 extern "C" {
@@ -431,96 +432,61 @@ pub fn append_file(path: str, data: []u8) -> Result(void, rw.IoErr) {
 
 // ---- Print helpers ----
 
-// Expansion helper shared by print/println/eprint/eprintln and try_print*.
-// Each recursive step removes one `rest` argument, so the recursion is
-// structurally decreasing and ends after rest.len steps (also bounded by the
-// compiler's compile-time fuel and depth limits).
-comptime fn print_args(pn: token, first: expr, rest: ...expr) -> stmt {
-    if rest.len == 0 {
-        return quote {
-            $pn.arg(&($first));
-        };
-    }
-    return quote {
-        $pn.arg(&($first));
-        print_args($pn, $rest);
+// Expand a variadic print macro with meta.Tokens: every argument becomes one
+// hygiene-preserving statement fragment, and finish_stmt wraps the whole run
+// in a single lexical block (no recursive helper, no double braces).
+comptime fn finish_stmt(is_err: bool, newline: bool, pn: token,
+                        calls: meta.Tokens) -> stmt {
+    return meta.block! {
+        var $pn = Printer.begin($is_err);
+        $calls
+        const _ = $pn.end($newline);
+    };
+}
+
+comptime fn finish_expr(is_err: bool, newline: bool, pn: token,
+                        calls: meta.Tokens) -> expr {
+    return meta.block! {
+        var $pn = Printer.begin($is_err);
+        $calls
+        $pn.end($newline)
     };
 }
 
 pub comptime fn println(xs: ...expr) -> stmt {
     const pn: token = quote { io_p };
-    if xs.len == 0 {
-        return quote {
-            {
-                var $pn = Printer.begin(false);
-                const _ = $pn.end(true);
-            }
-        };
+    var calls = meta.Tokens.new();
+    for x in xs {
+        calls.push(quote { $pn.arg(&($x)); });
     }
-    return quote {
-        {
-            var $pn = Printer.begin(false);
-            print_args($pn, $xs);
-            const _ = $pn.end(true);
-        }
-    };
+    return finish_stmt(false, true, pn, calls);
 }
 
 pub comptime fn eprintln(xs: ...expr) -> stmt {
     const pn: token = quote { io_p };
-    if xs.len == 0 {
-        return quote {
-            {
-                var $pn = Printer.begin(true);
-                const _ = $pn.end(true);
-            }
-        };
+    var calls = meta.Tokens.new();
+    for x in xs {
+        calls.push(quote { $pn.arg(&($x)); });
     }
-    return quote {
-        {
-            var $pn = Printer.begin(true);
-            print_args($pn, $xs);
-            const _ = $pn.end(true);
-        }
-    };
+    return finish_stmt(true, true, pn, calls);
 }
 
 pub comptime fn print(xs: ...expr) -> stmt {
     const pn: token = quote { io_p };
-    if xs.len == 0 {
-        return quote {
-            {
-                var $pn = Printer.begin(false);
-                const _ = $pn.end(false);
-            }
-        };
+    var calls = meta.Tokens.new();
+    for x in xs {
+        calls.push(quote { $pn.arg(&($x)); });
     }
-    return quote {
-        {
-            var $pn = Printer.begin(false);
-            print_args($pn, $xs);
-            const _ = $pn.end(false);
-        }
-    };
+    return finish_stmt(false, false, pn, calls);
 }
 
 pub comptime fn eprint(xs: ...expr) -> stmt {
     const pn: token = quote { io_p };
-    if xs.len == 0 {
-        return quote {
-            {
-                var $pn = Printer.begin(true);
-                const _ = $pn.end(false);
-            }
-        };
+    var calls = meta.Tokens.new();
+    for x in xs {
+        calls.push(quote { $pn.arg(&($x)); });
     }
-    return quote {
-        {
-            var $pn = Printer.begin(true);
-            print_args($pn, $xs);
-            const _ = $pn.end(false);
-        }
-    };
+    return finish_stmt(true, false, pn, calls);
 }
 
 // ---- P2 surface: flush, read_to_end, Printer, Lines, try_print* ----
@@ -656,40 +622,20 @@ satisfy Drop(Printer) {
 
 pub comptime fn try_print(xs: ...expr) -> expr {
     const pn: token = quote { io_p };
-    if xs.len == 0 {
-        return quote {
-            {
-                var $pn = Printer.begin(false);
-                $pn.end(false)
-            }
-        };
+    var calls = meta.Tokens.new();
+    for x in xs {
+        calls.push(quote { $pn.arg(&($x)); });
     }
-    return quote {
-        {
-            var $pn = Printer.begin(false);
-            print_args($pn, $xs);
-            $pn.end(false)
-        }
-    };
+    return finish_expr(false, false, pn, calls);
 }
 
 pub comptime fn try_println(xs: ...expr) -> expr {
     const pn: token = quote { io_p };
-    if xs.len == 0 {
-        return quote {
-            {
-                var $pn = Printer.begin(false);
-                $pn.end(true)
-            }
-        };
+    var calls = meta.Tokens.new();
+    for x in xs {
+        calls.push(quote { $pn.arg(&($x)); });
     }
-    return quote {
-        {
-            var $pn = Printer.begin(false);
-            print_args($pn, $xs);
-            $pn.end(true)
-        }
-    };
+    return finish_expr(false, true, pn, calls);
 }
 
 pub struct Lines(a: lifetime, R: type) where rw.Reader(R) {

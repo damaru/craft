@@ -1,4 +1,6 @@
 #include "ct_int.h"
+#include "meta_types.h"
+#include "hyg.h"
 
 #include <string.h>
 
@@ -50,7 +52,10 @@ void ct_bind(CtCtx *cx, HirDef *d, const CtVal *v) {
         cx->capbinds = cap;
     }
     cx->binds[cx->nbinds].def = d;
-    cx->binds[cx->nbinds].val = v;
+    /* Tokens is a value type: binding it copies its mutable element buffer,
+       so `var b = a;` and a function parameter do not alias the caller's
+       sequence when one side pushes later. */
+    cx->binds[cx->nbinds].val = (v && v->k == CV_TOKBUF) ? ctv_copy(cx, v) : v;
     cx->nbinds++;
 }
 
@@ -59,6 +64,42 @@ const CtVal *ct_lookup(CtCtx *cx, HirDef *d) {
         if (cx->binds[i - 1].def == d)
             return cx->binds[i - 1].val;
     return NULL;
+}
+
+/* Snapshot the active compile-time environment onto a quote token: when the
+ * quote is stored in a Tokens sequence inside a loop and spliced later, each
+ * element must resolve its `$` splices against the environment at the moment
+ * the quote was evaluated, not the final one. */
+static void quote_capture_binds(CtCtx *cx, CtVal *v) {
+    CtSpliceBind *b;
+    size_t m = 0;
+
+    if (!cx->nbinds || !v)
+        return;
+    b = arena_alloc(cx->sema->arena, cx->nbinds * sizeof *b);
+    for (uint32_t i = 0; i < cx->nbinds; i++) {
+        HirDef *d = cx->binds[i].def;
+        size_t j;
+
+        if (!d || !d->name)
+            continue;
+        for (j = 0; j < m; j++)
+            if (b[j].name == d->name)
+                break;
+        if (j == m) {
+            b[m].name = d->name;
+            m++;
+        }
+        {
+            const CtVal *sv = cx->binds[i].val;
+
+            if (sv && sv->k == CV_TOKBUF)
+                sv = ctv_copy(cx, sv);
+            b[j].val = sv;
+        }
+    }
+    v->as.tok.binds = b;
+    v->as.tok.nbinds = m;
 }
 
 /* ISS-167: a function-local `const` is a `DK_LOCAL` binding whose
@@ -734,6 +775,26 @@ static int eval_match(CtCtx *cx, const HirExpr *e, const HirTy *want,
     cx->trapping = true;
     return 1;
 }
+static HirDef *find_type_method(Sema *s, const HirDef *ty, Sym name) {
+    HirUnit *u;
+
+    if (!s || !ty || !ty->name)
+        return NULL;
+    u = ty->unit;
+    if (!u)
+        return NULL;
+    for (uint32_t i = 0; i < u->items.n; i++) {
+        HirDef *d = u->items.v[i];
+
+        if (!d || d->kind != DK_CTFN || d->name != name)
+            continue;
+        if (d->ast && d->ast->kind == NK_FN && d->ast->a &&
+            d->ast->a->kind == NK_TYPE_HEAD && d->ast->a->name == ty->name)
+            return d;
+    }
+    return NULL;
+}
+
 
 static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal **out) {
     if (!e) {
@@ -825,6 +886,23 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         v->as.tok.hyg = e->hyg;
         v->as.tok.pos = e->pos;
         v->as.tok.scope = cx->block;
+        v->as.tok.fn = cx->fn;
+        {
+            Span callspan = (Span){ e->pos.file, e->pos.off, e->pos.off };
+            HirScope *defsc = cx->block ? cx->block
+                : (cx->fn && cx->fn->unit ? cx->fn->unit->scope : NULL);
+
+            if (cx->nframes)
+                callspan = (Span){ cx->frames[0].call.file, cx->frames[0].call.off,
+                                   cx->frames[0].call.off };
+            v->as.tok.org = ast_origin_new(cx->sema->ast,
+                                           e->ast ? e->ast->span
+                                                  : (Span){ e->pos.file, e->pos.off, e->pos.off },
+                                           callspan, cx->expand_org,
+                                           cx->fn ? cx->fn->name : 0);
+            v->as.tok.hyg = hyg_new(cx->sema, v->as.tok.org, cx->fn, defsc, e->pos);
+        }
+        quote_capture_binds(cx, v);
         *out = v;
         return 0;
     }
@@ -873,6 +951,36 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
         uint32_t n = 0;
         HirDef *cd = (e->a && (e->a->kind == HX_DEF || e->a->kind == HX_QUAL))
                          ? e->a->def : NULL;
+        if (e->a && e->a->kind == HX_MEMBER && e->a->name) {
+            HirExpr *base = e->a->a;
+            const CtVal *recv = NULL;
+            bool static_type = base && (base->kind == HX_QUAL || base->kind == HX_DEF) &&
+                               base->def && type_def_kind(base->def->kind);
+            HirDef *tokty = ct_meta_decl(cx->sema, "Tokens");
+            HirDef *tm = find_type_method(cx->sema, tokty, e->a->name);
+
+            if (static_type) {
+                HirDef *m = find_type_method(cx->sema, base->def, e->a->name);
+
+                if (m) {
+                    int mr = ct_method_call(cx, m, NULL, e->list.v, e->list.n,
+                                            e->pos, out);
+
+                    if (mr != 2)
+                        return mr;
+                }
+            } else if (tm && base) {
+                if (ct_eval_expr_ct(cx, base, &recv))
+                    return 1;
+                if (recv && recv->k == CV_TOKBUF) {
+                    int mr = ct_method_call(cx, tm, recv, e->list.v, e->list.n,
+                                            e->pos, out);
+
+                    if (mr != 2)
+                        return mr;
+                }
+            }
+        }
         /* `Shape.Circle(3)`: a payload variant built as a value.  Its
          * arguments are payload values, not a callable's, so ct_call_args
          * does not apply (a variant is not a function). */
@@ -1111,8 +1219,11 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
             return 1;
         name = e->name ? intern_str(cx->sema->in, e->name, NULL) : "";
         if (strcmp(name, "len") == 0 && a) {
-            if (a->k == CV_ARRAY || a->k == CV_TUPLE || a->k == CV_SLICE) {
-                *out = ctv_int(cx, (int64_t)a->as.arr.n, 64, false);
+            size_t len = ctv_seq_len(a);
+
+            if (a->k == CV_ARRAY || a->k == CV_TUPLE || a->k == CV_SLICE ||
+                a->k == CV_TOKBUF) {
+                *out = ctv_int(cx, (int64_t)len, 64, false);
                 return 0;
             }
             if (a->k == CV_STR || a->k == CV_BYTES) {
@@ -1166,16 +1277,17 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
             *out = ctv_int(cx, (unsigned char)a->as.s.p[k], 8, false);
             return 0;
         }
-        if (a->k != CV_ARRAY && a->k != CV_TUPLE && a->k != CV_SLICE) {
+        if (a->k != CV_ARRAY && a->k != CV_TUPLE && a->k != CV_SLICE &&
+            a->k != CV_TOKBUF) {
             ct_trap(cx, 601, e->pos, "index on a non-array in compile-time code");
             return 1;
         }
-        if (k < 0 || (size_t)k >= a->as.arr.n) {
+        if (k < 0 || (size_t)k >= ctv_seq_len(a)) {
             ct_trap(cx, 601, e->pos, "index %lld out of bounds (len %llu)", (long long)k,
-                    (unsigned long long)a->as.arr.n);
+                    (unsigned long long)ctv_seq_len(a));
             return 1;
         }
-        *out = &a->as.arr.v[k];
+        *out = ctv_seq_at(a, (size_t)k);
         return 0;
     }
     case HX_SLICEOP: {

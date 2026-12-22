@@ -125,3 +125,19 @@ pub comptime fn eval_text(s: str) -> expr { return eval(parse(s, Cat.Expr)); }
 
 pub comptime fn embed(path: expr) -> expr;
 pub comptime fn embed_str(path: expr) -> expr;
+
+// Compile-time-only growable sequence of hygiene-preserving syntax fragments
+// (spec/proposals/meta-tokens-sequence-builder.md).  Each element is a token
+// value with its own origins/spans; splicing a Tokens value into a quote
+// sequence position contributes its elements in order.
+pub struct Tokens;
+pub comptime fn Tokens.new() -> Tokens;
+pub comptime fn Tokens.push(self: ^Tokens, t: token) -> void;
+pub comptime fn Tokens.extend(self: ^Tokens, other: Tokens) -> void;
+pub comptime fn Tokens.len(self: &Tokens) -> usize;
+pub comptime fn Tokens.is_empty(self: &Tokens) -> bool;
+pub comptime fn Tokens.as_slice(self: &Tokens) -> []token;
+
+// Wrap the quote body of `block! { ... }` as one lexical block without
+// adding a second pair of braces; preserves each element's provenance.
+pub comptime fn block(body: token) -> stmt;

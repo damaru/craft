@@ -260,6 +260,36 @@ comptime fn leaves(t: token) -> str(static) {
 }
 ```
 
+### 5.9 Compile-time token sequences (`Tokens`)
+
+`Tokens` is a compile-time-only growable sequence of syntax fragments used to
+build variadic emissions in a loop without recursive helper macros or
+hygiene-erasing `meta.parse`:
+
+```
+pub struct Tokens;
+pub comptime fn Tokens.new() -> Tokens;
+pub comptime fn Tokens.push(self: ^Tokens, t: token) -> void;
+pub comptime fn Tokens.extend(self: ^Tokens, other: Tokens) -> void;
+pub comptime fn Tokens.len(self: &Tokens) -> usize;
+pub comptime fn Tokens.is_empty(self: &Tokens) -> bool;
+pub comptime fn Tokens.as_slice(self: &Tokens) -> []token;
+pub comptime fn block(body: token) -> stmt;
+```
+
+`Tokens` in run-time code is E608. A `quote { ... }` evaluated inside a loop
+eagerly captures the active compile-time environment; each pushed element
+retains its own stamped syntax, so macro-written names stay hygienic at the
+definition site while spliced caller expressions keep the caller's scope,
+safety context and source span. On final splice a pre-parsed element is
+inserted directly rather than re-lexed. Splicing `$ts` in a sequence position
+contributes its elements in order (an empty `Tokens` contributes zero); each
+element is parsed in that position's grammar. `Tokens.as_slice()` exposes the
+elements as `[]token`. `meta.block! { ... }` (sugar for
+`meta.block(quote { ... })`) wraps a statement body in one lexical block
+without double braces. Every `push`/`extend` element charges the compile-time
+fuel and expansion node budgets (E600/E617).
+
 ## 6. Errors
 
 `std/meta` declares no error type; it reports compile-time diagnostics from `language.md` §15.2:

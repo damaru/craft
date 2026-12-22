@@ -188,6 +188,27 @@ static int charge_expansion(Sema *s, HirDef *fn, Pos at, uint64_t n) {
     return 0;
 }
 
+int ct_expand_charge_nodes(Sema *s, uint64_t n, Sym macro, Pos at) {
+    uint64_t nbud;
+    const char *name;
+
+    if (!s || n == 0)
+        return 0;
+    nbud = node_budget(s);
+    if (g_expand_nodes > nbud)
+        return 0;                          /* already trapped: one diagnostic */
+    if (g_expand_nodes + n > nbud) {
+        g_expand_nodes += n;
+        name = macro ? intern_str(s->in, macro, NULL) : "?";
+        sema_diag(s, SEV_ERROR, 617, at, 0,
+                  "expansion of '%s' emitted more than %llu syntax nodes (--ct-nodes)",
+                  name, (unsigned long long)nbud);
+        return 1;
+    }
+    g_expand_nodes += n;
+    return 0;
+}
+
 /* An intrinsic is a bodiless `comptime fn` of a compiler-provided unit whose name
  * the compiler registered.  Expansion of such a call must run the registered
  * function rather than a (missing) body.  The registry key is derived from
@@ -355,29 +376,52 @@ static void arity(Sema *s, Expansion *x, uint32_t got, uint32_t want, bool rest,
               fn_name(s, x->fn), rest ? "at least " : "", want, want == 1 ? "" : "s", got);
 }
 
+/* True for a declaration in the compiler-provided std/meta unit. */
+static bool std_meta_callee(const HirDef *callee) {
+    const Module *m;
+    const char *real, *rel, *tail = "/std/meta.sc";
+    size_t tl = strlen(tail);
+
+    if (!callee || !callee->unit || !(m = callee->unit->mod))
+        return false;
+    real = m->real ? m->real : "";
+    rel = m->rel ? m->rel : "";
+    if (strlen(real) >= tl && strcmp(real + strlen(real) - tl, tail) == 0)
+        return true;
+    if (strcmp(rel, "std/meta.sc") == 0)
+        return true;
+    return strlen(rel) >= tl && strcmp(rel + strlen(rel) - tl, tail) == 0;
+}
+
 /* A provided unit's parameters arrive through the interface with neither the
  * written type nor a resolved HirTy, so `param_cat` cannot see that a
  * parameter is `token`/`expr`.  The registry carries no argument metadata, so
  * the small table below names the intrinsics whose parameters are syntax.
  * It is deliberately explicit: a name not listed is treated as a value. */
-bool ct_intrinsic_syntax_arg(const char *fn, uint32_t i, bool rest) {
-    static const struct { const char *fn; uint32_t idx; } all_syntax[] = {
-        { "token_kind", 0 }, { "children", 0 }, { "ident_text", 0 },
-        { "literal_text", 0 }, { "text_of", 0 }, { "concat", 0 },
-        { "static_assert", 0 }, { "assert", 0 },
+bool ct_intrinsic_syntax_arg(const HirDef *callee, const char *fn, uint32_t i,
+                             bool rest) {
+    static const struct { const char *fn; uint32_t idx; bool meta_only; } all_syntax[] = {
+        { "token_kind", 0, false }, { "children", 0, false },
+        { "ident_text", 0, false }, { "literal_text", 0, false },
+        { "text_of", 0, false }, { "concat", 0, false },
+        { "static_assert", 0, false }, { "assert", 0, false },
         /* std/meta categories: arg 0 is the token, arg 1 of `fits` is a value
          * (a Cat), so only the token position is syntax. */
-        { "category", 0 }, { "fits", 0 },
+        { "category", 0, false }, { "fits", 0, false },
         /* std/meta.offset_of(T, field): arg 1 is an `ident` refinement. */
-        { "offset_of", 1 },
+        { "offset_of", 1, false },
         /* Q199 and the recoverable-failure entry point: both read the argument's
          * syntax -- `type_of` types it, `try_eval` evaluates it -- so neither
          * may be handed the evaluated value. */
-        { "type_of", 0 }, { "try_eval", 0 },
+        { "type_of", 0, false }, { "try_eval", 0, false },
+        /* std/meta Tokens and the block helper; scoped to std/meta so a future
+         * intrinsic named `push` or `block` elsewhere is not affected. */
+        { "block", 0, true }, { "push", 1, true },
     };
 
     for (size_t k = 0; k < sizeof all_syntax / sizeof all_syntax[0]; k++)
-        if (strcmp(all_syntax[k].fn, fn) == 0)
+        if (strcmp(all_syntax[k].fn, fn) == 0 &&
+            (!all_syntax[k].meta_only || std_meta_callee(callee)))
             return i == all_syntax[k].idx && !rest;
     return false;
 }
@@ -420,7 +464,7 @@ bool ct_arg_is_syntax(Sema *s, const HirDef *fn, uint32_t i) {
     if (ct_intrinsic_value_arg(nm, pi, rest))
         return false;
     if (!fn->as.fn.body)
-        return ct_intrinsic_syntax_arg(nm, pi, rest);
+        return ct_intrinsic_syntax_arg(fn, nm, pi, rest);
     return ct_param_cat(s, p) != CT_REST_NONE;
 }
 
@@ -472,7 +516,7 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
 
         /* No AST and no type: a provided-unit intrinsic declaration. */
         if (cat == CT_REST_NONE && !p->ast && !val &&
-            ct_intrinsic_syntax_arg(fnm, i, i == ps->n - 1 && rest))
+            ct_intrinsic_syntax_arg(x->fn, fnm, i, i == ps->n - 1 && rest))
             syn = true;
 
         /* CM-H7: a `const n: T` parameter of a `comptime fn` is recorded as
@@ -699,19 +743,25 @@ static void bind_idents(Node *n, const CtSpliceBind *binds, size_t nbinds) {
         bind_idents((Node *)n->list2.v[i], binds, nbinds);
 }
 
-/* One expansion of one quote.  The instantiated tree carries a fresh origin,
- * and that origin gets a fresh hygiene entry whose definition site is the
- * scope the quote was written in (Q152).  Every node the substitution stamped
- * with the origin and whose own span lies inside the quote is therefore
- * definition-site hygienic, while a spliced node keeps the caller's span and
- * so the caller's meaning. */
-static const Node *instantiate(Sema *s, Expansion *x, const Node *quote, int pcat,
-                               const CtSpliceBind *binds, size_t nbinds, Pos at) {
-    const Node *tmpl = ct_quote_template(s, NULL, quote, pcat, at);
-    const Node *out;
-    unsigned nerr = diags_count(s->diags, SEV_ERROR);
+static const Node *instantiate_full(Sema *s, const Node *quote, const TokSlice *toks,
+                                    int pcat, const CtSpliceBind *binds, size_t nbinds,
+                                    Pos at, Span call_span, OriginId parent_org, Sym macro,
+                                    const HirDef *fn, HirScope *defsite, Pos root_pos,
+                                    OriginId existing_org) {
+    const Node *tmpl, *out;
     CtSpliceEnv env;
+    TokSlice ts;
+    uint32_t tn;
 
+    if (toks && toks->v) {
+        ts = *toks;
+        tn = ts.n;
+        while (tn && ts.v[tn - 1].kind == TK_EOF)
+            tn--;
+        tmpl = tn ? ct_quote_parse_toks(s, ts.v, tn, pcat, at, -1) : NULL;
+    } else {
+        tmpl = ct_quote_template(s, NULL, quote, pcat, at);
+    }
     if (!tmpl)
         return NULL;
     /* The template is parsed per instantiation (no cache here), so binding
@@ -722,18 +772,67 @@ static const Node *instantiate(Sema *s, Expansion *x, const Node *quote, int pca
        inside another macro's quote, the caller's node already carries that
        expansion's origin, so the chain user <- macro1 <- macro2 is recorded
        and sema_diag can print every frame. */
-    env.org = ast_origin_new(s->ast, quote->span, x->call ? x->call->span : quote->span,
-                             x->call ? x->call->org : 0, x->fn ? x->fn->name : 0);
-    (void)hyg_new(s, env.org, x->fn, s->ct_defsite, node_pos(quote));
+    if (existing_org) {
+        env.org = existing_org;
+    } else {
+        env.org = ast_origin_new(s->ast, quote ? quote->span
+                                               : (Span){ at.file, at.off, at.off },
+                                 call_span, parent_org, macro);
+        (void)hyg_new(s, env.org, (HirDef *)fn, defsite, root_pos);
+    }
     env.call = at;
     env.cat = (ParseCat)pcat;
     env.in_quote = true;
     out = ct_splice_instantiate(s, tmpl, binds, nbinds, &env);
+    return out;
+}
+
+/* One expansion of one quote result.  The instantiated tree carries a fresh
+ * origin, and that origin gets a fresh hygiene entry whose definition site is
+ * the scope the quote was written in (Q152).  Every node the substitution
+ * stamped with the origin and whose own span lies inside the quote is
+ * therefore definition-site hygienic, while a spliced node keeps the caller's
+ * span and so the caller's meaning. */
+static const Node *instantiate(Sema *s, Expansion *x, const CtVal *v, int pcat,
+                               const CtSpliceBind *binds, size_t nbinds, Pos at) {
+    const Node *quote = v->as.tok.node;
+    const Node *out;
+    unsigned nerr = diags_count(s->diags, SEV_ERROR);
+
+    if (v->as.tok.binds) {
+        binds = v->as.tok.binds;
+        nbinds = v->as.tok.nbinds;
+    }
+    out = instantiate_full(s, quote, &v->as.tok.toks, pcat, binds, nbinds, at,
+                           x->call ? x->call->span : (quote ? quote->span : (Span){ 0, 0, 0 }),
+                           x->call ? x->call->org : 0, x->fn ? x->fn->name : 0,
+                           x->fn, s->ct_defsite,
+                           quote ? node_pos(quote) : at, v->as.tok.org);
     if (!out && diags_count(s->diags, SEV_ERROR) == nerr)
         sema_diag(s, SEV_ERROR, 605, at, 0,
                   "compile-time function '%s' did not produce %s syntax",
                   fn_name(s, x->fn), ct_parse_cat_name(pcat));
     return out;
+}
+
+/* Instantiate a token value that carries its own captured environment (a
+ * quote stored in a Tokens sequence inside a loop).  Used by splice_seq.c
+ * when the sequence element is finally spliced into the target grammar. */
+const Node *ct_quote_instantiate_tok(Sema *s, const CtVal *tok, int pcat, Pos at) {
+    const Node *quote;
+    Pos root;
+    Span span;
+
+    if (!s || !tok || tok->k != CV_TOKEN)
+        return NULL;
+    quote = tok->as.tok.node;
+    root = quote ? node_pos(quote) : tok->as.tok.pos;
+    span = quote ? quote->span : (Span){ root.file, root.off, root.off };
+    return instantiate_full(s, quote, &tok->as.tok.toks, pcat, tok->as.tok.binds,
+                            tok->as.tok.nbinds, at, span, quote ? quote->org : 0,
+                            tok->as.tok.fn ? tok->as.tok.fn->name : 0,
+                            tok->as.tok.fn, tok->as.tok.scope ? tok->as.tok.scope : s->ct_defsite,
+                            root, tok->as.tok.org);
 }
 
 static int build_expr(Sema *s, Expansion *x, const Node *n, Pos at) {
@@ -822,6 +921,10 @@ static int build_token_result(Sema *s, Expansion *x, const CtVal *v, int want, i
     int have = v->as.tok.cat;
     int pcat;
 
+    if (v->as.tok.binds) {
+        binds = v->as.tok.binds;
+        nbinds = v->as.tok.nbinds;
+    }
     if (have <= 0 && qcat > 0)
         have = qcat;
     if (have <= 0)
@@ -859,7 +962,9 @@ static int build_token_result(Sema *s, Expansion *x, const CtVal *v, int want, i
         return 1;
     }
     if (is_token_tree(n)) {
-        n = instantiate(s, x, n, pcat, binds, nbinds, at);
+        if (want == PC_ITEMS && pcat == PC_ITEM)
+            pcat = PC_ITEMS;
+        n = instantiate(s, x, v, pcat, binds, nbinds, at);
         if (!n)
             return 1;
     } else if (!n) {

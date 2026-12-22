@@ -305,10 +305,12 @@ const Node *p_stmt(Parser *p) {
                 bool blockish = e->kind == NK_SCOPE || e->kind == NK_UNSAFE ||
                                 e->kind == NK_BLOCK || e->kind == NK_IF ||
                                 e->kind == NK_MATCH;
+                bool pure_splice = e->kind == NK_SPLICE;
 
-                if (!blockish && !p_at(p, P_RBRACE) && !p_at(p, P_RPAREN))
+                if (!blockish && !p_at(p, P_RBRACE) && !p_at(p, P_RPAREN) &&
+                    !pure_splice)
                     p_expect(p, P_SEMI);
-                else if (!blockish)
+                else if (!blockish && (p_at(p, P_RBRACE) || p_at(p, P_RPAREN)))
                     tail = true;
             }
             n = p_node(p, NK_EXPR_STMT, t);
