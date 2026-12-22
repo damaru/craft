@@ -93,7 +93,7 @@ satisfy Ord(Level) {
 pub fn Level.format(a: lifetime, self: &Level, f: ^fmt.Formatter(a)) -> Result(void, fmt.FmtErr) {
     return f.write_str(self.name());
 }
-satisfy fmt.Format(Level) { const format = Level.format; }
+satisfy fmt.Format(Level) { const fmt = Level.format; }
 
 pub enum LineFormat { Text, Json }
 

@@ -27,6 +27,21 @@ static bool type_def_kind(DefKind k) {
     }
 }
 
+static bool hty_carries_typeof(const HirTy *ht) {
+    uint32_t i;
+
+    if (!ht)
+        return false;
+    if (ht->kind == HT_TYPEOF)
+        return true;
+    if (hty_carries_typeof(ht->inner) || hty_carries_typeof(ht->inner2))
+        return true;
+    for (i = 0; i < ht->args.n; i++)
+        if (hty_carries_typeof(ht->args.v[i]))
+            return true;
+    return false;
+}
+
 const Type *tc_resolve_typeof(Tc *tc, HirTy *ht, TypeofCx cx) {
     HirExpr *e;
     const Type *t, *res;
@@ -54,6 +69,16 @@ const Type *tc_resolve_typeof(Tc *tc, HirTy *ht, TypeofCx cx) {
        here would need the answer we are computing. */
     if ((e->kind == HX_LOCAL || e->kind == HX_DEF) && e->def &&
         (e->def->kind == DK_PARAM || e->def->kind == DK_LOCAL) && !e->def->ty) {
+        if (e->def->kind == DK_PARAM && e->def->as.local.ty &&
+            !hty_carries_typeof(e->def->as.local.ty)) {
+            const Type *pt = ty_elab(tc, e->def->as.local.ty, TYOF_LOCAL);
+
+            if (pt && pt->kind != TY_ERR && !(pt->flags & TF_HAS_ERR)) {
+                e->ty = pt;
+                t = pt;
+                goto typed;
+            }
+        }
         e->ty = ty_err(tc->tctx);
         ht->ty = ty_err(tc->tctx);
         return tc_err(tc, ht->pos, E_325,
@@ -69,6 +94,7 @@ const Type *tc_resolve_typeof(Tc *tc, HirTy *ht, TypeofCx cx) {
         ht->ty = ty_err(tc->tctx);
         return tc_err(tc, ht->pos, E_399, "typeof operand has no type");
     }
+typed:
     t = ty_prune(t);
     if (t->kind == TY_ERR || (t->flags & TF_HAS_ERR)) {
         ht->ty = t;

@@ -387,13 +387,15 @@ static bool slice_like_hoist(Emit *e, uint32_t idx, const Type *pt) {
     if (!hname || !pt)
         return false;
     if (pt->kind == TY_STR) {
-        em_printf(e, "const uint8_t *restrict %s = (%s).ptr;", hname, name);
+        em_printf(e, "const uint8_t *restrict %s = (const uint8_t *)(%s).ptr;",
+                  hname, name);
         return true;
     }
     if (!elem_ct)
         return false;
     if (pt->kind == TY_SLICE)
-        em_printf(e, "const %s *restrict %s = (%s).ptr;", elem_ct, hname, name);
+        em_printf(e, "const %s *restrict %s = (const %s *)(%s).ptr;",
+                  elem_ct, hname, elem_ct, name);
     else
         em_printf(e, "%s *restrict %s = (%s).ptr;", elem_ct, hname, name);
     return true;

@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "base/intern.h"
+#include "ct/hyg.h"
 #include "ct_int.h"
 #include "sema/sema.h"
 #include "token_int.h"
@@ -295,6 +296,49 @@ static int bi_ident(CtCtx *cx, const CtCall *call, CtVal *out) {
     return 0;
 }
 
+static int bi_cstr(CtCtx *cx, const CtCall *call, CtVal *out) {
+    const CtVal *s = call->nargs > 0 ? call->args[0] : NULL;
+    const uint8_t *p;
+    size_t n, i;
+    Sb sb;
+    HirScope *defscope;
+
+    if (!s || s->k != CV_STR) {
+        ct_trap(cx, 308, call->pos, "cstr() expects a compile-time str");
+        return 1;
+    }
+    p = (const uint8_t *)s->as.s.p;
+    n = s->as.s.n;
+    for (i = 0; i < n; i++) {
+        if (p[i] == 0) {
+            ct_trap(cx, 601, call->pos,
+                    "cstr: interior NUL byte at offset %zu", i);
+            return 1;
+        }
+    }
+    if (bill(cx, n, call->pos))
+        return 1;
+    sb_init(&sb);
+    sb_puts(&sb, "cstr_lit(\"");
+    for (i = 0; i < n; i++)
+        sb_printf(&sb, "\\x%02x", (unsigned)p[i]);
+    sb_puts(&sb, "\")");
+    if (ct_parse_text(cx, sb_str(&sb), sb_len(&sb), PC_EXPR, call->pos, out)) {
+        sb_free(&sb);
+        return 1;
+    }
+    sb_free(&sb);
+    defscope = (call->def && call->def->unit) ? call->def->unit->scope : cx->scope;
+    out->as.tok.scope = defscope;
+    if (out->as.tok.hyg > 0 && out->as.tok.hyg <= cx->sema->nhyg) {
+        HygEntry *he = &cx->sema->hyg[out->as.tok.hyg - 1];
+
+        he->defscope = defscope;
+        he->macro = (HirDef *)call->def;
+    }
+    return 0;
+}
+
 void ct_register_meta_str(void) {
     (void)ct_register_intrinsic("std/meta", "concat", bi_concat);
     (void)ct_register_intrinsic("std/meta", "to_text", bi_to_text);
@@ -302,4 +346,5 @@ void ct_register_meta_str(void) {
     (void)ct_register_intrinsic("std/meta", "bytes", bi_bytes);
     (void)ct_register_intrinsic("std/meta", "from_bytes", bi_from_bytes);
     (void)ct_register_intrinsic("std/meta", "ident", bi_ident);
+    (void)ct_register_intrinsic("std/str", "cstr", bi_cstr);
 }

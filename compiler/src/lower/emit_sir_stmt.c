@@ -507,7 +507,7 @@ static const char *const_expr(Emit *e, const SirConst k, const Type *ty) {
         if (t && t->kind == TY_STR)
             (void)em_type_name(e, t);
         lit = cstr_bytes(w, p ? p : (const uint8_t *)"", n);
-        buf = em_fmt(e, "((sc_str){ (const uint8_t *)%s, (size_t)%zu })",
+        buf = em_fmt(e, "((sc_str){ (const char *)%s, (size_t)%zu })",
                      lit, n);
         return buf ? buf : "0";
     }

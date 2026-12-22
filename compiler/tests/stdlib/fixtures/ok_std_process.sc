@@ -8,7 +8,10 @@ pub fn main() -> i32 {
 
     const bad = process.shell("exit 3") or else { return 4; };
     if bad.success() { return 5; }
-    if bad.code != 3 { return 6; }
+    match bad.code() {
+        Some(c) => { if c != 3 { return 6; } }
+        None => { return 6; }
+    }
 
     var c = process.Command.new("true");
     c.arg("one");

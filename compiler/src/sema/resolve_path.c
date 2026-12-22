@@ -47,6 +47,33 @@ static HirDef *member_of(Sema *s, HirDef *base, Sym name, Pos at) {
         return m;
     case DK_ALIAS:
         return member_of(s, hty_head(base->as.alias.target), name, at);
+    case DK_CTOR: {
+        /* Q166: associated functions of a builtin type constructor (`gc.new`,
+           ...) are methods declared in the prelude and found by head name. */
+        uint32_t mi, i;
+
+        if (!s)
+            return NULL;
+        for (mi = 0; mi < s->nmods; mi++) {
+            Module *mod = s->mods[mi];
+            HirUnit *u;
+
+            if (!mod || !mod->provided || !mod->unit)
+                continue;
+            u = mod->unit;
+            for (i = 0; i < u->items.n; i++) {
+                HirDef *d = u->items.v[i];
+
+                if (!d || d->kind != DK_METHOD || d->name != name)
+                    continue;
+                if (d->ast && d->ast->kind == NK_FN && d->ast->a &&
+                    d->ast->a->kind == NK_TYPE_HEAD &&
+                    d->ast->a->name == base->name)
+                    return d;
+            }
+        }
+        return NULL;
+    }
     default:
         return NULL;
     }

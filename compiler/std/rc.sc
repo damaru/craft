@@ -105,6 +105,23 @@ pub fn Rc(T: type).downgrade(self: &Rc(T)) -> Weak(T) {
     }
 }
 
+pub fn Rc(T: type).try_unwrap(var self: Rc(T)) -> Result(T, Rc(T)) {
+    unsafe {
+        const bp: ptr RcBox(T) = self.box_ptr;
+        if bp == null { return Err(self); }
+        if (*bp).strong != 1 { return Err(self); }
+        const vp: ptr T = (&(*bp).value as ptr const T) as ptr T;
+        const v: T = volatile_read(vp);
+        (*bp).strong = 0;
+        (*bp).weak = (*bp).weak - 1;
+        if (*bp).weak == 0 {
+            sc_rt_free(bp as ptr void);
+        }
+        self.box_ptr = null;
+        return Ok(v);
+    }
+}
+
 pub fn rc_drop(T: type, self: ^Rc(T)) -> void {
     unsafe {
         if self.box_ptr == null { return; }
@@ -226,6 +243,27 @@ pub fn Arc(T: type).downgrade(self: &Arc(T)) -> ArcWeak(T) {
             trap("Arc.downgrade: weak count overflow");
         }
         return ArcWeak { box_ptr: self.box_ptr };
+    }
+}
+
+pub fn Arc(T: type).try_unwrap(var self: Arc(T)) -> Result(T, Arc(T)) {
+    unsafe {
+        const bp: ptr ArcBox(T) = self.box_ptr;
+        if bp == null { return Err(self); }
+        match (*bp).strong.cas(1 as usize, 0 as usize, atomic.Ordering.AcqRel, atomic.Ordering.Relaxed) {
+            Err(_) => { return Err(self); }
+            Ok(_) => {
+                const vp: ptr T = (&(*bp).value as ptr const T) as ptr T;
+                const v: T = volatile_read(vp);
+                const wprev: usize = (*bp).weak.fetch_sub(1 as usize, atomic.Ordering.Release);
+                if wprev == 1 {
+                    atomic.fence(atomic.Ordering.Acquire);
+                    sc_rt_free(bp as ptr void);
+                }
+                self.box_ptr = null;
+                return Ok(v);
+            }
+        }
     }
 }
 

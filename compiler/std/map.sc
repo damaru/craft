@@ -46,6 +46,8 @@ pub fn Map(K: type, V: type).new() -> Map(K, V) {
     };
 }
 
+pub type HashMap(K: type, V: type, H: type) = Map(K, V);
+
 pub fn Map(K: type, V: type).len(self: &Map(K, V)) -> usize { return self.count; }
 pub fn Map(K: type, V: type).is_empty(self: &Map(K, V)) -> bool { return self.count == 0; }
 
@@ -56,7 +58,7 @@ fn hash_key(K: type, key: &K, k0: u64, k1: u64) -> u64 where hash.Hash(K) {
 }
 
 // TODO(M7-RULES): Revisit in M7: loop decreases(cap - probed)
-pub fn Map(K: type, V: type).get(a: lifetime, self: ref(a, Map(K, V)), key: &K) -> Option(ref(a, V)) {
+pub fn Map(K: type, V: type).find(a: lifetime, self: ref(a, Map(K, V)), key: &K) -> Option(ref(a, V)) {
     const cap: usize = self.slots.len();
     if cap == 0 { return None; }
     const h: u64 = hash_key(key, self.k0, self.k1);
@@ -87,7 +89,7 @@ pub fn Map(K: type, V: type).get(a: lifetime, self: ref(a, Map(K, V)), key: &K) 
     return None;
 }
 
-pub fn Map(K: type, V: type).get_mut(a: lifetime, self: mut(a, Map(K, V)), key: &K) -> Option(mut(a, V)) {
+pub fn Map(K: type, V: type).find_mut(a: lifetime, self: mut(a, Map(K, V)), key: &K) -> Option(mut(a, V)) {
     const cap: usize = self.slots.len();
     if cap == 0 { return None; }
     const h: u64 = hash_key(key, self.k0, self.k1);
@@ -118,11 +120,76 @@ pub fn Map(K: type, V: type).get_mut(a: lifetime, self: mut(a, Map(K, V)), key: 
     return None;
 }
 
+pub fn Map(K: type, V: type).get(self: ref(Map(K, V)), key: &K) -> V where Copy(V) {
+    match self.find(key) {
+        Some(v) => { unsafe { return volatile_read((v as ptr const V) as ptr V); } }
+        None => { trap("Map.get: absent key"); }
+    }
+}
+
+pub fn Map(K: type, V: type).get_ref(a: lifetime, self: ref(a, Map(K, V)), key: &K) -> ref(a, V) {
+    match self.find(key) {
+        Some(v) => { return v; }
+        None => { trap("Map.get_ref: absent key"); }
+    }
+}
+
+pub fn Map(K: type, V: type).get_mut(a: lifetime, self: mut(a, Map(K, V)), key: &K) -> mut(a, V) {
+    match self.find_mut(key) {
+        Some(v) => { return v; }
+        None => { trap("Map.get_mut: absent key"); }
+    }
+}
+
+pub fn Map(K: type, V: type).set(self: mut(Map(K, V)), key: K, value: V) -> void {
+    const prev = self.insert(key, value);
+    drop(prev);
+}
+
+pub fn Map(K: type, V: type).index_has(self: ref(Map(K, V)), key: K) -> bool where Copy(K) {
+    return self.contains_key(&key);
+}
+
+pub fn Map(K: type, V: type).index_get(self: ref(Map(K, V)), key: K) -> V where Copy(K), Copy(V) {
+    return self.get(&key);
+}
+
+pub fn Map(K: type, V: type).index_get_ref(a: lifetime, self: ref(a, Map(K, V)), key: K) -> ref(a, V) where Copy(K) {
+    return self.get_ref(&key);
+}
+
+pub fn Map(K: type, V: type).index_get_mut(a: lifetime, self: mut(a, Map(K, V)), key: K) -> mut(a, V) where Copy(K) {
+    return self.get_mut(&key);
+}
+
 pub fn Map(K: type, V: type).contains_key(self: &Map(K, V), key: &K) -> bool {
-    match self.get(key) {
+    match self.find(key) {
         Some(_) => { return true; }
         None => { return false; }
     }
+}
+
+pub fn Map(K: type, V: type).contains(self: &Map(K, V), key: &K) -> bool {
+    return self.contains_key(key);
+}
+
+satisfy(K: type, V: type) Index(Map(K, V), K, V) where Copy(K), Copy(V) {
+    const has = Map(K, V).index_has;
+    const get = Map(K, V).index_get;
+}
+
+satisfy(K: type, V: type) IndexRef(Map(K, V), K, V) where Copy(K) {
+    const has = Map(K, V).index_has;
+    const get_ref = Map(K, V).index_get_ref;
+}
+
+satisfy(K: type, V: type) IndexMut(Map(K, V), K, V) where Copy(K) {
+    const has = Map(K, V).index_has;
+    const get_mut = Map(K, V).index_get_mut;
+}
+
+satisfy(K: type, V: type) IndexSet(Map(K, V), K, V) {
+    const set = Map(K, V).set;
 }
 
 pub fn Map(K: type, V: type).clear(self: ^Map(K, V)) -> void {

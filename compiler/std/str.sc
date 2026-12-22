@@ -175,7 +175,7 @@ pub fn string_fmt(a: lifetime, self: &String, f: ^fmt.Formatter(a)) -> Result(vo
 }
 
 satisfy fmt.Format(String) {
-    const format = string_fmt;
+    const fmt = String.fmt;
 }
 
 pub fn string_hash(H: type, self: &String, h: ^H) -> void where hash.Hasher(H) {
@@ -219,6 +219,10 @@ pub fn String.format(T: type, v: &T) -> String where fmt.Format(T) {
     var fm = fmt.Formatter.new(^s);
     const _ = fm.put(v);
     return s;
+}
+
+pub fn String.fmt(a: lifetime, self: &String, f: ^fmt.Formatter(a)) -> Result(void, fmt.FmtErr) {
+    return f.pad(self.as_str());
 }
 
 // ---- CString & CStr ----
@@ -377,6 +381,17 @@ pub fn String.to_cstring(self: &String) -> Result(CString, NulErr) {
     return CString.from_bytes(self.as_bytes());
 }
 
+pub comptime fn cstr(s: str) -> CStr(static);
+
+// Expansion target of the `cstr` intrinsic: the compiler builds a fresh
+// string literal with a trailing NUL and splices a call to this helper.
+pub fn cstr_lit(s: str(static)) -> CStr(static) {
+    unsafe {
+        const b: slice(static, u8) = sc_slice_from_raw_u8(raw_ptr(s) as ptr const u8, s.len + 1);
+        return CStr { bytes: b };
+    }
+}
+
 pub unsafe fn CStr.from_ptr(a: lifetime, p: ptr const c_char) -> CStr(a) {
     unsafe {
         const n: usize = strlen(p);
@@ -423,6 +438,16 @@ pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> str(a) {
 
 pub fn CStr(a: lifetime).as_utf8(self: CStr(a)) -> Result(str(a), utf8.Utf8Err) {
     return utf8.validate(self.as_bytes());
+}
+
+pub fn CStr(a: lifetime).to_string(self: CStr(a)) -> String {
+    var out: String = String.with_capacity(self.len());
+    var i: usize = 0;
+    while i < self.len() {
+        out.push_byte(self.bytes[i]);
+        i = i + 1;
+    }
+    return out;
 }
 
 // ---- str slice helpers ----

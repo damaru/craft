@@ -337,11 +337,11 @@ fn test_wave5() -> i32 {
     }
 
     // 3. net: TcpStream.split ReadHalf / WriteHalf on loopback
-    match net.TcpListener.bind("127.0.0.1", 0) {
+    match net.TcpListener.bind(net.SocketAddr.v4(net.Ipv4Addr.localhost(), 0)) {
         Err(_) => { return 102; }
         Ok(lst) => {
             const addr = lst.local_addr() or else (_) { return 103; };
-            var cli_s = net.TcpStream.connect("127.0.0.1", addr.port) or else (_) { return 104; };
+            var cli_s = net.TcpStream.connect(net.SocketAddr.v4(net.Ipv4Addr.localhost(), addr.port)) or else (_) { return 104; };
             const acc = lst.accept() or else (_) { return 105; };
             var srv_s = acc.0;
             const halves = cli_s.split();

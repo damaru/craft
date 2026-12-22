@@ -41,7 +41,7 @@ fn run(c: mut(net.TcpStream), s: mut(net.TcpStream), port: u16) -> i32 {
 }
 
 fn main() -> i32 {
-    var l: net.TcpListener = net.TcpListener.bind("127.0.0.1", 0) or else (e) { const _ = e; return 30; };
+    var l: net.TcpListener = net.TcpListener.bind(net.SocketAddr.v4(net.Ipv4Addr.localhost(), 0)) or else (e) { const _ = e; return 30; };
     const la: net.SocketAddr = l.local_addr() or else (e) { const _ = e; return 31; };
     const port: u16 = la.port;
     if port == 0 || l.handle() < 0 { return 32; }
@@ -49,7 +49,7 @@ fn main() -> i32 {
     const none: Option((net.TcpStream, net.SocketAddr)) = l.accept_timeout(0) or else (e) { const _ = e; return 33; };
     match none { Option.Some(_) => { return 34; } Option.None => { } }
 
-    var c: net.TcpStream = net.TcpStream.connect("127.0.0.1", port) or else (e) { const _ = e; return 35; };
+    var c: net.TcpStream = net.TcpStream.connect(net.SocketAddr.v4(net.Ipv4Addr.localhost(), port)) or else (e) { const _ = e; return 35; };
     const some: Option((net.TcpStream, net.SocketAddr)) = l.accept_timeout(100) or else (e) { const _ = e; return 36; };
     match some {
         Option.Some(p) => { var s = p.0; return run(^c, ^s, port); }

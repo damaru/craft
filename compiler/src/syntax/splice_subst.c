@@ -70,6 +70,14 @@ static const Node *subst_node(Ast *ast, const Node *n, OriginId org, Sub *s) {
        name and marks the binder as caller source (Q152). */
     if (c->kind == NK_PARAM && c->e && c->e->kind == NK_IDENT)
         c->name = c->e->name;
+    /* `var $name` / `const $name`: the binder node carries the splice in
+       `e`; after substitution it holds the bound identifier. */
+    if (c->kind == NK_PAT_BIND && c->e &&
+        (c->e->kind == NK_IDENT || c->e->kind == NK_PAT_BIND)) {
+        c->name = c->e->name;
+        c->span = c->e->span;
+        c->org = c->e->org;
+    }
     if (n->toks.n) {
         Token *v = arena_alloc(ast->arena, n->toks.n * sizeof *v);
         memcpy(v, n->toks.v, n->toks.n * sizeof *v);

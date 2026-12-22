@@ -4,6 +4,10 @@
 #include <string.h>
 
 #include "base/codes.h"
+#include <stdio.h>
+
+#include "caps/caps.h"
+#include "driver/target.h"
 #include "dyn_check.h"
 #include "sema/hir_core.h"
 #include "sema/prelude.h"
@@ -458,6 +462,32 @@ static const Type *str_associated(Tc *tc, HirExpr *e, HirDef *head, Sym name) {
     return e->ty = ty_str(tc->tctx, region_elided(tc->tctx));
 }
 
+static HirDef *ctor_associated(Tc *tc, HirDef *head, Sym name) {
+    uint32_t mi, i;
+
+    if (!tc || !head || head->kind != DK_CTOR || !tc->sema)
+        return NULL;
+    for (mi = 0; mi < tc->sema->nmods; mi++) {
+        Module *mod = tc->sema->mods[mi];
+        HirUnit *u;
+
+        if (!mod || !mod->provided || !mod->unit)
+            continue;
+        u = mod->unit;
+        for (i = 0; i < u->items.n; i++) {
+            HirDef *d = u->items.v[i];
+
+            if (!d || d->kind != DK_METHOD || d->name != name)
+                continue;
+            if (d->ast && d->ast->kind == NK_FN && d->ast->a &&
+                d->ast->a->kind == NK_TYPE_HEAD &&
+                d->ast->a->name == head->name)
+                return d;
+        }
+    }
+    return NULL;
+}
+
 /* ---- the call ---- */
 
 static const Type *type_of_head(Tc *tc, HirDef *d) {
@@ -533,8 +563,10 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
        `T(args).m(x)` (spec/language.md §6.7, spec/examples/map.sc): resolve
        on the type, no receiver adjustment.  The parser reads `T(args)` as a
        call of the type head, so the base is an HX_CALL type expression. */
-    if (tc_is_type_expr(base) && !(callee->kind == HX_QUAL && callee->def &&
-                                callee->def->kind == DK_METHOD)) {
+    if (tc_is_type_expr(base) &&
+        (!(callee->kind == HX_QUAL && callee->def &&
+           callee->def->kind == DK_METHOD) ||
+         (base->def && base->def->kind == DK_CTOR))) {
         bool app = base->kind == HX_CALL || base->kind == HX_TYPE;
         HirDef *head = (base->kind == HX_CALL || base->kind == HX_TYPE)
                            ? (base->a ? (base->a->kind == HX_DEF || base->a->kind == HX_QUAL
@@ -549,6 +581,23 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
         if (r) {
             base->ty = tt ? tt : ty_err(tc->tctx);
             return r;
+        }
+        if (head && head->kind == DK_CTOR) {
+            HirDef *m = ctor_associated(tc, head, callee->name);
+
+            if (m) {
+                char qname[128];
+                const char *hn = sym_name(tc, head->name);
+                const char *mn = sym_name(tc, callee->name);
+                const TargetCfg *cfg = tc->sema ? tc->sema->opts.tcfg : NULL;
+
+                snprintf(qname, sizeof qname, "%s.%s", hn ? hn : "?", mn ? mn : "?");
+                rewrite(tc, e, m, NULL);
+                if (cfg && !target_cap(cfg, "HAS_GC"))
+                    capmsg_e214(tc->diags, e->pos, qname,
+                                CAPB(CAP_GC), cfg);
+                return check_call(tc, e, ex);
+            }
         }
         if (!tt || has_err(tt))
             return NULL;

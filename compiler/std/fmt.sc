@@ -153,7 +153,7 @@ pub struct Formatter(a: lifetime) {
 }
 
 pub requirement Format(T: type) {
-    fn format(a: lifetime, self: &T, f: ^Formatter(a)) -> Result(void, FmtErr);
+    fn fmt(a: lifetime, self: &T, f: ^Formatter(a)) -> Result(void, FmtErr);
 }
 
 pub fn Formatter(a: lifetime).new(W: type, w: mut(a, W)) -> Formatter(a) where rw.Writer(W) {
@@ -323,13 +323,13 @@ pub fn Formatter(a: lifetime).pad_number(self: ^Formatter(a), sign: str, prefix:
 }
 
 pub fn Formatter(a: lifetime).put(T: type, self: ^Formatter(a), v: &T) -> Result(void, FmtErr) where Format(T) {
-    return v.format(self);
+    return v.fmt(self);
 }
 
 pub fn Formatter(a: lifetime).put_with(T: type, self: ^Formatter(a), v: &T, spec: FmtSpec) -> Result(void, FmtErr) where Format(T) {
     const saved: FmtSpec = self.cur_spec;
     self.cur_spec = spec;
-    const res: Result(void, FmtErr) = v.format(^(*self));
+    const res: Result(void, FmtErr) = v.fmt(^(*self));
     self.cur_spec = saved;
     return res;
 }
@@ -392,7 +392,7 @@ pub fn fmt_bool(a: lifetime, self: &bool, f: ^Formatter(a)) -> Result(void, FmtE
     if *self { return f.pad("true"); }
     return f.pad("false");
 }
-satisfy Format(bool) { const format = fmt_bool; }
+satisfy Format(bool) { const fmt = fmt_bool; }
 
 pub fn fmt_char(a: lifetime, self: &char, f: ^Formatter(a)) -> Result(void, FmtErr) {
     const cp: u32 = *self as u32;
@@ -419,7 +419,7 @@ pub fn fmt_char(a: lifetime, self: &char, f: ^Formatter(a)) -> Result(void, FmtE
     }
     return f.pad(str.from_bytes(b[0..n]));
 }
-satisfy Format(char) { const format = fmt_char; }
+satisfy Format(char) { const fmt = fmt_char; }
 
 pub fn fmt_u8(a: lifetime, self: &u8, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_u64_inner(*self as u64, false, f); }
 pub fn fmt_u16(a: lifetime, self: &u16, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_u64_inner(*self as u64, false, f); }
@@ -427,11 +427,11 @@ pub fn fmt_u32(a: lifetime, self: &u32, f: ^Formatter(a)) -> Result(void, FmtErr
 pub fn fmt_u64(a: lifetime, self: &u64, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_u64_inner(*self, false, f); }
 pub fn fmt_usize(a: lifetime, self: &usize, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_u64_inner(*self as u64, false, f); }
 
-satisfy Format(u8) { const format = fmt_u8; }
-satisfy Format(u16) { const format = fmt_u16; }
-satisfy Format(u32) { const format = fmt_u32; }
-satisfy Format(u64) { const format = fmt_u64; }
-satisfy Format(usize) { const format = fmt_usize; }
+satisfy Format(u8) { const fmt = fmt_u8; }
+satisfy Format(u16) { const fmt = fmt_u16; }
+satisfy Format(u32) { const fmt = fmt_u32; }
+satisfy Format(u64) { const fmt = fmt_u64; }
+satisfy Format(usize) { const fmt = fmt_usize; }
 
 pub fn fmt_i8(a: lifetime, self: &i8, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_i64_inner(*self as i64, f); }
 pub fn fmt_i16(a: lifetime, self: &i16, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_i64_inner(*self as i64, f); }
@@ -439,16 +439,16 @@ pub fn fmt_i32(a: lifetime, self: &i32, f: ^Formatter(a)) -> Result(void, FmtErr
 pub fn fmt_i64(a: lifetime, self: &i64, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_i64_inner(*self, f); }
 pub fn fmt_isize(a: lifetime, self: &isize, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_i64_inner(*self as i64, f); }
 
-satisfy Format(i8) { const format = fmt_i8; }
-satisfy Format(i16) { const format = fmt_i16; }
-satisfy Format(i32) { const format = fmt_i32; }
-satisfy Format(i64) { const format = fmt_i64; }
-satisfy Format(isize) { const format = fmt_isize; }
+satisfy Format(i8) { const fmt = fmt_i8; }
+satisfy Format(i16) { const fmt = fmt_i16; }
+satisfy Format(i32) { const fmt = fmt_i32; }
+satisfy Format(i64) { const fmt = fmt_i64; }
+satisfy Format(isize) { const fmt = fmt_isize; }
 
 pub fn fmt_str(a: lifetime, b: lifetime, self: &str(b), f: ^Formatter(a)) -> Result(void, FmtErr) {
     return f.pad(*self);
 }
-satisfy(b: lifetime) Format(str(b)) { const format = fmt_str; }
+satisfy(b: lifetime) Format(str(b)) { const fmt = fmt_str; }
 
 pub fn fmt_f64(a: lifetime, self: &f64, f: ^Formatter(a)) -> Result(void, FmtErr) {
     const v: f64 = *self;
@@ -497,13 +497,13 @@ pub fn fmt_f64(a: lifetime, self: &f64, f: ^Formatter(a)) -> Result(void, FmtErr
     }
     return f.pad(str.from_bytes(buf[pos..32]));
 }
-satisfy Format(f64) { const format = fmt_f64; }
+satisfy Format(f64) { const fmt = fmt_f64; }
 
 pub fn fmt_f32(a: lifetime, self: &f32, f: ^Formatter(a)) -> Result(void, FmtErr) {
     const d: f64 = *self as f64;
     return fmt_f64(&d, f);
 }
-satisfy Format(f32) { const format = fmt_f32; }
+satisfy Format(f32) { const fmt = fmt_f32; }
 
 // ---- Top-level formatting entry points ----
 

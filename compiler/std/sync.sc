@@ -87,7 +87,7 @@ satisfy error.Error(RecvErr) {
 
 pub struct Mutex(T: type) {
     lock_buf: [12]u64,
-    value: T,
+    value: Option(T),
 }
 
 pub struct MutexGuard(a: lifetime, T: type) {
@@ -96,7 +96,7 @@ pub struct MutexGuard(a: lifetime, T: type) {
 
 pub fn Mutex(T: type).new(val: T) -> Mutex(T) {
     var b: [12]u64;
-    return Mutex { lock_buf: b, value: val };
+    return Mutex { lock_buf: b, value: Some(val) };
 }
 
 pub fn Mutex(T: type).lock(a: lifetime, self: ref(a, Mutex(T))) -> Result(MutexGuard(a, T), Cancelled) {
@@ -122,7 +122,19 @@ pub fn Mutex(T: type).try_lock(a: lifetime, self: ref(a, Mutex(T))) -> Option(Mu
 }
 
 pub fn Mutex(T: type).inner_mut(a: lifetime, self: mut(a, Mutex(T))) -> mut(a, T) {
-    return ^self.value;
+    match ^self.value {
+        Option.Some(v) => { return v; }
+        Option.None => { trap("Mutex.inner_mut: no value"); }
+    }
+}
+
+pub fn Mutex(T: type).into_inner(self: Mutex(T)) -> T {
+    var m: Mutex(T) = self;
+    const opt: Option(T) = take(^m.value);
+    match opt {
+        Option.Some(v) => { return v; }
+        Option.None => { trap("Mutex.into_inner: no value"); }
+    }
 }
 
 pub fn mutex_drop(T: type, self: ^Mutex(T)) -> void {
@@ -138,13 +150,21 @@ pub fn mutex_guard_drop(a: lifetime, T: type, self: ^MutexGuard(a, T)) -> void {
 satisfy(a: lifetime, T: type) Drop(MutexGuard(a, T)) { const drop = mutex_guard_drop; }
 
 pub fn MutexGuard(a: lifetime, T: type).deref(b: lifetime, g: ref(b, MutexGuard(a, T))) -> ref(b, T) {
-    return &g.m.value;
+    match &g.m.value {
+        Option.Some(v) => { return v; }
+        Option.None => { trap("MutexGuard.deref: no value"); }
+    }
 }
 
 pub fn MutexGuard(a: lifetime, T: type).deref_mut(b: lifetime, g: mut(b, MutexGuard(a, T))) -> mut(b, T) {
-    unsafe {
-        const p: ptr T = ((&g.m.value as ptr const T) as ptr T);
-        return ^*p;
+    match &g.m.value {
+        Option.Some(v) => {
+            unsafe {
+                const p: ptr T = (v as ptr const T) as ptr T;
+                return ^*p;
+            }
+        }
+        Option.None => { trap("MutexGuard.deref_mut: no value"); }
     }
 }
 
@@ -162,7 +182,7 @@ unsafe satisfy(T: type) Sync(Mutex(T)) where Send(T) {}
 
 pub struct RwLock(T: type) {
     lock_buf: [24]u64,
-    value: T,
+    value: Option(T),
 }
 
 pub struct ReadGuard(a: lifetime, T: type) {
@@ -175,7 +195,7 @@ pub struct WriteGuard(a: lifetime, T: type) {
 
 pub fn RwLock(T: type).new(val: T) -> RwLock(T) {
     var b: [24]u64;
-    return RwLock { lock_buf: b, value: val };
+    return RwLock { lock_buf: b, value: Some(val) };
 }
 
 pub fn RwLock(T: type).read(a: lifetime, self: ref(a, RwLock(T))) -> Result(ReadGuard(a, T), Cancelled) {
@@ -224,6 +244,15 @@ pub fn RwLock(T: type).try_write(a: lifetime, self: ref(a, RwLock(T))) -> Option
     return None;
 }
 
+pub fn RwLock(T: type).into_inner(self: RwLock(T)) -> T {
+    var l: RwLock(T) = self;
+    const opt: Option(T) = take(^l.value);
+    match opt {
+        Option.Some(v) => { return v; }
+        Option.None => { trap("RwLock.into_inner: no value"); }
+    }
+}
+
 pub fn rwlock_drop(T: type, self: ^RwLock(T)) -> void {
     unsafe { sc_rwlock_destroy((&self.lock_buf as ptr const [24]u64) as ptr sc_rwlock_t); }
 }
@@ -242,17 +271,28 @@ satisfy(a: lifetime, T: type) Drop(ReadGuard(a, T)) { const drop = read_guard_dr
 satisfy(a: lifetime, T: type) Drop(WriteGuard(a, T)) { const drop = write_guard_drop; }
 
 pub fn ReadGuard(a: lifetime, T: type).deref(b: lifetime, g: ref(b, ReadGuard(a, T))) -> ref(b, T) {
-    return &g.l.value;
+    match &g.l.value {
+        Option.Some(v) => { return v; }
+        Option.None => { trap("ReadGuard.deref: no value"); }
+    }
 }
 
 pub fn WriteGuard(a: lifetime, T: type).deref(b: lifetime, g: ref(b, WriteGuard(a, T))) -> ref(b, T) {
-    return &g.l.value;
+    match &g.l.value {
+        Option.Some(v) => { return v; }
+        Option.None => { trap("WriteGuard.deref: no value"); }
+    }
 }
 
 pub fn WriteGuard(a: lifetime, T: type).deref_mut(b: lifetime, g: mut(b, WriteGuard(a, T))) -> mut(b, T) {
-    unsafe {
-        const p: ptr T = ((&g.l.value as ptr const T) as ptr T);
-        return ^*p;
+    match &g.l.value {
+        Option.Some(v) => {
+            unsafe {
+                const p: ptr T = (v as ptr const T) as ptr T;
+                return ^*p;
+            }
+        }
+        Option.None => { trap("WriteGuard.deref_mut: no value"); }
     }
 }
 

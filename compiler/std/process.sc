@@ -58,13 +58,22 @@ fn stdio_code(s: Stdio) -> i32 {
 }
 
 pub struct ExitStatus {
-    pub code: i32,
-    pub signal: i32,
+    raw: i32,
+    signaled: bool,
 }
 
-// TODO(M7-RULES): ensures(r == (self.code == 0 && self.signal == 0)) by proof.
 pub fn ExitStatus.success(self: ExitStatus) -> bool {
-    return self.code == 0 && self.signal == 0;
+    return !self.signaled && self.raw == 0;
+}
+
+pub fn ExitStatus.code(self: ExitStatus) -> Option(i32) {
+    if self.signaled { return None; }
+    return Some(self.raw);
+}
+
+pub fn ExitStatus.signal(self: ExitStatus) -> Option(i32) {
+    if self.signaled { return Some(self.raw); }
+    return None;
 }
 
 pub struct Output {
@@ -169,9 +178,24 @@ pub struct Child {
 
 fn make_exit_status(raw: i32, signaled: i32) -> ExitStatus {
     if signaled != 0 {
-        return ExitStatus { code: 0, signal: raw };
+        return ExitStatus { raw: raw, signaled: true };
     }
-    return ExitStatus { code: raw, signal: 0 };
+    return ExitStatus { raw: raw, signaled: false };
+}
+
+pub unsafe fn Child.from_raw(pid: u32) -> Child {
+    var buf: [8]u64;
+    var i: usize = 0;
+    while i < 8 { buf[i] = 0; i = i + 1; }
+    buf[0] = pid as u64;
+    return Child {
+        child_buf: buf,
+        has_child: true,
+        id_v: pid,
+        stdin: None,
+        stdout: None,
+        stderr: None,
+    };
 }
 
 pub fn Child.wait(self: ^Child) -> Result(ExitStatus, rw.IoErr) {
@@ -556,6 +580,6 @@ pub fn shell(cmd: str) -> Result(ExitStatus, rw.IoErr) {
         const rc: c_int = sc_proc_system(raw_ptr(cmd) as ptr const u8, cmd.len, ^raw as ptr i32);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
-    if raw >= 0 { return Ok(ExitStatus { code: raw, signal: 0 }); }
-    return Ok(ExitStatus { code: 0, signal: -raw });
+    if raw >= 0 { return Ok(ExitStatus { raw: raw, signaled: false }); }
+    return Ok(ExitStatus { raw: -raw, signaled: true });
 }

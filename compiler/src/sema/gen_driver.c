@@ -412,6 +412,8 @@ uint32_t gen_prepare_unit(GenCtx *g, Unit u) {
     prepare_one(g, u, &errs);
     if (gen_hooks_install(g))
         (void)sat_host_install(g);
+    for (i = 0; i < g->nprepared; i++)
+        gen_resolve_typeof_unit(g, g->prepared_units[i]);
     return errs;
 }
 

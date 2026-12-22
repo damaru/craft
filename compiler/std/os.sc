@@ -43,6 +43,8 @@ extern "C" {
     fn sc_sig_raise(sig: i32) -> c_int;
     fn sc_os_entropy(buf: ptr u8, len: usize) -> c_int;
     fn sc_slice_from_raw_u8(p: ptr const u8, len: usize) -> slice(static, u8);
+    fn sc_sig_raw_install(sig: i32, handler: (c_int) -> void, prev: ptr ptr void) -> c_int;
+    fn sc_sig_raw_restore(sig: i32, prev: ptr void) -> c_int;
 }
 
 // ---- Process arguments ----
@@ -50,12 +52,23 @@ extern "C" {
 pub struct Args {
     pos: usize,
     n: usize,
+    raw: ptr const ptr u8,
 }
 
 pub fn args() -> Args {
     var count: usize = 0;
     unsafe { count = sc_os_argc(); }
-    return Args { pos: 0, n: count };
+    return Args { pos: 0, n: count, raw: null };
+}
+
+pub unsafe fn args_from_raw(a: lifetime, argc: i32, argv: slice(a, ptr u8)) -> Args {
+    if argc <= 0 { return Args { pos: 0, n: 0, raw: null }; }
+    const want: usize = argc as usize;
+    const n: usize = if want > argv.len { argv.len } else { want };
+    unsafe {
+        const p: ptr const ptr u8 = raw_ptr(argv) as ptr const ptr u8;
+        return Args { pos: 0, n: n, raw: p };
+    }
 }
 
 pub fn Args.len(self: Args) -> usize {
@@ -64,6 +77,14 @@ pub fn Args.len(self: Args) -> usize {
 
 pub fn Args.get(self: Args, i: usize) -> Option(str(static)) {
     if i >= self.n { return None; }
+    if self.raw != null {
+        unsafe {
+            const p: ptr const u8 = self.raw[i];
+            if p == (0 as ptr const u8) { return None; }
+            const cs: text.CStr(static) = text.CStr.from_ptr(p as ptr const c_char);
+            return Some(cs.as_str());
+        }
+    }
     var p: ptr u8;
     var n: usize = 0;
     unsafe {
@@ -73,7 +94,6 @@ pub fn Args.get(self: Args, i: usize) -> Option(str(static)) {
         return Some(str.from_bytes(sl));
     }
 }
-
 pub fn Args.next(self: ^Args) -> Option(str(static)) {
     if self.pos >= self.n { return None; }
     const idx: usize = self.pos;
@@ -332,6 +352,9 @@ fn sig_code(s: Signal) -> i32 {
     }
 }
 
+
+unsafe satisfy Send(Args) {}
+unsafe satisfy Sync(Args) {}
 fn sig_from_code(c: i32) -> Option(Signal) {
     if c == 0 { return Some(Signal.Interrupt); }
     if c == 1 { return Some(Signal.Terminate); }
@@ -352,6 +375,23 @@ pub struct SignalSet {
 pub struct RawPrev {
     pub disp: ptr void,
     pub sig: Signal,
+}
+
+pub unsafe fn raw_install(s: Signal, handler: (c_int) -> void) -> Result(RawPrev, rw.IoErr) {
+    var prev: ptr void = null;
+    unsafe {
+        const rc: c_int = sc_sig_raw_install(sig_code(s), handler, ^prev as ptr ptr void);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok(RawPrev { disp: prev, sig: s });
+}
+
+pub unsafe fn raw_restore(prev: RawPrev) -> Result(void, rw.IoErr) {
+    unsafe {
+        const rc: c_int = sc_sig_raw_restore(sig_code(prev.sig), prev.disp);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok();
 }
 
 // TODO(M7-RULES): SignalSet.empty().is_empty() == true;

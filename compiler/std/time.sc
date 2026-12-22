@@ -188,6 +188,17 @@ pub fn SystemTime.now() -> SystemTime {
     return SystemTime { secs: secs, nanos: nanos };
 }
 
+pub fn wall_resolution() -> Duration {
+    var secs: i64 = 0;
+    var nanos: u32 = 0;
+    var res_ns: u32 = 0;
+    unsafe {
+        const rc: c_int = sc_time_wall(^secs as ptr i64, ^nanos as ptr u32, ^res_ns as ptr u32);
+        if rc != 0 || res_ns == 0 { return MAX; }
+        return Duration.from_nanos(res_ns as u64);
+    }
+}
+
 pub fn cpu_time() -> Duration {
     const CLOCKS_PER_SEC: c_long = 1000000;
     unsafe {
@@ -382,11 +393,12 @@ pub fn Instant.checked_sub(self: Instant, d: Duration) -> Option(Instant) {
     return Some(Instant { ns: self.ns - sub_ns });
 }
 
-fn is_leap_year(y: i32) -> bool {
+pub fn is_leap_year(y: i32) -> bool {
     return (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
 }
 
-fn days_in_month(y: i32, m: u8) -> u8 {
+pub fn days_in_month(y: i32, m: u8) -> u8 {
+    if m < 1 || m > 12 { trap("days_in_month: month out of range"); }
     if m == 2 { return if is_leap_year(y) { 29 } else { 28 }; }
     if m == 4 || m == 6 || m == 9 || m == 11 { return 30; }
     return 31;

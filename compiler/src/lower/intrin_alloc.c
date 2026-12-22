@@ -249,3 +249,154 @@ void intrin_alloc_unbox(Emit *e, const SirCall *c, const char *dst) {
     em_printf(e, "%s = %s;", dst, tmp);
     em_printf(e, "}");
 }
+
+static const char *gc_ptr_decl(Emit *e, const Type *elem, char *name) {
+    const Type *gcty;
+
+    if (!e || !e->tc || !elem || !name)
+        return NULL;
+    gcty = ty_gc(e->tc, elem);
+    return gcty ? ctype_of_decl(e->cw, gcty, name) : NULL;
+}
+
+void intrin_gc_new(Emit *e, const SirCall *c, const char *dst) {
+    const Type *elem;
+    const SirOperand *arg;
+    const char *val, *decl;
+    char tmp[32];
+    uint32_t n;
+
+    if (!e || !e->cw || !c || !dst) {
+        alloc_fail(e);
+        return;
+    }
+    arg = lv_call_nargs(c) > 0 ? lv_call_arg(c, 0) : NULL;
+    val = arg ? emit_operand_text(e, arg) : NULL;
+    elem = alloc_elem_ty(e, c, false);
+    if (!val || !elem) {
+        alloc_fail(e);
+        return;
+    }
+    n = e->ntmp++;
+    snprintf(tmp, sizeof tmp, "sc_gc%u", n);
+    decl = gc_ptr_decl(e, elem, tmp);
+    if (!decl) {
+        alloc_fail(e);
+        return;
+    }
+    sumry_note_cap(e, CAP_GC);
+    cw_include(e->cw, "safec_gc.h", false);
+    em_printf(e, "{");
+    em_printf(e, "%s = sc_gc_alloc(sizeof(*%s));", decl, tmp);
+    em_printf(e, "*%s = %s;", tmp, val);
+    em_printf(e, "%s = %s;", dst, tmp);
+    em_printf(e, "}");
+}
+
+void intrin_gc_zeroed(Emit *e, const SirCall *c, const char *dst) {
+    const Type *elem;
+    const char *decl;
+    char tmp[32];
+    uint32_t n;
+
+    if (!e || !e->cw || !c || !dst) {
+        alloc_fail(e);
+        return;
+    }
+    elem = alloc_elem_ty(e, c, false);
+    if (!elem) {
+        alloc_fail(e);
+        return;
+    }
+    n = e->ntmp++;
+    snprintf(tmp, sizeof tmp, "sc_gc%u", n);
+    decl = gc_ptr_decl(e, elem, tmp);
+    if (!decl) {
+        alloc_fail(e);
+        return;
+    }
+    sumry_note_cap(e, CAP_GC);
+    cw_include(e->cw, "safec_gc.h", false);
+    em_printf(e, "{");
+    em_printf(e, "%s = sc_gc_alloc(sizeof(*%s));", decl, tmp);
+    em_printf(e, "%s = %s;", dst, tmp);
+    em_printf(e, "}");
+}
+
+void intrin_gc_try_new(Emit *e, const SirCall *c, const char *dst) {
+    const Type *elem;
+    const SirOperand *arg;
+    const char *val, *decl;
+    char tmp[32];
+    uint32_t n;
+
+    if (!e || !e->cw || !c || !dst) {
+        alloc_fail(e);
+        return;
+    }
+    arg = lv_call_nargs(c) > 0 ? lv_call_arg(c, 0) : NULL;
+    val = arg ? emit_operand_text(e, arg) : NULL;
+    elem = alloc_elem_ty(e, c, false);
+    if (!val || !elem) {
+        alloc_fail(e);
+        return;
+    }
+    n = e->ntmp++;
+    snprintf(tmp, sizeof tmp, "sc_gc%u", n);
+    decl = gc_ptr_decl(e, elem, tmp);
+    if (!decl) {
+        alloc_fail(e);
+        return;
+    }
+    sumry_note_cap(e, CAP_GC);
+    cw_include(e->cw, "safec_gc.h", false);
+    em_printf(e, "{");
+    em_printf(e, "%s = sc_gc_try_alloc(sizeof(*%s));", decl, tmp);
+    em_printf(e, "if (%s == 0) { %s.tag = (uint8_t)1; "
+                 "%s.payload.Err = %s; }",
+              tmp, dst, dst, val);
+    em_printf(e, "else { *%s = %s; %s.tag = (uint8_t)0; "
+                 "%s.payload.Ok = %s; }",
+              tmp, val, dst, dst, tmp);
+    em_printf(e, "}");
+}
+
+void intrin_gc_from_box(Emit *e, const SirCall *c, const char *dst) {
+    const Type *elem, *own_ty;
+    const SirOperand *arg;
+    const char *ptr, *decl, *indecl;
+    char tmp[32], itmp[32];
+    uint32_t n;
+
+    if (!e || !e->cw || !c || !dst) {
+        alloc_fail(e);
+        return;
+    }
+    arg = lv_call_nargs(c) > 0 ? lv_call_arg(c, 0) : NULL;
+    ptr = arg ? emit_operand_text(e, arg) : NULL;
+    elem = alloc_elem_ty(e, c, true);
+    if (!ptr || !elem) {
+        alloc_fail(e);
+        return;
+    }
+    n = e->ntmp++;
+    snprintf(tmp, sizeof tmp, "sc_gc%u", n);
+    snprintf(itmp, sizeof itmp, "sc_in%u", n);
+    decl = gc_ptr_decl(e, elem, tmp);
+    own_ty = e->tc ? ty_own(e->tc, elem) : NULL;
+    indecl = own_ty ? ctype_of_decl(e->cw, own_ty, itmp) : NULL;
+    if (!decl || !indecl) {
+        alloc_fail(e);
+        return;
+    }
+    sumry_note_cap(e, CAP_GC);
+    cw_include(e->cw, "safec_gc.h", false);
+    cw_include(e->cw, "stdlib.h", true);
+    em_printf(e, "{");
+    em_printf(e, "%s = %s;", indecl, ptr);
+    em_printf(e, "%s = sc_gc_alloc(sizeof(*%s));", decl, tmp);
+    em_printf(e, "*%s = *%s;", tmp, itmp);
+    em_printf(e, "free((void *)%s);", itmp);
+    em_printf(e, "%s = %s;", dst, tmp);
+    em_printf(e, "}");
+}

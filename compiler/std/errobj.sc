@@ -59,7 +59,7 @@ pub fn errobj_fmt(a: lifetime, self: &ErrObj, f: ^fmt.Formatter(a)) -> Result(vo
 }
 
 satisfy fmt.Format(ErrObj) {
-    const format = errobj_fmt;
+    const fmt = errobj_fmt;
 }
 
 pub fn ErrObj.from_error(T: type, e: &T) -> own(ErrObj) where error.Error(T) {

@@ -125,11 +125,20 @@ pub struct BufReader(R: type) where rw.Reader(R) {
     buf: [4096]u8,
     pos: usize,
     filled: usize,
+    cap_v: usize,
 }
 
 pub fn BufReader(R: type).new(r: R) -> BufReader(R) where rw.Reader(R) {
     var b: [4096]u8;
-    return BufReader { inner: r, buf: b, pos: 0, filled: 0 };
+    return BufReader { inner: r, buf: b, pos: 0, filled: 0, cap_v: 4096 };
+}
+
+pub fn BufReader(R: type).with_capacity(cap: usize, r: R) -> BufReader(R) where rw.Reader(R) {
+    var c: usize = cap;
+    if c == 0 { c = 1; }
+    if c > 4096 { c = 4096; }
+    var b: [4096]u8;
+    return BufReader { inner: r, buf: b, pos: 0, filled: 0, cap_v: c };
 }
 
 pub fn BufReader(R: type).read(self: ^BufReader(R), dst: ^[]u8) -> Result(usize, rw.IoErr) where rw.Reader(R) {
@@ -137,7 +146,7 @@ pub fn BufReader(R: type).read(self: ^BufReader(R), dst: ^[]u8) -> Result(usize,
     if self.pos >= self.filled {
         self.pos = 0;
         self.filled = 0;
-        const buf_sl: ^[]u8 = ^(*self).buf[0..4096];
+        const buf_sl: ^[]u8 = ^(*self).buf[0..self.cap_v];
         match self.inner.read(buf_sl) {
             Err(e) => { return Err(e); }
             Ok(n) => { self.filled = n; }
@@ -156,57 +165,128 @@ pub fn BufReader(R: type).read(self: ^BufReader(R), dst: ^[]u8) -> Result(usize,
     return Ok(n);
 }
 
+pub fn BufReader(R: type).buffered(self: ref(BufReader(R))) -> usize where rw.Reader(R) {
+    return self.filled - self.pos;
+}
+
+pub fn BufReader(R: type).fill_buf(a: lifetime, self: mut(a, BufReader(R))) -> Result(slice(a, u8), rw.IoErr) where rw.Reader(R) {
+    if self.pos >= self.filled {
+        self.pos = 0;
+        self.filled = 0;
+        const buf_sl: ^[]u8 = ^(*self).buf[0..self.cap_v];
+        match self.inner.read(buf_sl) {
+            Err(e) => { return Err(e); }
+            Ok(n) => { self.filled = n; }
+        }
+    }
+    const s: slice(a, u8) = self.buf[self.pos..self.filled];
+    return Ok(s);
+}
+
+pub fn BufReader(R: type).consume(self: mut(BufReader(R)), n: usize) -> void where rw.Reader(R) {
+    if n > self.buffered() { trap("BufReader.consume: n exceeds buffered bytes"); }
+    self.pos = self.pos + n;
+}
+
+pub fn BufReader(R: type).read_until(self: mut(BufReader(R)), delim: u8, out: ^vec.Vec(u8)) -> Result(usize, rw.IoErr) where rw.Reader(R) {
+    var total: usize = 0;
+    var one: [1]u8;
+    while true {
+        match self.read(^one[0..1]) {
+            Ok(n) => {
+                if n == 0 { return Ok(total); }
+                const b: u8 = one[0];
+                out.push(b);
+                total = total + 1;
+                if b == delim { return Ok(total); }
+            }
+            Err(e) => {
+                if e.kind == rw.IoErrKind.Interrupted { continue; }
+                return Err(e);
+            }
+        }
+    }
+    return Ok(total);
+}
+
+pub fn BufReader(R: type).read_line(self: mut(BufReader(R)), out: ^vec.Vec(u8)) -> Result(usize, rw.IoErr) where rw.Reader(R) {
+    return self.read_until(10, out);
+}
+
+pub fn BufReader(R: type).into_inner(self: BufReader(R)) -> R where rw.Reader(R) {
+    const BufReader { inner, buf: _, pos: _, filled: _, cap_v: _ } = self;
+    return inner;
+}
+
 satisfy(R: type) rw.Reader(BufReader(R)) where rw.Reader(R) {
     const read = BufReader.read;
 }
 
 pub struct BufWriter(W: type) where rw.Writer(W) {
-    inner: W,
+    inner: Option(W),
     buf: [4096]u8,
     len_v: usize,
+    cap_v: usize,
 }
 
 pub fn BufWriter(W: type).new(w: W) -> BufWriter(W) where rw.Writer(W) {
     var b: [4096]u8;
-    return BufWriter { inner: w, buf: b, len_v: 0 };
+    return BufWriter { inner: Some(w), buf: b, len_v: 0, cap_v: 4096 };
 }
 
+pub fn BufWriter(W: type).with_capacity(cap: usize, w: W) -> BufWriter(W) where rw.Writer(W) {
+    var c: usize = cap;
+    if c == 0 { c = 1; }
+    if c > 4096 { c = 4096; }
+    var b: [4096]u8;
+    return BufWriter { inner: Some(w), buf: b, len_v: 0, cap_v: c };
+}
 pub fn BufWriter(W: type).flush(self: ^BufWriter(W)) -> Result(void, rw.IoErr) where rw.Writer(W) {
     var off: usize = 0;
     while off < self.len_v {
-        match rw.Writer.write(^(*self).inner, self.buf[off..self.len_v]) {
-            Err(e) => {
-                if e.kind == rw.IoErrKind.Interrupted { continue; }
-                if off > 0 {
-                    const rem: usize = self.len_v - off;
-                    var i: usize = 0;
-                    while i < rem {
-                        self.buf[i] = self.buf[off + i];
-                        i = i + 1;
-                    }
-                    self.len_v = rem;
-                }
-                return Err(e);
-            }
-            Ok(n) => {
-                if n == 0 {
-                    if off > 0 {
-                        const rem: usize = self.len_v - off;
-                        var i: usize = 0;
-                        while i < rem {
-                            self.buf[i] = self.buf[off + i];
-                            i = i + 1;
+        match ^self.inner {
+            Option.Some(win) => {
+                match rw.Writer.write(^win, self.buf[off..self.len_v]) {
+                    Err(e) => {
+                        if e.kind == rw.IoErrKind.Interrupted { continue; }
+                        if off > 0 {
+                            const rem: usize = self.len_v - off;
+                            var i: usize = 0;
+                            while i < rem {
+                                self.buf[i] = self.buf[off + i];
+                                i = i + 1;
+                            }
+                            self.len_v = rem;
                         }
-                        self.len_v = rem;
+                        return Err(e);
                     }
-                    return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 });
+                    Ok(n) => {
+                        if n == 0 {
+                            if off > 0 {
+                                const rem: usize = self.len_v - off;
+                                var i: usize = 0;
+                                while i < rem {
+                                    self.buf[i] = self.buf[off + i];
+                                    i = i + 1;
+                                }
+                                self.len_v = rem;
+                            }
+                            return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 });
+                        }
+                        off = off + n;
+                    }
                 }
-                off = off + n;
+            }
+            Option.None => {
+                return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 });
             }
         }
     }
     self.len_v = 0;
-    return rw.Writer.flush(^(*self).inner);
+    match ^self.inner {
+        Option.Some(win) => { return rw.Writer.flush(^win); }
+        Option.None => { return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 }); }
+    }
 }
 
 pub fn buf_writer_drop(W: type, self: ^BufWriter(W)) -> void where rw.Writer(W) {
@@ -220,11 +300,14 @@ satisfy(W: type) Drop(BufWriter(W)) where rw.Writer(W) {
 }
 
 pub fn BufWriter(W: type).write(self: ^BufWriter(W), src: []u8) -> Result(usize, rw.IoErr) where rw.Writer(W) {
-    if src.len > 4096 - self.len_v {
+    if src.len > self.cap_v - self.len_v {
         match self.flush() { Err(e) => { return Err(e); } Ok(_) => { } }
     }
-    if src.len >= 4096 {
-        return rw.Writer.write(^(*self).inner, src);
+    if src.len >= self.cap_v {
+        match ^self.inner {
+            Option.Some(win) => { return rw.Writer.write(win, src); }
+            Option.None => { return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 }); }
+        }
     }
     var i: usize = 0;
     while i < src.len {
@@ -233,6 +316,19 @@ pub fn BufWriter(W: type).write(self: ^BufWriter(W), src: []u8) -> Result(usize,
     }
     self.len_v = self.len_v + src.len;
     return Ok(src.len);
+}
+
+pub fn BufWriter(W: type).into_inner(self: BufWriter(W)) -> Result(W, rw.IoErr) where rw.Writer(W) {
+    var s: BufWriter(W) = self;
+    match s.flush() {
+        Err(e) => { return Err(e); }
+        Ok(_) => { }
+    }
+    const opt: Option(W) = take(^s.inner);
+    match opt {
+        Option.Some(w) => { return Ok(w); }
+        Option.None => { return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 }); }
+    }
 }
 
 satisfy(W: type) rw.Writer(BufWriter(W)) where rw.Writer(W) {
@@ -335,34 +431,96 @@ pub fn append_file(path: str, data: []u8) -> Result(void, rw.IoErr) {
 
 // ---- Print helpers ----
 
-pub fn println(s: str) -> void {
-    var out: Stdout = stdout();
-    unsafe { sc_stdio_lock(); }
-    const _ = rw.write_str(^out, s);
-    const _ = rw.write_str(^out, "\n");
-    unsafe { sc_stdio_unlock(); }
+// Expansion helper shared by print/println/eprint/eprintln and try_print*.
+// Each recursive step removes one `rest` argument, so the recursion is
+// structurally decreasing and ends after rest.len steps (also bounded by the
+// compiler's compile-time fuel and depth limits).
+comptime fn print_args(pn: token, first: expr, rest: ...expr) -> stmt {
+    if rest.len == 0 {
+        return quote {
+            $pn.arg(&($first));
+        };
+    }
+    return quote {
+        $pn.arg(&($first));
+        print_args($pn, $rest);
+    };
 }
 
-pub fn eprintln(s: str) -> void {
-    var err: Stderr = stderr();
-    unsafe { sc_stdio_lock(); }
-    const _ = rw.write_str(^err, s);
-    const _ = rw.write_str(^err, "\n");
-    unsafe { sc_stdio_unlock(); }
+pub comptime fn println(xs: ...expr) -> stmt {
+    const pn: token = quote { io_p };
+    if xs.len == 0 {
+        return quote {
+            {
+                var $pn = Printer.begin(false);
+                const _ = $pn.end(true);
+            }
+        };
+    }
+    return quote {
+        {
+            var $pn = Printer.begin(false);
+            print_args($pn, $xs);
+            const _ = $pn.end(true);
+        }
+    };
 }
 
-pub fn print(s: str) -> void {
-    var out: Stdout = stdout();
-    unsafe { sc_stdio_lock(); }
-    const _ = rw.write_str(^out, s);
-    unsafe { sc_stdio_unlock(); }
+pub comptime fn eprintln(xs: ...expr) -> stmt {
+    const pn: token = quote { io_p };
+    if xs.len == 0 {
+        return quote {
+            {
+                var $pn = Printer.begin(true);
+                const _ = $pn.end(true);
+            }
+        };
+    }
+    return quote {
+        {
+            var $pn = Printer.begin(true);
+            print_args($pn, $xs);
+            const _ = $pn.end(true);
+        }
+    };
 }
 
-pub fn eprint(s: str) -> void {
-    var err: Stderr = stderr();
-    unsafe { sc_stdio_lock(); }
-    const _ = rw.write_str(^err, s);
-    unsafe { sc_stdio_unlock(); }
+pub comptime fn print(xs: ...expr) -> stmt {
+    const pn: token = quote { io_p };
+    if xs.len == 0 {
+        return quote {
+            {
+                var $pn = Printer.begin(false);
+                const _ = $pn.end(false);
+            }
+        };
+    }
+    return quote {
+        {
+            var $pn = Printer.begin(false);
+            print_args($pn, $xs);
+            const _ = $pn.end(false);
+        }
+    };
+}
+
+pub comptime fn eprint(xs: ...expr) -> stmt {
+    const pn: token = quote { io_p };
+    if xs.len == 0 {
+        return quote {
+            {
+                var $pn = Printer.begin(true);
+                const _ = $pn.end(false);
+            }
+        };
+    }
+    return quote {
+        {
+            var $pn = Printer.begin(true);
+            print_args($pn, $xs);
+            const _ = $pn.end(false);
+        }
+    };
 }
 
 // ---- P2 surface: flush, read_to_end, Printer, Lines, try_print* ----
@@ -496,18 +654,42 @@ satisfy Drop(Printer) {
     const drop = Printer.drop;
 }
 
-pub fn try_print(s: str) -> Result(void, rw.IoErr) {
-    var out: Stdout = stdout();
-    return rw.write_str(^out, s);
+pub comptime fn try_print(xs: ...expr) -> expr {
+    const pn: token = quote { io_p };
+    if xs.len == 0 {
+        return quote {
+            {
+                var $pn = Printer.begin(false);
+                $pn.end(false)
+            }
+        };
+    }
+    return quote {
+        {
+            var $pn = Printer.begin(false);
+            print_args($pn, $xs);
+            $pn.end(false)
+        }
+    };
 }
 
-pub fn try_println(s: str) -> Result(void, rw.IoErr) {
-    var out: Stdout = stdout();
-    match rw.write_str(^out, s) {
-        Err(e) => { return Err(e); }
-        Ok(_) => { }
+pub comptime fn try_println(xs: ...expr) -> expr {
+    const pn: token = quote { io_p };
+    if xs.len == 0 {
+        return quote {
+            {
+                var $pn = Printer.begin(false);
+                $pn.end(true)
+            }
+        };
     }
-    return rw.write_str(^out, "\n");
+    return quote {
+        {
+            var $pn = Printer.begin(false);
+            print_args($pn, $xs);
+            $pn.end(true)
+        }
+    };
 }
 
 pub struct Lines(a: lifetime, R: type) where rw.Reader(R) {

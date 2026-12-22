@@ -1,3 +1,5 @@
+#include <stdint.h>
+#include <string.h>
 #include "ct_int.h"
 
 #include "sema/sema.h"
@@ -163,8 +165,56 @@ int ct_eval_stmt_ct(CtCtx *cx, const HirStmt *st) {
         return 1;
     switch (st->kind) {
     case HS_LET:
-        if (st->init && ct_eval_expr_want(cx, st->init, st->ty, &v))
-            return 1;
+        if (st->init) {
+            if (ct_eval_expr_want(cx, st->init, st->ty, &v))
+                return 1;
+        } else if (st->ty && st->ty->kind == HT_ARRAY && st->ty->len) {
+            /* An uninitialized array local in a comptime body: bind an array
+               of length N with placeholder elements so element assignments
+               (`stmts[i] = ...`) have a comptime place to write. */
+            const CtVal *lv = NULL;
+            CtVal *arr;
+            CtVal *elems;
+            uint64_t want;
+            uint64_t left;
+            size_t n, i;
+
+            if (ct_eval_expr_ct(cx, st->ty->len, &lv))
+                return 1;
+            if (cx->returned || cx->broke || cx->continued)
+                return 0;
+            if (!lv || lv->k != CV_INT || lv->as.i < 0) {
+                ct_trap(cx, 601, st->pos, "an array length must be a non-negative integer");
+                return 1;
+            }
+            want = (uint64_t)lv->as.i;
+            left = cx->budget ? (cx->steps < cx->budget ? cx->budget - cx->steps : 0)
+                              : 1000000u;
+            if (want > (uint64_t)(SIZE_MAX / sizeof *elems) || want > left) {
+                if (cx->budget) {
+                    cx->steps = cx->budget;
+                    (void)ct_step(cx, st->pos);
+                } else {
+                    sema_diag(cx->sema, SEV_ERROR, 600, st->pos, 0,
+                              "compile-time array local is too large (%llu elements)",
+                              (unsigned long long)want);
+                    cx->trapping = true;
+                }
+                return 1;
+            }
+            n = (size_t)want;
+            arr = ctv_new(cx, CV_ARRAY);
+            elems = arena_alloc(cx->sema->arena, (n ? n : 1) * sizeof *elems);
+            memset(elems, 0, n * sizeof *elems);
+            for (i = 0; i < n; i++) {
+                if (ct_step(cx, st->pos))
+                    return 1;
+                elems[i].k = CV_VOID;
+            }
+            arr->as.arr.v = elems;
+            arr->as.arr.n = n;
+            v = arr;
+        }
         /* The initialiser may be a block expression whose `return` ended the
          * call (`var x: i32 = { return 1; };`): bind nothing and let the
          * enclosing block see the flag. */

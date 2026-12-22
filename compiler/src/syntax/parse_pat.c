@@ -19,6 +19,20 @@ const Node *p_binder(Parser *p) {
         n->span.hi = t->hi;
         return n;
     }
+    if (t->kind == TK_SPLICE) {
+        Node *sp;
+
+        p_take(p);
+        if (!p->splices)
+            p_fail(p, E_103, t, "'$' splice outside a quote");
+        sp = p_node(p, NK_SPLICE, t);
+        sp->name = t->sym;
+        sp->span.hi = t->hi;
+        n = p_node(p, NK_PAT_BIND, t);
+        n->e = p_end(p, sp);
+        n->span.hi = t->hi;
+        return p_end(p, n);
+    }
     if (t->kind == TK_IDENT) {
         NodeBuf segs = { 0 };
         size_t nseg = 0;

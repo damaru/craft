@@ -1193,7 +1193,8 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
 
         if (ct_eval_expr_ct(cx, e->a, &a))
             return 1;
-        if (!a || (a->k != CV_ARRAY && a->k != CV_SLICE && a->k != CV_TUPLE)) {
+        if (!a || (a->k != CV_ARRAY && a->k != CV_SLICE && a->k != CV_TUPLE &&
+                   a->k != CV_STR && a->k != CV_BYTES)) {
             ct_trap(cx, 601, e->pos, "a range index needs an array or slice in compile-time code");
             return 1;
         }
@@ -1208,7 +1209,8 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
             }
             lo = lov->as.i;
         }
-        hi = (int64_t)a->as.arr.n;
+        hi = (a->k == CV_STR || a->k == CV_BYTES)
+           ? (int64_t)a->as.s.n : (int64_t)a->as.arr.n;
         if (hiv) {
             if (hiv->k != CV_INT) {
                 ct_trap(cx, 601, e->pos, "a range index bound must be an integer");
@@ -1216,11 +1218,21 @@ static int eval_expr(CtCtx *cx, const HirExpr *e, const HirTy *want, const CtVal
             }
             hi = incl ? hiv->as.i + 1 : hiv->as.i;
         }
-        if (lo < 0 || hi < lo || (size_t)hi > a->as.arr.n) {
+        if (lo < 0 || hi < lo ||
+            (size_t)hi > (a->k == CV_STR || a->k == CV_BYTES
+                          ? a->as.s.n : a->as.arr.n)) {
             ct_trap(cx, 601, e->pos, "range index %lld..%lld out of bounds (len %llu)",
                     (long long)lo, (long long)hi,
-                    (unsigned long long)a->as.arr.n);
+                    (unsigned long long)(a->k == CV_STR || a->k == CV_BYTES
+                                         ? a->as.s.n : a->as.arr.n));
             return 1;
+        }
+        if (a->k == CV_STR || a->k == CV_BYTES) {
+            r = ctv_new(cx, a->k);
+            r->as.s.p = a->as.s.p ? a->as.s.p + lo : NULL;
+            r->as.s.n = (size_t)(hi - lo);
+            *out = r;
+            return 0;
         }
         r = ctv_new(cx, CV_SLICE);
         r->as.arr.v = a->as.arr.v ? a->as.arr.v + lo : NULL;

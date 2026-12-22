@@ -195,7 +195,7 @@ static ParseCat list_cat(const Node *p, int slot, ParseCat ctx) {
     return slot == 6 && ctx == PC_TYPE ? PC_TYPE : PC_EXPR;
 }
 
-static const Node *parse_toks(Sema *s, TokSlice ts, ParseCat cat) {
+static const Node *parse_toks(Sema *s, TokSlice ts, ParseCat cat, OriginId org) {
     ParseOpts po;
     uint32_t n = ts.n;
 
@@ -204,7 +204,7 @@ static const Node *parse_toks(Sema *s, TokSlice ts, ParseCat cat) {
     if (!n)
         return NULL;
     memset(&po, 0, sizeof po);
-    return parse_tokens(s->ast, ts.v, n, cat, 0, &po);
+    return parse_tokens(s->ast, ts.v, n, cat, org, &po);
 }
 
 static const Node *parse_source(Sema *s, const char *text, ParseCat cat) {
@@ -214,7 +214,7 @@ static const Node *parse_source(Sema *s, const char *text, ParseCat cat) {
 
     if (nerr)
         return NULL;
-    return parse_toks(s, (TokSlice){ tv.v, tv.n }, cat);
+    return parse_toks(s, (TokSlice){ tv.v, tv.n }, cat, 0);
 }
 
 static const Node *literal_node(Sema *s, const CtVal *v) {
@@ -301,10 +301,20 @@ static bool bind_value(Scan *sc, Slot *sl, ParseCat want) {
         ParseCat vc = (ParseCat)v->as.tok.cat;
         const Node *n = v->as.tok.node;
 
-        if (!n) {
+        if (!n || n->kind == NK_QUOTE || n->kind == NK_TOKTREE) {
             ParseCat pc = vc && !is_seq_cat(vc) ? vc : want;
+            TokSlice ts = v->as.tok.toks;
+            uint32_t tn = ts.n;
 
-            n = parse_toks(sc->s, v->as.tok.toks, pc);
+            while (tn && ts.v[tn - 1].kind == TK_EOF)
+                tn--;
+            /* A single identifier from an untyped token is equally valid as
+               an expression and as a binder; parse it as the identifier so
+               the same node can land in both positions. */
+            if (!vc && tn == 1 && ts.v[0].kind == TK_IDENT &&
+                (want == PC_EXPR || want == PC_IDENT))
+                pc = PC_IDENT;
+            n = parse_toks(sc->s, v->as.tok.toks, pc, sc->env->org);
             if (!n) {
                 sema_diag(sc->s, SEV_ERROR, 604, v->as.tok.pos, 0,
                           "splice `$%s` has no parsed syntax", name);
@@ -494,6 +504,8 @@ static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
            one its first landing position asked for, and a second position
            must agree with that one. */
         have = val_cat(sl->val);
+        if (have == 0 && sl->node && sl->node->kind == NK_IDENT)
+            have = PC_IDENT;
         if (have == 0)
             have = sl->want;
         if (!cat_fits_cat(have, ctx)) {
@@ -574,6 +586,8 @@ static bool scan_node(Scan *sc, const Node *n, ParseCat ctx) {
         return true;
     if (n->kind == NK_SPLICE)
         return scan_splice(sc, n, ctx, -1);
+    if (n->kind == NK_PAT_BIND && n->e && n->e->kind == NK_SPLICE)
+        return scan_splice(sc, n->e, PC_IDENT, -1);
     /* `$xs[i]` on a sequence-valued binding: element I spliced as one node
        (Q167; see scan_indexed_splice). */
     if (n->kind == NK_INDEX && n->a && n->a->kind == NK_SPLICE) {

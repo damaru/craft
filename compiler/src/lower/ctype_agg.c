@@ -486,11 +486,7 @@ void cty_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
 void cty_agg_str(Cw *w) {
     if (!w)
         return;
-    if (!cw_once_shared(w, "sc_str_type"))
-        return;
-    cw_include(w, "stdint.h", true);
-    cw_include(w, "stddef.h", true);
-    cw_printf(w, CW_TYPES, "typedef struct sc_str { const uint8_t *ptr; size_t len; } sc_str;\n");
+    cw_include(w, "safec_str.h", false);
 }
 
 void cty_agg_forward(Cw *w, const Type *t, const char *tag) {

@@ -172,7 +172,7 @@ pub struct Matches {
 
 pub fn Matches.has_flag(self: &Matches, name: str) -> bool {
     const k: text.String = text.String.from_str(name);
-    match self.flags.get(&k) {
+    match self.flags.find(&k) {
         Some(v) => { return *v > 0; }
         None => { return false; }
     }
@@ -180,7 +180,7 @@ pub fn Matches.has_flag(self: &Matches, name: str) -> bool {
 
 pub fn Matches.get_opt(a: lifetime, self: ref(a, Matches), name: str) -> Option(str(a)) {
     const k: text.String = text.String.from_str(name);
-    match self.opts.get(&k) {
+    match self.opts.find(&k) {
         Some(v) => { return Some(v.as_str()); }
         None => { return None; }
     }
@@ -296,7 +296,7 @@ fn find_opt_short(self: &Cmd, ch: u8) -> Option(text.String) {
 }
 
 fn record_flag(m: ^Matches, name: text.String) -> void {
-    const prev: usize = match m.flags.get(&name) {
+    const prev: usize = match m.flags.find(&name) {
         Some(c) => *c,
         None => 0,
     };
@@ -307,7 +307,7 @@ fn record_opt(m: ^Matches, name: text.String, val: text.String) -> void {
     const name2: text.String = text.String.from_str(name.as_str());
     const val2: text.String = text.String.from_str(val.as_str());
     const _ = m.opts.insert(name, val);
-    match m.opt_vals.get_mut(&name2) {
+    match m.opt_vals.find_mut(&name2) {
         Some(vs) => { vs.push(val2); }
         None => {
             var vs: vec.Vec(text.String) = vec.Vec.new();
@@ -617,11 +617,11 @@ pub fn Matches.flag(self: &Matches, name: str) -> bool {
 
 pub fn Matches.count(self: &Matches, name: str) -> usize {
     const k: text.String = text.String.from_str(name);
-    match self.flags.get(&k) {
+    match self.flags.find(&k) {
         Some(c) => { return *c; }
         None => { }
     }
-    match self.opt_vals.get(&k) {
+    match self.opt_vals.find(&k) {
         Some(vs) => { return vs.len(); }
         None => { return 0; }
     }
@@ -634,7 +634,7 @@ pub fn Matches.value(a: lifetime, self: ref(a, Matches), name: str) -> Option(st
 pub fn Matches.values(a: lifetime, self: ref(a, Matches), name: str) -> vec.Vec(str(a)) {
     var out: vec.Vec(str(a)) = vec.Vec.new();
     const k: text.String = text.String.from_str(name);
-    match self.opt_vals.get(&k) {
+    match self.opt_vals.find(&k) {
         Some(vs) => {
             var i: usize = 0;
             const n: usize = vs.len();

@@ -9,6 +9,31 @@
 #include "ct/expand_call.h"
 #include "collect.h"
 
+
+static bool node_has_typeof(const Node *n) {
+    const Node *kids[5];
+    int i;
+
+    if (!n)
+        return false;
+    if (n->kind == NK_TY_TYPEOF)
+        return true;
+    kids[0] = n->a; kids[1] = n->b; kids[2] = n->c;
+    kids[3] = n->d; kids[4] = n->e;
+    for (i = 0; i < 5; i++)
+        if (node_has_typeof(kids[i]))
+            return true;
+    for (uint32_t k = 0; k < n->list.n; k++)
+        if (node_has_typeof(n->list.v[k]))
+            return true;
+    for (uint32_t k = 0; k < n->list2.n; k++)
+        if (node_has_typeof(n->list2.v[k]))
+            return true;
+    for (uint32_t k = 0; k < n->pragmas.n; k++)
+        if (node_has_typeof(n->pragmas.v[k]))
+            return true;
+    return false;
+}
 static HirGenerics build_generics(Sema *s, HirScope *sc, const Node *gen) {
     HirGenerics g;
     uint32_t n = 0;
@@ -115,12 +140,21 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                 if (k != DK_LPARAM && p->a)
                     pd->as.local.ty = hir_type(s, fn_scope, p->a);
             } else {
+                bool declared = false;
+
                 pd = hdef_new(s, DK_PARAM, p->name, node_pos(p), sc->unit);
                 hdef_hyg(s, pd, p);   /* Q152: a parameter from a splice */
                 pd->ast = p;
                 pd->flags |= (p->flags & NF_REST) ? DF_REST : 0;
                 pd->flags |= (p->flags & NF_VAR) ? DF_MUTABLE : 0;
                 pd->flags |= (p->flags & NF_USING) ? DF_USING : 0;
+                /* A parameter named by a `typeof` in its own type must be in
+                   scope with its type still unknown, so that self-reference
+                   reaches the E325 cycle guard instead of an unresolved name. */
+                if (p->a && node_has_typeof(p->a)) {
+                    scope_declare(fn_scope, pd);
+                    declared = true;
+                }
                 /* Refinement names (`expr`, `type`, ...) are prelude
                  * compile-time-only types; `ct_rest_cat` reads the written
                  * name for the category. */
@@ -136,7 +170,7 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
 
                     for (HirScope *q = fn_scope->parent; q && !outer; q = q->parent)
                         outer = scope_member(q, p->name);
-                    if (same && same->hyg == pd->hyg &&
+                    if (same && same != pd && same->hyg == pd->hyg &&
                         same->kind != DK_TPARAM && same->kind != DK_CPARAM) {
                         sema_diag(s, SEV_ERROR, 201, node_pos(p), 0,
                                   "'%s' is already declared here",
@@ -151,6 +185,10 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                                   "'%s' shadows an enclosing declaration",
                                   intern_str(s->in, p->name, NULL));
                     }
+                }
+                if (declared) {
+                    d->as.fn.params.v[d->as.fn.params.n++] = pd;
+                    continue;
                 }
             }
             scope_declare(fn_scope, pd);

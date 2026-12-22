@@ -59,6 +59,16 @@ pub fn NetErr.message(self: &NetErr) -> str(static) {
     }
 }
 
+pub fn NetErr.to_io(self: NetErr) -> rw.IoErr {
+    match self {
+        NetErr.AddrSyntax(_) => { return rw.IoErr { kind: rw.IoErrKind.InvalidInput, os: 0 }; }
+        NetErr.NoSuchHost => { return rw.IoErr { kind: rw.IoErrKind.NotFound, os: 0 }; }
+        NetErr.Cancelled => { return rw.IoErr { kind: rw.IoErrKind.Cancelled, os: 0 }; }
+        NetErr.ResolveTemporary => { return rw.IoErr { kind: rw.IoErrKind.Other, os: 0 }; }
+        NetErr.ResolveFailed => { return rw.IoErr { kind: rw.IoErrKind.Other, os: 0 }; }
+    }
+}
+
 pub enum Shutdown {
     Read,
     Write,
@@ -194,10 +204,11 @@ pub enum IpAddr {
 pub struct SocketAddr {
     pub ip: IpAddr,
     pub port: u16,
+    pub scope_id: u32,
 }
 
 pub fn SocketAddr.v4(ip: Ipv4Addr, port: u16) -> SocketAddr {
-    return SocketAddr { ip: IpAddr.V4(ip), port: port };
+    return SocketAddr { ip: IpAddr.V4(ip), port: port, scope_id: 0 };
 }
 
 fn raw_to_socket_addr(raw: SockAddr) -> SocketAddr {
@@ -208,9 +219,37 @@ fn raw_to_socket_addr(raw: SockAddr) -> SocketAddr {
             segs[k] = ((raw.addr[k*2] as u16) << 8) | (raw.addr[k*2+1] as u16);
             k = k + 1;
         }
-        return SocketAddr { ip: IpAddr.V6(Ipv6Addr { segs: segs }), port: raw.port };
+        return SocketAddr { ip: IpAddr.V6(Ipv6Addr { segs: segs }), port: raw.port, scope_id: raw.scope_id };
     }
-    return SocketAddr.v4(Ipv4Addr { a: raw.addr[0], b: raw.addr[1], c: raw.addr[2], d: raw.addr[3] }, raw.port);
+    return SocketAddr { ip: IpAddr.V4(Ipv4Addr { a: raw.addr[0], b: raw.addr[1], c: raw.addr[2], d: raw.addr[3] }), port: raw.port, scope_id: raw.scope_id };
+}
+
+fn to_raw_sockaddr(sa: SocketAddr) -> SockAddr {
+    var raw: SockAddr;
+    var i: usize = 0;
+    while i < 16 { raw.addr[i] = 0; i = i + 1; }
+    raw.family = 1;
+    raw.port = sa.port;
+    raw.scope_id = sa.scope_id;
+    match sa.ip {
+        IpAddr.V4(v4) => {
+            raw.addr[0] = v4.a;
+            raw.addr[1] = v4.b;
+            raw.addr[2] = v4.c;
+            raw.addr[3] = v4.d;
+        }
+        IpAddr.V6(v6) => {
+            raw.family = 2;
+            var k: usize = 0;
+            while k < 8 {
+                const seg: u16 = v6.segs[k];
+                raw.addr[k * 2] = (seg >> 8) as u8;
+                raw.addr[k * 2 + 1] = (seg & 255) as u8;
+                k = k + 1;
+            }
+        }
+    }
+    return raw;
 }
 
 fn sock_name(h: isize, peer: bool) -> Result(SocketAddr, rw.IoErr) {
@@ -251,30 +290,38 @@ fn new_tcp_stream(fd: isize) -> TcpStream {
     };
 }
 
-pub fn TcpStream.connect(host: str, port: u16) -> Result(TcpStream, rw.IoErr) {
-    var sa: SockAddr;
-    var i: usize = 0;
-    while i < 16 { sa.addr[i] = 0; i = i + 1; }
-    sa.family = 0; sa.port = 0; sa.scope_id = 0;
-    if host.len == 0 {
-        sa.family = 1;
-        sa.port = port;
-    } else {
-        var count: usize = 0;
-        unsafe {
-            const rc: c_int = sc_net_resolve(raw_ptr(host), host.len, port, ^sa as ptr SockAddr, 1, ^count as ptr usize);
-            if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
-        }
-        if count == 0 {
-            return Err(rw.IoErr { kind: rw.IoErrKind.NotFound, os: 0 });
-        }
-    }
+fn connect_with(addr: SocketAddr, timeout_ms: u64, has_timeout: c_int) -> Result(TcpStream, rw.IoErr) {
+    var sa: SockAddr = to_raw_sockaddr(addr);
     var fd: isize = -1;
     unsafe {
-        const rc: c_int = sc_net_connect(^sa as ptr SockAddr, 0, 0, ^fd as ptr isize);
+        const rc: c_int = sc_net_connect(^sa as ptr SockAddr, timeout_ms, has_timeout, ^fd as ptr isize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(new_tcp_stream(fd));
+}
+
+pub fn TcpStream.connect(addr: SocketAddr) -> Result(TcpStream, rw.IoErr) {
+    return connect_with(addr, 0, 0);
+}
+
+pub fn TcpStream.connect_timeout(addr: SocketAddr, timeout_ms: u64) -> Result(TcpStream, rw.IoErr) {
+    return connect_with(addr, timeout_ms, 1);
+}
+
+pub fn TcpStream.connect_host(host: str, port: u16) -> Result(TcpStream, rw.IoErr) {
+    const addrs = resolve(host, port) or else (e) { return Err(e.to_io()); };
+    var last: rw.IoErr = rw.IoErr { kind: rw.IoErrKind.NotFound, os: 0 };
+    var i: usize = 0;
+    const n: usize = addrs.len();
+    while i < n {
+        const a: SocketAddr = *addrs.get_ref(i);
+        match TcpStream.connect(a) {
+            Ok(s) => { return Ok(s); }
+            Err(e) => { last = e; }
+        }
+        i = i + 1;
+    }
+    return Err(last);
 }
 
 pub fn TcpStream.read(self: ^TcpStream, buf: ^[]u8) -> Result(usize, rw.IoErr) {
@@ -343,31 +390,19 @@ pub struct TcpListener {
     fd: isize,
 }
 
-pub fn TcpListener.bind(host: str, port: u16) -> Result(TcpListener, rw.IoErr) {
-    var sa: SockAddr;
-    var i: usize = 0;
-    while i < 16 { sa.addr[i] = 0; i = i + 1; }
-    sa.family = 0; sa.port = 0; sa.scope_id = 0;
-    if host.len == 0 {
-        sa.family = 1;
-        sa.port = port;
-    } else {
-        var count: usize = 0;
-        unsafe {
-            const rc: c_int = sc_net_resolve(raw_ptr(host), host.len, port, ^sa as ptr SockAddr, 1, ^count as ptr usize);
-            if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
-        }
-        if count == 0 {
-            return Err(rw.IoErr { kind: rw.IoErrKind.NotFound, os: 0 });
-        }
-    }
+pub fn TcpListener.bind(addr: SocketAddr) -> Result(TcpListener, rw.IoErr) {
+    return TcpListener.bind_backlog(addr, 128);
+}
+
+pub fn TcpListener.bind_backlog(addr: SocketAddr, backlog: u32) -> Result(TcpListener, rw.IoErr) {
+    var sa: SockAddr = to_raw_sockaddr(addr);
     var fd: isize = -1;
     var bound: SockAddr;
     var j: usize = 0;
     while j < 16 { bound.addr[j] = 0; j = j + 1; }
     bound.family = 0; bound.port = 0; bound.scope_id = 0;
     unsafe {
-        const rc: c_int = sc_net_listen(^sa as ptr SockAddr, 128, ^fd as ptr isize, ^bound as ptr SockAddr);
+        const rc: c_int = sc_net_listen(^sa as ptr SockAddr, backlog, ^fd as ptr isize, ^bound as ptr SockAddr);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(TcpListener { fd: fd });
@@ -475,24 +510,8 @@ pub struct UdpSocket {
     fd: isize,
 }
 
-pub fn UdpSocket.bind(host: str, port: u16) -> Result(UdpSocket, rw.IoErr) {
-    var sa: SockAddr;
-    var i: usize = 0;
-    while i < 16 { sa.addr[i] = 0; i = i + 1; }
-    sa.family = 0; sa.port = 0; sa.scope_id = 0;
-    if host.len == 0 {
-        sa.family = 1;
-        sa.port = port;
-    } else {
-        var count: usize = 0;
-        unsafe {
-            const rc: c_int = sc_net_resolve(raw_ptr(host), host.len, port, ^sa as ptr SockAddr, 1, ^count as ptr usize);
-            if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
-        }
-        if count == 0 {
-            return Err(rw.IoErr { kind: rw.IoErrKind.NotFound, os: 0 });
-        }
-    }
+pub fn UdpSocket.bind(addr: SocketAddr) -> Result(UdpSocket, rw.IoErr) {
+    var sa: SockAddr = to_raw_sockaddr(addr);
     var fd: isize = -1;
     var bound: SockAddr;
     var j: usize = 0;
@@ -505,19 +524,37 @@ pub fn UdpSocket.bind(host: str, port: u16) -> Result(UdpSocket, rw.IoErr) {
     return Ok(UdpSocket { fd: fd });
 }
 
-pub fn UdpSocket.send_to(self: &UdpSocket, data: []u8, dst: Ipv4Addr, port: u16) -> Result(usize, rw.IoErr) {
-    var sa: SockAddr;
-    var i: usize = 0;
-    while i < 16 { sa.addr[i] = 0; i = i + 1; }
-    sa.family = 1;
-    sa.addr[0] = dst.a; sa.addr[1] = dst.b; sa.addr[2] = dst.c; sa.addr[3] = dst.d;
-    sa.port = port; sa.scope_id = 0;
+pub fn UdpSocket.send_to(self: &UdpSocket, data: []u8, addr: SocketAddr) -> Result(usize, rw.IoErr) {
+    var sa: SockAddr = to_raw_sockaddr(addr);
     var n: usize = 0;
     unsafe {
         const rc: c_int = sc_net_sendto(self.fd, raw_ptr(data), data.len, ^sa as ptr SockAddr, ^n as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok(n);
+}
+
+pub fn UdpSocket.send(self: &UdpSocket, data: []u8) -> Result(usize, rw.IoErr) {
+    var n: usize = 0;
+    unsafe {
+        const rc: c_int = sc_net_send(self.fd, raw_ptr(data), data.len, 0, 0, ^n as ptr usize);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok(n);
+}
+
+pub fn UdpSocket.recv(self: &UdpSocket, buf: ^[]u8) -> Result(usize, rw.IoErr) {
+    var n: usize = 0;
+    const cap: usize = buf.len;
+    unsafe {
+        const rc: c_int = sc_net_recv(self.fd, raw_ptr(buf), cap, 0, 0, ^n as ptr usize);
+        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    }
+    return Ok(n);
+}
+
+pub fn UdpSocket.local_addr(self: &UdpSocket) -> Result(SocketAddr, rw.IoErr) {
+    return sock_name(self.fd, false);
 }
 
 pub fn UdpSocket.recv_from(self: &UdpSocket, buf: ^[]u8) -> Result((usize, SocketAddr), rw.IoErr) {
@@ -539,9 +576,9 @@ pub fn UdpSocket.recv_from(self: &UdpSocket, buf: ^[]u8) -> Result((usize, Socke
             segs[k] = ((from.addr[k*2] as u16) << 8) | (from.addr[k*2+1] as u16);
             k = k + 1;
         }
-        sa = SocketAddr { ip: IpAddr.V6(Ipv6Addr { segs: segs }), port: from.port };
+        sa = SocketAddr { ip: IpAddr.V6(Ipv6Addr { segs: segs }), port: from.port, scope_id: from.scope_id };
     } else {
-        sa = SocketAddr.v4(Ipv4Addr { a: from.addr[0], b: from.addr[1], c: from.addr[2], d: from.addr[3] }, from.port);
+        sa = SocketAddr { ip: IpAddr.V4(Ipv4Addr { a: from.addr[0], b: from.addr[1], c: from.addr[2], d: from.addr[3] }), port: from.port, scope_id: from.scope_id };
     }
     return Ok((n, sa));
 }
@@ -559,7 +596,7 @@ pub fn UdpSocket.drop(self: ^UdpSocket) -> void {
 
 satisfy Drop(UdpSocket) { const drop = UdpSocket.drop; }
 
-pub fn resolve(host: str, port: u16) -> Result(vec.Vec(SocketAddr), rw.IoErr) {
+pub fn resolve(host: str, port: u16) -> Result(vec.Vec(SocketAddr), NetErr) {
     var addrs: [16]SockAddr;
     var count: usize = 0;
     var i: usize = 0;
@@ -571,7 +608,10 @@ pub fn resolve(host: str, port: u16) -> Result(vec.Vec(SocketAddr), rw.IoErr) {
     }
     unsafe {
         const rc: c_int = sc_net_resolve(raw_ptr(host), host.len, port, ^addrs[0] as ptr SockAddr, 16, ^count as ptr usize);
-        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+        if rc == 20 { return Err(NetErr.NoSuchHost); }
+        if rc == 21 { return Err(NetErr.ResolveTemporary); }
+        if rc == -18 { return Err(NetErr.Cancelled); }
+        if rc != 0 { return Err(NetErr.ResolveFailed); }
     }
     var out: vec.Vec(SocketAddr) = vec.Vec.with_capacity(count);
     var k: usize = 0;
@@ -584,9 +624,9 @@ pub fn resolve(host: str, port: u16) -> Result(vec.Vec(SocketAddr), rw.IoErr) {
                 segs[t] = ((sa.addr[t*2] as u16) << 8) | (sa.addr[t*2+1] as u16);
                 t = t + 1;
             }
-            out.push(SocketAddr { ip: IpAddr.V6(Ipv6Addr { segs: segs }), port: sa.port });
+            out.push(SocketAddr { ip: IpAddr.V6(Ipv6Addr { segs: segs }), port: sa.port, scope_id: sa.scope_id });
         } else {
-            out.push(SocketAddr.v4(Ipv4Addr { a: sa.addr[0], b: sa.addr[1], c: sa.addr[2], d: sa.addr[3] }, sa.port));
+            out.push(SocketAddr { ip: IpAddr.V4(Ipv4Addr { a: sa.addr[0], b: sa.addr[1], c: sa.addr[2], d: sa.addr[3] }), port: sa.port, scope_id: sa.scope_id });
         }
         k = k + 1;
     }
@@ -737,30 +777,9 @@ pub fn UdpSocket.set_broadcast(self: &UdpSocket, v: bool) -> Result(void, rw.IoE
 }
 
 pub fn UdpSocket.connect(self: &UdpSocket, addr: SocketAddr) -> Result(void, rw.IoErr) {
-    var raw: SockAddr;
-    raw.port = addr.port;
-    raw.scope_id = 0;
-    match addr.ip {
-        IpAddr.V4(v4) => {
-            raw.family = 4;
-            raw.addr[0] = v4.a;
-            raw.addr[1] = v4.b;
-            raw.addr[2] = v4.c;
-            raw.addr[3] = v4.d;
-        }
-        IpAddr.V6(v6) => {
-            raw.family = 6;
-            var i: usize = 0;
-            while i < 8 {
-                const seg: u16 = v6.segs[i];
-                raw.addr[i * 2] = (seg >> 8) as u8;
-                raw.addr[i * 2 + 1] = (seg & 255) as u8;
-                i = i + 1;
-            }
-        }
-    }
+    var raw: SockAddr = to_raw_sockaddr(addr);
     unsafe {
-        const rc: c_int = sc_net_connect_udp(self.fd, &raw as ptr const SockAddr);
+        const rc: c_int = sc_net_connect_udp(self.fd, ^raw as ptr const SockAddr);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
     }
     return Ok();

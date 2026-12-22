@@ -257,6 +257,7 @@ const Type *alias_expand(GenCtx *g, const Env *e, Decl alias, const TyArg *args,
    the unit and their coherence check (coh_add, after all are collected).
    B18's gen_check_unit calls them in this order. */
 void gen_collect_unit(GenCtx *g, Unit u);
+void gen_resolve_typeof_unit(GenCtx *g, Unit u);
 uint32_t req_collect_unit(GenCtx *g, Unit u);
 uint32_t sat_collect_unit(GenCtx *g, Unit u);
 /* The ReqId of one requirement declaration, collected on demand (a

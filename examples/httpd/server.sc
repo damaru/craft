@@ -250,7 +250,22 @@ fn worker_loop(jobs: &cw.StreamQ, router: &rtm.SharedRouter, cfg: &cfgm.Config,
 }
 
 pub fn serve(router: &rtm.SharedRouter, cfg: &cfgm.Config) -> i32 {
-    var listener: net.TcpListener = match net.TcpListener.bind(cfg.bind_host.as_str(), cfg.port) {
+    const bind_addr: net.SocketAddr = match net.resolve(cfg.bind_host.as_str(), cfg.port) {
+        Ok(addrs) => {
+            if addrs.len() == 0 {
+                io.eprintln("httpd: bind failed: no such host");
+                return 1;
+            }
+            *addrs.get_ref(0)
+        }
+        Err(e) => {
+            var msg: text.String = text.String.from_str("httpd: bind failed: ");
+            msg.push_str(e.message());
+            io.eprintln(msg.as_str());
+            return 1;
+        }
+    };
+    var listener: net.TcpListener = match net.TcpListener.bind(bind_addr) {
         Ok(l) => { l }
         Err(e) => {
             var msg: text.String = text.String.from_str("httpd: bind failed: ");

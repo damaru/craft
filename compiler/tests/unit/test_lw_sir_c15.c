@@ -225,7 +225,7 @@ static void test_consts(void) {
     v.as.s.p = "hi";
     v.as.s.n = 2;
     s = fmt_cval(w, &v, f.str);
-    has(s, "{ .ptr = sc_H4data");
+    has(s, "{ .ptr = (const char *)sc_H4data");
     has(s, ", .len = 2 }");
     out = render(w);
     has(out, "0x68, 0x69, 0x00");

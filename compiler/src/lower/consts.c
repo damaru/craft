@@ -329,7 +329,7 @@ static const char *cval_bytes_init(Cw *w, const uint8_t *p, size_t n, const Type
 
         if (!nm)
             return NULL;
-        sb_printf(&b, "{ .ptr = %s, .len = %zu }", nm, n);
+        sb_printf(&b, "{ .ptr = (const char *)%s, .len = %zu }", nm, n);
         return dup_sb(w, &b);
     }
     if (ty && ty->kind == TY_ARRAY) {

@@ -148,13 +148,119 @@ pub fn Vec(T: type).try_push(self: mut(Vec(T)), v: T) -> Result(void, T) {
     return Ok();
 }
 
-pub fn Vec(T: type).pop(self: mut(Vec(T))) -> Option(T) where Copy(T) {
+pub fn Vec(T: type).pop(self: mut(Vec(T))) -> Option(T) {
     if self.len_v == 0 {
         return None;
     }
     self.len_v = self.len_v - 1;
     unsafe {
-        return Some(self.data[self.len_v]);
+        const p: ptr T = (&self.data[self.len_v] as ptr const T) as ptr T;
+        return Some(volatile_read(p));
+    }
+}
+pub fn Vec(T: type).shrink_to_fit(self: mut(Vec(T))) -> void {
+    if self.cap_v <= self.len_v { return; }
+    if self.len_v == 0 {
+        if self.data != null {
+            unsafe { sc_rt_free(self.data as ptr void); }
+            self.data = null;
+        }
+        self.cap_v = 0;
+        return;
+    }
+    const esz: usize = sizeof(T);
+    if esz == 0 { self.cap_v = self.len_v; return; }
+    unsafe {
+        const raw: ptr void = sc_rt_realloc(self.data as ptr void, self.len_v, esz);
+        if raw == null { trap("Vec.shrink_to_fit: out of memory"); }
+        self.data = raw as ptr T;
+        self.cap_v = self.len_v;
+    }
+}
+pub fn Vec(T: type).insert(self: mut(Vec(T)), idx: usize, v: T) -> void {
+    if idx > self.len_v { trap("Vec.insert: index out of range"); }
+    self.reserve(1);
+    unsafe {
+        var i: usize = self.len_v;
+        while i > idx {
+            const sp: ptr T = (&self.data[i - 1] as ptr const T) as ptr T;
+            const tmp: T = volatile_read(sp);
+            const dp: ptr T = (&self.data[i] as ptr const T) as ptr T;
+            volatile_write(dp, tmp);
+            i = i - 1;
+        }
+        const dp: ptr T = (&self.data[idx] as ptr const T) as ptr T;
+        volatile_write(dp, v);
+    }
+    self.len_v = self.len_v + 1;
+}
+pub fn Vec(T: type).remove(self: mut(Vec(T)), idx: usize) -> T {
+    if idx >= self.len_v { trap("Vec.remove: index out of range"); }
+    unsafe {
+        const sp: ptr T = (&self.data[idx] as ptr const T) as ptr T;
+        const out: T = volatile_read(sp);
+        var i: usize = idx;
+        while i + 1 < self.len_v {
+            const s2: ptr T = (&self.data[i + 1] as ptr const T) as ptr T;
+            const tmp: T = volatile_read(s2);
+            const dp: ptr T = (&self.data[i] as ptr const T) as ptr T;
+            volatile_write(dp, tmp);
+            i = i + 1;
+        }
+        self.len_v = self.len_v - 1;
+        return out;
+    }
+}
+pub fn Vec(T: type).swap_remove(self: mut(Vec(T)), idx: usize) -> T {
+    if idx >= self.len_v { trap("Vec.swap_remove: index out of range"); }
+    self.len_v = self.len_v - 1;
+    unsafe {
+        const sp: ptr T = (&self.data[idx] as ptr const T) as ptr T;
+        const out: T = volatile_read(sp);
+        if idx != self.len_v {
+            const lp: ptr T = (&self.data[self.len_v] as ptr const T) as ptr T;
+            const last: T = volatile_read(lp);
+            const dp: ptr T = (&self.data[idx] as ptr const T) as ptr T;
+            volatile_write(dp, last);
+        }
+        return out;
+    }
+}
+pub fn Vec(T: type).append(self: mut(Vec(T)), other: mut(Vec(T))) -> void {
+    const n: usize = other.len_v;
+    self.reserve(n);
+    unsafe {
+        var i: usize = 0;
+        while i < n {
+            const sp: ptr T = (&other.data[i] as ptr const T) as ptr T;
+            const tmp: T = volatile_read(sp);
+            const dp: ptr T = (&self.data[self.len_v + i] as ptr const T) as ptr T;
+            volatile_write(dp, tmp);
+            i = i + 1;
+        }
+    }
+    self.len_v = self.len_v + n;
+    other.len_v = 0;
+}
+pub fn Vec(T: type).resize(self: mut(Vec(T)), n: usize, fill: T) -> void where Copy(T) {
+    if n < self.len_v {
+        self.truncate(n);
+        return;
+    }
+    while self.len_v < n {
+        self.push(fill);
+    }
+}
+pub fn Vec(T: type).swap(self: mut(Vec(T)), i: usize, j: usize) -> void {
+    if i >= self.len_v || j >= self.len_v { trap("Vec.swap: index out of range"); }
+    if i == j { return; }
+    unsafe {
+        const pi: ptr T = (&self.data[i] as ptr const T) as ptr T;
+        const pj: ptr T = (&self.data[j] as ptr const T) as ptr T;
+        const a: T = volatile_read(pi);
+        const b: T = volatile_read(pj);
+        volatile_write(pi, b);
+        volatile_write(pj, a);
     }
 }
 
@@ -241,6 +347,10 @@ pub fn Vec(T: type).last(a: lifetime, self: ref(a, Vec(T))) -> Option(ref(a, T))
     if self.len_v == 0 { return None; }
     return self.at(self.len_v - 1);
 }
+pub fn Vec(T: type).last_mut(a: lifetime, self: mut(a, Vec(T))) -> Option(mut(a, T)) {
+    if self.len_v == 0 { return None; }
+    return self.at_mut(self.len_v - 1);
+}
 
 pub fn Vec(T: type).extend_from_slice(self: mut(Vec(T)), s: []T) -> void where Copy(T) {
     self.reserve(s.len);
@@ -266,6 +376,16 @@ pub fn Vec(T: type).clone(self: ref(Vec(T))) -> Vec(T) where Copy(T) {
     }
     return out;
 }
+pub fn Vec(T: type).clone_by(self: ref(Vec(T)), f: (ref(T)) -> T) -> Vec(T) {
+    var out: Vec(T) = Vec.with_capacity(self.len_v);
+    var i: usize = 0;
+    while i < self.len_v {
+        const e: T = f(self.get_ref(i));
+        out.push(e);
+        i = i + 1;
+    }
+    return out;
+}
 
 pub fn Vec(T: type).iter(a: lifetime, self: ref(a, Vec(T))) -> VecIter(a, T) {
     return VecIter { v: self, pos: 0 };
@@ -277,6 +397,15 @@ pub fn VecIter(a: lifetime, T: type).next(self: ^VecIter(a, T)) -> Option(ref(a,
     self.pos = self.pos + 1;
     unsafe { return Some(&self.v.data[idx]); }
 }
+pub fn Vec(T: type).iter_mut(a: lifetime, self: mut(a, Vec(T))) -> VecIterMut(a, T) {
+    return VecIterMut { v: self, pos: 0 };
+}
+pub fn VecIterMut(a: lifetime, T: type).next(self: ^VecIterMut(a, T)) -> Option(mut(a, T)) {
+    if self.pos >= self.v.len_v { return None; }
+    const idx: usize = self.pos;
+    self.pos = self.pos + 1;
+    unsafe { return Some(^self.v.data[idx]); }
+}
 pub fn Vec(T: type).into_iter(var self: Vec(T)) -> VecIntoIter(T) {
     const data: ptr T = self.data;
     const len_v: usize = self.len_v;
@@ -285,6 +414,22 @@ pub fn Vec(T: type).into_iter(var self: Vec(T)) -> VecIntoIter(T) {
     self.len_v = 0;
     self.cap_v = 0;
     return VecIntoIter { data: data, len_v: len_v, cap_v: cap_v, pos: 0 };
+}
+pub unsafe fn Vec(T: type).from_raw_parts(p: ptr(T), len: usize, cap: usize) -> Vec(T) {
+    return Vec { data: p, len_v: len, cap_v: cap };
+}
+pub unsafe fn Vec(T: type).set_len(self: mut(Vec(T)), n: usize) -> void {
+    if n > self.cap_v { trap("Vec.set_len: n exceeds capacity"); }
+    self.len_v = n;
+}
+pub fn Vec(T: type).into_raw_parts(var self: Vec(T)) -> (ptr(T), usize, usize) {
+    const data: ptr T = self.data;
+    const len_v: usize = self.len_v;
+    const cap_v: usize = self.cap_v;
+    self.data = null;
+    self.len_v = 0;
+    self.cap_v = 0;
+    return (data, len_v, cap_v);
 }
 
 pub fn vec_into_iter_drop(T: type, self: mut(VecIntoIter(T))) -> void {
@@ -322,6 +467,9 @@ pub fn VecIntoIter(T: type).next(self: ^VecIntoIter(T)) -> Option(T) where Copy(
 
 satisfy(a: lifetime, T: type) Iterator(VecIter(a, T), ref(a, T)) {
     const next = VecIter.next;
+}
+satisfy(a: lifetime, T: type) Iterator(VecIterMut(a, T), mut(a, T)) {
+    const next = VecIterMut.next;
 }
 
 satisfy(T: type) IntoIter(Vec(T), VecIntoIter(T)) {
@@ -385,6 +533,9 @@ satisfy(T: type) AsSlice(Vec(T), T) {
 satisfy(T: type) AsSliceMut(Vec(T), T) {
     const as_slice_mut = Vec.as_slice_mut;
 }
+satisfy(a: lifetime, T: type) IntoIter(mut(a, Vec(T)), VecIterMut(a, T)) {
+    const into_iter = Vec.iter_mut;
+}
 
 // rw.Writer for Vec(u8) (Q171)
 pub fn vec_u8_write(self: mut(Vec(u8)), buf: []u8) -> Result(usize, rw.IoErr) {
@@ -396,7 +547,16 @@ pub fn vec_u8_flush(self: mut(Vec(u8))) -> Result(void, rw.IoErr) {
     return Ok();
 }
 
+pub fn Vec(T: type).write_bytes(self: mut(Vec(T)), buf: []T) -> Result(usize, rw.IoErr) where Copy(T) {
+    self.extend_from_slice(buf);
+    return Ok(buf.len);
+}
+
+pub fn Vec(T: type).flush_bytes(self: mut(Vec(T))) -> Result(void, rw.IoErr) {
+    return Ok();
+}
+
 satisfy rw.Writer(Vec(u8)) {
-    const write = vec_u8_write;
-    const flush = vec_u8_flush;
+    const write = Vec(u8).write_bytes;
+    const flush = Vec(u8).flush_bytes;
 }

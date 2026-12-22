@@ -63,6 +63,7 @@ const Node *p_arg_term(Parser *p) {
         (p_peek(p)->kind == TK_PUNCT && p_peek(p)->id == P_LBRACK &&
          p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_RBRACK) ||
         p_peek(p)->kind == TK_UNDERSCORE ||
+        (p_peek(p)->kind == TK_KW && p_peek(p)->id == KW_STATIC) ||
         ((p_peek(p)->kind == TK_PUNCT && (p_peek(p)->id == P_AMP || p_peek(p)->id == P_CARET)) &&
          p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LBRACK)) {
         const Token *t = p_peek(p);

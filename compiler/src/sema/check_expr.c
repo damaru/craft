@@ -1,6 +1,9 @@
+#include <string.h>
 #include "sema/tc.h"
 #include "sema/sema.h"
+#include "sema/tc_chain.h"
 
+#include "sema/prelude.h"
 #include "base/codes.h"
 #include "sema/hir_core.h"
 #include "sema/pat_int.h"
@@ -20,6 +23,7 @@ typedef struct ExprRow {
 
 static const Type *check_core(Tc *tc, HirExpr *e, const Expect *ex);
 static const Type *check_block_expr(Tc *tc, HirExpr *e, const Expect *ex);
+static const Type *check_quote(Tc *tc, HirExpr *e, const Expect *ex);
 static const Type *check_empty(Tc *tc, HirExpr *e, const Expect *ex);
 static const Type *check_sliceop(Tc *tc, HirExpr *e, const Expect *ex);
 static const ExprRow expr_rows[] = {
@@ -55,6 +59,7 @@ static const ExprRow expr_rows[] = {
     { HX_IF, check_if },
     { HX_MATCH, check_match },
     { HX_CTBYTES, check_core },
+    { HX_QUOTE, check_quote },
 
     { HK_COERCE, check_core },
     { HK_REQCALL, check_core },
@@ -85,6 +90,75 @@ static const Type *check_core(Tc *tc, HirExpr *e, const Expect *ex) {
         return e->ty;
     return tc_err(tc, e->pos, E_399, "core expression kind %u has no type",
                   (unsigned)e->kind);
+}
+
+/* A quote expression has the category the expected type names when that type
+   is a token or one of its refinements; otherwise it is an unrefined
+   `token`.  The quote's own template is parsed by the compile-time expander,
+   not here. */
+static bool quote_result_type(Tc *tc, const Type *t) {
+    static const char *const names[] = {
+        "token", "expr", "ident", "stmt", "decl", "pattern", "block", NULL
+    };
+    const char *nm;
+    uint32_t i;
+
+    t = ty_prune(t);
+    if (!t || t->kind != TY_ADT || !t->decl || !tc || !tc->tctx)
+        return false;
+    nm = tyctx_sym_str(tc->tctx, ((const HirDef *)(const void *)t->decl)->name);
+    if (!nm)
+        return false;
+    for (i = 0; names[i]; i++)
+        if (strcmp(nm, names[i]) == 0)
+            return true;
+    return false;
+}
+
+static const Type *check_quote_token(Tc *tc) {
+    if (tc->tctx && tc->sema && tc->names) {
+        const HirDef *d = prelude_prim(tc->sema, intern(tc->names, "token", 5));
+
+        if (d)
+            return ty_adt(tc->tctx, d, NULL, 0, NULL, 0, NULL, 0);
+    }
+    return NULL;
+}
+
+static const Type *check_quote(Tc *tc, HirExpr *e, const Expect *ex) {
+    const Type *tok = check_quote_token(tc);
+    const Type *want = ex ? ty_prune(ex->ty) : NULL;
+
+    if (want) {
+        if (want->kind == TY_ERR || (want->flags & TF_HAS_ERR)) {
+            e->ty = want;
+            return e->ty;
+        }
+        if (want->kind == TY_VAR) {
+            if (tok && tc->infer)
+                (void)tc_unify(tc, want, tok, (InferOrigin){ e->pos, "quote" });
+            e->ty = tok ? tok : want;
+            return e->ty;
+        }
+        if (quote_result_type(tc, want)) {
+            e->ty = want;
+            return e->ty;
+        }
+        {
+            char buf[192];
+
+            ty_str_buf(tc->tctx, want, buf, sizeof buf);
+            e->ty = ty_err(tc->tctx);
+            return tc_err(tc, e->pos, E_300,
+                          "a quote cannot have non-token type '%s'", buf);
+        }
+    }
+    if (tok) {
+        e->ty = tok;
+        return e->ty;
+    }
+    e->ty = tc->tctx ? ty_err(tc->tctx) : NULL;
+    return e->ty;
 }
 
 static const Type *check_empty(Tc *tc, HirExpr *e, const Expect *ex) {

@@ -527,5 +527,107 @@ pub fn Atomic(T: type).fetch_xor(self: ref(Atomic(T)), mask: T, ord: Ordering) -
     }
 }
 
+fn atomic_fetch_extreme(T: type, self: ref(Atomic(T)), val: T, ord: Ordering, want_min: bool) -> T where Integer(T), PartialOrd(T) {
+    if sizeof(T) == 1 {
+        unsafe {
+            const cell: ptr sc_atomic8_t = (&self.val as ptr const u64) as ptr sc_atomic8_t;
+            var raw: u8 = sc_atomic8_load(cell, 0);
+            var again: bool = true;
+            while again {
+                const curp: ptr const T = ((&raw as ptr const u8) as ptr const void) as ptr const T;
+                const cur: T = *curp;
+                if want_min { if val >= cur { return cur; } } else { if val <= cur { return cur; } }
+                var des: u8 = 0;
+                const desp: ptr T = ((&des as ptr const u8) as ptr void) as ptr T;
+                *desp = val;
+                var exp: u8 = raw;
+                if sc_atomic8_cas(cell, ^exp as ptr u8, des, ord_code(ord), 0) != 0 { return cur; }
+                raw = exp;
+                again = true;
+            }
+            const finalp: ptr const T = ((&raw as ptr const u8) as ptr const void) as ptr const T;
+            return *finalp;
+        }
+    } else if sizeof(T) == 2 {
+        unsafe {
+            const cell: ptr sc_atomic16_t = (&self.val as ptr const u64) as ptr sc_atomic16_t;
+            var raw: u16 = sc_atomic16_load(cell, 0);
+            var again: bool = true;
+            while again {
+                const curp: ptr const T = ((&raw as ptr const u16) as ptr const void) as ptr const T;
+                const cur: T = *curp;
+                if want_min { if val >= cur { return cur; } } else { if val <= cur { return cur; } }
+                var des: u16 = 0;
+                const desp: ptr T = ((&des as ptr const u16) as ptr void) as ptr T;
+                *desp = val;
+                var exp: u16 = raw;
+                if sc_atomic16_cas(cell, ^exp as ptr u16, des, ord_code(ord), 0) != 0 { return cur; }
+                raw = exp;
+                again = true;
+            }
+            const finalp: ptr const T = ((&raw as ptr const u16) as ptr const void) as ptr const T;
+            return *finalp;
+        }
+    } else if sizeof(T) == 4 {
+        unsafe {
+            const cell: ptr sc_atomic32_t = (&self.val as ptr const u64) as ptr sc_atomic32_t;
+            var raw: u32 = sc_atomic32_load(cell, 0);
+            var again: bool = true;
+            while again {
+                const curp: ptr const T = ((&raw as ptr const u32) as ptr const void) as ptr const T;
+                const cur: T = *curp;
+                if want_min { if val >= cur { return cur; } } else { if val <= cur { return cur; } }
+                var des: u32 = 0;
+                const desp: ptr T = ((&des as ptr const u32) as ptr void) as ptr T;
+                *desp = val;
+                var exp: u32 = raw;
+                if sc_atomic32_cas(cell, ^exp as ptr u32, des, ord_code(ord), 0) != 0 { return cur; }
+                raw = exp;
+                again = true;
+            }
+            const finalp: ptr const T = ((&raw as ptr const u32) as ptr const void) as ptr const T;
+            return *finalp;
+        }
+    } else {
+        unsafe {
+            const cell: ptr sc_atomic64_t = (&self.val as ptr const u64) as ptr sc_atomic64_t;
+            var raw: u64 = sc_atomic64_load(cell, 0);
+            var again: bool = true;
+            while again {
+                const curp: ptr const T = ((&raw as ptr const u64) as ptr const void) as ptr const T;
+                const cur: T = *curp;
+                if want_min { if val >= cur { return cur; } } else { if val <= cur { return cur; } }
+                var des: u64 = 0;
+                const desp: ptr T = ((&des as ptr const u64) as ptr void) as ptr T;
+                *desp = val;
+                var exp: u64 = raw;
+                if sc_atomic64_cas(cell, ^exp as ptr u64, des, ord_code(ord), 0) != 0 { return cur; }
+                raw = exp;
+                again = true;
+            }
+            const finalp: ptr const T = ((&raw as ptr const u64) as ptr const void) as ptr const T;
+            return *finalp;
+        }
+    }
+}
+
+pub fn Atomic(T: type).fetch_min(self: ref(Atomic(T)), val: T, ord: Ordering) -> T where Integer(T), PartialOrd(T) {
+    return atomic_fetch_extreme(T, self, val, ord, true);
+}
+
+pub fn Atomic(T: type).fetch_max(self: ref(Atomic(T)), val: T, ord: Ordering) -> T where Integer(T), PartialOrd(T) {
+    return atomic_fetch_extreme(T, self, val, ord, false);
+}
+
+pub fn Atomic(T: type).fetch_not(self: ref(Atomic(T)), ord: Ordering) -> T {
+    if sizeof(T) != 1 { trap("Atomic.fetch_not: only bool is supported"); }
+    var raw: u8 = 1;
+    unsafe {
+        const prev: u8 = sc_atomic8_fetch_xor((&self.val as ptr const u64) as ptr sc_atomic8_t, raw, ord_code(ord));
+        const rp: ptr const T = ((&prev as ptr const u8) as ptr const void) as ptr const T;
+        return *rp;
+    }
+}
+
 unsafe satisfy(T: type) Send(Atomic(T)) where Copy(T) {}
 unsafe satisfy(T: type) Sync(Atomic(T)) where Copy(T) {}

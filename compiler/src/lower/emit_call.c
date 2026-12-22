@@ -563,6 +563,10 @@ bool emit_call_intrinsic(Emit *e, const SirTerm *t) {
     extern void intrin_alloc_try_box_zeroed(Emit *, const SirCall *, const char *);
     extern void intrin_alloc_free(Emit *, const SirCall *, const char *);
     extern void intrin_alloc_unbox(Emit *, const SirCall *, const char *);
+    extern void intrin_gc_new(Emit *, const SirCall *, const char *);
+    extern void intrin_gc_zeroed(Emit *, const SirCall *, const char *);
+    extern void intrin_gc_try_new(Emit *, const SirCall *, const char *);
+    extern void intrin_gc_from_box(Emit *, const SirCall *, const char *);
     extern void intrin_mem_swap(Emit *, const SirCall *, const char *);
     extern void intrin_mem_replace(Emit *, const SirCall *, const char *);
     extern void intrin_mem_take(Emit *, const SirCall *, const char *);
@@ -601,6 +605,10 @@ bool emit_call_intrinsic(Emit *e, const SirTerm *t) {
     case IN_TRY_BOX:         intrin_alloc_try_box(e, t, dst); return true;
     case IN_TRY_BOX_ZEROED:  intrin_alloc_try_box_zeroed(e, t, dst); return true;
     case IN_UNBOX:           intrin_alloc_unbox(e, t, dst); return true;
+    case IN_GC_NEW:          intrin_gc_new(e, t, dst); return true;
+    case IN_GC_ZEROED:       intrin_gc_zeroed(e, t, dst); return true;
+    case IN_GC_TRY_NEW:      intrin_gc_try_new(e, t, dst); return true;
+    case IN_GC_FROM_BOX:     intrin_gc_from_box(e, t, dst); return true;
     case IN_SWAP:            intrin_mem_swap(e, t, dst); return true;
     case IN_REPLACE:         intrin_mem_replace(e, t, dst); return true;
     case IN_TAKE:            intrin_mem_take(e, t, dst); return true;

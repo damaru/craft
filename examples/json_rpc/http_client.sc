@@ -107,7 +107,7 @@ pub fn post(url: str, body: []u8) -> Result(text.String, HttpErr) {
     const host: str = url[host_start..host_end];
     const path: str = if path_start < url.len { url[path_start..url.len] } else { "/" };
 
-    var stream: net.TcpStream = net.TcpStream.connect(host, port) or else (e) {
+    var stream: net.TcpStream = net.TcpStream.connect_host(host, port) or else (e) {
         return Err(HttpErr { kind: HttpErrKind.Connect, os: e.os });
     };
 

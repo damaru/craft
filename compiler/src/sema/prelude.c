@@ -78,6 +78,7 @@ HirDef *prelude_prim(Sema *s, Sym name) {
        M4c: the three trait-object constructors are contextual too; ty_ctor.c
        routes a DK_CTOR named `dyn_*` to M4's ctor_dyn hook (dynobj_ctor.c). */
     if (strcmp(n, "vec") == 0 || strcmp(n, "mask") == 0 ||
+        strcmp(n, "gc") == 0 ||
         strcmp(n, "slice") == 0 || strcmp(n, "slice_mut") == 0 ||
         strcmp(n, "dyn_ref") == 0 || strcmp(n, "dyn_mut") == 0 ||
         strcmp(n, "dyn_own") == 0) {

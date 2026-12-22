@@ -327,7 +327,7 @@ static bool emit_view(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
         const char *pbase;
 
         if (rt->kind == TY_STR) {
-            ctp = "const uint8_t *";
+            ctp = "const char *";
         } else {
             ctp = em_fmt(e, "%s *", ect ? ect : "uint8_t");
         }

@@ -369,7 +369,7 @@ int main(void) {
     CHECK(strstr(out, "public_never") == NULL);
     CHECK(strstr(out, "tmp_0 = ((size_t)(4u));") != NULL);
     CHECK(strstr(out, "tmp_0 = ((size_t)((tmp_6).len));") != NULL);
-    CHECK(strstr(out, "((sc_str){ (const uint8_t *)\"hi\", (size_t)2u })") != NULL);
+    CHECK(strstr(out, "((sc_str){ (const char *)\"hi\", (size_t)2u })") != NULL);
     CHECK_EQ_INT(count(out, "static inline int32_t sc_H3divGP3i32E"), 1);
     free(out);
 

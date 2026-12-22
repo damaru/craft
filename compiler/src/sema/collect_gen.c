@@ -367,21 +367,36 @@ void collect_hir_where(GenCtx *g, const HirGenerics *hg, const CollectPK *pk, ui
 
 /* ---- Requirement 35: typeof in a generic signature ---- */
 
-static void resolve_typeof_tree(GenCtx *g, Tc *tc, HirTy *ht) {
+static void resolve_typeof_tree(GenCtx *g, Tc *tc, HirTy *ht, TypeofCx cx) {
     uint32_t i;
 
     if (!ht)
         return;
     if (ht->kind == HT_TYPEOF) {
         if (!ht->ty)
-            (void)ty_elab(tc, ht, TYOF_LOCAL);
+            (void)ty_elab(tc, ht, cx);
         return;
     }
     if (!(ht->args.n == 1 && ht->args.v[0] == ht->inner))
-        resolve_typeof_tree(g, tc, ht->inner);
-    resolve_typeof_tree(g, tc, ht->inner2);
+        resolve_typeof_tree(g, tc, ht->inner, cx);
+    resolve_typeof_tree(g, tc, ht->inner2, cx);
     for (i = 0; i < ht->args.n; i++)
-        resolve_typeof_tree(g, tc, ht->args.v[i]);
+        resolve_typeof_tree(g, tc, ht->args.v[i], cx);
+}
+
+static bool hty_has_typeof(const HirTy *ht) {
+    uint32_t i;
+
+    if (!ht)
+        return false;
+    if (ht->kind == HT_TYPEOF)
+        return true;
+    if (hty_has_typeof(ht->inner) || hty_has_typeof(ht->inner2))
+        return true;
+    for (i = 0; i < ht->args.n; i++)
+        if (hty_has_typeof(ht->args.v[i]))
+            return true;
+    return false;
 }
 
 static void resolve_typeof_item(GenCtx *g, Tc *tc, const HirDef *d) {
@@ -390,28 +405,59 @@ static void resolve_typeof_item(GenCtx *g, Tc *tc, const HirDef *d) {
     const Generics *gen = gen_of(g, genh_decl(d));
     void *genv0;
     const Env *curenv0;
+    HirDef *fn0;
 
     if (!gen || !gen->nparams)
         return;                        /* only a generic signature (Req 35) */
     e = env_new(g, gen);
     genv0 = tc_genv(tc);
     curenv0 = gen_env(g);
+    fn0 = tc->fn;
+    tc->fn = (HirDef *)d;
     tc_set_genv(tc, (void *)e);
     gen_set_env(g, e);
     switch (d->kind) {
-    case DK_FN: case DK_CTFN: case DK_METHOD: case DK_FOREIGN_FN:
-        for (i = 0; i < d->as.fn.params.n; i++) {
+    case DK_FN: case DK_CTFN: case DK_METHOD: case DK_FOREIGN_FN: {
+        bool tf = hty_has_typeof(d->as.fn.ret);
+        TypeofCx tcx = ((d->flags & (DF_PUB | DF_FOREIGN)) != 0 ||
+                        d->kind == DK_FOREIGN_FN ||
+                        (d->unit && d->unit->provided)) ? TYOF_PUB : TYOF_LOCAL;
+        uint32_t np = d->as.fn.params.n;
+        const Type **saved = arena_alloc(g->ar, (np ? np : 1) * sizeof *saved);
+
+        for (i = 0; i < np; i++) {
+            HirDef *p = d->as.fn.params.v[i];
+
+            saved[i] = p ? p->ty : NULL;
+            if (p && p->kind == DK_PARAM && hty_has_typeof(p->as.local.ty))
+                tf = true;
+        }
+        for (i = 0; i < np; i++) {
+            HirDef *p = d->as.fn.params.v[i];
+
+            if (p && p->kind == DK_PARAM) {
+                if (tf && p->as.local.ty && !p->ty) {
+                    const Type *pt = ty_elab(tc, p->as.local.ty, tcx);
+
+                    if (pt && pt->kind != TY_ERR && !(pt->flags & TF_HAS_ERR))
+                        p->ty = pt;
+                }
+                resolve_typeof_tree(g, tc, p->as.local.ty, tcx);
+            }
+        }
+        resolve_typeof_tree(g, tc, d->as.fn.ret, tcx);
+        for (i = 0; i < np; i++) {
             HirDef *p = d->as.fn.params.v[i];
 
             if (p && p->kind == DK_PARAM)
-                resolve_typeof_tree(g, tc, p->as.local.ty);
+                p->ty = saved[i];
         }
-        resolve_typeof_tree(g, tc, d->as.fn.ret);
         break;
+    }
     case DK_STRUCT: case DK_UNION:
         for (i = 0; i < d->as.agg.fields.n; i++)
             if (d->as.agg.fields.v[i])
-                resolve_typeof_tree(g, tc, d->as.agg.fields.v[i]->as.field.ty);
+                resolve_typeof_tree(g, tc, d->as.agg.fields.v[i]->as.field.ty, TYOF_LOCAL);
         break;
     case DK_ENUM:
         for (i = 0; i < d->as.en.variants.n; i++) {
@@ -419,17 +465,18 @@ static void resolve_typeof_item(GenCtx *g, Tc *tc, const HirDef *d) {
             uint32_t k;
 
             for (k = 0; v && k < v->as.variant.payload.n; k++)
-                resolve_typeof_tree(g, tc, v->as.variant.payload.v[k]);
+                resolve_typeof_tree(g, tc, v->as.variant.payload.v[k], TYOF_LOCAL);
         }
         break;
     case DK_ALIAS:
-        resolve_typeof_tree(g, tc, d->as.alias.target);
+        resolve_typeof_tree(g, tc, d->as.alias.target, TYOF_LOCAL);
         break;
     default:
         break;
     }
     tc_set_genv(tc, genv0);
     gen_set_env(g, curenv0);
+    tc->fn = fn0;
 }
 
 /* ---- the Generics of one item ---- */
@@ -644,7 +691,6 @@ static void gen_collect_item(GenCtx *g, Sema *s, Tc *tc, HirUnit *hu, HirDef *d)
     gen->where = preds;
     gen->nwhere = npreds;
     gen_def(g, owner, gen);
-    resolve_typeof_item(g, tc, d);
 }
 
 /* A declaration of an imported unit lives in the module's Exports, not in
@@ -708,6 +754,39 @@ void gen_collect_unit(GenCtx *g, Unit u) {
             gen_collect_exported(g, s, tc, (HirUnit *)hu, exp->hidden.v[i]);
         for (i = 0; i < exp->ctclosure.n; i++)
             gen_collect_exported(g, s, tc, (HirUnit *)hu, exp->ctclosure.v[i]);
+    }
+    tc->unit = tcu0;
+    tc->fn = f0;
+}
+
+void gen_resolve_typeof_unit(GenCtx *g, Unit u) {
+    const HirUnit *hu = genh_unit(u);
+    Sema *s = collect_sema(g);
+    Tc *tc = collect_tc(g);
+    HirUnit *tcu0;
+    HirDef *f0;
+    uint32_t i;
+
+    if (!g || !hu || !s || !tc)
+        return;
+    tcu0 = tc->unit;
+    f0 = tc->fn;
+    tc->unit = (HirUnit *)hu;
+    for (i = 0; i < hu->items.n; i++) {
+        HirDef *d = hu->items.v[i];
+
+        if (!d)
+            continue;
+        switch (d->kind) {
+        case DK_STRUCT: case DK_UNION: case DK_ENUM:
+        case DK_FN: case DK_CTFN: case DK_METHOD: case DK_FOREIGN_FN:
+        case DK_ALIAS:
+            tc->fn = d;
+            resolve_typeof_item(g, tc, d);
+            break;
+        default:
+            break;
+        }
     }
     tc->unit = tcu0;
     tc->fn = f0;
