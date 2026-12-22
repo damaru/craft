@@ -161,56 +161,43 @@ static void sv_add(GenCtx *g, SVars *sv, const Type *var) {
     sv->n++;
 }
 
-/* Every hole `_` of a written type, in source order (the order the type's
-   variables were created). */
-static void holes_add(GenCtx *g, SVars *sv, const HirTy *ht) {
+/* Free scheme variables of an elaborated type, in source order. */
+static void ty_vars_add(GenCtx *g, SVars *sv, const Type *t) {
     uint32_t i;
 
-    if (!ht)
+    t = ty_prune(t);
+    if (!t)
         return;
-    if (ht->kind == HT_HOLE) {
-        sv_add(g, sv, ht->ty);
+    if (free_scheme(t)) {
+        sv_add(g, sv, t);
         return;
     }
-    for (i = 0; i < ht->args.n; i++)
-        holes_add(g, sv, ht->args.v[i]);
-    if (!(ht->args.n == 1 && ht->args.v[0] == ht->inner))
-        holes_add(g, sv, ht->inner);
-    holes_add(g, sv, ht->inner2);
+    if (t->elem)
+        ty_vars_add(g, sv, t->elem);
+    for (i = 0; t->kids && i < t->n; i++)
+        ty_vars_add(g, sv, t->kids[i]);
 }
 
-/* The free scheme variables of a private function's signature, in the order
-   they become the scheme's leading `T: type` parameters: the parameters in
-   declaration order, then the return type.  An omitted parameter (no written
-   HirTy) and a standalone `_` contribute their own variable; a hole inside a
-   written constructor contributes that hole's. */
+/* The free scheme variables of a private function's elaborated signature,
+   in parameter declaration order then the return type.  Reading the
+   elaborated Type (not every syntactic `_`) leaves lifetime elision holes
+   out: `slice(_, T)` elides a region, not a scheme type variable. */
 static void sig_vars(GenCtx *g, const HirDef *fn, SVars *sv) {
     uint32_t i;
 
     if (!fn)
         return;
+    if (fn->ty && fn->ty->kind == TY_FN) {
+        for (i = 0; i < fn->ty->n; i++)
+            ty_vars_add(g, sv, fn->ty->kids[i]);
+        ty_vars_add(g, sv, fn->ty->elem);
+        return;
+    }
     for (i = 0; i < fn->as.fn.params.n; i++) {
         HirDef *p = fn->as.fn.params.v[i];
 
-        if (!p || p->kind != DK_PARAM)
-            continue;
-        if (!p->as.local.ty) {
-            sv_add(g, sv, p->ty);
-            continue;
-        }
-        if (p->as.local.ty->kind == HT_HOLE) {
-            sv_add(g, sv, p->as.local.ty->ty ? p->as.local.ty->ty : p->ty);
-            continue;
-        }
-        holes_add(g, sv, p->as.local.ty);
-    }
-    if (!fn->as.fn.ret) {
-        sv_add(g, sv, fn->ty ? fn->ty->elem : NULL);
-    } else if (fn->as.fn.ret->kind == HT_HOLE) {
-        sv_add(g, sv, fn->as.fn.ret->ty ? fn->as.fn.ret->ty
-                                        : (fn->ty ? fn->ty->elem : NULL));
-    } else {
-        holes_add(g, sv, fn->as.fn.ret);
+        if (p && p->kind == DK_PARAM && p->ty)
+            ty_vars_add(g, sv, p->ty);
     }
 }
 
@@ -503,6 +490,31 @@ Generics *scheme_generalise(GenCtx *g, Decl fn, SchemeVar *vars, uint32_t nvars,
         }
         gen->where = ws;
     }
+    /* Make the synthesized generic parameters visible to the HIR/lowering
+       side as well as to the sema Generics table.  Lowering decides
+       `lv_fn_needs_mono` from `as.fn.gen.params`; without this an inferred
+       private function was emitted as one C template with TY_PARAM types
+       mapped to void/pointer placeholders instead of per instantiation. */
+    {
+        HirDef *hd = genh_def_mut(fn);
+        Sema *s = g->tcx && g->tcx->sema ? g->tcx->sema : NULL;
+
+        if (hd) {
+            hd->flags2 |= F2_INFERRED_SCHEME;
+            if (s && nvars && hd->as.fn.gen.params.n == 0) {
+                HirDef **pv = arena_alloc(s->arena, (size_t)nvars * sizeof *pv);
+
+                for (i = 0; i < nvars; i++) {
+                    pv[i] = hdef_new(s, DK_TPARAM, gen->params[i].name,
+                                     hd->pos, hd->unit);
+                    if (pv[i])
+                        pv[i]->parent = hd;
+                }
+                hd->as.fn.gen.params.v = pv;
+                hd->as.fn.gen.params.n = nvars;
+            }
+        }
+    }
     return gen;
 }
 
@@ -528,7 +540,7 @@ static bool inferred_private(const HirDef *fn) {
         return false;
     if (fn->unit && fn->unit->provided)
         return false;
-    if (genh_is_generic(fn))
+    if (genh_is_generic(fn) && !(fn->flags2 & F2_INFERRED_SCHEME))
         return false;
     return fn->as.fn.body != NULL;
 }

@@ -168,6 +168,14 @@ const Type *check_compare(Tc *tc, HirExpr *e, const Expect *ex);
    (type-inference.md §5, ISS-675 #5).  Returns NULL when the operator is not
    one of `+ - * / %` or the prelude requirement is missing. */
 const Type *req_binop_call(Tc *tc, HirExpr *e, const Type *t);
+/* Rewrite a binary operator on an abstract type parameter into its
+   requirement operation call (`PartialEq.equals`, `PartialOrd.lt`,
+   `Add.add`, ...) so lowering dispatches through the concrete satisfaction
+   after monomorphisation instead of emitting a raw C operator.  `flags`
+   carries RQ_SWAP/RQ_ORDER_AB; NEGATE adds RQ_NEGATE. */
+const Type *req_binop_rewrite(Tc *tc, HirExpr *e, const void *req,
+                              const char *opname, const Type *t,
+                              const Type *result, uint32_t flags, bool negate);
 /* `?` on Option and Result, Q126 conversion and the Q169 compare first
    (D10 sugar_try.c). */
 const Type *check_try(Tc *tc, HirExpr *e, const Expect *ex);

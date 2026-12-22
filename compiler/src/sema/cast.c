@@ -181,6 +181,11 @@ const Type *check_cast(Tc *tc, HirExpr *e, const Expect *ex) {
     }
 
     from = default_lit_operand(tc, from, e->a->pos);
+    if (from && from->kind == TY_VAR && from->var && !from->var->bound) {
+        e->ty = ty_err(tc->tctx);
+        return tc_err(tc, e->pos, E_311,
+                      "cannot infer the operand type of a cast; add a type annotation");
+    }
     to = ty_prune(to);
     if (from->kind == TY_ERR || (from->flags & TF_HAS_ERR) ||
         to->kind == TY_ERR || (to->flags & TF_HAS_ERR)) {

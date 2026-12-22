@@ -28,7 +28,12 @@ enum { F2_USE_COPY = 1, F2_USE_MOVE = 2, F2_NEEDS_UNSAFE = 4, F2_NEEDS_GENERALIS
           tokens are trusted, so the checker walks it with the safety context
           set (spec/language.md §12.1, Q58).  It belongs to the block, not to
           whatever the surrounding walk happened to be doing. */
-       F2_UNSAFE_BLOCK = 32 };
+       F2_UNSAFE_BLOCK = 32,
+       /* A private function whose Generics were synthesized from omitted
+          parameter/return types (scheme.c).  It stays on the scheme call
+          path for Q100's plain-value check, while its now-filled HIR
+          Generics make lowering monomorphise it like declared generics. */
+       F2_INFERRED_SCHEME = 64 };
 enum { F2_USE_MASK = F2_USE_COPY | F2_USE_MOVE };
 
 typedef enum UseMode { UM_NONE, UM_COPY, UM_MOVE } UseMode;

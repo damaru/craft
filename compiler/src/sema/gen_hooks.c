@@ -11,6 +11,9 @@
 #include "ct/ct.h"
 #include "dyn_check.h"
 
+static void record_call_targs(Tc *tc, HirExpr *e, const GenCtx *g,
+                              const Generics *gen, const Subst *sb, Pos at);
+
 /* M4b B17: the TcGenHooks M4 installs in M3's typer (typer.h, Requirement 12,
    Requirement 13, Requirement 17, decision R2-9: registration, not weak
    symbols).
@@ -274,6 +277,7 @@ static const Type *scheme_call(GenCtx *g, Tc *tc, HirExpr *e, HirDef *def) {
     snprintf(why, sizeof why, "inferred from the body of '%s'", sym_of(tc, def->name));
     (void)scheme_check_preds(g, tc, gen, &sb, e->pos, why);
     intern_inst(g, tc, def, gen, &sb, e->pos);
+    record_call_targs(tc, e, g, gen, &sb, e->pos);
     return e->ty = inst->elem;
 }
 
@@ -1019,6 +1023,8 @@ static const Type *hooks_call(void *self, Tc *tc, HirExpr *e, const Expect *ex) 
     {
         const HirDef *cdef = genh_canon_def(def);
 
+        if ((cdef->flags2 & F2_INFERRED_SCHEME) != 0)
+            return scheme_call(g, tc, e, def);
         if (genh_is_generic(def) && gen_of(g, genh_decl(cdef)) &&
             gen_of(g, genh_decl(cdef))->nparams)
             return generic_call(g, tc, e);

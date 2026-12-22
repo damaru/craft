@@ -1,5 +1,8 @@
 #include "sema/reqs.h"
 #include "sema/gen_hir.h"
+const Type *req_binop_rewrite(Tc *tc, HirExpr *e, const void *req,
+                              const char *opname, const Type *t,
+                              const Type *result, uint32_t flags, bool negate);
 
 #include <stdio.h>
 #include <string.h>
@@ -595,8 +598,8 @@ static const Type *method_use(GenCtx *g, Tc *tc, HirExpr *e, const Env *env,
     return ty_err(g->tc);
 }
 
-static const Type *binary_use(GenCtx *g, HirExpr *e, const Env *env, const Type *param,
-                              const Type *recv) {
+static const Type *binary_use(GenCtx *g, Tc *tc, HirExpr *e, const Env *env,
+                              const Type *param, const Type *recv) {
     PreludeReq k;
     const char *opname, *what;
     OpHit one;
@@ -635,6 +638,16 @@ static const Type *binary_use(GenCtx *g, HirExpr *e, const Env *env, const Type 
         return ty_err(g->tc);
     }
     r = hit_result(g, env, &one, param);
+    if (r) {
+        uint32_t flags = 0;
+        bool negate = e && e->op == BIN_NE;
+        bool swap = e && (e->op == BIN_GT || e->op == BIN_GE);
+
+        if (swap)
+            flags = RQ_SWAP | RQ_ORDER_AB;
+        (void)req_binop_rewrite(tc, e, one.req ? one.req->def : NULL, opname,
+                                param, r, flags, negate);
+    }
     if (r)
         return r;
     gen_e512(g, at, env, recv, what);
@@ -812,7 +825,7 @@ const Type *gen_param_use(void *self, Tc *tc, HirExpr *e, ParamUse use, const Ty
         r = unary_use(g, e, env, recv);
         break;
     case PU_BINARY:
-        r = binary_use(g, e, env, param, recv);
+        r = binary_use(g, tc, e, env, param, recv);
         break;
     case PU_INDEX:
         r = index_use(g, e, env, param, recv);

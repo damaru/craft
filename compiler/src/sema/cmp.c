@@ -487,3 +487,33 @@ const Type *req_binop_call(Tc *tc, HirExpr *e, const Type *t) {
     e->pos = pos;
     return e->ty;
 }
+
+const Type *req_binop_rewrite(Tc *tc, HirExpr *e, const void *req,
+                              const char *opname, const Type *t,
+                              const Type *result, uint32_t flags, bool negate) {
+    HirExpr *a, *b, *call;
+    HirExprs args;
+    Pos pos = e ? e->pos : (Pos){ 0, 0 };
+    uint32_t f2 = e ? e->flags2 : 0, hyg = e ? e->hyg : 0;
+    const Node *ast = e ? e->ast : NULL;
+
+    if (!tc || !tc->sema || !e || !req || !opname || !t)
+        return e ? (e->ty = ty_err(tc ? tc->tctx : NULL)) : NULL;
+    a = cmp_arg(tc, e->a, t, pos);
+    b = cmp_arg(tc, e->b, t, pos);
+    args.v = arena_alloc(tc->sema->arena, 2 * sizeof *args.v);
+    args.n = 2;
+    args.v[0] = (flags & RQ_SWAP) ? b : a;
+    args.v[1] = (flags & RQ_SWAP) ? a : b;
+    call = hir_mk_reqcall(tc->sema, pos, req, sym(tc, opname),
+                          one_tyarg(tc, t, pos), args, flags | RQ_USER_WRITTEN);
+    if (negate)
+        hir_core_mut(call)->u.reqcall.flags |= RQ_NEGATE;
+    call->ty = result ? result : t;
+    *e = *call;
+    e->flags2 = f2;
+    e->hyg = hyg;
+    e->ast = ast;
+    e->pos = pos;
+    return e->ty;
+}
