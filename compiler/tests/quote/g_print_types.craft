@@ -1,6 +1,6 @@
 // g_print_types.craft -- one print macro per kind of value (spec 3.5, Q48).
 //
-// Port of experiments/prototype/tests/m4/ok_print_types.craft, in the
+// Compile-time macro expansion test.
 // spec/examples/print-types.craft syntax (M2e e31): a string becomes a `CStr`
 // with text.cstr of std/str and is handed to the foreign printer.
 //
@@ -30,7 +30,7 @@
 //   prototype is emitted and the C compiler reports an implicit declaration;
 //   written as `extern "C"` the link fails on an undefined `print_str`, since
 //   this tree's runtime (compiler/runtime/) does not provide one and the
-//   spec's host (experiments/prototype/tests/m4/rt.c) is not part of the test
+//   spec's host  is not part of the test
 //   corpus.  Those are M3e emit and harness items.
 //
 // What the case does assert is the point of it: the cross-unit private-field

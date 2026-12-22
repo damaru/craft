@@ -1,6 +1,6 @@
 // g_foreach.craft -- the foreach example of spec 3.5 as a compile-time function.
 //
-// Port of experiments/prototype/tests/m4/foreach.craft (M2e e31). The list is an
+// Compile-time macro expansion test.
 // array-literal token; `$xs[i]` and `$block(...)` are splices. Two spellings
 // differ from the prototype: the length is `.len` (`.length` is not resolved
 // by the current checker) and the closure body has no `unsafe { ... }` block

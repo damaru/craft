@@ -25,7 +25,6 @@ Craft is a systems programming language based on C that compiles to C99. It repl
 | `book/` | Craft language book (mdBook), `llm-guide.md`, standalone `examples/`, and `verify.sh`. |
 | `docs/` | Compiler design docs (`docs/design/`) and milestone implementation plans (`docs/plans/`). |
 | `ext-tests/` | External C/Clang/GCC/Zig test suites ported to Craft. |
-| `experiments/` | Early prototypes (`prototype/`, `borrowck/`, `spike/`). Legacy reference only. |
 | `research-docs/` | Non-normative background notes and surveys. |
 | `refs/` | Upstream reference repos (Rust, Zig, c-testsuite) — do not modify. |
 

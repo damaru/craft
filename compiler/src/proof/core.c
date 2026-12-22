@@ -220,6 +220,7 @@ static bool binds_de_bruijn(CKind k) {
 
 CId core_shift(Core *c, CId t, int d, uint32_t cutoff) {
     const CNode *nd = core_get(c, t);
+    CNode node;
     CId stack_kids[16];
     CId *kids = stack_kids;
     bool changed = false;
@@ -228,28 +229,29 @@ CId core_shift(Core *c, CId t, int d, uint32_t cutoff) {
 
     if (!nd || d == 0 || nd->k == CK_TYPE)
         return t;
-    if (nd->k == CK_BVAR) {
-        if (nd->lit >= cutoff) {
-            int64_t nv = (int64_t)nd->lit + (int64_t)d;
+    node = *nd;
+    if (node.k == CK_BVAR) {
+        if (node.lit >= cutoff) {
+            int64_t nv = (int64_t)node.lit + (int64_t)d;
             if (nv < 0)
                 nv = 0;
-            return core_mk(c, CK_BVAR, nd->ty, OP_NONE, (uint64_t)nv, 0, NULL, 0, nd->at);
+            return core_mk(c, CK_BVAR, node.ty, OP_NONE, (uint64_t)nv, 0, NULL, 0, node.at);
         }
         return t;
     }
-    if (nd->n == 0)
+    if (node.n == 0)
         return t;
-    if (nd->n > 16)
-        kids = (CId *)xmalloc(nd->n * sizeof *kids);
-    for (i = 0; i < nd->n; i++) {
+    if (node.n > 16)
+        kids = (CId *)xmalloc(node.n * sizeof *kids);
+    for (i = 0; i < node.n; i++) {
         uint32_t cut = cutoff;
-        if (binds_de_bruijn(nd->k) && i == 1)
+        if (binds_de_bruijn(node.k) && i == 1)
             cut = cutoff + 1;
-        kids[i] = core_shift(c, nd->kid[i], d, cut);
-        if (kids[i] != nd->kid[i])
+        kids[i] = core_shift(c, node.kid[i], d, cut);
+        if (kids[i] != node.kid[i])
             changed = true;
     }
-    res = changed ? core_mk(c, nd->k, nd->ty, nd->op, nd->lit, nd->name, kids, nd->n, nd->at) : t;
+    res = changed ? core_mk(c, node.k, node.ty, node.op, node.lit, node.name, kids, node.n, node.at) : t;
     if (kids != stack_kids)
         free(kids);
     return res;
@@ -257,6 +259,7 @@ CId core_shift(Core *c, CId t, int d, uint32_t cutoff) {
 
 CId core_subst_bvar(Core *c, CId t, uint32_t idx, CId by) {
     const CNode *nd = core_get(c, t);
+    CNode node;
     CId stack_kids[16];
     CId *kids = stack_kids;
     bool changed = false;
@@ -265,26 +268,27 @@ CId core_subst_bvar(Core *c, CId t, uint32_t idx, CId by) {
 
     if (!nd || nd->k == CK_TYPE)
         return t;
-    if (nd->k == CK_BVAR) {
-        if (nd->lit == idx)
+    node = *nd;
+    if (node.k == CK_BVAR) {
+        if (node.lit == idx)
             return by;
-        if (nd->lit > idx)
-            return core_mk(c, CK_BVAR, nd->ty, OP_NONE, nd->lit - 1, 0, NULL, 0, nd->at);
+        if (node.lit > idx)
+            return core_mk(c, CK_BVAR, node.ty, OP_NONE, node.lit - 1, 0, NULL, 0, node.at);
         return t;
     }
-    if (nd->n == 0)
+    if (node.n == 0)
         return t;
-    if (nd->n > 16)
-        kids = (CId *)xmalloc(nd->n * sizeof *kids);
-    for (i = 0; i < nd->n; i++) {
-        if (binds_de_bruijn(nd->k) && i == 1)
-            kids[i] = core_subst_bvar(c, nd->kid[i], idx + 1, core_shift(c, by, 1, 0));
+    if (node.n > 16)
+        kids = (CId *)xmalloc(node.n * sizeof *kids);
+    for (i = 0; i < node.n; i++) {
+        if (binds_de_bruijn(node.k) && i == 1)
+            kids[i] = core_subst_bvar(c, node.kid[i], idx + 1, core_shift(c, by, 1, 0));
         else
-            kids[i] = core_subst_bvar(c, nd->kid[i], idx, by);
-        if (kids[i] != nd->kid[i])
+            kids[i] = core_subst_bvar(c, node.kid[i], idx, by);
+        if (kids[i] != node.kid[i])
             changed = true;
     }
-    res = changed ? core_mk(c, nd->k, nd->ty, nd->op, nd->lit, nd->name, kids, nd->n, nd->at) : t;
+    res = changed ? core_mk(c, node.k, node.ty, node.op, node.lit, node.name, kids, node.n, node.at) : t;
     if (kids != stack_kids)
         free(kids);
     return res;
@@ -292,6 +296,7 @@ CId core_subst_bvar(Core *c, CId t, uint32_t idx, CId by) {
 
 CId core_subst(Core *c, CId t, VarId v, CId by) {
     const CNode *nd = core_get(c, t);
+    CNode node;
     CId stack_kids[16];
     CId *kids = stack_kids;
     bool changed = false;
@@ -300,24 +305,25 @@ CId core_subst(Core *c, CId t, VarId v, CId by) {
 
     if (!nd || nd->k == CK_TYPE)
         return t;
-    if (nd->k == CK_VAR)
-        return (nd->lit == (uint64_t)v) ? by : t;
-    if (nd->n == 0)
+    node = *nd;
+    if (node.k == CK_VAR)
+        return (node.lit == (uint64_t)v) ? by : t;
+    if (node.n == 0)
         return t;
-    if (nd->n > 16)
-        kids = (CId *)xmalloc(nd->n * sizeof *kids);
-    for (i = 0; i < nd->n; i++) {
-        if (nd->k == CK_LET && i == 1 && nd->lit == (uint64_t)v) {
-            kids[i] = nd->kid[i];
-        } else if (binds_de_bruijn(nd->k) && i == 1) {
-            kids[i] = core_subst(c, nd->kid[i], v, core_shift(c, by, 1, 0));
+    if (node.n > 16)
+        kids = (CId *)xmalloc(node.n * sizeof *kids);
+    for (i = 0; i < node.n; i++) {
+        if (node.k == CK_LET && i == 1 && node.lit == (uint64_t)v) {
+            kids[i] = node.kid[i];
+        } else if (binds_de_bruijn(node.k) && i == 1) {
+            kids[i] = core_subst(c, node.kid[i], v, core_shift(c, by, 1, 0));
         } else {
-            kids[i] = core_subst(c, nd->kid[i], v, by);
+            kids[i] = core_subst(c, node.kid[i], v, by);
         }
-        if (kids[i] != nd->kid[i])
+        if (kids[i] != node.kid[i])
             changed = true;
     }
-    res = changed ? core_mk(c, nd->k, nd->ty, nd->op, nd->lit, nd->name, kids, nd->n, nd->at) : t;
+    res = changed ? core_mk(c, node.k, node.ty, node.op, node.lit, node.name, kids, node.n, node.at) : t;
     if (kids != stack_kids)
         free(kids);
     return res;

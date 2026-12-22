@@ -1,0 +1,298 @@
+// Hardened Binary TLV Packet Parser & Verified Transfer Ledger.
+//
+// Binary wire-protocol parsers and accounting engines are notorious in C for
+// Heartbleed-style length over-reads, integer wraparound (`pos + len`),
+// infinite loops on malformed frames, and balance-conservation bugs.
+//
+// This example uses ZERO `unsafe` and pairs Craft's rules/proofs engine
+// (`requires`, `ensures`, `decreases`, `theorem` / `refl()`, `holds` / `absurd`)
+// with bounds-checked slices and exhaustive `Result` error handling.
+
+use io = include(std/io.craft);
+
+const HEADER_LEN: usize = 4;        // [tag: u8, flags: u8, len_hi: u8, len_lo: u8]
+const MAX_BAL: u32 = 1000000;
+const NUM_ACCOUNTS: usize = 4;
+
+// ---- 1. Verified wire-protocol tags & round-trip theorem -------------------
+
+const TAG_PING: u8     = 1;
+const TAG_DEPOSIT: u8  = 2;
+const TAG_TRANSFER: u8 = 3;
+
+fn is_valid_tag(tag: u8) -> bool {
+    return tag >= 1 && tag <= 3;
+}
+
+fn tag_min_payload(tag: u8) -> u16 {
+    if tag == 1 { return 0; }
+    if tag == 2 { return 3; }
+    if tag == 3 { return 4; }
+    return 0;
+}
+
+fn identity_tag(tag: u8) -> u8 {
+    return tag;
+}
+
+// Machine-checked proofs (Core judge) & exhaustive u8 domain verification:
+theorem tag_id_proved(t: u8)         -> eq(u8, identity_tag(t), t) by proof;
+theorem valid_tags_exhaustive(t: u8) -> eq(bool, !(t >= 1 && t <= 3) || is_valid_tag(t), true) by test(all());
+theorem invalid_tags_rejected(t: u8) -> eq(bool, !(t == 0 || t >= 4) || !is_valid_tag(t), true) by test(all());
+
+// ---- 2. Verified access-control policy -------------------------------------
+
+const ROLE_GUEST: u8    = 0;
+const ROLE_OPERATOR: u8 = 1;
+const ROLE_ADMIN: u8    = 2;
+
+const OP_READ: u8   = 0;
+const OP_CREDIT: u8 = 1;
+const OP_MOVE: u8   = 2;
+
+fn can_exec(role: u8, op: u8) -> bool {
+    return role == 2
+        || op == 0
+        || (role == 1 && op == 2);
+}
+
+// Machine-checked security invariants:
+// (a) Admin (2) is authorized for every operation (0..=2).
+// (b) Guest (0) can never mutate state (Credit=1 or Move=2).
+// (c) Operator (1) can never mint funds (Credit=1).
+theorem admin_can_exec_all(op: u8)    -> eq(bool, can_exec(2, op), true) by test(all());
+theorem guest_cannot_mutate(op: u8)   -> eq(bool, !(op >= 1 && op <= 2) || !can_exec(0, op), true) by test(all());
+theorem operator_cannot_credit(r: u8) -> eq(bool, !(r <= 1) || !can_exec(r, 1), true) by test(all());
+
+// Algebraic requirement with a law exhaustively verified over all 256 u8 values.
+requirement XorChecksum(T: type) {
+    theorem self_cancel(x: u8) -> eq(u8, x ^ x, 0);
+}
+
+satisfy XorChecksum(u8) {
+    theorem self_cancel by test(all());
+}
+
+// ---- 3. Verified bounds, clamping & balance conservation -------------------
+
+// Safe cursor advance: prevents `pos + len` wraparound and Heartbleed over-reads.
+fn safe_advance(pos: u32, total: u32, len: u32) -> u32
+    requires(pos <= total && len <= total - pos)
+    ensures((r) => r >= pos && r <= total)
+    by test(sample(4096))
+{
+    return pos + len;
+}
+
+// Verified debit & credit steps: no underflow, no overflow, exact conservation.
+fn checked_debit(bal: u32, amount: u32) -> u32
+    requires(amount <= bal)
+    ensures((r) => r <= bal && r + amount == bal)
+    by test(sample(4096))
+{
+    return bal - amount;
+}
+
+fn checked_credit(bal: u32, amount: u32) -> u32
+    requires(amount <= MAX_BAL && bal <= MAX_BAL - amount)
+    ensures((r) => r >= bal && r <= MAX_BAL && r - amount == bal)
+    by test(sample(4096))
+{
+    return bal + amount;
+}
+
+// Conservation theorem: debiting `src` and crediting `dst` by `amt` preserves total supply.
+fn conserved_sum(src: u32, dst: u32, amt: u32) -> u32 {
+    return (src - amt) + (dst + amt);
+}
+
+theorem transfer_conserves_supply(src: u32, dst: u32, amt: u32)
+    -> eq(u32, conserved_sum(src, dst, amt), src + dst)
+    by test(sample(4096));
+
+// Safe first-byte peek: always returns 0 on empty slices, never out-of-bounds.
+fn peek_tag_or_zero(buf: []u8) -> u8 {
+    if buf.len == 0 {
+        return 0;
+    }
+    return buf[0];
+}
+
+// ---- 4. Hardened TLV parser & ledger state ---------------------------------
+
+enum FrameErr {
+    TruncatedHeader,
+    PayloadOverread,
+    UnknownTag,
+    BadPayloadLen,
+    BadAccount,
+    Unauthorized,
+    InsufficientFunds,
+    BalanceOverflow,
+}
+
+fn err_name(e: FrameErr) -> str(static) {
+    match e {
+        FrameErr.TruncatedHeader   => { return "TruncatedHeader (incomplete 4-byte header)"; }
+        FrameErr.PayloadOverread   => { return "PayloadOverread (Heartbleed-style length > remaining)"; }
+        FrameErr.UnknownTag        => { return "UnknownTag"; }
+        FrameErr.BadPayloadLen     => { return "BadPayloadLen"; }
+        FrameErr.BadAccount        => { return "BadAccount (index out of range)"; }
+        FrameErr.Unauthorized      => { return "Unauthorized (RBAC policy rejected)"; }
+        FrameErr.InsufficientFunds => { return "InsufficientFunds (underflow prevented)"; }
+        FrameErr.BalanceOverflow   => { return "BalanceOverflow (cap exceeded)"; }
+    }
+}
+
+struct Ledger {
+    bal: [NUM_ACCOUNTS]u32,
+    frames_ok: u32,
+}
+
+fn ledger_total(l: &Ledger) -> u64 {
+    var sum: u64 = 0;
+    var i: usize = 0;
+    while i < NUM_ACCOUNTS decreases(NUM_ACCOUNTS - i) {
+        sum = sum + (l.bal[i] as u64);
+        i = i + 1;
+    }
+    return sum;
+}
+
+fn read_u16_be(b: []u8, off: usize) -> u16
+    requires(off + 2 <= b.len)
+{
+    const hi: u16 = (b[off] as u16) << 8;
+    const lo: u16 = b[off + 1] as u16;
+    return hi | lo;
+}
+
+fn apply_frame(role: u8, tag: u8, payload: []u8, l: ^Ledger) -> void or FrameErr {
+    if tag == TAG_PING {
+        if !can_exec(role, OP_READ) { return Err(FrameErr.Unauthorized); }
+        l.frames_ok = l.frames_ok + 1;
+        return Ok();
+    }
+    if tag == TAG_DEPOSIT {
+        if !can_exec(role, OP_CREDIT) { return Err(FrameErr.Unauthorized); }
+        // Payload: [acct: u8, amount_hi: u8, amount_lo: u8] (3 bytes)
+        if payload.len != (tag_min_payload(TAG_DEPOSIT) as usize) { return Err(FrameErr.BadPayloadLen); }
+        const acct: usize = payload[0] as usize;
+        if acct >= NUM_ACCOUNTS { return Err(FrameErr.BadAccount); }
+        const amt: u32 = read_u16_be(payload, 1) as u32;
+        if amt > MAX_BAL || l.bal[acct] > MAX_BAL - amt { return Err(FrameErr.BalanceOverflow); }
+        l.bal[acct] = checked_credit(l.bal[acct], amt);
+        l.frames_ok = l.frames_ok + 1;
+        return Ok();
+    }
+    if tag == TAG_TRANSFER {
+        if !can_exec(role, OP_MOVE) { return Err(FrameErr.Unauthorized); }
+        // Payload: [from: u8, to: u8, amount_hi: u8, amount_lo: u8] (4 bytes)
+        if payload.len != (tag_min_payload(TAG_TRANSFER) as usize) { return Err(FrameErr.BadPayloadLen); }
+        const src: usize = payload[0] as usize;
+        const dst: usize = payload[1] as usize;
+        if src >= NUM_ACCOUNTS || dst >= NUM_ACCOUNTS { return Err(FrameErr.BadAccount); }
+        const amt: u32 = read_u16_be(payload, 2) as u32;
+        if src == dst {
+            l.frames_ok = l.frames_ok + 1;
+            return Ok();
+        }
+        if amt > l.bal[src] { return Err(FrameErr.InsufficientFunds); }
+        if amt > MAX_BAL || l.bal[dst] > MAX_BAL - amt { return Err(FrameErr.BalanceOverflow); }
+        l.bal[src] = checked_debit(l.bal[src], amt);
+        l.bal[dst] = checked_credit(l.bal[dst], amt);
+        l.frames_ok = l.frames_ok + 1;
+        return Ok();
+    }
+    return Err(FrameErr.UnknownTag);
+}
+
+// Termination-proved TLV stream decoder: `buf.len - pos` strictly decreases
+// by at least HEADER_LEN (4) on every frame, defeating zero-length DoS loops.
+fn process_stream(role: u8, buf: []u8, l: ^Ledger) -> u32 or FrameErr {
+    var pos: usize = 0;
+    var count: u32 = 0;
+    while pos < buf.len decreases(buf.len - pos) {
+        if buf.len - pos < HEADER_LEN {
+            return Err(FrameErr.TruncatedHeader);
+        }
+        const tag: u8 = buf[pos];
+        if !is_valid_tag(tag) {
+            return Err(FrameErr.UnknownTag);
+        }
+        const plen: usize = read_u16_be(buf, pos + 2) as usize;
+        const body_start: usize = pos + HEADER_LEN;
+        if plen > buf.len - body_start {
+            return Err(FrameErr.PayloadOverread);
+        }
+        const next_pos: usize = safe_advance(body_start as u32, buf.len as u32, plen as u32) as usize;
+        const payload: []u8 = buf[body_start..next_pos];
+        apply_frame(role, tag, payload, l)?;
+        pos = next_pos;
+        count = count + 1;
+    }
+    return Ok(count);
+}
+
+fn check_attack(label: str(static), role: u8, pkt: []u8, l: ^Ledger) -> bool {
+    const before = ledger_total(&*l);
+    match process_stream(role, pkt, l) {
+        Ok(n) => {
+            io.println("  [UNEXPECTED OK]", label, "frames=", n);
+            return false;
+        }
+        Err(e) => {
+            const after = ledger_total(&*l);
+            io.println("  [BLOCKED]", label, "->", err_name(e));
+            return before == after;
+        }
+    }
+}
+
+fn main() -> i32 {
+    var ledger = Ledger { bal: [0, 0, 0, 0], frames_ok: 0 };
+
+    // Valid stream:
+    //   1) Deposit 500 to acct 0: [2, 0, 0, 3,  0, 0x01, 0xF4]
+    //   2) Deposit 250 to acct 1: [2, 0, 0, 3,  1, 0x00, 0xFA]
+    //   3) Transfer 120 from 0->2:[3, 0, 0, 4,  0, 2, 0x00, 0x78]
+    //   4) Ping (0-byte payload): [1, 0, 0, 0]
+    const valid_stream: [26]u8 = [
+        2, 0, 0, 3,  0, 0x01, 0xF4,
+        2, 0, 0, 3,  1, 0x00, 0xFA,
+        3, 0, 0, 4,  0, 2, 0x00, 0x78,
+        1, 0, 0, 0,
+    ];
+
+    io.println("=== Verified Binary TLV Parser & Ledger (zero unsafe) ===");
+    match process_stream(ROLE_ADMIN, valid_stream[..], ^ledger) {
+        Ok(n) => {
+            io.println("Valid stream accepted:", n, "frames | total supply =", ledger_total(&ledger));
+            io.println("Balances: [0]=", ledger.bal[0], "[1]=", ledger.bal[1], "[2]=", ledger.bal[2], "[3]=", ledger.bal[3]);
+        }
+        Err(e) => {
+            io.println("Unexpected failure on valid stream:", err_name(e));
+            return 1;
+        }
+    }
+    if ledger.bal[0] != 380 || ledger.bal[1] != 250 || ledger.bal[2] != 120 || ledger_total(&ledger) != 750 {
+        return 2;
+    }
+
+    // Adversarial inputs that historically crash, leak memory, or corrupt state in C:
+    io.println("\nRunning adversarial packet suite:");
+    const atk_heartbleed: [6]u8  = [1, 0, 0xFF, 0xFF, 0xAA, 0xBB];          // claims 65535 bytes, only 2 present
+    const atk_truncated: [2]u8   = [2, 0];                                  // half a header
+    const atk_bad_tag: [4]u8     = [0x99, 0, 0, 0];                         // invalid opcode
+    const atk_overdraft: [8]u8   = [3, 0, 0, 4,  0, 1, 0x27, 0x10];         // transfer 10000 > bal[0] (380)
+    const atk_rbac: [7]u8        = [2, 0, 0, 3,  0, 0x00, 0x0A];            // Guest attempting Admin Deposit
+
+    if !check_attack("Heartbleed over-read", ROLE_ADMIN, atk_heartbleed[..], ^ledger) { return 3; }
+    if !check_attack("Truncated header    ", ROLE_ADMIN, atk_truncated[..],  ^ledger) { return 4; }
+    if !check_attack("Unknown opcode      ", ROLE_ADMIN, atk_bad_tag[..],    ^ledger) { return 5; }
+    if !check_attack("Overdraft underflow ", ROLE_ADMIN, atk_overdraft[..],  ^ledger) { return 6; }
+    if !check_attack("Guest privilege esc ", ROLE_GUEST, atk_rbac[..],       ^ledger) { return 7; }
+
+    io.println("\nAll invariants held. Final total supply =", ledger_total(&ledger));
+    return 0;
+}

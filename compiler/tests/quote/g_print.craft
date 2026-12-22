@@ -1,6 +1,6 @@
 // g_print.craft -- a print macro as a compile-time function (spec 3.5).
 //
-// Port of experiments/prototype/tests/m4/ok_print.craft (M2e e31). `print(x)`
+// Compile-time macro expansion test.
 // expands at compile time to a call of the foreign print_i32; the argument is
 // a token, so a run-time name stays a name in the expansion. The quote is a
 // block expression because a bare statement quote has no call position yet.

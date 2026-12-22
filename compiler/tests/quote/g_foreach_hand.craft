@@ -1,6 +1,6 @@
 // g_foreach_hand.craft -- the hand-written loop that g_foreach.craft must match.
 //
-// Port of experiments/prototype/tests/m4/foreach_hand.craft (M2e e31). The list
+// Compile-time macro expansion test.
 // variable is named `xs`, not `list`: `list` is a keyword (dynamic list), so
 // `list[i]` would parse as a dyn-list literal, not an index.
 //

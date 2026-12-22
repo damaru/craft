@@ -1,4 +1,0 @@
-// expect: E499 line 3
-fn main() -> void {
-    const _ = 1;
-}

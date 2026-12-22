@@ -21,62 +21,91 @@ The best way to learn Craft is **[The Craft Programming Language](book/index.md)
 - **[Craft Quick Reference & Grammar](book/llm-guide.md)** — single-page condensed reference, C/Rust/Go/C++ differences, canonical idioms, and complete EBNF grammar (useful for both humans and coding agents).
 - **[Compiler Error Reference](book/appendix-c-error-reference.md)** — `E001`–`E617` diagnostics with causes and fixes.
 
-If you have [mdBook](https://rust-lang.github.io/mdBook/) installed, you can browse the book locally:
-
-```sh
-mdbook serve book
-```
-
 ---
 
 ## A Taste of Craft
 
 ```craft
-use io = include(std/io.craft);
-use rw = include(std/rw.craft);
-use derive = include(std/derive.craft);
+use io   = include(std/io.craft);
+use rw   = include(std/rw.craft);
+use meta = include(std/meta.craft);
+use libc = cinclude("math.h");                     // Direct C header ingestion (no C preprocessor)
 
-// Structs, derives, and methods (no `impl` blocks)
-pub struct Point {
-    pub x: i32,
-    pub y: i32,
-}
-derive.derive_eq(Point);
-
-pub fn Point.shift(self: ^Point, dx: i32, dy: i32) -> void {
-    self.x += dx;
-    self.y += dy;
+// 1. Safe by default, explicit `unsafe` for C FFI and raw pointers
+pub fn hypot_safe(x: f64, y: f64) -> f64 {
+    unsafe { return libc.sqrt(x * x + y * y); }    // Foreign calls stay confined to `unsafe`
 }
 
-// Error handling with `T or E`, `?`, `or else`, and block-scoped `defer (e)`
-fn load_size(path: str) -> usize or rw.IoErr {
-    const raw = io.read_file(path)?;
-    defer (e) { io.eprintln("load failed"); }
-    return Ok(raw.len());
+// 2. Ownership (`own`), non-lexical borrows (`&` shared, `^` exclusive), and static drops
+pub struct Buf {
+    pub ptr: ptr u8,
+    pub len: usize,
 }
 
-// Structured concurrency with scoped stack borrows (no async/await)
-fn parallel_sum(data: []i32) -> i64 {
-    const mid = data.len() / 2;
-    scope timeout(5s) {
-        const left = start sum_slice(data[..mid]);
-        const right = sum_slice(data[mid..]);
-        return (left.join() or 0) + right;
+fn buf_drop(self: ^Buf) -> void {
+    unsafe { if self.ptr != null { free(self.ptr); } }
+}
+satisfy Drop(Buf) { const drop = buf_drop; }       // Static edge-inserted drop (no drop flags)
+
+fn update_pair(a: ^i32, b: &i32) -> void {         // Exclusive `^` + shared `&`, checked statically
+    *a += *b;
+}
+
+// 3. Generics, `requirement` / `satisfy`, and algebraic rules (`theorem`)
+pub requirement Monoid(T: type) {
+    fn empty() -> T;
+    fn combine(a: T, b: T) -> T;
+    theorem left_id(x: T) -> eq(T, combine(empty(), x), x);
+}
+
+// 4. Hygienic `macro` & `comptime fn` with `quote`, `meta.Tokens`, `meta.block!`, and `when`
+macro log_all(xs: ...expr) -> stmt {
+    var calls = meta.Tokens.new();
+    for x in xs {
+        calls.push(quote { io.println($x); });     // Preserves caller hygiene & source spans
     }
+    return meta.block! { $calls };
 }
 
-// Contracts and machine-checked proofs (erased before C99 emission)
-fn inc(n: u32) -> u32
+comptime fn word_bits() -> usize {
+    when (sizeof(usize) == 8) { return 64; } else { return 32; }
+}
+
+// 5. Contracts, termination (`decreases`), and machine-checked proofs (erased before C99)
+fn clamp_inc(n: u32) -> u32
     requires(n < 100)
     ensures((r) => r == n + 1) by test(all())
 {
     return n + 1;
 }
 
+fn countdown(var n: u32) -> u32 {
+    while n > 0 decreases(n) {
+        n -= 1;
+    }
+    return n;
+}
+
 theorem flip2(b: bool) -> eq(bool, !(!b), b) {
     match b {
         true  => { return refl(); }
         false => { return refl(); }
+    }
+}
+
+// 6. Value-based errors (`T or E`, `?`, `defer (e)`) & colour-free structured concurrency
+fn load_size(path: str) -> usize or rw.IoErr {
+    const raw = io.read_file(path)?;
+    defer (e) { io.eprintln("load failed"); }      // Runs only on the error exit path
+    return Ok(raw.len());
+}
+
+fn parallel_sum(data: []i32) -> i64 {
+    const mid = data.len() / 2;
+    scope timeout(5s) {                            // Structured scope: no async/await
+        const left = start sum_slice(data[..mid]); // Borrows stack slice safely across threads
+        const right = sum_slice(data[mid..]);
+        return (left.join() or 0) + right;
     }
 }
 ```
@@ -121,7 +150,6 @@ sh compiler/ci.sh                           # Full CI matrix
 | [`compiler/`](compiler/) | The C11 `craft` compiler (`src/`), C99 runtime (`runtime/`), prelude (`prelude/`), stdlib (`std/`), tools (`tools/`), architecture & testing docs (`docs/`), and test suites (`tests/`). |
 | [`docs/`](docs/) | Compiler design documents (`docs/design/`) and milestone implementation plans (`docs/plans/`). |
 | [`ext-tests/`](ext-tests/) | External C/Clang/GCC/Zig test suites ported to Craft. |
-| [`experiments/`](experiments/) | Early prototypes (`prototype/`, `borrowck/`, `spike/`). Legacy reference only. |
 | [`research-docs/`](research-docs/) | Non-normative background notes and design surveys. |
 
 ---

@@ -33,7 +33,7 @@ Confirm these 4 naming choices before running Phase 1 (defaults recommended belo
 | `ext-tests/` | ~9,248 | ~8,000 `.sc` | Ported C/GCC/Clang/Zig test suites + `run.sh` |
 | `docs/` | 39 | — | Design notes and plans |
 | Top-level | `README.md`, `AGENTS.md` | — | Repo docs & agent instructions |
-| **Do NOT touch** | `refs/`, `experiments/` | — | Upstream reference repos & legacy prototypes |
+| **Do NOT touch** | `refs/` | — | Upstream reference repos |
 
 Hardcoded `.sc` / `.sci` extension checks in `compiler/src/` are concentrated in just **9 files**:
 - `compiler/src/driver/build_plan.c`
@@ -126,7 +126,7 @@ Make the compiler and build system understand both old and new names simultaneou
 
 | Risk | Mitigation |
 |---|---|
-| **Accidental modification of `refs/` or `experiments/`** | Always pass explicit directory lists (`compiler/ spec/ book/ examples/ ext-tests/`) to rename scripts; never run blind repo-wide `sed`. |
+| **Accidental modification of `refs/`** | Always pass explicit directory lists (`compiler/ spec/ book/ examples/ ext-tests/`) to rename scripts; never run blind repo-wide `sed`. |
 | **Breaking git rename detection** | Commit pure `git mv` file renames separately from content edits when touching large trees (`ext-tests/`, `compiler/tests/`) so `git log --follow` stays intact. |
 | **Corrupting string literals or C identifiers containing `sc`** | Never blindly replace `sc` — only replace bounded tokens (`SafeC`, `safec`, `SAFEC`, `.sc\b`, `.sci\b`, `safec_`). |
 | **Stale `.sci` / `build/` caches during transition** | Run `make -C compiler clean` and purge stray `.sci` files at Phase 2 and Phase 6 boundaries. |
