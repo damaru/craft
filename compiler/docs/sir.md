@@ -1,4 +1,4 @@
-# SIR (SafeC intermediate representation)
+# SIR (Craft intermediate representation)
 
 Status: specification (milestone M5)
 Owner: M5 (SIR and the borrow checker)

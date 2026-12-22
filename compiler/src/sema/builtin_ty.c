@@ -40,7 +40,7 @@ static bool has_err(const Type *t) {
 static bool std_meta_def(const HirDef *d) {
     const Module *m;
     const char *real, *rel;
-    const char *tail = "/std/meta.sc";
+    const char *tail = "/std/meta.craft";
     size_t tl = strlen(tail);
 
     if (!d || d->kind != DK_STRUCT || !d->unit || !(m = d->unit->mod))
@@ -49,7 +49,7 @@ static bool std_meta_def(const HirDef *d) {
     rel = m->rel ? m->rel : "";
     if (strlen(real) >= tl && strcmp(real + strlen(real) - tl, tail) == 0)
         return true;
-    if (strcmp(rel, "std/meta.sc") == 0)
+    if (strcmp(rel, "std/meta.craft") == 0)
         return true;
     return strlen(rel) >= tl && strcmp(rel + strlen(rel) - tl, tail) == 0;
 }

@@ -3,7 +3,7 @@
 #
 # A local initialiser may contain a call (`int a[2] = { f(1), f(2) };`), but an
 # object with static storage duration may only be initialised by a constant
-# expression (C99 6.6p7).  Before this fix `safec` accepted
+# expression (C99 6.6p7).  Before this fix `craft` accepted
 #
 #	var g: i32 = f(1);
 #
@@ -25,12 +25,12 @@ set -u
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
-sc_need_safec
-# The commands below run from $TMP, so a relative SAFEC must be resolved now.
-case $SAFEC in
+CRAFT=$(sc_craft)
+sc_need_craft
+# The commands below run from $TMP, so a relative CRAFT must be resolved now.
+case $CRAFT in
 /*) ;;
-*) SAFEC=$(cd "$(dirname "$SAFEC")" 2>/dev/null && pwd)/$(basename "$SAFEC") ;;
+*) CRAFT=$(cd "$(dirname "$CRAFT")" 2>/dev/null && pwd)/$(basename "$CRAFT") ;;
 esac
 TMP=$(sc_scratch native_file_scope_call)
 sc_trap_rm "$TMP"
@@ -44,11 +44,11 @@ bad() {
 
 check_refusal() { # check_refusal NAME SOURCE
     _name=$1
-    printf '%s\n' "$2" >"$TMP/$_name.sc"
+    printf '%s\n' "$2" >"$TMP/$_name.craft"
     rc=0
-    ( cd "$TMP" && SAFEC_HOME="$SC_ROOT" \
-        sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/b_$_name" \
-        "$_name.sc" -o "$TMP/$_name.bin" ) >"$TMP/$_name.out" 2>"$TMP/$_name.err" || rc=$?
+    ( cd "$TMP" && CRAFT_HOME="$SC_ROOT" \
+        sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/b_$_name" \
+        "$_name.craft" -o "$TMP/$_name.bin" ) >"$TMP/$_name.out" 2>"$TMP/$_name.err" || rc=$?
     if [ "$rc" -eq 1 ]; then
         pass "$_name exits 1"
     else
@@ -100,16 +100,16 @@ fn main() -> i32 { return unsafe { g.n }; }
 
 # Control: an initialiser built only from constants is still an initialiser
 # element constant and must build and run.
-cat >"$TMP/const.sc" <<'SC'
+cat >"$TMP/const.craft" <<'SC'
 struct S { a: [2]i32, n: i32 }
 var a: [2]i32 = [4, 5];
 var s: S = S { a: [6, 7], n: 8 };
 fn main() -> i32 { return unsafe { a[0] + a[1] + s.n }; }
 SC
 rc=0
-( cd "$TMP" && SAFEC_HOME="$SC_ROOT" \
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/b_const" \
-    const.sc -o "$TMP/const.bin" ) >"$TMP/const.out" 2>"$TMP/const.err" || rc=$?
+( cd "$TMP" && CRAFT_HOME="$SC_ROOT" \
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/b_const" \
+    const.craft -o "$TMP/const.bin" ) >"$TMP/const.out" 2>"$TMP/const.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "a file-scope aggregate of constants still builds"
 else

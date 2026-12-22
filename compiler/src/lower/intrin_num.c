@@ -7,7 +7,7 @@
 #include "sir/intrin.h"
 
 /* std/num intrinsic emitters (spec/lib/num.md 6.2, 6.4, 9): the generic
-   entry points are bodiless declarations in std/num.sc and are narrowed here
+   entry points are bodiless declarations in std/num.craft and are narrowed here
    to the concrete destination type T (an integer primitive). */
 
 static void nfail(Emit *e) {
@@ -32,7 +32,7 @@ static void emit_lit_trap(Emit *e, const SirCall *c, const char *msg) {
     const char *file = NULL;
     unsigned line = 1, col = 1;
 
-    cw_include(e->cw, "safec_trap.h", false);
+    cw_include(e->cw, "craft_trap.h", false);
     cw_pos_loc(e->cw, p, &file, &line, &col);
     if (!file)
         file = "";

@@ -261,8 +261,8 @@ static void emit_kind(Cw *w, int k, const CInt *ci, CctBuf *body, CctBuf *runs) 
 }
 
 static const char trap_hdr[] =
-    "#ifndef SAFEC_TEST_TRAP_H\n"
-    "#define SAFEC_TEST_TRAP_H\n"
+    "#ifndef CRAFT_TEST_TRAP_H\n"
+    "#define CRAFT_TEST_TRAP_H\n"
     "#include <stddef.h>\n"
     "#include <stdint.h>\n"
     "#if defined(__GNUC__) || defined(__clang__)\n"
@@ -320,7 +320,7 @@ static bool write_hdr(const char *dir) {
     char path[600];
     FILE *f;
 
-    snprintf(path, sizeof path, "%s/safec_trap.h", dir);
+    snprintf(path, sizeof path, "%s/craft_trap.h", dir);
     f = fopen(path, "w");
     if (!f)
         return false;
@@ -372,7 +372,7 @@ int main(void) {
     LayoutModel model;
     Cw *w;
     CctBuf body = { 0 }, runs = { 0 }, src = { 0 };
-    char dir[] = "/tmp/safec-chelp-XXXXXX";
+    char dir[] = "/tmp/craft-chelp-XXXXXX";
     char inc[600];
     char *rendered;
     int kinds = 0;

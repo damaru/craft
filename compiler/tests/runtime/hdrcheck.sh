@@ -1,9 +1,9 @@
 #!/bin/sh
-# Header check for libsafec (compiler/docs/runtime.md §4).
+# Header check for libcraft (compiler/docs/runtime.md §4).
 #
 # Checks every public runtime/include header and every binding conf header:
 #   - each compiles alone under -std=c99 -pedantic -Werror;
-#   - every #include is <stddef.h>, <stdint.h> or a "safec_*.h" header;
+#   - every #include is <stddef.h>, <stdint.h> or a "craft_*.h" header;
 #   - every declared name starts with sc_ or SC_.
 #
 # Locates the compiler directory from this script so it works both from
@@ -17,7 +17,7 @@ HERE=$(CDPATH= cd "$(dirname "$0")" && pwd) || exit 2
 COMPILER=$(CDPATH= cd "$HERE/../.." && pwd) || exit 2
 CC=${CC:-cc}
 
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/safec-hdrcheck.XXXXXX") || exit 2
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/craft-hdrcheck.XXXXXX") || exit 2
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 rc=0
@@ -249,8 +249,8 @@ BEGIN {
             sub(/^[ \t]*#[ \t]*include[ \t]*/, "", rest)
             if (rest ~ /^<stddef\.h>/ || rest ~ /^<stdint\.h>/) {
                 # allowed
-            } else if (rest ~ /^"[^"]*safec_[A-Za-z0-9_]+\.h"/) {
-                # allowed: another public safec header
+            } else if (rest ~ /^"[^"]*craft_[A-Za-z0-9_]+\.h"/) {
+                # allowed: another public craft header
             } else {
                 printf "%s:%d: forbidden include: %s\n", FILENAME, NR, rest > "/dev/stderr"
                 fail = 1
@@ -319,7 +319,7 @@ compile_one() {
 }
 
 # Collect binding conf headers and their directories.
-CONF_HDRS=$(find "$COMPILER/runtime" -type f -name 'safec_*_conf.h' | sort)
+CONF_HDRS=$(find "$COMPILER/runtime" -type f -name 'craft_*_conf.h' | sort)
 CONF_DIRS=""
 for c in $CONF_HDRS; do
     d=$(dirname "$c")
@@ -340,7 +340,7 @@ done
 
 # Every public header compiles alone.  A header that includes a binding conf
 # header is compiled against each binding directory that provides it (so
-# safec_os.h is checked with both the posix and the stdc conf header).
+# craft_os.h is checked with both the posix and the stdc conf header).
 for h in "$COMPILER"/runtime/include/*.h; do
     [ -f "$h" ] || continue
     rel=${h#"$COMPILER"/}

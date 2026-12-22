@@ -39,7 +39,7 @@ static void emit_one_guard(Emit *e, const SirBoundsGuard *g) {
 
     if (!len || !count)
         return;
-    cw_include(e->cw, "safec_trap.h", true);
+    cw_include(e->cw, "craft_trap.h", true);
     if (g->kind == SIR_BOUNDS_EXTENT) {
         const char *base = emit_local_cname(e, g->base);
 

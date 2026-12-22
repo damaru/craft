@@ -1,4 +1,4 @@
-# gcc-compile — gcc.c-torture/compile ported to SafeC
+# gcc-compile — gcc.c-torture/compile ported to Craft
 
 Source: refs/rust/src/gcc/gcc/testsuite/gcc.c-torture/compile (2017
 compile-only C files, mostly without main). Area mode: check.

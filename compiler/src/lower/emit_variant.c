@@ -202,7 +202,7 @@ const char *ex_variant(EmitCx *cx, const HirExpr *e) {
 /* Q127 / ISS-207: the plain-enum associated function `E.from_int(n)` lowers
    to a call of a generated static inline helper, one per (enum, argument
    type), emitted once through cw_once.  There is no runtime helper for
-   Option: Option is a payload enum (prelude core.sc, None = 0, Some = 1), so
+   Option: Option is a payload enum (prelude core.craft, None = 0, Some = 1), so
    the helper returns the same compound literal ex_variant writes for an
    Option value.
 

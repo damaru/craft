@@ -6,16 +6,16 @@ Replaces: `<setjmp.h>` (`jmp_buf`, `setjmp`, `longjmp`)
 
 ## Purpose and scope
 
-SafeC has no exceptions and no unwinding (`errors.md` §1); recoverable errors are values. `setjmp`/`longjmp` exist for the rare cases that cannot be written that way: a non-local exit out of deeply nested foreign or callback code, an embedded "reset to a known point" handler, or interfacing with a C library that itself longjmps. Safe code never uses them (`errors.md` §5).
+Craft has no exceptions and no unwinding (`errors.md` §1); recoverable errors are values. `setjmp`/`longjmp` exist for the rare cases that cannot be written that way: a non-local exit out of deeply nested foreign or callback code, an embedded "reset to a known point" handler, or interfacing with a C library that itself longjmps. Safe code never uses them (`errors.md` §5).
 
-This module is the only interface. `cinclude(setjmp.h)` does not translate `setjmp` (C99 allows it to be only a macro) or `jmp_buf` (an array type), and `prelude/c99.sc` has no entry for either (`language.md` §13.4). Every call is allowed only inside `unsafe`.
+This module is the only interface. `cinclude(setjmp.h)` does not translate `setjmp` (C99 allows it to be only a macro) or `jmp_buf` (an array type), and `prelude/c99.craft` has no entry for either (`language.md` §13.4). Every call is allowed only inside `unsafe`.
 
 Not in scope: catching traps (a trap ends the program and cannot be caught, `language.md` §14.4; `longjmp` is not a trap handler); signal-handler jumps (`sigsetjmp`/`siglongjmp`, POSIX, not provided); coroutines or task switching (`std/sync`, structured concurrency); cleanup of owners on a jump (none is performed).
 
 ## Import
 
 ```
-use sj = include(std/setjmp.sc);
+use sj = include(std/setjmp.craft);
 ```
 
 (The standard library is imported with the bare form including the extension, `language.md` §3.3; `std/setjmp` is a compiler-provided unit, `modules-and-tooling.md` §5.) After the import: `sj.JmpBuf`, `sj.setjmp`, `sj.longjmp`. The qualifier is `sj` in `errors.md`; `use setjmp =...` is also valid since `setjmp` is not a prelude name.
@@ -49,7 +49,7 @@ pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) diverges; // lowers to longjmp(b
 - **Allowed positions** (errors.md §5, C99 7.13.1.1): the whole controlling expression of `if`, `match` or `while`, either alone or compared with an integer constant expression by a relational or equality operator, or the operand of `!` in such a position; or an expression statement on its own. Any other use (as a value, an argument, in an initializer, in a larger expression, or named without a call) is **E407**.
 - **Transparent `unsafe`.** An `unsafe` block whose entire content is a tail `setjmp(...)` call counts as that call for E407, in every allowed position including the comparison and negated forms (`match unsafe { sj.setjmp(^jb) } {... }`, `unsafe { sj.setjmp(^jb) } == 0`); it is lowered bare. A block with anything else (even a `let`-style declaration) or a nested transparent block is E407.
 - **Binding the result.** A `match` on `setjmp` has only integer-literal arms (or-patterns of literals are allowed) and a required `default`, and lowers to a C `switch`; a binding pattern, a guard, or a `default` that names the value uses it as a value and is E407 (pass data through a field written before `longjmp`). The `if` forms lower to `if`.
-- **Locals modified after the call.** C99 7.13.2.1p3 makes the value of a non-`volatile` automatic object that was modified between `setjmp` and `longjmp` indeterminate. In a function that calls `setjmp` the compiler lowers every local assigned after the `setjmp` call with the C `volatile` qualifier. This is a lowering rule; SafeC has no `volatile` qualifier (`language.md` §4.7).
+- **Locals modified after the call.** C99 7.13.2.1p3 makes the value of a non-`volatile` automatic object that was modified between `setjmp` and `longjmp` indeterminate. In a function that calls `setjmp` the compiler lowers every local assigned after the `setjmp` call with the C `volatile` qualifier. This is a lowering rule; Craft has no `volatile` qualifier (`language.md` §4.7).
 - **Owners and `defer` forbidden in the setjmp function.** A function that calls `setjmp` may not declare owner locals (`own(T)` or any `Drop` type) or contain `defer`, because their drop state would be lost by a jump; violating this is **E407**. Keep such state in a callee.
 
 ### `longjmp`
@@ -81,7 +81,7 @@ pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) diverges; // lowers to longjmp(b
 ## Examples
 
 ```
-use sj = include(std/setjmp.sc);
+use sj = include(std/setjmp.craft);
 
 fn work(jb: &sj.JmpBuf) {
     unsafe { sj.longjmp(jb, 3); }          // diverges; frames between are not unwound

@@ -4,9 +4,9 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#include "safec_dyn.h"
-#include "safec_gc.h"
-#include "safec_trap.h"
+#include "craft_dyn.h"
+#include "craft_gc.h"
+#include "craft_trap.h"
 
 struct sc_dyn_list {
     sc_dyn *data;

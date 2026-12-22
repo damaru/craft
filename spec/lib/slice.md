@@ -12,13 +12,13 @@ Not in this module:
 - `copy`, `fill`, `zero` and other bulk byte or element moves are `std/mem` (`spec/stdlib.md` §2).
 - Growable containers (`Vec(T)`) and their `as_slice` / `as_slice_mut` views are `std/vec`.
 - Text-specific helpers (`split`, `trim_ascii`, `find` on `str`) are `std/str`.
-- Iterator adapters (`map`, `filter`, ...) are not provided; SafeC has only the `Iterator` requirement (`spec/language.md` §8.5).
+- Iterator adapters (`map`, `filter`, ...) are not provided; Craft has only the `Iterator` requirement (`spec/language.md` §8.5).
 - A function with the name of a prelude builtin is never declared here: element exchange is `swap_at`, not `swap`.
 
 ## Import
 
 ```
-use slice = include(std/slice.sc);
+use slice = include(std/slice.craft);
 ```
 
 After the import, every `pub` name below is reached qualified: `slice.sort(...)`, `slice.Chunks(a, T)`. Nothing is added to the unqualified scope.
@@ -148,7 +148,7 @@ pub fn sort_stable(T: type, s: ^[]T) where Ord(T)
 pub fn sort_stable_by(T: type, s: ^[]T, less: &((&T, &T) -> bool))
 ```
 
-Postcondition (all four): `s` is a permutation of its input, and `is_sorted(s)` (resp. `is_sorted_by(s, less)`) holds. The stable forms additionally keep the original relative order of elements that compare equal (neither `less(x, y)` nor `less(y, x)`); the others do not specify it, but are deterministic: the same input and comparator give the same result on every target and every run of one libsafec version.
+Postcondition (all four): `s` is a permutation of its input, and `is_sorted(s)` (resp. `is_sorted_by(s, less)`) holds. The stable forms additionally keep the original relative order of elements that compare equal (neither `less(x, y)` nor `less(y, x)`); the others do not specify it, but are deterministic: the same input and comparator give the same result on every target and every run of one libcraft version.
 - `sort`, `sort_by`: introsort. Quicksort with median-of-three pivot, recursion on the smaller side first and an explicit depth limit of `2 * floor(log2 n)` after which the range is finished with heapsort; ranges of at most 16 elements use insertion sort. `O(n log n)` comparisons and moves in the worst case, `O(log n)` stack, no heap. Works for move-only `T`.
 - `sort_stable`, `sort_stable_by`: insertion-sorted runs merged in place with SymMerge (rotation based). `O(n log n)` comparisons, `O(n log^2 n)` moves, `O(log n)` stack, no heap. Chosen so that stable sorting needs no allocator on Tier 1.
 - Comparisons are made through borrows of elements in the slice; the comparator never sees a moved-out or half-built element. A comparator that traps ends the program (`spec/language.md` §14.4); nothing is left to clean up because no owner is ever outside the slice while `less` runs.
@@ -192,7 +192,7 @@ No `unsafe satisfy`.
 ## Examples
 
 ```
-use slice = include(std/slice.sc);
+use slice = include(std/slice.craft);
 
 fn main() -> i32 {
     var xs = [9, 3, 7, 3, 1, 5];

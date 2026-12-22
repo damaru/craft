@@ -17,7 +17,7 @@
                        (`DK_ALIAS`), its enumerators as `const`s.
      typedef           `DK_ALIAS` of the mapped type, keeping the C typedef
                        name (Q74); a typedef of an opaque type is itself opaque.
-                       The <stdint.h>/<stddef.h> names have a SafeC primitive of
+                       The <stdint.h>/<stddef.h> names have a Craft primitive of
                        their own (`size_t` is `usize`) and get no declaration.
      enumerator        `const NAME: T = v`, T the enum's compatible integer type
      extern variable   DK_VAR of the mapped type
@@ -222,7 +222,7 @@ static HirDef *dec_decl_for(void *ctx, CType *t) {
     return NULL;
 }
 
-/* The SafeC name of a tag: struct_X, union_X, enum_X. */
+/* The Craft name of a tag: struct_X, union_X, enum_X. */
 static Sym tag_safe_sym(DecCtx *c, CTag *tag) {
     char buf[512];
     const char *base = tag->name ? intern_str(c->s->in, tag->name, NULL) : NULL;
@@ -245,7 +245,7 @@ static Sym tag_safe_sym(DecCtx *c, CTag *tag) {
 }
 
 /* The exact C spelling of a cinclude'd tag: `struct X`, `union X` or
-   `enum X`.  The SafeC name is struct_X etc.; the C output uses the tag. */
+   `enum X`.  The Craft name is struct_X etc.; the C output uses the tag. */
 static const char *tag_c_name(DecCtx *c, CTag *tag) {
     const char *base;
     const char *kw;
@@ -341,7 +341,7 @@ static int type_state(DecCtx *c, CType *t, const char **why) {
 }
 
 /* Maps one C type, then checks the aggregate/typedef state the type mapping
-   alone cannot see.  On ST_OK *out_ty is the SafeC type. */
+   alone cannot see.  On ST_OK *out_ty is the Craft type. */
 static int type_map(DecCtx *c, CType *t, HirTy **out_ty, const char **why) {
     CMapRes r;
     int st;
@@ -362,7 +362,7 @@ static int type_map(DecCtx *c, CType *t, HirTy **out_ty, const char **why) {
     }
     if (r.kind == CMAP_UNTRANSLATABLE) {
         if (why)
-            *why = r.why ? r.why : "a C type with no SafeC mapping";
+            *why = r.why ? r.why : "a C type with no Craft mapping";
         return ST_UNTRANS;
     }
     if (r.kind == CMAP_OPAQUE) {
@@ -747,7 +747,7 @@ static HirDef *new_foreign(DecCtx *c, DefKind kind, Sym name) {
 }
 
 /* `int f(...)` in C is a declaration with no prototype: the reader marks it
-   variadic, and the SafeC declaration carries `...` with no fixed parameter.
+   variadic, and the Craft declaration carries `...` with no fixed parameter.
    Variadicness is derived from the declaration's AST node (sig.c), so the
    node is made here: an NK_FN with NF_VARIADIC and nothing else. */
 static void mark_variadic(Sema *s, HirDef *d, Sym name) {
@@ -772,7 +772,7 @@ static HirDef *translate_fn(DecCtx *c, CDecl *d, const char **why) {
     }
     if (type_map(c, ft->of, &ret, why) != ST_OK) {
         if (!*why)
-            *why = "the result type has no SafeC mapping";
+            *why = "the result type has no Craft mapping";
         return NULL;
     }
     for (uint32_t i = 0; i < ft->nparams; i++) {
@@ -780,7 +780,7 @@ static HirDef *translate_fn(DecCtx *c, CDecl *d, const char **why) {
 
         if (type_map(c, ft->params[i].ty, &pt, why) != ST_OK) {
             if (!*why)
-                *why = "a parameter type has no SafeC mapping";
+                *why = "a parameter type has no Craft mapping";
             return NULL;
         }
     }
@@ -823,7 +823,7 @@ static HirDef *translate_var(DecCtx *c, CDecl *d, const char **why) {
         return NULL;                       /* no linkage: nothing to name */
     if (type_map(c, d->ty, &ty, why) != ST_OK) {
         if (!*why)
-            *why = "the variable type has no SafeC mapping";
+            *why = "the variable type has no Craft mapping";
         return NULL;
     }
     v = new_foreign(c, DK_VAR, d->name);
@@ -833,7 +833,7 @@ static HirDef *translate_var(DecCtx *c, CDecl *d, const char **why) {
     return v;
 }
 
-/* The enumerator's SafeC type is the compatible integer type of the enum it
+/* The enumerator's Craft type is the compatible integer type of the enum it
    belongs to (C99 6.7.2.2); the reader records the enumerator in the tag's
    vals array, so the owning tag is found by name and position. */
 static const char *enum_const_prim(DecCtx *c, CDecl *d) {
@@ -891,7 +891,7 @@ static void prepass(DecCtx *c) {
         if (!tag->name) {
             /* An unnamed struct/union tag (a field's inline anonymous union,
                or the tag behind a typedef of an anonymous union) still needs
-               a declaration for its members to map.  Its synthesized SafeC
+               a declaration for its members to map.  Its synthesized Craft
                name is internal; it is not added to the unit's item list. */
             if (tag->kind == CTY_ENUM || !tag->complete)
                 continue;
@@ -943,7 +943,7 @@ static void prepass(DecCtx *c) {
         e->state = ST_NEW;
         nm = intern_str(s->in, d->name, NULL);
         if (nm && cmap_stdint_name(nm)) {
-            e->def = NULL;                 /* a SafeC primitive of its own */
+            e->def = NULL;                 /* a Craft primitive of its own */
             e->state = ST_OK;
         } else {
             e->def = new_foreign(c, DK_FOREIGN_TYPE, d->name);

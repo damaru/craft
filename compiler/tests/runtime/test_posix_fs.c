@@ -7,7 +7,7 @@
 
 #include "rt.h"
 
-#include "safec_os.h"
+#include "craft_os.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -62,7 +62,7 @@ static int make_temp_root(char *root, size_t cap)
                      (unsigned)rnd[3], (unsigned)rnd[4], (unsigned)rnd[5]);
         if (n <= 0 || (size_t)n >= sizeof suffix)
             return 0;
-        if (!path_join(root, cap, (const char *)tmp, "safec-rt-fs-"))
+        if (!path_join(root, cap, (const char *)tmp, "craft-rt-fs-"))
             return 0;
         {
             size_t base = strlen(root);

@@ -8,7 +8,7 @@
 #include <threads.h>
 #include <time.h>
 
-#include "safec_thread.h"
+#include "craft_thread.h"
 
 typedef struct sc_c11_task sc_c11_task_t;
 typedef struct sc_c11_scope sc_c11_scope_t;

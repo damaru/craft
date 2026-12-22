@@ -1,0 +1,5 @@
+// source: refs/zig/test/errors/inline_underscore_prong
+// tags: portable zig
+// skip: inline _ prong is a Zig compile error with no Craft runtime behaviour
+fn entry() -> void {
+}

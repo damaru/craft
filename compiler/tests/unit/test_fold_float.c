@@ -16,7 +16,7 @@ static uint64_t fold(Sema *s, const char *src, int bits, int *rc) {
     HirExpr *e;
     uint64_t out = 0;
 
-    FileId f = srcmap_add(s->map, "f.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "f.craft", src, strlen(src));
     TokVec tv;
     unsigned nerr = 0;
 

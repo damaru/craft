@@ -20,7 +20,7 @@ static void world_open(World *w) {
     Fx *f = &w->fx;
 
     fx_new(f);
-    w->user = fx_unit(f, "user.sc");
+    w->user = fx_unit(f, "user.craft");
     w->peq = fx_decl(f, "PartialEq", w->user, DC_REQ, 1);
     w->eq = fx_decl(f, "Eq", w->user, DC_REQ, 1);
     w->ord = fx_decl(f, "Ord", w->user, DC_REQ, 1);

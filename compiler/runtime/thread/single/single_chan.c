@@ -1,5 +1,5 @@
-#include "safec_thread.h"
-#include "safec_trap.h"
+#include "craft_thread.h"
+#include "craft_trap.h"
 #include "single.h"
 
 #include <stdlib.h>

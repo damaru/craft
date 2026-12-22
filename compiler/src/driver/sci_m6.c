@@ -184,7 +184,7 @@ static const char *hidden_cname(Arena *a, Sema *s, const HirDef *d) {
     if (!nm || !*nm)
         nm = "?";
     h = hash_combine(hash_bytes(rel, strlen(rel)), hash_bytes(nm, strlen(nm)));
-    snprintf(buf, sizeof buf, "__safec_ct_%016llx_%s",
+    snprintf(buf, sizeof buf, "__craft_ct_%016llx_%s",
              (unsigned long long)h, nm);
     return arena_strndup(a, buf, strlen(buf));
 }

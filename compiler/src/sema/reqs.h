@@ -156,7 +156,7 @@ uint32_t diag_unsat(GenCtx *g, Pos at, const Resolution *res, ReqId r, const Typ
    number of leading input parameters (all parameters when nothing is `out`);
    `req_nout` the number of `out` parameters (0 when the requirement is not
    determining).  `out` parameters are trailing: the parser, the prelude and
-   the `.sci` reader all keep that order, and a requirement with an `out`
+   the `.crafti` reader all keep that order, and a requirement with an `out`
    parameter anywhere but the tail is treated as having none. */
 uint32_t req_nin(const Req *r);
 uint32_t req_nout(const Req *r);

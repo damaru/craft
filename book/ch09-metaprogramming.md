@@ -1,14 +1,14 @@
 # Chapter 9. Compile-Time Execution and Metaprogramming
 
-SafeC has **no C preprocessor**: `#define`, `#ifdef`, `#include`, and token-pasting `##` are syntax errors (**E110**). Conditional compilation, compile-time constants, reflection, derives, and hygienic syntax generation are all handled by one mechanism — typed SafeC code executed by the compiler's interpreter during Step 3 under a deterministic fuel budget (`--fuel`, overflow is **E600**).
+Craft has **no C preprocessor**: `#define`, `#ifdef`, `#include`, and token-pasting `##` are syntax errors (**E110**). Conditional compilation, compile-time constants, reflection, derives, and hygienic syntax generation are all handled by one mechanism — typed Craft code executed by the compiler's interpreter during Step 3 under a deterministic fuel budget (`--fuel`, overflow is **E600**).
 
 ## 9.1 `const` Evaluation and `when`
 
 Top-level `const` bindings are evaluated at compile time using the exact same two's-complement integer semantics as runtime code. Floating-point values are disallowed in compile-time execution (**E603**) so builds are bit-for-bit reproducible across host machines.
 
-Conditional compilation uses `when (cond) { ... } else { ... }` at item, statement, or expression level (`book/examples/ch-09/when_config.sc`):
+Conditional compilation uses `when (cond) { ... } else { ... }` at item, statement, or expression level (`book/examples/ch-09/when_config.craft`):
 
-```safec
+```craft
 const DEBUG: bool = true;
 
 when (DEBUG) {
@@ -34,16 +34,16 @@ Key differences between `when` and `if`:
 
 ## 9.2 Compile-Time Functions (`macro` and `comptime fn`) and `quote`
 
-SafeC has one compile-time function mechanism with two declaration heads:
+Craft has one compile-time function mechanism with two declaration heads:
 
 - **`macro name(...) -> R { ... }`** — the ordinary spelling for an expansion whose call is replaced by its result (returning syntax like `expr`/`stmt`/`decl`/`token`, a `type`, or a plain compile-time value like `i32`/`str`).
 - **`comptime fn name(...) -> R { ... }`** — the canonical head (used for compiler-provided intrinsics without bodies, canonical proof defs, or general compile-time helpers).
 
 Both are invoked as ordinary calls `name(...)` with no sigil at the call site, and one name cannot be both a runtime function and a compile-time function in the same scope (**E210**). The old `fn @name(...)` spelling remains accepted as a deprecated alias during migration; new code writes `macro` or `comptime fn`.
 
-Here is a hygienic logging macro (`book/examples/ch-09/hygienic_macro.sc`):
+Here is a hygienic logging macro (`book/examples/ch-09/hygienic_macro.craft`):
 
-```safec
+```craft
 unsafe fn print_i32(x: i32) -> void;
 
 macro log_int(x: token) -> stmt {
@@ -82,11 +82,11 @@ Array lengths and compile-time type arguments accept pure runtime `fn` calls by 
 
 ## 9.4 Reflection, Sandboxed `embed`, and Derives (`std/meta`, `std/derive`)
 
-`std/meta` provides compile-time reflection, static assertions, call-site diagnostics, and file embedding; `std/derive` builds code generators on top of `std/meta` (`book/examples/ch-09/std_meta.sc`):
+`std/meta` provides compile-time reflection, static assertions, call-site diagnostics, and file embedding; `std/derive` builds code generators on top of `std/meta` (`book/examples/ch-09/std_meta.craft`):
 
-```safec
-use meta = include(std/meta.sc);
-use derive = include(std/derive.sc);
+```craft
+use meta = include(std/meta.craft);
+use derive = include(std/derive.craft);
 
 struct Header {
     magic: u32,
@@ -132,14 +132,14 @@ Key facilities in `std/meta` (`spec/lib/meta.md`):
 - **Compile-time errors and assertions:** `meta.static_assert(cond, msg)` expands to `when (!cond) { error(msg) }`, stopping compilation with **E601**. The prelude `error("msg")` replaces C's `#error`.
 - **Call-site text and source location:** `meta.text_of(e)` returns the source text of an argument; `meta.column()` joins the prelude `file()` and `line()`, all anchored to the outermost call site in runtime code.
 - **Strings, identifiers, and parsing:** `meta.concat(...)`, `meta.to_text`, `meta.to_hex`, `meta.bytes`, `meta.from_bytes`, `meta.ident`, `meta.parse` (**E614** on malformed text), and token walkers (`token_kind`, `children`, `ident_text`, `literal_text`).
-- **Sandboxed file embedding:** `meta.embed("rel/path.bin")` returns `[N]u8` and `meta.embed_str("rel/path.txt")` returns `str(static)`. Files are searched only under the calling unit's directory, `-I` directories, and explicit `--embed-allow=DIR` roots, up to `--embed-max` bytes (default 16 MiB) (**E610**–**E613**). Each embedded file's SHA-256 hash is recorded in the unit's `.sci` interface so modifying the file triggers recompilation automatically.
+- **Sandboxed file embedding:** `meta.embed("rel/path.bin")` returns `[N]u8` and `meta.embed_str("rel/path.txt")` returns `str(static)`. Files are searched only under the calling unit's directory, `-I` directories, and explicit `--embed-allow=DIR` roots, up to `--embed-max` bytes (default 16 MiB) (**E610**–**E613**). Each embedded file's SHA-256 hash is recorded in the unit's `.crafti` interface so modifying the file triggers recompilation automatically.
 
 ## 9.5 Exercises
 
 1. Write a `macro assert_eq_i32(a: expr, b: expr) -> stmt` that evaluates both operands **once** (no C-macro double-evaluation bug!) and traps with a message naming both expressions if they differ.
 2. Explain why `log_int(*p)` fails to compile in safe code even though `log_int`'s `quote` contains an `unsafe { ... }` block.
-3. Add a `when (target.PTR_BITS == 64)` block using `use target = include(std/target.sc);` that defines a `const WORD_BYTES: usize` for 32-bit and 64-bit targets.
-4. Use `meta.fields_of(Header)` in `std_meta.sc` to write a `comptime fn has_field(T: type, name: str) -> bool` helper and test it with `meta.static_assert`.
+3. Add a `when (target.PTR_BITS == 64)` block using `use target = include(std/target.craft);` that defines a `const WORD_BYTES: usize` for 32-bit and 64-bit targets.
+4. Use `meta.fields_of(Header)` in `std_meta.craft` to write a `comptime fn has_field(T: type, name: str) -> bool` helper and test it with `meta.static_assert`.
 
 ---
 [← Chapter 8. Generics, Requirements, and Trait Objects](ch08-generics-and-traits.md) | [Index](index.md) | [Next: Chapter 10. Laws, Contracts, and Proofs →](ch10-laws-and-proofs.md)

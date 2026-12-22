@@ -36,9 +36,9 @@ const IntrinDef *intrin_find(const char *unit, const char *name) {
                 return d;
         }
     }
-    if (strcmp(unit, "prelude/ints.sc") == 0 && strchr(name, '.') != NULL) {
+    if (strcmp(unit, "prelude/ints.craft") == 0 && strchr(name, '.') != NULL) {
         static const IntrinDef int_method_def = {
-            "prelude/ints.sc", "*", intrin_int_method_wrap, false
+            "prelude/ints.craft", "*", intrin_int_method_wrap, false
         };
         return &int_method_def;
     }

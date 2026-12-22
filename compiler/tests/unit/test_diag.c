@@ -26,8 +26,8 @@ static size_t count_nl(const char *s) {
 
 int main(void) {
     SrcMap *m = srcmap_new();
-    FileId fa = srcmap_add(m, "a.sc", "ab\ncd\n", 6);
-    FileId fb = srcmap_add(m, "b.sc", "x\n", 2);
+    FileId fa = srcmap_add(m, "a.craft", "ab\ncd\n", 6);
+    FileId fb = srcmap_add(m, "b.craft", "x\n", 2);
     Diags *d;
     char *s;
 
@@ -36,9 +36,9 @@ int main(void) {
     diag_add(d, SEV_ERROR, 3, (Pos){fa, 3}, "line two");
     diag_add(d, SEV_ERROR, 1, (Pos){fa, 0}, "first");
     s = render(d, false);
-    CHECK_EQ_STR(s, "a.sc:1:1: error: E001: first\n"
-                    "a.sc:2:1: error: E003: line two\n"
-                    "b.sc:1:1: error: E002: second file\n");
+    CHECK_EQ_STR(s, "a.craft:1:1: error: E001: first\n"
+                    "a.craft:2:1: error: E003: line two\n"
+                    "b.craft:1:1: error: E002: second file\n");
     free(s);
     diags_free(d);
 
@@ -47,9 +47,9 @@ int main(void) {
     diag_add(d, SEV_ERROR, 1, (Pos){fa, 1}, "A");
     diag_add(d, SEV_ERROR, 2, (Pos){fa, 1}, "B");
     s = render(d, false);
-    CHECK_EQ_STR(s, "a.sc:1:2: error: E001: A\n"
-                    "a.sc:1:2: error: E002: B\n"
-                    "a.sc:2:2: error: E009: C\n");
+    CHECK_EQ_STR(s, "a.craft:1:2: error: E001: A\n"
+                    "a.craft:1:2: error: E002: B\n"
+                    "a.craft:2:2: error: E009: C\n");
     free(s);
     diags_free(d);
 
@@ -58,9 +58,9 @@ int main(void) {
     diag_add(d, SEV_ERROR, 4, (Pos){fa, 1}, "same");
     diag_add(d, SEV_ERROR, 3, (Pos){fa, 1}, "same");
     s = render(d, false);
-    CHECK_EQ_STR(s, "a.sc:1:2: error: E005: same\n"
-                    "a.sc:1:2: error: E004: same\n"
-                    "a.sc:1:2: error: E003: same\n");
+    CHECK_EQ_STR(s, "a.craft:1:2: error: E005: same\n"
+                    "a.craft:1:2: error: E004: same\n"
+                    "a.craft:1:2: error: E003: same\n");
     free(s);
     diags_free(d);
 
@@ -68,15 +68,15 @@ int main(void) {
     diag_add(d, SEV_WARNING, 42, (Pos){fa, 0}, "w");
     diag_add(d, SEV_NOTE, 7, (Pos){fa, 1}, "n");
     s = render(d, false);
-    CHECK_EQ_STR(s, "a.sc:1:1: warning: E042: w\n"
-                    "a.sc:1:2: note: E007: n\n");
+    CHECK_EQ_STR(s, "a.craft:1:1: warning: E042: w\n"
+                    "a.craft:1:2: note: E007: n\n");
     free(s);
     diags_free(d);
 
     d = diags_new(m);
     diag_add(d, SEV_ERROR, 1, (Pos){fa, 0}, "got %d and %s", 5, "x");
     s = render(d, false);
-    CHECK_EQ_STR(s, "a.sc:1:1: error: E001: got 5 and x\n");
+    CHECK_EQ_STR(s, "a.craft:1:1: error: E001: got 5 and x\n");
     free(s);
     diags_free(d);
 
@@ -84,7 +84,7 @@ int main(void) {
     diag_add(d, SEV_ERROR, 1, (Pos){fa, 4}, "%s", "q\"b\\s\nn\tt\x01z");
     s = render(d, true);
     CHECK_EQ_STR(s, "{\"code\":\"E001\",\"severity\":\"error\",\"message\":\"q\\\"b\\\\s\\nn\\tt\\u0001z\","
-                     "\"span\":{\"file\":\"a.sc\",\"line\":2,\"col\":2},\"notes\":[],\"fix\":null}\n");
+                     "\"span\":{\"file\":\"a.craft\",\"line\":2,\"col\":2},\"notes\":[],\"fix\":null}\n");
     free(s);
     diags_free(d);
 
@@ -96,9 +96,9 @@ int main(void) {
     CHECK(count_nl(s) == 3);
     CHECK(strncmp(s, "{\"code\":\"E003\",\"severity\":\"note\",\"message\":\"plain\"", 50) == 0);
     CHECK(strstr(s, "{\"code\":\"E100\",\"severity\":\"error\",\"message\":\"three\","
-                    "\"span\":{\"file\":\"a.sc\",\"line\":2,\"col\":1},\"notes\":[],\"fix\":null}\n") != NULL);
+                    "\"span\":{\"file\":\"a.craft\",\"line\":2,\"col\":1},\"notes\":[],\"fix\":null}\n") != NULL);
     CHECK(strstr(s, "{\"code\":\"E012\",\"severity\":\"warning\",\"message\":\"r\\rx\","
-                    "\"span\":{\"file\":\"b.sc\",\"line\":1,\"col\":1},\"notes\":[],\"fix\":null}\n") != NULL);
+                    "\"span\":{\"file\":\"b.craft\",\"line\":1,\"col\":1},\"notes\":[],\"fix\":null}\n") != NULL);
     free(s);
     diags_free(d);
 
@@ -114,12 +114,12 @@ int main(void) {
 
     {
         SrcMap *m2 = srcmap_new();
-        FileId fq = srcmap_add(m2, "a\"b\\c.sc", "x\n", 2);
+        FileId fq = srcmap_add(m2, "a\"b\\c.craft", "x\n", 2);
 
         d = diags_new(m2);
         diag_add(d, SEV_ERROR, 1, (Pos){fq, 0}, "p");
         s = render(d, true);
-        CHECK(strstr(s, "\"file\":\"a\\\"b\\\\c.sc\"") != NULL);
+        CHECK(strstr(s, "\"file\":\"a\\\"b\\\\c.craft\"") != NULL);
         free(s);
         diags_free(d);
         srcmap_free(m2);
@@ -160,12 +160,12 @@ int main(void) {
     d = diags_new(m);
     diag_add(d, SEV_ERROR, 2, (Pos){fa, 4}, "later");
     s = render(d, false);
-    CHECK_EQ_STR(s, "a.sc:2:2: error: E002: later\n");
+    CHECK_EQ_STR(s, "a.craft:2:2: error: E002: later\n");
     free(s);
     diag_add(d, SEV_ERROR, 1, (Pos){fa, 0}, "earlier");
     s = render(d, false);
-    CHECK_EQ_STR(s, "a.sc:1:1: error: E001: earlier\n"
-                    "a.sc:2:2: error: E002: later\n");
+    CHECK_EQ_STR(s, "a.craft:1:1: error: E001: earlier\n"
+                    "a.craft:2:2: error: E002: later\n");
     free(s);
     diags_free(d);
 

@@ -1,11 +1,11 @@
 # Helpers for the tests/stdlib script-mode area (ISS-688, std-prototype p02).
 #
 # Sourced by every tests/stdlib/*.sh case; sources tests/scripts/lib.sh for
-# sc_safec, sc_scratch, sc_cmd, sc_need_safec and SC_TIMEOUT.
+# sc_craft, sc_scratch, sc_cmd, sc_need_craft and SC_TIMEOUT.
 #
 #   std_case NAME FIXTURE [OPTIONS...]
 #
-# Builds FIXTURE with `safec build` (no -I flags; the standard library is
+# Builds FIXTURE with `craft build` (no -I flags; the standard library is
 # reached by its toolchain `std/...` spelling), runs the program, and checks
 # the result.  Options:
 #
@@ -16,7 +16,7 @@
 #   --err-has TEXT  stderr must contain TEXT
 #   --trap          expect a trap: exit 134 and a `trap:` stderr line
 #   --stdin TEXT    feed TEXT on stdin when running the program
-#   -- FLAGS        extra safec build flags (word-split) before the fixture
+#   -- FLAGS        extra craft build flags (word-split) before the fixture
 #
 # Prints PASS NAME on success; on failure prints FAIL NAME: reason and the
 # program's stdout/stderr, and returns non-zero.
@@ -98,9 +98,9 @@ std_case() {
         esac
     done
 
-    sc_bin=$(sc_safec)
+    sc_bin=$(sc_craft)
     if [ ! -x "$sc_bin" ]; then
-        printf 'FAIL %s: no safec binary at %s (run: make -C compiler)\n' \
+        printf 'FAIL %s: no craft binary at %s (run: make -C compiler)\n' \
             "$sc_name" "$sc_bin" >&2
         return 2
     fi
@@ -116,7 +116,7 @@ std_case() {
         "$sc_dir_flag" "$sc_tmp/build" $sc_flags "$sc_fixture" -o "$sc_tmp/prog" \
         >"$sc_tmp/build.out" 2>"$sc_tmp/build.err" || sc_rc=$?
     if [ "$sc_rc" -ne 0 ]; then
-        printf 'FAIL %s: safec build exited %s: %s\n' "$sc_name" "$sc_rc" \
+        printf 'FAIL %s: craft build exited %s: %s\n' "$sc_name" "$sc_rc" \
             "$(tr '\n' ' ' <"$sc_tmp/build.err")" >&2
         rm -rf "$sc_tmp"
         return 1

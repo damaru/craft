@@ -1,8 +1,8 @@
 # Proposal: First-Class `Iterator` Combinators, `std` Coverage, and `for` Pattern Ergonomics
 
 Status: **Draft proposal** (not adopted).
-Amends/relates: `spec/grammar.md` §2.7 (`for_stmt`), `spec/language.md` §8.5, `compiler/prelude/reqs.sc`, `compiler/std/iter.sc` (new), `compiler/std/{vec,map,str,fs,rw}.sc`.
-Motivation: SafeC already defines `Iterator(I, out T)` and `IntoIter(C, out I)` in `compiler/prelude/reqs.sc` and desugars `for x in expr` through them in `sema/sugar_for.c`. However, everyday iteration is still limited by three gaps: `for` only accepts a single `ident` (no tuple/struct destructuring), there is no `std/iter` adapter/combinator library, and several core `std` types lack `IntoIter`/`Iterator` satisfactions.
+Amends/relates: `spec/grammar.md` §2.7 (`for_stmt`), `spec/language.md` §8.5, `compiler/prelude/reqs.craft`, `compiler/std/iter.craft` (new), `compiler/std/{vec,map,str,fs,rw}.sc`.
+Motivation: Craft already defines `Iterator(I, out T)` and `IntoIter(C, out I)` in `compiler/prelude/reqs.craft` and desugars `for x in expr` through them in `sema/sugar_for.c`. However, everyday iteration is still limited by three gaps: `for` only accepts a single `ident` (no tuple/struct destructuring), there is no `std/iter` adapter/combinator library, and several core `std` types lack `IntoIter`/`Iterator` satisfactions.
 
 ---
 
@@ -10,7 +10,7 @@ Motivation: SafeC already defines `Iterator(I, out T)` and `IntoIter(C, out I)` 
 
 1. **No pattern destructuring in `for` loops:**  
    `spec/grammar.md` §2.7 restricts `for` to `for ident in expr`:
-   ```safec
+   ```craft
    for entry in &map {
        const (k, v) = entry; // extra line required on every map loop
    }
@@ -34,7 +34,7 @@ for_stmt = "for" binder "in" ( range | cond_expr ) [ decreases ] block ;
 ```
 
 Examples:
-```safec
+```craft
 for (k, v) in &scores {
     io.println(k, "=", v);
 }
@@ -49,7 +49,7 @@ for _ in 0..retries {
 - **Semantics:** Desugars `for PAT in iter { body }` into binding `const PAT = val;` on each `Some(val)` arm (reusing existing irrefutable binder checking `E300` from `sema/stmt.c`).
 - **Backwards compatibility:** 100% backwards-compatible (`ident` is a valid `binder`).
 
-### 2.2 Standard Iterator Combinators (`compiler/std/iter.sc`)
+### 2.2 Standard Iterator Combinators (`compiler/std/iter.craft`)
 
 Provide zero-allocation lazy iterator adapters over any `I` satisfying `Iterator(I, T)`:
 
@@ -83,5 +83,5 @@ Ensure consistent `IntoIter` / `Iterator` satisfactions across `compiler/std/`:
 ## 3. Staged Delivery
 
 1. **Stage 1 — `for binder in ...`:** Update `parse_loop.c`, `ast.h` (`NK_FOR_IN` binder slot), `sema/sugar_for.c`, and `sir/build_for.c`; add conformance tests for tuple/struct/wildcard `for` destructuring.
-2. **Stage 2 — `std/iter.sc` Core:** Implement `enumerate`, `zip`, `take`, `skip`, `chain`, `count`, `fold`, `any`, `all`, `find`, `collect_vec` + `map`/`filter`.
+2. **Stage 2 — `std/iter.craft` Core:** Implement `enumerate`, `zip`, `take`, `skip`, `chain`, `count`, `fold`, `any`, `all`, `find`, `collect_vec` + `map`/`filter`.
 3. **Stage 3 — `std` Coverage:** Add `str`/`BufReader`/`fs` iterators and end-to-end `run` tests under ASan/UBSan.

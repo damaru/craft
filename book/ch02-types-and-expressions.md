@@ -1,6 +1,6 @@
 # Chapter 2. Types, Operators, and Expressions
 
-SafeC removes C's implicit integer promotions and usual arithmetic conversions, restricts zero-initialization to types whose all-zero bit pattern is valid, and repairs several notorious C operator-precedence traps.
+Craft removes C's implicit integer promotions and usual arithmetic conversions, restricts zero-initialization to types whose all-zero bit pattern is valid, and repairs several notorious C operator-precedence traps.
 
 ## 2.1 Primitive Types and Literals
 
@@ -26,9 +26,9 @@ Every primitive scalar has a fixed, explicit width (except `isize`/`usize`, whic
 
 ## 2.2 Explicit Conversions and Tuples
 
-There are **no implicit conversions** in static SafeC. Adding a `u8` to an `i32` or passing an `i32` where a `usize` is expected is a type mismatch (**E300**). Convert explicitly with `as` (`book/examples/ch-02/casts.sc`):
+There are **no implicit conversions** in static Craft. Adding a `u8` to an `i32` or passing an `i32` where a `usize` is expected is a type mismatch (**E300**). Convert explicitly with `as` (`book/examples/ch-02/casts.craft`):
 
-```safec
+```craft
 fn widen_and_wrap(a: u8, b: u8) -> (u8, i32) {
     const wrapped: u8 = a + b;
     const wide: i32 = (a as i32) + (b as i32);
@@ -54,9 +54,9 @@ How `as` behaves across scalar types:
 
 ## 2.3 `Zeroable` and Uninitialized Declarations
 
-In C, `struct Header h;` leaves indeterminate stack bytes, and `memset(&s, 0, sizeof s)` happily produces null function pointers or invalid references. SafeC solves both problems with the compiler-checked `Zeroable` requirement (`book/examples/ch-02/zeroable.sc`):
+In C, `struct Header h;` leaves indeterminate stack bytes, and `memset(&s, 0, sizeof s)` happily produces null function pointers or invalid references. Craft solves both problems with the compiler-checked `Zeroable` requirement (`book/examples/ch-02/zeroable.craft`):
 
-```safec
+```craft
 struct Header {
     magic: u32,
     flags: u16,
@@ -77,7 +77,7 @@ fn main() -> i32 {
 }
 ```
 
-When you write `var h: Header;` without an initializer, SafeC **zero-initializes** `h` — and permits the declaration **only** if `Header` satisfies `Zeroable` (otherwise error **E301**). The same rule applies to omitted fields in struct literals (`Header { flags: 6 }`) and zero-filled array literals (`const buf: [64]u8 = [..];`).
+When you write `var h: Header;` without an initializer, Craft **zero-initializes** `h` — and permits the declaration **only** if `Header` satisfies `Zeroable` (otherwise error **E301**). The same rule applies to omitted fields in struct literals (`Header { flags: 6 }`) and zero-filled array literals (`const buf: [64]u8 = [..];`).
 
 | `Zeroable` (all-zero bits valid) | Not `Zeroable` (initializer always required) |
 |---|---|
@@ -107,10 +107,10 @@ From tightest (1) to loosest (11):
 
 Three classic C bugs are prevented at parse time:
 
-- **Bitwise vs comparison:** In C, `x & MASK == 0` parses as `x & (MASK == 0)`. In SafeC, bitwise operators bind tighter than `==`, so `x & MASK == 0` means `(x & MASK) == 0`.
-- **Mixing bitwise operators without parentheses:** `a | b & c` is error **E108**. Parenthesize mixed bitwise expressions explicitly (`book/examples/ch-02/bitflags.sc`):
+- **Bitwise vs comparison:** In C, `x & MASK == 0` parses as `x & (MASK == 0)`. In Craft, bitwise operators bind tighter than `==`, so `x & MASK == 0` means `(x & MASK) == 0`.
+- **Mixing bitwise operators without parentheses:** `a | b & c` is error **E108**. Parenthesize mixed bitwise expressions explicitly (`book/examples/ch-02/bitflags.craft`):
 
-```safec
+```craft
 fn pack_flags(read: bool, write: bool, exec: bool) -> u8 {
     const r: u8 = if read { 0x04 } else { 0 };
     const w: u8 = if write { 0x02 } else { 0 };
@@ -144,7 +144,7 @@ Bitwise operators (`&`, `|`, `^`, `~`, `<<`, `>>`) apply to integer types only, 
 ## 2.6 Exercises
 
 1. Write a function `swap_nibbles(x: u8) -> u8` that swaps the high 4 bits and low 4 bits of a `u8` using shifts and bitwise `|`.
-2. Add a field `owner: own(i32)` to `Header` in `zeroable.sc` and verify that `var h: Header;` is rejected with **E301**. How must `h` be initialized instead?
+2. Add a field `owner: own(i32)` to `Header` in `zeroable.craft` and verify that `var h: Header;` is rejected with **E301**. How must `h` be initialized instead?
 3. Write a function `checked_mul_add(a: i32, b: i32, c: i32) -> Option(i32)` using `checked_mul` and `checked_add`.
 4. What is the difference between `-(x as i64)` and `-x as i64` when `x: i32` equals `i32.min_value()`?
 

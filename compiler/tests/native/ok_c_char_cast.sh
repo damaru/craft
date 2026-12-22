@@ -18,10 +18,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_c_char_cast)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_c_char_cast: %s\n' "$1"; }
@@ -30,7 +30,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/cc.sc" <<'EOF'
+cat >"$TMP/cc.craft" <<'EOF'
 fn main() -> i32 {
     var x: i32 = 300;
     var c: c_char = x as c_char;          /* 300 mod 256 */
@@ -47,12 +47,12 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/cc.sc" -o "$TMP/cc" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/cc.craft" -o "$TMP/cc" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
-    pass "safec build exits 0"
+    pass "craft build exits 0"
 else
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
 fi
 
 if [ -f "$TMP/build/cc.c" ]; then

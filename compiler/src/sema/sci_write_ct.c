@@ -1,4 +1,4 @@
-/* Compile-time records of the `.sci` interface (M2c c04).
+/* Compile-time records of the `.crafti` interface (M2c c04).
  *
  * Everything in this file feeds `@decls`: the `ctfn` records that carry a
  * `comptime fn` body as padded source text, the ct closure (the `const` and `comptime fn`
@@ -447,7 +447,7 @@ static SexpNode *def_sig(SciCtx *cx, const HirDef *d) {
     }
 }
 
-/* A name a SafeC identifier cannot spell: two underscores, then a stable
+/* A name a Craft identifier cannot spell: two underscores, then a stable
  * hash of the unit and the item, then the original spelling for debugging. */
 static SexpNode *hidden_cname(SciCtx *cx, const HirDef *d) {
     const char *rel = sci_module_rel(d && d->unit ? d->unit->mod : NULL);
@@ -456,7 +456,7 @@ static SexpNode *hidden_cname(SciCtx *cx, const HirDef *d) {
     Sb b = { 0 };
     SexpNode *out;
 
-    sb_printf(&b, "__safec_ct_%016llx_%s", (unsigned long long)h, nm);
+    sb_printf(&b, "__craft_ct_%016llx_%s", (unsigned long long)h, nm);
     out = sexp_make_string(cx->a, sb_str(&b), sb_len(&b));
     sb_free(&b);
     return out;

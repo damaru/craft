@@ -4,4 +4,4 @@
 set -u
 . "$(dirname "$0")/lib.sh"
 STD_USE_OUT_DIR=1 std_case ok_std_hash_generic \
-    "$(dirname "$0")/fixtures/ok_std_hash_generic.sc" --exit 0 --out ""
+    "$(dirname "$0")/fixtures/ok_std_hash_generic.craft" --exit 0 --out ""

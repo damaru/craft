@@ -1,8 +1,8 @@
-# Running SafeC programs natively
+# Running Craft programs natively
 
 This guide describes the native slice: the part of the toolchain that turns a
-SafeC program into C, asks the system C compiler to build that C, links the
-result against `libsafec.a`, and runs it. It is a working vertical slice, not
+Craft program into C, asks the system C compiler to build that C, links the
+result against `libcraft.a`, and runs it. It is a working vertical slice, not
 the finished compiler. It exists so that real programs exercise the lexer,
 parser, resolver, type checker, layout model, name mangling and C ABI while
 the later stages (SIR, borrow checking, generics) are still being built.
@@ -19,13 +19,13 @@ From the repository root:
 make -C compiler build
 ```
 
-`build` is `all` plus `libsafec.a`; `libsafec.a` is what generated programs
+`build` is `all` plus `libcraft.a`; `libcraft.a` is what generated programs
 link against. The driver finds the runtime and the archive relative to the
-`safec` executable, so no environment variable is needed.
+`craft` executable, so no environment variable is needed.
 
 Write a program that prints:
 
-```safec
+```craft
 use io = cinclude("stdio.h");
 
 fn main() -> i32 {
@@ -37,7 +37,7 @@ fn main() -> i32 {
 Build and run it:
 
 ```sh
-./compiler/build/safec build hello.sc -o hello
+./compiler/build/craft build hello.craft -o hello
 ./hello
 ```
 
@@ -48,17 +48,17 @@ hello, world
 ```
 
 The repository also carries a larger printf demonstration,
-`compiler/examples/printf_demo.sc`:
+`compiler/examples/printf_demo.craft`:
 
 ```sh
-./compiler/build/safec build compiler/examples/printf_demo.sc -o pdemo
+./compiler/build/craft build compiler/examples/printf_demo.craft -o pdemo
 ./pdemo
 ```
 
 Its real output is:
 
 ```
-hello, safec!
+hello, craft!
 i32 : 3 + 4 = 7
 u8  : 200 + 100 = 44 (wraps at 256)
 f64 : 3.50 * 2 = 7.00
@@ -71,8 +71,8 @@ loop: i = 4, total = 10
 loop: i = 5, total = 15
 ```
 
-`-o` without a command also builds: `safec hello.sc -o hello` is the same as
-`safec build hello.sc -o hello`. There is no `safec run` subcommand yet; use
+`-o` without a command also builds: `craft hello.craft -o hello` is the same as
+`craft build hello.craft -o hello`. There is no `craft run` subcommand yet; use
 `build --run` (§6).
 
 ## 2. What works today
@@ -83,7 +83,7 @@ available everywhere its grammar allows it.
 
 ### 2.1 Scalars and arithmetic
 
-| SafeC | C |
+| Craft | C |
 |---|---|
 | `i8`, `i16`, `i32`, `i64` | `int8_t` … `int64_t` |
 | `u8`, `u16`, `u32`, `u64` | `uint8_t` … `uint64_t` |
@@ -132,7 +132,7 @@ Operations that can trap are checked, not left to C:
 
 ### 2.3 Aggregates
 
-| SafeC | C |
+| Craft | C |
 |---|---|
 | `[N]T` | `T name[N]` |
 | `[]T` | `struct { T *ptr; size_t len; }` typedef, one per element type |
@@ -163,15 +163,15 @@ Array **assignment** is accepted by the checker but produces invalid C
 - `use io = cinclude("stdio.h")` (and the bare `cinclude(stdio.h)` form) is
   supported for the nine headers listed in §5.2. Names from a `cinclude` are
   reachable only through the alias.
-- `include("other.sc")` and `use m = include("other.sc")` resolve,
+- `include("other.craft")` and `use m = include("other.craft")` resolve,
   type-check, and are **linked**: every user unit reachable from the main unit
   is emitted as its own C translation unit under `--build-dir`, compiled, and
-  linked with `libsafec.a` (§3). A single shared header carries the type
+  linked with `libcraft.a` (§3). A single shared header carries the type
   definitions, prototypes and `extern` globals, so a `pub fn` defined once is
   defined once in the link. Units are emitted in import order, so a by-value
   cross-unit type resolves.
 - `cinclude` of a header outside the nine is rejected with
-  `E600-slice: cinclude of '…' is not supported yet`; `safec build` prints the
+  `E600-slice: cinclude of '…' is not supported yet`; `craft build` prints the
   generic `E600-slice: cannot lower <file>` and exits 1.
 
 ### 2.5 Strings and foreign calls
@@ -189,7 +189,7 @@ Indexing an array or a slice, and forming a slice range, is checked in the
 generated C and in the runtime, not by a C assert. A slice built by a range
 keeps its length, so an index at or past that length traps deterministically:
 
-```safec
+```craft
 fn main() -> i32 {
     var a: [3]i32 = [1, 2, 3];
     const s: []i32 = a[0..2];
@@ -200,7 +200,7 @@ fn main() -> i32 {
 builds, and the program aborts with exit status 134 and
 
 ```
-safec trap: index 3 out of bounds for length 2 at oob.sc:4:13
+craft trap: index 3 out of bounds for length 2 at oob.craft:4:13
 ```
 
 on stderr. The same program with `s[1]` exits 0.
@@ -241,13 +241,13 @@ silently produce the wrong result. In practice there are three failure
 shapes:
 
 1. the typer rejects the program before emission (`E…`);
-2. the emitter rejects it, and `safec build` prints
-   `safec: error: E600-slice: cannot lower <file>` and exits 1;
+2. the emitter rejects it, and `craft build` prints
+   `craft: error: E600-slice: cannot lower <file>` and exits 1;
 3. the emitter accepts it but the generated C is invalid or wrong, and the
    error comes from the C compiler or from the running program.
 
 Most emitter gaps use shape 2 and name only the file, not the construct.
-`safec check --dump-safec-c <file>` prints the lowerer's specific message for
+`craft check --dump-craft-c <file>` prints the lowerer's specific message for
 `cinclude` problems, but for the other emitter gaps it does not run the body
 lowering and prints only the include section.
 
@@ -256,7 +256,7 @@ lowering and prints only the include section.
 | generics: a call to a generic function | rejected by the typer | `error: E399: call to generic code is not implemented yet` |
 | generics: a generic struct literal | rejected by the typer | `error: E308: struct literal head '?' is not a struct type` |
 | closures | emitter gap | `E600-slice: cannot lower <file>` |
-| `own`/`gc` allocation: `box`, `box_zeroed`, `free`, `drop`, `unbox` | builtins are not lowered; the call is emitted as a mangled SafeC call | C compiler: `implicit declaration of function 'sc_F3box'` (and similar) |
+| `own`/`gc` allocation: `box`, `box_zeroed`, `free`, `drop`, `unbox` | builtins are not lowered; the call is emitted as a mangled Craft call | C compiler: `implicit declaration of function 'sc_F3box'` (and similar) |
 | pointer dereference `*p` (including `*own`, `*gc`) | emitter gap | `E600-slice: cannot lower <file>` |
 | borrow expressions `&x`, `^x` | emitter gap | `E600-slice: cannot lower <file>` |
 | borrow checking (loans, moves, drops, aliasing) | not enforced at all; the typer accepts programs the full language would reject | none |
@@ -276,10 +276,10 @@ lowering and prints only the include section.
 | `bool` without `<<stdbool.h>>` in scope | invalid C | C compiler: `error: unknown type name 'bool'` |
 | object-like C macros (`EOF`, `INT_MAX`, `CHAR_BIT`, …) | not imported from the headers | `error: E200: module has no item 'INT_MAX'` |
 | an unqualified `cinclude` name (`printf` instead of `io.printf`) | rejected by the resolver | `error: E200: unresolved name 'printf'` |
-| `safec run <file>` | the driver treats `run` as an input path | `safec: error: cannot read run` (exit 2) |
-| `safec build --f-disable-boundscheck` | accepted, but ignored; checks still run | none |
+| `craft run <file>` | the driver treats `run` as an input path | `craft: error: cannot read run` (exit 2) |
+| `craft build --f-disable-boundscheck` | accepted, but ignored; checks still run | none |
 
-A `safec build` failure for an emitter gap removes the generated C, so the
+A `craft build` failure for an emitter gap removes the generated C, so the
 comment that names the missing construct is not left behind.
 
 ## 4. Interoperability
@@ -292,7 +292,7 @@ comment that names the missing construct is not left behind.
   `cinclude(stdio.h)` becomes `#include <stdio.h>`, and
   `cinclude("stdio.h")` becomes `#include "stdio.h"`. Includes are deduplicated
   and kept in call order.
-- **To the SafeC checker**: declarations from `compiler/prelude/c99.sc`, which
+- **To the Craft checker**: declarations from `compiler/prelude/c99.craft`, which
   carries one `unsafe fn` (or opaque `type`) per C declaration with a
   `// header:` marker. They exist only so the checker knows the parameter and
   result types; no prototype is emitted for them.
@@ -314,7 +314,7 @@ compiler's include path, and a header outside the translated set cannot be
 | `<stdlib.h>` | `malloc`, `calloc`, `realloc`, `free`, `exit`, `abort`, `atoi`, `strtol` |
 | `<string.h>` | `memcpy`, `memmove`, `memset`, `strlen`, `strcmp`, `strncmp`, `strcpy` |
 | `<math.h>` | `sqrt`, `fabs`, `floor`, `ceil`, `pow`, `fmod` |
-| `<stdint.h>` | no functions; the fixed-width types are SafeC primitives |
+| `<stdint.h>` | no functions; the fixed-width types are Craft primitives |
 | `<stdbool.h>` | no functions; needed for the C spelling of `bool` |
 | `<stddef.h>` | no functions; `usize`/`isize` cover `size_t`/`ptrdiff_t` |
 | `<limits.h>` | no functions; its macros are **not** imported |
@@ -341,7 +341,7 @@ The emitter bridges the boundary at the call site:
 
 For example, this declaration and use:
 
-```safec
+```craft
 extern "C" { unsafe fn getenv(name: ptr const c_char) -> ptr const c_char; }
 
 fn main() -> i32 {
@@ -371,7 +371,7 @@ non-printable byte becomes a file-scope `static const char[]` and an
 
 `printf` is a variadic foreign function. The call is emitted with the format
 string converted to `const char *` and every `str` argument converted the
-same way. From `compiler/examples/printf_demo.sc`:
+same way. From `compiler/examples/printf_demo.craft`:
 
 ```c
 printf(sc_cstr(sc_str_lit(sc_slit_2f2b3fd592a990cd, 11)), sc_cstr(l_who));
@@ -386,8 +386,8 @@ and `%.2f`.
 
 ## 5. Runtime
 
-`libsafec.a` (built from `compiler/runtime/`) is linked into every program.
-The generated `main` calls `sc_program_init()` before the SafeC body.
+`libcraft.a` (built from `compiler/runtime/`) is linked into every program.
+The generated `main` calls `sc_program_init()` before the Craft body.
 
 ### 5.1 Allocation
 
@@ -397,16 +397,16 @@ a singly linked live list. `sc_free` unlinks the block before freeing it, so a
 second free of the same block is not in the list and traps:
 
 ```
-safec trap: free of a pointer that is not live (double free or foreign pointer) at safec_rt.c:0:0
+craft trap: free of a pointer that is not live (double free or foreign pointer) at craft_rt.c:0:0
 ```
 
 The payload is poisoned with `0xDD` before the header is released, so a
 use-after-free reads deterministic bytes (`0xDD`) instead of a live value.
 
-These functions exist in the runtime, but a SafeC program cannot produce an
+These functions exist in the runtime, but a Craft program cannot produce an
 `own`/`gc` value through them yet: `box`, `box_zeroed`, `free`, `drop` and
-`unbox` are not lowered (§3). A C program that links `libsafec.a` directly
-can call them; a generated SafeC program cannot.
+`unbox` are not lowered (§3). A C program that links `libcraft.a` directly
+can call them; a generated Craft program cannot.
 
 ### 5.2 `sc_str`
 
@@ -424,11 +424,11 @@ returns `ptr` and, when `NDEBUG` is not defined, traps unless
 
 ### 5.3 Traps
 
-The trap hooks are declared in `compiler/runtime/safec_trap.h`. The emitted
+The trap hooks are declared in `compiler/runtime/craft_trap.h`. The emitted
 helpers call `sc_trap`, `sc_trap_op` or `sc_trap_bounds`, which print
 
 ```
-safec trap: <message> at <file>:<line>:<col>
+craft trap: <message> at <file>:<line>:<col>
 ```
 
 to stderr and call `abort()`, so the process exit status is 134 (SIGABRT).
@@ -452,7 +452,7 @@ but not produced by the current emitter.
 
 One current gap: arithmetic helpers pass an empty file name and `0:0`, so a
 division or shift trap reports `at :0:0`, while a bounds trap reports the
-real `.sc` position.
+real `.craft` position.
 
 ### 5.4 `--release`
 
@@ -464,7 +464,7 @@ trap. It does **not** define `NDEBUG` and does **not** remove any other
 check. A bounds violation under `--release` still aborts:
 
 ```
-safec trap: index 3 out of bounds for length 2 at oob.sc:4:13
+craft trap: index 3 out of bounds for length 2 at oob.craft:4:13
 ```
 
 The only way to disable the `sc_cstr`/`sc_str` debug assertions is to pass
@@ -484,7 +484,7 @@ because they are ordinary emitted calls, not C `assert`s.
 | `--cc-flag FLAG` | append one C compiler option; repeatable |
 | `--release` | target `DEBUG` false: `debug_assert*` compiled out, other checks stay on (§5.4) |
 | `--freestanding` | target `HOSTED` false (the OS-binding capabilities follow it) |
-| `--std-dir DIR` | the toolchain std directory (default: the `std` beside the `safec` binary) |
+| `--std-dir DIR` | the toolchain std directory (default: the `std` beside the `craft` binary) |
 | `--run` | build, then run the binary, passing any further file arguments to it; the program's exit status is returned |
 | `-v` | print the generated C path |
 | `--f-disable-boundscheck` | accepted but currently ignored; checks still run |
@@ -500,21 +500,21 @@ directory that holds `<unit>.c` and, in a multi-unit build, the per-unit
 objects and the shared header.  Give either one; giving both with different values is a usage
 error (exit 2) rather than a silent choice between them, because before that
 `--out-dir` was parsed and then read by no command at all, so
-`build --emit-only --emit-c --out-dir DIR FILE.sc` wrote `./build/FILE.c` and
+`build --emit-only --emit-c --out-dir DIR FILE.craft` wrote `./build/FILE.c` and
 never created `DIR`.
 
 ### 6.1 `#line` and diagnostics
 
 Every emitted statement carries `#line <n> "<source>"`, so C compiler
-diagnostics and a debugger point at the `.sc` file, not at the generated C.
+diagnostics and a debugger point at the `.craft` file, not at the generated C.
 For example, an array assignment accepted by the checker fails in the C
 compiler as
 
 ```
-main.sc:4:20: error: invalid initializer
+main.craft:4:20: error: invalid initializer
 ```
 
-with `main.sc` being the SafeC source.
+with `main.craft` being the Craft source.
 
 ### 6.2 Layout assertions
 
@@ -567,7 +567,7 @@ not a supported configuration.
   does not add the include. Add `use sb = cinclude("stdbool.h");` (or any
   other way of including the header) or the generated C fails with
   `unknown type name 'bool'`.
-- **`own`/`gc` cannot be allocated from SafeC.** They spell as `T *`, but
+- **`own`/`gc` cannot be allocated from Craft.** They spell as `T *`, but
   `box`/`free`/`drop` produce calls to undefined `sc_F…` symbols, and `*p`
   is not lowered. The runtime's `sc_alloc`/`sc_free` are reachable only from
   C today.
@@ -576,6 +576,6 @@ not a supported configuration.
 - **Multi-unit emission links user units only.** A unit outside the main
   unit's import graph, or one reached only through a computed path, is not
   emitted.
-- **Arithmetic traps lack a source position.** Bounds traps name the `.sc`
+- **Arithmetic traps lack a source position.** Bounds traps name the `.craft`
   file, line and column; division, remainder, shift, cast and float-conversion
   traps currently report `at :0:0`.

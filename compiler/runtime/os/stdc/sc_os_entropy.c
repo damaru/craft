@@ -2,8 +2,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "safec_os.h"
-#include "safec_platform.h"
+#include "craft_os.h"
+#include "craft_platform.h"
 
 #include "internal.h"
 

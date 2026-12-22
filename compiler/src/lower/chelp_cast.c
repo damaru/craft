@@ -137,7 +137,7 @@ static void emit_narrow(Cw *w, IntKind tk, const CInt *t, const CInt *f, const c
 static void emit_char(Cw *w, const CInt *f, const char *name) {
     const char *ty = ci(w, IK_CHAR)->ctype;
 
-    cw_include(w, "safec_trap.h", true);
+    cw_include(w, "craft_trap.h", true);
     cw_printf(w, CW_HELPERS,
               "static inline %s %s(%s x, const char *file, unsigned line, unsigned col)\n"
               "{\n",

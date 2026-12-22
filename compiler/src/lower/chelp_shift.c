@@ -80,7 +80,7 @@ const char *chelp_shift(Cw *w, IntKind val, IntKind cnt, bool left) {
     if (!cw_once(w, fn))
         return fn;
 
-    cw_include(w, "safec_trap.h", true);
+    cw_include(w, "craft_trap.h", true);
     cw_printf(w, CW_HELPERS,
               "static inline %s %s(%s v, %s n, const char *file, unsigned line, unsigned col)\n{\n",
               cv->ctype, fn, cv->ctype, cc->ctype);

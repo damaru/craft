@@ -141,10 +141,10 @@ static int read_and_attach(Sema *s2, const char *text, size_t len) {
         srcmap_free(map);
         return -1;
     }
-    u2 = fake_unit(s2, "fake.sc");
+    u2 = fake_unit(s2, "fake.craft");
     m = arena_alloc(s2->arena, sizeof *m);
     memset(m, 0, sizeof *m);
-    m->rel = "fake.sc";
+    m->rel = "fake.craft";
     m->unit = u2;
     rc = (int)iface_sats_attach(s2, m);
     sexp_doc_free(doc);
@@ -177,7 +177,7 @@ int main(void) {
         TEST_MAIN_END();
     g1 = gen_ctx(s1);
     CHECK(g1 != NULL);
-    u1 = fake_unit(s1, "fake.sc");
+    u1 = fake_unit(s1, "fake.craft");
     rid1 = reg_req(s1, u1, "Talk", talk_ops, talk_laws);
     CHECK(rid1 != 0);
 
@@ -242,7 +242,7 @@ int main(void) {
     CHECK(s2 != NULL);
     if (s2) {
         g2 = gen_ctx(s2);
-        u1 = fake_unit(s2, "fake.sc");
+        u1 = fake_unit(s2, "fake.craft");
         rid2 = reg_req(s2, u1, "Talk", talk_ops, talk_laws);
         CHECK(rid2 != 0);
         CHECK_EQ_INT(sattab_count(g2), 0);

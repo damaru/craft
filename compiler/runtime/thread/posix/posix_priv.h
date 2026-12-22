@@ -5,8 +5,8 @@
 #include <stdint.h>
 #include <time.h>
 
-#include "safec_thread.h"
-#include "safec_trap.h"
+#include "craft_thread.h"
+#include "craft_trap.h"
 
 typedef struct sc_p_scope sc_p_scope;
 typedef struct sc_p_tcb sc_p_tcb;

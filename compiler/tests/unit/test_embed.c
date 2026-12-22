@@ -18,7 +18,7 @@
 static char *mkdtemp_copy(const char *tag) {
     char tmpl[256];
 
-    snprintf(tmpl, sizeof tmpl, "/tmp/safec-%s-XXXXXX", tag);
+    snprintf(tmpl, sizeof tmpl, "/tmp/craft-%s-XXXXXX", tag);
     return strdup(mkdtemp(tmpl));
 }
 
@@ -38,12 +38,12 @@ static void put(const char *dir, const char *name, const void *p, size_t n) {
 }
 
 static void mk_unit(Sema *s, Module *m, HirUnit *u, const char *dir, char *buf, size_t bn) {
-    snprintf(buf, bn, "%s/u.sc", dir);
+    snprintf(buf, bn, "%s/u.craft", dir);
     memset(m, 0, sizeof *m);
     memset(u, 0, sizeof *u);
     m->real = buf;
     u->mod = m;
-    u->file = srcmap_add(s->map, "u.sc", "", 0);
+    u->file = srcmap_add(s->map, "u.craft", "", 0);
 }
 
 static int has_diag(Sema *s, unsigned code) {

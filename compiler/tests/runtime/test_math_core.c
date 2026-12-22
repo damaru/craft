@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <math.h>
-#include "safec_math.h"
+#include "craft_math.h"
 
 static int near(double a, double b, double eps) {
     double d = a - b;

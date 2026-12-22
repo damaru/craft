@@ -5,7 +5,7 @@
 # funcs.h shows the prototype mapping:
 #   printf_like   variadic: the trailing `...` is kept in the signature;
 #   fill          `const char *` is `ptr(const c_char)`; C99 `restrict`
-#                 is dropped (there is no SafeC spelling for it);
+#                 is dropped (there is no Craft spelling for it);
 #   apply         a function-pointer parameter is untranslated;
 #   sum4          an array parameter is a pointer (`ptr(c_int)`);
 #   mode_fn, ll_fn, cint_fn   mode attributes, `__extension__` and a

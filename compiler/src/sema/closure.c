@@ -18,7 +18,7 @@
 
 /* C09 owns capture_analyze and capture_free (capture.c).  These references
    used to be weak so that the C10 worktree could build without capture.c.
-   That left `capture_analyze` an undefined weak symbol in safec: because
+   That left `capture_analyze` an undefined weak symbol in craft: because
    libcomp.a is a static archive and the only reference was weak, the linker
    never pulled capture.o in, so implicit capture analysis silently never
    ran and every E018/E300 capture diagnostic was dead code.  A strong

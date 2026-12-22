@@ -9,20 +9,20 @@
 # batch 1 was lost to an awk `while` loop that never advanced.
 set -u
 AREA=$(cd "$(dirname "$0")" && pwd)
-SAFEC=${SAFEC:-/home/damaru/Projects/safec/compiler/build/safec}
+CRAFT=${CRAFT:-/home/damaru/Projects/craft/compiler/build/craft}
 START=${1:-1}
 COUNT=${2:-20}
 END=$((START + COUNT - 1))
 mkdir -p "$AREA/build" "$AREA/build/emitted"
 
-ls "$AREA"/ok_*.sc | sort | sed -n "${START},${END}p" | while IFS= read -r f; do
+ls "$AREA"/ok_*.craft | sort | sed -n "${START},${END}p" | while IFS= read -r f; do
     n=$(basename "$f" .sc)
     o=$AREA/build/$n
-    timeout 60 "$SAFEC" --parse-only "$f" >/dev/null 2>"$o.parse.err"; p=$?
-    timeout 60 "$SAFEC" check "$f" >/dev/null 2>"$o.check.err"; c=$?
-    timeout 60 "$SAFEC" --dump-ast "$f" >"$o.ast" 2>"$o.ast.err"; a=$?
-    timeout 60 "$SAFEC" check --dump-hir - "$f" >"$o.hir" 2>"$o.hir.err"; h=$?
-    ( cd "$AREA" && timeout 60 "$SAFEC" build "$n.sc" --emit-only \
+    timeout 60 "$CRAFT" --parse-only "$f" >/dev/null 2>"$o.parse.err"; p=$?
+    timeout 60 "$CRAFT" check "$f" >/dev/null 2>"$o.check.err"; c=$?
+    timeout 60 "$CRAFT" --dump-ast "$f" >"$o.ast" 2>"$o.ast.err"; a=$?
+    timeout 60 "$CRAFT" check --dump-hir - "$f" >"$o.hir" 2>"$o.hir.err"; h=$?
+    ( cd "$AREA" && timeout 60 "$CRAFT" build "$n.craft" --emit-only \
         --out-dir "$AREA/build/emitted" >"$o.emit.path" 2>"$o.emit.err" ); e=$?
     cpath=$(sed -n '1p' "$o.emit.path" 2>/dev/null)
     case $cpath in
@@ -33,7 +33,7 @@ ls "$AREA"/ok_*.sc | sort | sed -n "${START},${END}p" | while IFS= read -r f; do
     if [ -n "$cpath" ] && [ "$cpath" != "$o.c" ] && [ -f "$cpath" ]; then
         cp "$cpath" "$o.c"
     fi
-    timeout 60 "$SAFEC" build "$f" -o "$o.bin" >/dev/null 2>"$o.build.err"; b=$?
+    timeout 60 "$CRAFT" build "$f" -o "$o.bin" >/dev/null 2>"$o.build.err"; b=$?
     r=-
     if [ "$b" -eq 0 ] && [ -x "$o.bin" ]; then
         ( cd "$AREA/build" && timeout 60 "./$n.bin" >"$o.out" 2>"$o.run.err" ); r=$?

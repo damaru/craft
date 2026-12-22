@@ -85,7 +85,7 @@ static void slots_leaves_and_borrows(void) {
     SirSlot want[8];
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
     i32 = fx_prim(&f, P_I32);
     ra = vreg(&f, 0);
@@ -214,7 +214,7 @@ static void slots_adt_order(void) {
     const Region *rgs[3], *hrgs[1];
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
     i32 = fx_prim(&f, P_I32);
 
@@ -379,7 +379,7 @@ static void drop_vec_and_audit(void) {
     const Region *ra;
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
     i32 = fx_prim(&f, P_I32);
     ra = vreg(&f, 0);
@@ -445,7 +445,7 @@ static void drop_guard_and_fields(void) {
     const Region *ra, *rb;
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
     i32 = fx_prim(&f, P_I32);
     ra = vreg(&f, 0);
@@ -551,7 +551,7 @@ static void drop_own_held_and_recursion(void) {
     const Region *ra, *rb;
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
     i32 = fx_prim(&f, P_I32);
     ra = vreg(&f, 0);
@@ -641,7 +641,7 @@ static void drop_conservative(void) {
     const Region *ra, *rb;
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
     i32 = fx_prim(&f, P_I32);
     ra = vreg(&f, 0);
@@ -669,7 +669,7 @@ static void drop_may_dangle_bit(void) {
     const Region *ra, *rb;
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
     i32 = fx_prim(&f, P_I32);
     ra = vreg(&f, 0);
@@ -720,7 +720,7 @@ static void tyview_real_wiring(void) {
     uint32_t nr, nv;
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
     i32 = fx_prim(&f, P_I32);
     rd = fx_prelude_req(&f, PR_DROP, 1);

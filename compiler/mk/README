@@ -36,7 +36,7 @@ under `src/` requires no Makefile edit. No other archive is built from
 
 ## The compiler binary
 
-The compiler binary `$(B)/safec` is added by a later milestone. It is not
+The compiler binary `$(B)/craft` is added by a later milestone. It is not
 part of this contract yet.
 
 ## Fragments
@@ -71,9 +71,9 @@ fragments under `mk/`.
 - `LDFLAGS` — linker flags (sanitizer flags)
 - `LIBCOMP` — path to `$(B)/libcomp.a`
 - `LIBBASE` — path to `$(B)/libbase.a`
-- `SAFEC_REPO` — absolute path to the repository root
+- `CRAFT_REPO` — absolute path to the repository root
 
-Exported environment for script targets: `SAFEC_REPO`,
+Exported environment for script targets: `CRAFT_REPO`,
 `ASAN_OPTIONS=detect_leaks=1`, `UBSAN_OPTIONS=halt_on_error=1`.
 
 ## Include paths

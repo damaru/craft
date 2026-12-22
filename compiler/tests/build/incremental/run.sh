@@ -5,9 +5,9 @@ set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
-SAFEC=${SAFEC:-$ROOT/build/safec}
+CRAFT=${CRAFT:-$ROOT/build/craft}
 TIMEOUT=${TIMEOUT:-60}
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/safec-build-incremental.XXXXXX")
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/craft-build-incremental.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 run() {
@@ -18,8 +18,8 @@ run() {
     fi
 }
 
-cat >"$TMP/main.sc" <<'SC'
-use math = include(std/math.sc);
+cat >"$TMP/main.craft" <<'SC'
+use math = include(std/math.craft);
 
 fn main() -> i32 {
     if math.sqrt(9.0) != 3.0 { return 1; }
@@ -30,9 +30,9 @@ SC
 
 for pass in 1 2; do
     mkdir -p "$TMP/out" "$TMP/sci"
-    (cd "$TMP" && run "$SAFEC" build --target linux-x86_64 \
+    (cd "$TMP" && run "$CRAFT" build --target linux-x86_64 \
         --out-dir "$TMP/out" --sci-dir "$TMP/sci" \
-        main.sc -o "$TMP/prog")
+        main.craft -o "$TMP/prog")
     run "$TMP/prog" || {
         echo "incremental build pass $pass: program failed" >&2
         exit 1
@@ -41,17 +41,17 @@ done
 
 # Editing an imported source must update its object and the linked binary on
 # the next build without deleting build/ or the .sci files.
-cat >"$TMP/dep.sc" <<'SC'
+cat >"$TMP/dep.craft" <<'SC'
 pub fn value() -> i32 { return 1; }
 SC
-cat >"$TMP/main2.sc" <<'SC'
-use dep = include("dep.sc");
+cat >"$TMP/main2.craft" <<'SC'
+use dep = include("dep.craft");
 fn main() -> i32 { return dep.value(); }
 SC
 run_build2() {
-    (cd "$TMP" && run "$SAFEC" build --target linux-x86_64 \
+    (cd "$TMP" && run "$CRAFT" build --target linux-x86_64 \
         --out-dir "$TMP/out" --sci-dir "$TMP/sci" \
-        main2.sc -o "$TMP/prog2")
+        main2.craft -o "$TMP/prog2")
 }
 run_build2
 set +e
@@ -62,7 +62,7 @@ if [ "$st" != 1 ]; then
     echo "incremental source edit: first run exit $st, wanted 1" >&2
     exit 1
 fi
-cat >"$TMP/dep.sc" <<'SC'
+cat >"$TMP/dep.craft" <<'SC'
 pub fn value() -> i32 { return 2; }
 SC
 run_build2

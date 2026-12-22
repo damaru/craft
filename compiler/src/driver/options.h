@@ -28,7 +28,7 @@ typedef struct {
     uint64_t embed_max;                              /* --embed-max bytes, 0 = default */
     bool dump_layout_checks;
     bool no_rebuild, force, test_mode, trace_io, stats, dump_consts, dump_expanded, dump_sci;
-    bool dump_safec_c, dump_cinclude;
+    bool dump_craft_c, dump_cinclude;
     bool check;   /* --check: the `check` command without naming it (plan R38) */
     /* M4 */
     bool dump_reqs, dump_insts;             /* --dump-reqs, --dump-insts: the generics stage's golden dumps (B03) */
@@ -41,7 +41,7 @@ typedef struct {
     const char *gc_binding, *thread_binding, *os_binding, *math_binding;
     const char *emit_name, *simd_mode, *restrict_mode;
     bool emit_c, release, freestanding, strict_c, no_line_directives, f_disable_boundscheck, keep_c, demangle;
-    /* n06: the safec build driver */
+    /* n06: the craft build driver */
     bool emit_only, run, verbose;
     const char *out, *out_dir, *build_dir, *rt_lib;
     const char **ld_flags; size_t nld_flags;

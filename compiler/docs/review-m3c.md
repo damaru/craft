@@ -3,7 +3,7 @@
 Reviews C22 and C23 of the M3 core-types milestone, done against
 `spec/language.md` §8.4, §15.2, §7.6, §9.5, §4.6, `spec/borrow-checker.md`
 §10.6 and Q84/Q123/Q173, with the behaviour verified by compiling real
-programs with `safec check`.
+programs with `craft check`.
 
 ## C22 — exhaustiveness diagnostics and Q173
 

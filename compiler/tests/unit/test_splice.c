@@ -79,9 +79,9 @@ static CtSpliceBind *mk_binds(Sema *s, const char *name, const CtVal *v) {
 /* Expression `$e` and type `$t` in one template; result shape and spans. */
 static void test_expr_type(void) {
     Sema *s = sema_new(NULL);
-    FileId qf = add_file(s, "q.sc", "const X: $t = 1 * $e;\n");
-    FileId cf = add_file(s, "call.sc", "a + b");
-    FileId tf = add_file(s, "ty.sc", "i32");
+    FileId qf = add_file(s, "q.craft", "const X: $t = 1 * $e;\n");
+    FileId cf = add_file(s, "call.craft", "a + b");
+    FileId tf = add_file(s, "ty.craft", "i32");
     const Node *expr = parse_cat(s, cf, PC_EXPR);
     const Node *ty = parse_cat(s, tf, PC_TYPE);
     CtVal *ev, *tv;
@@ -154,8 +154,8 @@ done:
 /* A `decl` splice in item position expands to its elements. */
 static void test_item(void) {
     Sema *s = sema_new(NULL);
-    FileId qf = add_file(s, "q.sc", "$d\n");
-    FileId ifile = add_file(s, "items.sc", "const Y: i32 = 1;\n");
+    FileId qf = add_file(s, "q.craft", "$d\n");
+    FileId ifile = add_file(s, "items.craft", "const Y: i32 = 1;\n");
     const Node *items = parse_cat(s, ifile, PC_ITEMS);
     CtVal *dv;
     CtSpliceBind *b;
@@ -185,7 +185,7 @@ static void test_item(void) {
 
 static void test_unbound(void) {
     Sema *s = sema_new(NULL);
-    FileId qf = add_file(s, "q.sc", "$e\n");
+    FileId qf = add_file(s, "q.craft", "$e\n");
     Node *spl = mk_splice(s, qf, "e");
     const Node *out = run(s, spl, NULL, 0, PC_EXPR, true);
     char *d = diag_text(s);
@@ -200,8 +200,8 @@ static void test_unbound(void) {
 
 static void test_wrong_category(void) {
     Sema *s = sema_new(NULL);
-    FileId qf = add_file(s, "q.sc", "const X: $t = 1;\n");
-    FileId cf = add_file(s, "call.sc", "a + b");
+    FileId qf = add_file(s, "q.craft", "const X: $t = 1;\n");
+    FileId cf = add_file(s, "call.craft", "a + b");
     const Node *expr = parse_cat(s, cf, PC_EXPR);
     CtVal *ev = mk_tok(s, expr, PC_EXPR, cf, 0);
     CtSpliceBind *b = mk_binds(s, "t", ev);
@@ -230,8 +230,8 @@ static void test_wrong_category(void) {
 
 static void test_outside_quote(void) {
     Sema *s = sema_new(NULL);
-    FileId qf = add_file(s, "q.sc", "$e\n");
-    FileId cf = add_file(s, "call.sc", "a + b");
+    FileId qf = add_file(s, "q.craft", "$e\n");
+    FileId cf = add_file(s, "call.craft", "a + b");
     const Node *expr = parse_cat(s, cf, PC_EXPR);
     CtVal *ev = mk_tok(s, expr, PC_EXPR, cf, 0);
     CtSpliceBind *b = mk_binds(s, "e", ev);

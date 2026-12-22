@@ -20,7 +20,7 @@ static char *render(Diags *d) {
 
 static const char *targets_dir(void) {
     static char buf[4096];
-    const char *repo = getenv("SAFEC_REPO");
+    const char *repo = getenv("CRAFT_REPO");
 
     if (repo && *repo) {
         snprintf(buf, sizeof buf, "%s/compiler/targets", repo);

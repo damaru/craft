@@ -3,7 +3,7 @@
 #
 # The golden compares the reader records and the translator's `xlate` view
 # for two hand-written fixtures:
-#   basic.h  a C typedef keeps its SafeC name (my_int = c_int), a typedef of
+#   basic.h  a C typedef keeps its Craft name (my_int = c_int), a typedef of
 #            a typedef, an array typedef, `const char *`, an untranslated
 #            function pointer typedef, and function prototypes;
 #   tags.h   struct/union/enum tags become struct_X / union_X / enum_X, a

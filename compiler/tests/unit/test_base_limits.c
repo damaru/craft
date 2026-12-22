@@ -123,7 +123,7 @@ static void intern_name_too_long(void) {
 static void srcmap_len_too_large(void) {
     SrcMap *m = srcmap_new();
 
-    (void)srcmap_add(m, "big.sc", "", (size_t)UINT32_MAX);
+    (void)srcmap_add(m, "big.craft", "", (size_t)UINT32_MAX);
     srcmap_free(m);
 }
 
@@ -146,7 +146,7 @@ int main(void) {
     CHECK(aborts_with(realloc_n_wrap, "vec: allocation size overflow"));
     CHECK(aborts_with(sb_null_source, "strbuf: NULL source with a non-zero length"));
     CHECK(aborts_with(intern_name_too_long, "intern: name longer than UINT32_MAX bytes"));
-    CHECK(aborts_with(srcmap_len_too_large, "big.sc: file too large"));
+    CHECK(aborts_with(srcmap_len_too_large, "big.craft: file too large"));
     cap_grow_ok();
     TEST_MAIN_END()
 }

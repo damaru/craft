@@ -30,7 +30,7 @@ static HirUnit *load(Sema *s) {
         "    var t: (i32, i32) = (5, 6);\n"
         "    return t.1;\n"
         "}\n";
-    FileId f = srcmap_add(s->map, "idx.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "idx.craft", src, strlen(src));
     ParseOpts po;
     HirUnit *u = arena_alloc(s->arena, sizeof *u);
 
@@ -124,8 +124,8 @@ int main(void) {
     tcfg_host(&cfg);
     layout_model_from(&cfg, &mmod);
     a = arena_new();
-    w = cw_new(a, s->map, "idx.sc", false);
-    ctype_bind(w, tctx, "idx.sc");
+    w = cw_new(a, s->map, "idx.craft", false);
+    ctype_bind(w, tctx, "idx.craft");
     cw_set_model(w, &mmod);
 
     memset(&cx, 0, sizeof cx);
@@ -164,12 +164,12 @@ int main(void) {
     /* declaration form: an array cannot be initialised from an array
        expression, so the brace form is used */
     {
-        Cw *w2 = cw_new(a, s->map, "idx2.sc", false);
+        Cw *w2 = cw_new(a, s->map, "idx2.craft", false);
         char *buf = NULL;
         size_t len = 0;
         FILE *f;
 
-        ctype_bind(w2, tctx, "idx2.sc");
+        ctype_bind(w2, tctx, "idx2.craft");
         cw_set_model(w2, &mmod);
         memset(&cx, 0, sizeof cx);
         cx.w = w2;

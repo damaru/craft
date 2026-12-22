@@ -8,8 +8,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "safec_os.h"
-#include "safec_thread.h"
+#include "craft_os.h"
+#include "craft_thread.h"
 
 /* Polling slice for the stdc profile's signal polling and cancellation
    fallback (bindings.md section 3.4, modules-and-tooling.md section 5;

@@ -5,14 +5,14 @@ set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
-SAFEC=${SAFEC:-$ROOT/build/safec}
-SAFEC_CC=${SAFEC_CC:-${CC:-cc}}
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/safec-m10-e2e.XXXXXX")
+CRAFT=${CRAFT:-$ROOT/build/craft}
+CRAFT_CC=${CRAFT_CC:-${CC:-cc}}
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/craft-m10-e2e.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 cat >"$TMP/chk.c" <<'EOF'
 #include <stdint.h>
-#include "safec_dyn.h"
+#include "craft_dyn.h"
 
 size_t dyn_chk_list_len(int64_t l) {
     return sc_dyn_list_len((const sc_dyn_list_t *)(uintptr_t)l);
@@ -53,7 +53,7 @@ int dyn_chk_ops(int64_t a, int64_t b) {
 }
 EOF
 
-cat >"$TMP/dyn_app.sc" <<'EOF'
+cat >"$TMP/dyn_app.craft" <<'EOF'
 pragma(dynamic);
 
 use io = cinclude("stdio.h");
@@ -107,10 +107,10 @@ fn main() -> i32 {
 EOF
 
 mkdir -p "$TMP/sci" "$TMP/out"
-"$SAFEC_CC" -std=c99 -Wall -Wextra -pedantic -Werror \
+"$CRAFT_CC" -std=c99 -Wall -Wextra -pedantic -Werror \
     -I"$ROOT/runtime/include" -c "$TMP/chk.c" -o "$TMP/chk.o"
-(cd "$TMP" && "$SAFEC" build --strict-c --ld-flag "$TMP/chk.o" --ld-flag "$ROOT/build/rt/libsc_dyn.a" \
-    --sci-dir "$TMP/sci" --out-dir "$TMP/out" -o "$TMP/out/dyn_app" dyn_app.sc)
+(cd "$TMP" && "$CRAFT" build --strict-c --ld-flag "$TMP/chk.o" --ld-flag "$ROOT/build/rt/libsc_dyn.a" \
+    --sci-dir "$TMP/sci" --out-dir "$TMP/out" -o "$TMP/out/dyn_app" dyn_app.craft)
 out=$("$TMP/out/dyn_app")
 [ "$out" = "list=3 map=4 has=1,1,0 b=42 e2=3 ops=1" ] || {
     echo "expected 'list=3 map=4 has=1,1,0 b=42 e2=3 ops=1', got: $out" >&2

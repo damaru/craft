@@ -143,7 +143,7 @@ static int compile_c_to_obj(Sema *sema, const Options *o, const TargetCfg *cfg,
     if (rc == -1) {
         free(r.out);
         free(r.err);
-        fputs("safec: error: link: no C compiler found\n", stderr);
+        fputs("craft: error: link: no C compiler found\n", stderr);
         return 2;
     }
     if (rc != 0) {
@@ -205,7 +205,7 @@ int cmd_link(Session *s) {
     size_t capsums = 128;
 
     if (!o || !o->nfiles) {
-        fputs("safec: error: link: no input file\n", stderr);
+        fputs("craft: error: link: no input file\n", stderr);
         return 2;
     }
     if (cmd_target_cfg(o, &tcfg) != 0)
@@ -215,7 +215,7 @@ int cmd_link(Session *s) {
         return 2;
     }
     if (!paths_find(o->argv0, &paths)) {
-        fputs("safec: error: link: cannot locate the toolchain root\n", stderr);
+        fputs("craft: error: link: cannot locate the toolchain root\n", stderr);
         target_free(&tcfg);
         return 2;
     }
@@ -282,14 +282,14 @@ int cmd_link(Session *s) {
     sarena = arena_new();
     sums = xcalloc(capsums, sizeof *sums);
 
-    /* A `.sc` main gives a build plan; compiled units may also be named
+    /* A `.craft` main gives a build plan; compiled units may also be named
        directly as objects, C files, or interfaces. */
     for (size_t i = 0; i < o->nfiles; i++) {
         const char *f = o->files[i];
 
         if (!f)
             continue;
-        if (ends_with(f, ".sc")) {
+        if (ends_with(f, ".craft")) {
             size_t n, k;
 
             if (plan)
@@ -357,7 +357,7 @@ int cmd_link(Session *s) {
                 }
                 free(cfile);
             }
-        } else if (ends_with(f, ".sci")) {
+        } else if (ends_with(f, ".crafti")) {
             Summary *sum = NULL;
 
             if (nsci == capsci) {
@@ -379,11 +379,10 @@ int cmd_link(Session *s) {
                 size_t n = strlen(f);
                 char *obj;
 
-                if (n >= 4 && strcmp(f + n - 4, ".sci") == 0) {
-                    obj = xmalloc(n);
-                    memcpy(obj, f, n - 4);
-                    memcpy(obj + n - 4, ".o", 3);
-                    obj[n - 1] = '\0';
+                if (n >= 7 && strcmp(f + n - 7, ".crafti") == 0) {
+                    obj = xmalloc(n - 7 + 3);
+                    memcpy(obj, f, n - 7);
+                    memcpy(obj + n - 7, ".o", 3);
                 } else {
                     obj = xmalloc(n + 3);
                     memcpy(obj, f, n);
@@ -433,7 +432,7 @@ int cmd_link(Session *s) {
 
     out_dir = link_out_dir(o);
     if (fs_mkdirs(out_dir) != 0) {
-        fprintf(stderr, "safec: error: link: cannot create %s\n", out_dir);
+        fprintf(stderr, "craft: error: link: cannot create %s\n", out_dir);
         rc = 2;
         goto done;
     }
@@ -457,14 +456,14 @@ int cmd_link(Session *s) {
 
         if (!f) {
             free(src);
-            fprintf(stderr, "safec: error: cannot write %s\n", init_c);
+            fprintf(stderr, "craft: error: cannot write %s\n", init_c);
             rc = 2;
             goto done;
         }
         fputs(src, f);
         free(src);
         if (fclose(f) != 0) {
-            fprintf(stderr, "safec: error: cannot write %s\n", init_c);
+            fprintf(stderr, "craft: error: cannot write %s\n", init_c);
             rc = 2;
             goto done;
         }
@@ -505,7 +504,7 @@ int cmd_link(Session *s) {
     st = cc_run(inv.argv, &run);
     cc_inv_free(&inv);
     if (st == -1) {
-        fputs("safec: error: link: cannot run the C compiler\n", stderr);
+        fputs("craft: error: link: cannot run the C compiler\n", stderr);
         free(run.out);
         free(run.err);
         rc = 2;

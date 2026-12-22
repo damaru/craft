@@ -41,17 +41,17 @@ static void hash_of(const char *p, char out[65]) {
 }
 
 static void fx_init(Fx *fx) {
-    char tmpl[] = "/tmp/safec-stale-XXXXXX";
+    char tmpl[] = "/tmp/craft-stale-XXXXXX";
 
     CHECK(mkdtemp(tmpl) != NULL);
     snprintf(fx->dir, sizeof fx->dir, "%s", tmpl);
-    fx->src = fs_join(fx->dir, "main.sc");
-    fx->dep = fs_join(fx->dir, "dep.sc");
-    fx->depsci = fs_join(fx->dir, "dep.sci");
+    fx->src = fs_join(fx->dir, "main.craft");
+    fx->dep = fs_join(fx->dir, "dep.craft");
+    fx->depsci = fs_join(fx->dir, "dep.crafti");
     fx->data = fs_join(fx->dir, "data.txt");
     fx->hdr = fs_join(fx->dir, "sys.h");
     fx->inc = fs_join(fx->dir, "inc");
-    fx->incdep = fs_join(fx->inc, "dep.sc");
+    fx->incdep = fs_join(fx->inc, "dep.craft");
     CHECK(fs_mkdirs(fx->inc) == 0);
 }
 
@@ -59,7 +59,7 @@ static void make_mod(Module *m, Fx *fx) {
     memset(m, 0, sizeof *m);
     m->path = fx->src;
     m->real = fx->src;
-    m->rel = "main.sc";
+    m->rel = "main.craft";
     m->root = "file";
 }
 
@@ -98,8 +98,8 @@ static void make_sci(Sema *s, Module *m, Sci *sc, Fx *fx) {
     sc->imports = arena_alloc(s->arena, sizeof *sc->imports);
     memset(sc->imports, 0, sizeof *sc->imports);
     im = &sc->imports[0];
-    im->name = "dep.sc";
-    im->rel = "dep.sc";
+    im->name = "dep.craft";
+    im->rel = "dep.craft";
     im->root = "file";
     im->quoted = true;
     im->sci_path = fx->depsci;
@@ -171,7 +171,7 @@ int main(void) {
     /* SW_IMPORT: the imported interface's recorded hash changed */
     make_sci(s, &m, &sc, &fx);
     putfile(fx.depsci, "(sci 2) changed\n");
-    expect(s, &m, &sc, SW_IMPORT, "dep.sc");
+    expect(s, &m, &sc, SW_IMPORT, "dep.craft");
 
     /* SW_CFG: the configuration hash changed */
     make_sci(s, &m, &sc, &fx);
@@ -186,7 +186,7 @@ int main(void) {
     /* SW_INCLUDE: a quoted include now resolves through a different root */
     make_sci(s, &m, &sc, &fx);
     CHECK_EQ_INT(remove(fx.dep), 0);
-    expect(s, &m, &sc, SW_INCLUDE, "dep.sc");
+    expect(s, &m, &sc, SW_INCLUDE, "dep.craft");
 
     /* SW_CINC: the C header's bytes changed */
     make_sci(s, &m, &sc, &fx);
@@ -196,12 +196,12 @@ int main(void) {
     /* SW_MISSING: there is no interface at all */
     CHECK(sci_stale(s, &m, NULL, &w));
     CHECK_EQ_INT(w.reason, SW_MISSING);
-    CHECK_EQ_STR(w.what ? w.what : "", "main.sc");
+    CHECK_EQ_STR(w.what ? w.what : "", "main.craft");
 
     /* SW_VERSION: a newer version line is recorded, not trusted */
     {
         const char *txt = "(sci 999)\n";
-        Sci *v = sci_read(s, "newer.sci", txt, strlen(txt));
+        Sci *v = sci_read(s, "newer.crafti", txt, strlen(txt));
 
         CHECK(v != NULL);
         if (v)
@@ -211,7 +211,7 @@ int main(void) {
     /* SW_VERSION: an unparsable version line leaves the version unknown */
     {
         const char *txt = "(sci xyz)\n";
-        Sci *v = sci_read(s, "unknown.sci", txt, strlen(txt));
+        Sci *v = sci_read(s, "unknown.crafti", txt, strlen(txt));
 
         CHECK(v != NULL);
         if (v) {

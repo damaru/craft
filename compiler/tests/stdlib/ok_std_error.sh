@@ -4,4 +4,4 @@
 # std/error (p11).
 set -u
 . "$(dirname "$0")/lib.sh"
-std_case ok_std_error "$(dirname "$0")/fixtures/ok_std_error.sc" --exit 0 --out ""
+std_case ok_std_error "$(dirname "$0")/fixtures/ok_std_error.craft" --exit 0 --out ""

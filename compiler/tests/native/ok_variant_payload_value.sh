@@ -11,10 +11,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_variant_payload)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_variant_payload_value: %s\n' "$1"; }
@@ -23,7 +23,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/vp.sc" <<'EOF'
+cat >"$TMP/vp.craft" <<'EOF'
 use io = cinclude("stdio.h");
 
 struct P { a: i32, b: i32 }
@@ -60,12 +60,12 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy "$TMP/vp.sc" -o "$TMP/vp" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy "$TMP/vp.craft" -o "$TMP/vp" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
-    pass "safec build exits 0"
+    pass "craft build exits 0"
 else
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
 fi
 
 if [ -x "$TMP/vp" ]; then

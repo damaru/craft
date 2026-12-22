@@ -212,43 +212,43 @@ int main(void) {
     Mangler *m = mg_new(a);
 
     mg_reset(m);
-    mg_unit_path(m, "geom/shapes.sc");
+    mg_unit_path(m, "geom/shapes.craft");
     mg_comp(m, MK_TYPE, "Circle");
     mg_comp(m, MK_METHOD, "area");
-    expect(m, "sc_U4geomU6shapesU2scT6CircleM4area",
-           "geom.shapes.sc.Circle.area");
+    expect(m, "sc_U4geomU6shapesU5craftT6CircleM4area",
+           "geom.shapes.craft.Circle.area");
 
     mg_reset(m);
-    mg_unit_path(m, "main.sc");
+    mg_unit_path(m, "main.craft");
     mg_comp(m, MK_FN, "int");
-    expect(m, "sc_U4mainU2scF3int", "main.sc.int");
+    expect(m, "sc_U4mainU5craftF3int", "main.craft.int");
 
     mg_reset(m);
-    mg_unit_path(m, "gen/x.sc");
+    mg_unit_path(m, "gen/x.craft");
     mg_comp(m, MK_FN, "foo");
     mg_gen_begin(m);
-    mg_arg_type(m, "sc_U4geomU6shapesU2scT6Circle");
+    mg_arg_type(m, "sc_U4geomU6shapesU5craftT6Circle");
     mg_arg_prim(m, "i32");
     mg_arg_const(m, -5, false);
     mg_arg_const(m, 300, true);
     mg_gen_end(m);
-    expect(m, "sc_U3genU1xU2scF3fooGU4geomU6shapesU2scT6CircleP3i32Cn5C300E",
-           "gen.x.sc.foo<geom.shapes.sc.Circle, i32, -5, 300>");
+    expect(m, "sc_U3genU1xU5craftF3fooGU4geomU6shapesU5craftT6CircleP3i32Cn5C300E",
+           "gen.x.craft.foo<geom.shapes.craft.Circle, i32, -5, 300>");
 
     mg_reset(m);
-    mg_unit_path(m, "i.sc");
+    mg_unit_path(m, "i.craft");
     mg_comp(m, MK_FN, "f");
     mg_gen_begin(m);
     mg_arg_const(m, INT64_MIN, false);
     mg_arg_const(m, -1, true);
     mg_gen_end(m);
-    expect(m, "sc_U1iU2scF1fGCn9223372036854775808C18446744073709551615E",
-           "i.sc.f<-9223372036854775808, 18446744073709551615>");
+    expect(m, "sc_U1iU5craftF1fGCn9223372036854775808C18446744073709551615E",
+           "i.craft.f<-9223372036854775808, 18446744073709551615>");
 
     mg_reset(m);
-    mg_unit_path(m, "my-lib/x-y.sc");
+    mg_unit_path(m, "my-lib/x-y.craft");
     mg_comp(m, MK_FN, "f");
-    expect(m, "sc_U8my_2dlibU5x_2dyU2scF1f", "my-lib.x-y.sc.f");
+    expect(m, "sc_U8my_2dlibU5x_2dyU5craftF1f", "my-lib.x-y.craft.f");
 
     helpers(m);
     round_trip(m);

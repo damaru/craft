@@ -8,8 +8,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "safec_os.h"
-#include "safec_thread.h"
+#include "craft_os.h"
+#include "craft_thread.h"
 
 /* Polling fallback slice for cancellation when no wake object can be made
    (bindings.md section 3.4; target field poll_interval_ms, default 10 ms).

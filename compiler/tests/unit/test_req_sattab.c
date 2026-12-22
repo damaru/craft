@@ -21,7 +21,7 @@ static void buckets(void) {
     SatList l;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     vec = fx_adt(&fx, "Vec", u, 1);
     r = fx_req(&fx, "R", u, 1, (ReqId)0);
     t = fx_param(&fx, fx_sat_decl(&fx, u, 1), 0);
@@ -104,7 +104,7 @@ static void builtins(void) {
     SatList l;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     r = fx_req(&fx, "R", u, 1, (ReqId)0);
 
     p = fx_ptr(&fx, fx_prim(&fx, P_I32));

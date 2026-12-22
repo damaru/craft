@@ -41,7 +41,7 @@ BASE="https://127.0.0.1:$PORT"
 # TLS 1.2 and 1.3 over HTTP/1.1
 for v in tlsv1.2 tlsv1.3; do
     OUT=$(curl -skS --max-time 5 --http1.1 --$v "$BASE/" 2>&1)
-    [ "$OUT" = "hello from safec httpd" ] && ok "tls-$v-h1" || bad "tls-$v-h1" "$OUT"
+    [ "$OUT" = "hello from craft httpd" ] && ok "tls-$v-h1" || bad "tls-$v-h1" "$OUT"
 done
 
 # ALPN selection
@@ -54,7 +54,7 @@ printf '%s' "$TLS12" | grep -q 'TLSv1.2' && ok "tls1.2-handshake" || bad "tls1.2
 
 # HTTP/2 requests (assert curl actually negotiated HTTP/2)
 V=$(curl -skS --max-time 5 --http2 -o "$TMP/h2body" -w '%{http_version}' "$BASE/")
-[ "$V" = "2" ] && [ "$(cat "$TMP/h2body")" = "hello from safec httpd" ] && ok "h2-get" || bad "h2-get" "version=$V body=$(cat "$TMP/h2body")"
+[ "$V" = "2" ] && [ "$(cat "$TMP/h2body")" = "hello from craft httpd" ] && ok "h2-get" || bad "h2-get" "version=$V body=$(cat "$TMP/h2body")"
 BODY=$(curl -skS --max-time 5 --http2 -X POST -d '{"values":[7,8,9]}' "$BASE/api/sum")
 [ "$BODY" = '{"sum":24,"count":3}' ] && ok "h2-post-json" || bad "h2-post-json" "$BODY"
 BODY=$(curl -skS --max-time 5 --http2 "$BASE/static/a.txt")
@@ -89,7 +89,7 @@ try:
 except Exception:
     data = b''
 s.close()
-if b'200 OK' in data or b'hello from safec' in data:
+if b'200 OK' in data or b'hello from craft' in data:
     sys.exit(1)
 PY
 then ok "tls-rejects-plaintext"; else bad "tls-rejects-plaintext" "got HTTP over plaintext"; fi

@@ -270,7 +270,7 @@ static void test_chain_explain(void) {
     sm = srcmap_new();
     {
         static const char *txt = "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\n";
-        fa = srcmap_add(sm, "a.sc", txt, strlen(txt));
+        fa = srcmap_add(sm, "a.craft", txt, strlen(txt));
     }
     f.at.file = fa;
     ref_ty = HB_ref(&f, f.t_i32);

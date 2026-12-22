@@ -17,11 +17,11 @@ easy; a macro whose *failures* are legible is the deliverable.
 **How the snippets were checked.** Every example in this file was saved to a
 file and run through the compiler built from the same commit as this document,
 with the toolchain root on the include path so that
-`use meta = include(std/meta.sc);` resolves:
+`use meta = include(std/meta.craft);` resolves:
 
 ```sh
-safec -I <toolchain-root> check FILE.sc      # what a snippet usually needs
-safec -I <toolchain-root> build FILE.sc -o P && ./P
+craft -I <toolchain-root> check FILE.craft      # what a snippet usually needs
+craft -I <toolchain-root> build FILE.craft -o P && ./P
 ```
 
 Each result block is copied from that run. Where a snippet is meant to fail,
@@ -97,10 +97,10 @@ fn main() -> i32 {
 }
 ```
 
-`safec check twice.sc` exits 0. The interesting part is what is left of it:
+`craft check twice.craft` exits 0. The interesting part is what is left of it:
 
 ```
-$ safec --dump-hir - check twice.sc
+$ craft --dump-hir - check twice.craft
 fn twice(x: ?) -> ?
   return (quote) : ?
 fn main() -> i32
@@ -143,7 +143,7 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec build show.sc -o show && ./show
+$ craft build show.craft -o show && ./show
 v = 42
 ```
 
@@ -160,7 +160,7 @@ fn main() -> i32
 Statement position accepts more than one statement. A `-> stmt` quote that
 holds several expands to all of them; an *empty* token (what `meta.assert`
 returns when it holds) expands to zero statements. Both are exercised by
-`compiler/tests/meta/ok_stmt_expansion.sc`.
+`compiler/tests/meta/ok_stmt_expansion.craft`.
 
 ### 2.3 An item macro
 
@@ -186,7 +186,7 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec build getter.sc -o getter && ./getter
+$ craft build getter.craft -o getter && ./getter
 42
 ```
 
@@ -230,9 +230,9 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec build show_sum.sc -o show_sum
-show_sum.sc: In function ‘main’:
-show_sum.sc:12:17: warning: unused variable ‘l__sum’ [-Wunused-variable]
+$ craft build show_sum.craft -o show_sum
+show_sum.craft: In function ‘main’:
+show_sum.craft:12:17: warning: unused variable ‘l__sum’ [-Wunused-variable]
 $ ./show_sum
 $ echo $?
 0
@@ -281,7 +281,7 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec build clamp.sc -o clamp && ./clamp
+$ craft build clamp.craft -o clamp && ./clamp
 clamped = 100
 clamped = 0
 clamped = 42
@@ -331,7 +331,7 @@ evaluates its argument beyond the parse the call site already did.
 back to the caller in the caller's own words:
 
 ```sc
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 comptime fn rejected(e: expr) -> token {
     error(meta.concat("cannot widen `", meta.text_of(e), "`"));
@@ -344,9 +344,9 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec check rejected.sc
-rejected.sc:4:10: error: E601: cannot widen `1 + 2 * 3`
-  rejected.sc:9:20: note: in @rejected
+$ craft check rejected.craft
+rejected.craft:4:10: error: E601: cannot widen `1 + 2 * 3`
+  rejected.craft:9:20: note: in @rejected
 ```
 
 ### 3.2 Walking a node
@@ -357,7 +357,7 @@ A small reporter, which passes its report to a `static_assert` so we can see
 it:
 
 ```sc
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 // token_kind is an enum, not a string: map the variant to its spelling
 // (the spec/lib/meta.md §5.8 leaves example branches on it the same way).
@@ -393,9 +393,9 @@ fn main() -> i32 { return 0; }
 ```
 
 ```
-$ safec check kids.sc
-kids.sc:14:20: error: E601: [Ident x][Punct +][Literal 1]: false
-kids.sc:15:20: error: E601: [Ident f][Group (a, 1.5)]: false
+$ craft check kids.craft
+kids.craft:14:20: error: E601: [Ident x][Punct +][Literal 1]: false
+kids.craft:15:20: error: E601: [Ident f][Group (a, 1.5)]: false
 ```
 
 Note the shape of `f(a, 1.5)`: the call's argument list is a single `Group`
@@ -406,7 +406,7 @@ Reading a literal without evaluating it is what `literal_text` is for — a floa
 stays text and never enters compile-time arithmetic:
 
 ```sc
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 comptime fn third_literal(t: token) -> str(static) {
     const ks = meta.children(t);
@@ -419,8 +419,8 @@ fn main() -> i32 { return 0; }
 ```
 
 ```
-$ safec check lit.sc
-lit.sc:8:20: error: E601: 1.50: false
+$ craft check lit.craft
+lit.craft:8:20: error: E601: 1.50: false
 ```
 
 Two rules that will bite you:
@@ -444,7 +444,7 @@ statement label — the position decides), a block fits an expression, the two
 item categories fit each other, and a token with no category fits everything.
 
 ```sc
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 fn helper(a: i32) -> i32 { return a; }
 
@@ -461,13 +461,13 @@ meta.static_assert(is_expr_by_equality(1 + 2), "== is true only for a real expre
 fn main() -> i32 { return 0; }
 ```
 
-`$ safec check fits.sc` exits 0: all four assertions hold at once, which is
+`$ craft check fits.craft` exits 0: all four assertions hold at once, which is
 exactly the point.
 
 So a macro written as
 
 ```sc
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 comptime fn require_expr(t: token) -> token {
     if meta.category(t) != meta.Cat.Expr {
@@ -485,7 +485,7 @@ produced by the macro itself. Written with `fits`, the same macro accepts it
 and only rejects what the compiler would reject:
 
 ```sc
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 comptime fn require_expr(t: token) -> token {
     if !meta.fits(t, meta.Cat.Expr) {
@@ -513,10 +513,10 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec check veto.sc
-veto.sc:5:14: error: E601: expected an expression, found statement
-  veto.sc:23:11: note: in @checks
-  veto.sc:19:24: note: in @require_expr
+$ craft check veto.craft
+veto.craft:5:14: error: E601: expected an expression, found statement
+  veto.craft:23:11: note: in @checks
+  veto.craft:19:24: note: in @require_expr
 ```
 
 Note the two notes: the diagnostic names the intermediate macro *and* the
@@ -559,7 +559,7 @@ first; a `type_of(...)` call used directly inside a comparison is reported as
 expression position`.
 
 ```sc
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 comptime fn need_i32(e: expr) -> expr {
     const U: type = meta.type_of(e);
@@ -575,9 +575,9 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec check need_i32.sc
-need_i32.sc:6:14: error: E601: `"not a number"` has type `str(_)`, expected `i32`
-  need_i32.sc:12:20: note: in @need_i32
+$ craft check need_i32.craft
+need_i32.craft:6:14: error: E601: `"not a number"` has type `str(_)`, expected `i32`
+  need_i32.craft:12:20: note: in @need_i32
 ```
 
 That is the diagnostic the guide is asking for: the caller's own source text,
@@ -593,7 +593,7 @@ A literal, a global, a `const`/`var` you declare inside the `comptime fn` body, 
 expression built from those all work. A *local of the caller* does not:
 
 ```sc
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 comptime fn need_i32(e: expr) -> expr {
     const U: type = meta.type_of(e);
@@ -607,8 +607,8 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec check local.sc
-local.sc:10:21: error: E399: 'flag' has no type yet
+$ craft check local.craft
+local.craft:10:21: error: E399: 'flag' has no type yet
 ```
 
 If you need the type of the caller's local, you cannot get it here; ask for the
@@ -625,7 +625,7 @@ A fallback, which is what a "best effort" macro looks like:
 
 ```sc
 use io = cinclude("stdio.h");
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 comptime fn value_or(e: expr, fallback: expr) -> expr {
     if meta.try_eval(e) == Option.None {
@@ -643,7 +643,7 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec build value_or.sc -o value_or && ./value_or
+$ craft build value_or.craft -o value_or && ./value_or
 a=15 b=-1
 ```
 
@@ -651,7 +651,7 @@ A re-raise, which is what a strict macro looks like — you keep the inner
 reason and add your own context:
 
 ```sc
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 comptime fn folded(e: expr) -> expr {
     if meta.try_eval(e) == Option.None {
@@ -666,9 +666,9 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec check folded.sc
-folded.sc:5:14: error: E601: cannot fold `7 % 0` at compile time: remainder by zero
-  folded.sc:11:18: note: in @folded
+$ craft check folded.craft
+folded.craft:5:14: error: E601: cannot fold `7 % 0` at compile time: remainder by zero
+  folded.craft:11:18: note: in @folded
 ```
 
 `last_error()` is a *message*, not a position: it has no `file:line:col`. The
@@ -684,7 +684,7 @@ note names your macro.
   gets the condition's own source text appended:
 
 ```sc
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 comptime fn positive(v: i32) -> token {
     return meta.assert(v > 0, "the level must be positive");
@@ -698,9 +698,9 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec check positive.sc
-positive.sc:4:24: error: E601: the level must be positive: v > 0
-  positive.sc:9:13: note: in @positive
+$ craft check positive.craft
+positive.craft:4:24: error: E601: the level must be positive: v > 0
+  positive.craft:9:13: note: in @positive
 ```
 
 - **Fuel and depth exhaustion are deliberately not catchable.** `E600` from a
@@ -752,8 +752,8 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec check helpers.sc
-helpers.sc:10:12: error: E200: unresolved name '_helper'
+$ craft check helpers.craft
+helpers.craft:10:12: error: E200: unresolved name '_helper'
 ```
 
 The item *was* emitted — and the caller still cannot see it. The same name used
@@ -778,7 +778,7 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec build times_two.sc -o times_two && ./times_two
+$ craft build times_two.craft -o times_two && ./times_two
 42
 ```
 
@@ -801,11 +801,11 @@ spelling do not.
 
 **`meta.ident` is not available yet.** The spec's escape hatch for a *computed*
 name — `meta.ident(meta.concat(...))` — is registered in the compiler but not
-declared in `std/meta.sc`, so a call to it is `E200: module has no item
+declared in `std/meta.craft`, so a call to it is `E200: module has no item
 'ident'`:
 
 ```sc
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 comptime fn eq_name(T: type) -> ident {
     return meta.ident(meta.concat(meta.type_name(T), "_eq"));
@@ -815,8 +815,8 @@ fn main() -> i32 { return 0; }
 ```
 
 ```
-$ safec check eq_name.sc
-eq_name.sc:4:16: error: E200: module has no item 'ident'
+$ craft check eq_name.craft
+eq_name.craft:4:16: error: E200: module has no item 'ident'
 ```
 
 Until that is fixed, the escape is a parameter: take the name as an `ident`
@@ -856,9 +856,9 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec check splice_err.sc
-splice_err.sc:2:23: error: E300: operator '+' is not defined for 'str(_)' and 'str(_)'
-  splice_err.sc:7:17: note: in expansion of 'twice'
+$ craft check splice_err.craft
+splice_err.craft:2:23: error: E300: operator '+' is not defined for 'str(_)' and 'str(_)'
+  splice_err.craft:7:17: note: in expansion of 'twice'
 ```
 
 Line 2, column 23 is the `+` inside `twice`'s quote — the real position in the
@@ -883,9 +883,9 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec check nested_err.sc
-nested_err.sc:2:23: error: E300: operator '+' is not defined for 'str(_)' and 'str(_)'
-  nested_err.sc:11:16: note: in expansion of 'quad'
+$ craft check nested_err.craft
+nested_err.craft:2:23: error: E300: operator '+' is not defined for 'str(_)' and 'str(_)'
+  nested_err.craft:11:16: note: in expansion of 'quad'
 ```
 
 The intermediate `dbl` is not named: `dbl(dbl(e))` is a direct call in a macro
@@ -908,11 +908,11 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec check divzero.sc
-divzero.sc:6:22: error: E300: division by a constant zero
-  divzero.sc:6:17: note: in expansion of 'twice'
-divzero.sc:6:22: error: E300: division by a constant zero
-  divzero.sc:6:17: note: in expansion of 'twice'
+$ craft check divzero.craft
+divzero.craft:6:22: error: E300: division by a constant zero
+  divzero.craft:6:17: note: in expansion of 'twice'
+divzero.craft:6:22: error: E300: division by a constant zero
+  divzero.craft:6:17: note: in expansion of 'twice'
 ```
 
 Both copies point at the caller's `1 / 0` — the text the user actually wrote —
@@ -951,9 +951,9 @@ fn main() -> i32 { return S; }
 ```
 
 ```
-$ safec check sum_to.sc                     # exits 0
-$ safec --fuel 100 check sum_to.sc
-sum_to.sc:4:38: error: E600: compile-time fuel exhausted after 101 steps (budget 100)
+$ craft check sum_to.craft                     # exits 0
+$ craft --fuel 100 check sum_to.craft
+sum_to.craft:4:38: error: E600: compile-time fuel exhausted after 101 steps (budget 100)
 ```
 
 and recursion:
@@ -968,8 +968,8 @@ const S: i32 = down(400);
 ```
 
 ```
-$ safec check down.sc
-down.sc:3:16: error: E600: call depth 257 exceeds the limit of 256
+$ craft check down.craft
+down.craft:3:16: error: E600: call depth 257 exceeds the limit of 256
 ```
 
 There is **no separate per-expansion node budget**. The only budgets are the
@@ -982,7 +982,7 @@ user-supplied input should bound the input, not hope the budget is enough.
 
 ```sc
 use io = cinclude("stdio.h");
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 const BANNER: str(static) = meta.embed_str("data.txt");
 
@@ -993,8 +993,8 @@ fn main() -> i32 {
 ```
 
 ```
-$ safec --embed-max 4 check banner.sc
-banner.sc:4:43: error: E613: embed_str: 'data.txt' is 12 bytes, above the embed limit of 4
+$ craft --embed-max 4 check banner.craft
+banner.craft:4:43: error: E613: embed_str: 'data.txt' is 12 bytes, above the embed limit of 4
 ```
 
 ### 7.2 `comptime fn` and generic type parameters
@@ -1006,7 +1006,7 @@ instantiation at which your macro could run again, and asking for a layout of
 an abstract type is refused.
 
 ```sc
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 comptime fn size_of_it(T: type) -> usize {
     return sizeof(T);
@@ -1018,8 +1018,8 @@ fn takes_any(T: type) (x: T) -> usize {
 ```
 
 ```
-$ safec check abstract.sc
-abstract.sc:4:12: error: E609: sizeof of the abstract type 'T' cannot be computed at compile time
+$ craft check abstract.craft
+abstract.craft:4:12: error: E609: sizeof of the abstract type 'T' cannot be computed at compile time
 ```
 
 The consequence for a library: **do not plan a macro that branches on a
@@ -1045,7 +1045,7 @@ caller's local is typed from the binder's declared type.
 
 | What the spec says | What happens today |
 | --- | --- |
-| `-> decl` item quotes (§3.5) | `E605: quote body does not parse as item`. Use `-> token`. Recorded as a known gap in `tests/meta/ok_cat_item.sc`. Owning task: the M2e umbrella ISS-136; no dedicated issue. |
+| `-> decl` item quotes (§3.5) | `E605: quote body does not parse as item`. Use `-> token`. Recorded as a known gap in `tests/meta/ok_cat_item.craft`. Owning task: the M2e umbrella ISS-136; no dedicated issue. |
 | `...expr` rest parameters and `$xs` splices (§3.5, Q152, Q167) | Work for **at most two elements**. Three or more abort the development build with a misaligned-access sanitizer error (`src/sema/hir_build_expr.c:29`), and in a non-sanitized build the same path segfaults or silently drops elements. Two-element cases such as `f($xs)` and `[$xs]` work. **unknown owner** — needs an issue. |
 | a local declared in a quote and used by a *later* spliced statement | The using statements are silently dropped (§2.4). Emit one block. **unknown owner** — needs an issue; this is a silent miscompile. |
 | `const $name = ...` / `struct $name` / `type $name` in a quote | `E605: quote body does not parse as item list`. Only `fn $name` accepts a spliced name. **unknown owner**. |
@@ -1070,12 +1070,12 @@ globals and macro-local bindings; `try_eval`/`last_error`; `assert` and
 ## Appendix: the snippets in one place
 
 All of them are reproduced above with their real output. Their file names in
-this section's runs were `twice.sc`, `show.sc`, `getter.sc`, `show_sum.sc`,
-`clamp.sc`, `rejected.sc`, `kids.sc`, `lit.sc`, `fits.sc`, `veto.sc`,
-`need_i32.sc`, `value_or.sc`, `folded.sc`, `positive.sc`, `helpers.sc`,
-`times_two.sc`, `eq_name.sc`, `splice_err.sc`, `nested_err.sc`,
-`divzero.sc`, `sum_to.sc`, `down.sc`, `banner.sc`, `abstract.sc`, `local.sc`,
-and `req_eq.sc` for the `category ==` counter-example in §3.3 (it compiles; that
+this section's runs were `twice.craft`, `show.craft`, `getter.craft`, `show_sum.craft`,
+`clamp.craft`, `rejected.craft`, `kids.craft`, `lit.craft`, `fits.craft`, `veto.craft`,
+`need_i32.craft`, `value_or.craft`, `folded.craft`, `positive.craft`, `helpers.craft`,
+`times_two.craft`, `eq_name.craft`, `splice_err.craft`, `nested_err.craft`,
+`divzero.craft`, `sum_to.craft`, `down.craft`, `banner.craft`, `abstract.craft`, `local.craft`,
+and `req_eq.craft` for the `category ==` counter-example in §3.3 (it compiles; that
 is the problem).
 
 | Snippet | Feature | Result |

@@ -25,8 +25,8 @@ int main(void) {
     LinkCtx lc;
     unsigned pid = (unsigned)getpid();
 
-    snprintf(p1, sizeof p1, "/tmp/sc_m8_coh1_%u.sci", pid);
-    snprintf(p2, sizeof p2, "/tmp/sc_m8_coh2_%u.sci", pid);
+    snprintf(p1, sizeof p1, "/tmp/sc_m8_coh1_%u.crafti", pid);
+    snprintf(p2, sizeof p2, "/tmp/sc_m8_coh2_%u.crafti", pid);
     paths[0] = p1;
     paths[1] = p2;
 

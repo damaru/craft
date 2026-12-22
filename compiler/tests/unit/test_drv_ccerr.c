@@ -19,7 +19,7 @@
 static SrcMap *test_map(void) {
     SrcMap *m = srcmap_new();
 
-    srcmap_add(m, "test.sc", "", 0);
+    srcmap_add(m, "test.craft", "", 0);
     return m;
 }
 
@@ -249,7 +249,7 @@ static void ccerr_report_checks(void) {
 /* A real compiler rejection of a generated layout check is classified from
    its actual text. */
 static void ccerr_real_compile(void) {
-    char dir[] = "/tmp/safec-ccerr-XXXXXX";
+    char dir[] = "/tmp/craft-ccerr-XXXXXX";
     char cpath[512], opath[512];
     const char *cc = getenv("CC");
     LayoutChk ch[2];

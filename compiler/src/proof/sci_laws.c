@@ -232,7 +232,7 @@ static int laws_write_cb(Sema *s, const HirUnit *u, Sb *out) {
         char hash[65];
 
         /* Interface rebuilds (e.g. build_order's ensure_current) run without
-           the proof pass, but @laws still records the prelude/laws.sc hash so
+           the proof pass, but @laws still records the prelude/laws.craft hash so
            every unit of a program can be checked against the same prelude. */
         (void)prelude_sha256(s, hash);
         memset(&fallback, 0, sizeof fallback);

@@ -9,10 +9,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_labelled)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_labelled_continue: %s\n' "$1"; }
@@ -21,7 +21,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/cont.sc" <<'EOF'
+cat >"$TMP/cont.craft" <<'EOF'
 fn main() -> i32 {
     var i: i32 = 0;
     var j: i32 = 0;
@@ -40,7 +40,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/cont-build" "$TMP/cont.sc" -o "$TMP/cont" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/cont-build" "$TMP/cont.craft" -o "$TMP/cont" \
     >"$TMP/cont.out" 2>"$TMP/cont.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "labelled continue builds"
@@ -58,7 +58,7 @@ if [ "$fail" -eq 0 ]; then
     fi
 fi
 
-cat >"$TMP/brk.sc" <<'EOF'
+cat >"$TMP/brk.craft" <<'EOF'
 fn main() -> i32 {
     var i: i32 = 0;
     var s: i32 = 0;
@@ -76,7 +76,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/brk-build" "$TMP/brk.sc" -o "$TMP/brk" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/brk-build" "$TMP/brk.craft" -o "$TMP/brk" \
     >"$TMP/brk.out" 2>"$TMP/brk.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "labelled break builds"

@@ -20,7 +20,7 @@ typedef struct SciLayoutRec {
 } SciLayoutRec;
 
 typedef struct SciCExportRec {
-    const char *name;       /* SafeC item name */
+    const char *name;       /* Craft item name */
     const char *kind;       /* fn, method, const, var, struct, ... */
     const char *cname;      /* external C name */
     bool pub;               /* public definition */

@@ -37,10 +37,10 @@ int main(void) {
     char *tree, *bin, *compiler, *marker, *exe, *want, *real;
     Paths p;
 
-    /* $SAFEC_HOME wins over the exe-relative search, and the suite exports
+    /* $CRAFT_HOME wins over the exe-relative search, and the suite exports
        it; this test is about the latter. */
-    unsetenv("SAFEC_HOME");
-    snprintf(tmpl, sizeof tmpl, "%s/safec-pathcheck-XXXXXX", tmpdir());
+    unsetenv("CRAFT_HOME");
+    snprintf(tmpl, sizeof tmpl, "%s/craft-pathcheck-XXXXXX", tmpdir());
     tree = mkdtemp(tmpl);
     if (!tree) {
         CHECK(!"mkdtemp");
@@ -50,7 +50,7 @@ int main(void) {
     compiler = fs_join(tree, "compiler");
     /* root_from() accepts a directory holding any one of the four. */
     marker = fs_join(compiler, "prelude");
-    exe = fs_join(bin, "safec");
+    exe = fs_join(bin, "craft");
 
     CHECK(fs_mkdirs(bin) == 0);
     CHECK(fs_mkdirs(marker) == 0);

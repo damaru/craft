@@ -28,26 +28,26 @@ Everything here is a trap (`spec/language.md` §14.4), so a failing assertion en
 | Names | `assert`, `assert_msg`, `assert_eq`, `assert_ne`, `debug_assert*` | `expect`, `expect_eq`, `expect_ne`, `expect_str_eq`, `expect_bytes_eq`, `expect_near`, `expect_none`, `require*`, `fail`, `skip` |
 | Tier | 1 | 2 |
 
-The names are disjoint on purpose, so both modules may be included unqualified in one unit with no clash (E203). An `assert*` that fails inside a test body is a trap, which fails only that test under `safec test`'s default per-test process isolation (it ends the whole run under `--no-isolate` or without process support) and is reported by the runner with the trap message and location; use `expect*` in tests to get a recorded, non-fatal failure with the values shown. Production code never imports `std/test`. A test that wants to check that a precondition traps relies on isolation (a trap cannot be caught).
+The names are disjoint on purpose, so both modules may be included unqualified in one unit with no clash (E203). An `assert*` that fails inside a test body is a trap, which fails only that test under `craft test`'s default per-test process isolation (it ends the whole run under `--no-isolate` or without process support) and is reported by the runner with the trap message and location; use `expect*` in tests to get a recorded, non-fatal failure with the values shown. Production code never imports `std/test`. A test that wants to check that a precondition traps relies on isolation (a trap cannot be caught).
 
-Not here: test assertions with failure reports and a test runner (`std/test`, Tier 2); `static_assert` (`std/meta`, compile time); `assume`-style optimiser hints (SafeC has none: a check is never assumed true); general printing of values (only the failure report of `assert_eq`/`assert_ne` formats values).
+Not here: test assertions with failure reports and a test runner (`std/test`, Tier 2); `static_assert` (`std/meta`, compile time); `assume`-style optimiser hints (Craft has none: a check is never assumed true); general printing of values (only the failure report of `assert_eq`/`assert_ne` formats values).
 
 **`unreachable` and `trap` are not declared here.** They are prelude builtins (`spec/language.md` §13.1), always in scope, and the prelude names may not be redeclared (§13.1, "Builtin and prelude names"). `spec/stdlib.md` §2 nevertheless lists `unreachable` among the key contents of `std/assert`; see.
 
 ## Import
 
 ```
-use a = include(std/assert.sc);
+use a = include(std/assert.craft);
 ```
 
-The macros are called qualified, `a.assert(x > 0);`, like any `comptime fn` of an imported module. An unqualified `include(std/assert.sc);` (the form without `use`) brings the same names into scope unqualified, so `assert(x > 0);` works (`spec/language.md` §3.3).
+The macros are called qualified, `a.assert(x > 0);`, like any `comptime fn` of an imported module. An unqualified `include(std/assert.craft);` (the form without `use`) brings the same names into scope unqualified, so `assert(x > 0);` works (`spec/language.md` §3.3).
 
 ## Types
 
 None. The module declares one constant:
 
 ```
-pub const DEBUG_ASSERTIONS: bool = target.DEBUG;   // target = include(std/target.sc); `DEBUG` is declared in target.md §3
+pub const DEBUG_ASSERTIONS: bool = target.DEBUG;   // target = include(std/target.craft); `DEBUG` is declared in target.md §3
 ```
 
 `true` in a debug build and `false` in a release build. A `bool` constant: `Copy`, `Send`, `Sync`.
@@ -123,12 +123,12 @@ All macros are safe and expand to safe code (their tokens carry the macro's own 
 
 ## C lowering and platform
 
-The expansion is ordinary SafeC, so it lowers like any `if` and `trap` (§14.4): a test, a call to the trap routine with the file, line, column and message, and `abort()`. `DEBUG_ASSERTIONS` is a `static const` folded by the C compiler. Cost when passing: one compare-and-branch. Freestanding targets: the trap routine's use of `fwrite` and `abort` is the one dependency, as for every trap; a freestanding build may substitute its own trap handler (`spec/language.md` §14.4 leaves the routine to the implementation).
+The expansion is ordinary Craft, so it lowers like any `if` and `trap` (§14.4): a test, a call to the trap routine with the file, line, column and message, and `abort()`. `DEBUG_ASSERTIONS` is a `static const` folded by the C compiler. Cost when passing: one compare-and-branch. Freestanding targets: the trap routine's use of `fwrite` and `abort` is the one dependency, as for every trap; a freestanding build may substitute its own trap handler (`spec/language.md` §14.4 leaves the routine to the implementation).
 
 ## Examples
 
 ```
-use a = include(std/assert.sc);
+use a = include(std/assert.craft);
 
 fn bucket(i: usize, n: usize) -> usize {
     a.assert_msg(n > 0, "bucket count must be positive");

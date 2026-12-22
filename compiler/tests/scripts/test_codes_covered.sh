@@ -6,8 +6,8 @@
 #   E116 E117 E200..E213 E308 E310 E402 E404 E511 E600..E613
 #
 # An err_* test is a fixture under tests/ whose relative path has a component
-# starting with `err_` (a file `resolve/err_foo.sc`, a directory `modules/
-# err_foo/main.sc`, or a script `native/err_foo.sh`), and the code must appear
+# starting with `err_` (a file `resolve/err_foo.craft`, a directory `modules/
+# err_foo/main.craft`, or a script `native/err_foo.sh`), and the code must appear
 # as a word in it (`// expect: E200 ...`, a golden, or a script assertion).
 #
 # Codes with no err_* fixture today are WAIVED with their justification

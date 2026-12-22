@@ -87,7 +87,7 @@ chk_diags() { # chk_diags TMP KEY SEV
 
 chk_c_rc() { # chk_c_rc TMP WANT
     chk_rc=$(cat "$1/c.rc" 2>/dev/null || printf '1')
-    [ "$chk_rc" = "$2" ] || { printf 'safec exited %s, expected %s\n' "$chk_rc" "$2"; return 1; }
+    [ "$chk_rc" = "$2" ] || { printf 'craft exited %s, expected %s\n' "$chk_rc" "$2"; return 1; }
 }
 
 chk_run_results() { # chk_run_results TMP HDR: program status and stdout

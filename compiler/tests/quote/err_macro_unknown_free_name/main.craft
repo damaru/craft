@@ -1,0 +1,7 @@
+// expect: E200 line 2 file dep.craft
+// q: Q188
+use d = include("dep.craft");
+
+fn main() -> i32 {
+    return d.bad(1);
+}

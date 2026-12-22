@@ -317,7 +317,7 @@ static void test_type_api_and_hooks(void) {
     FxUnit *cu;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
+    u = fx_unit(&fx, "user.craft");
     i32 = fx_prim(&fx, P_I32);
     ptr = fx_ptr(&fx, i32);
     memset(&cx, 0, sizeof cx);
@@ -385,7 +385,7 @@ static void fix_open(Fix *x) {
     memset(x, 0, sizeof *x);
     HB_init(&x->f);
     x->sm = srcmap_new();
-    x->f.at.file = srcmap_add(x->sm, "ss.sc", text, strlen(text));
+    x->f.at.file = srcmap_add(x->sm, "ss.craft", text, strlen(text));
     x->f.at.off = 0;
     x->d = diags_new(x->sm);
     HB_cx(&x->f, &x->cx, x->d);

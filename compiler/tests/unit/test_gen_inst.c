@@ -19,8 +19,8 @@ static void interned(void) {
     Pos first = { 0, 3 }, later = { 0, 9 };   /* file 0, byte offsets */
 
     fx_new(&fx);
-    ua = fx_unit(&fx, "a.sc");
-    ub = fx_unit(&fx, "b.sc");
+    ua = fx_unit(&fx, "a.craft");
+    ub = fx_unit(&fx, "b.craft");
     f = fx_decl(&fx, "g", ua, DC_FN, 1);
 
     targs[0] = fx_prim(&fx, P_I32);
@@ -81,7 +81,7 @@ static void const_arguments(void) {
     Pos at = { 0, 1 };
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     buf = fx_decl(&fx, "Buf", u, DC_ADT, 2);     /* Buf(T, const n) */
     f = fx_decl(&fx, "make", u, DC_FN, 2);
     i32 = fx_prim(&fx, P_I32);

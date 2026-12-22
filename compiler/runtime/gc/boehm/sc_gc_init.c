@@ -1,6 +1,6 @@
 #define GC_THREADS
 #include <gc/gc.h>
-#include "safec_gc.h"
+#include "craft_gc.h"
 
 const int sc_gc_abi_1 = 1;
 

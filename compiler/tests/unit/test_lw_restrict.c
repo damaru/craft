@@ -50,13 +50,13 @@ int main(void) {
     tyctx_set_host(f.tc, &host);
 
     a = arena_new();
-    w = cw_new(a, NULL, "r.sc", false);
-    ctype_bind(w, f.tc, "r.sc");
+    w = cw_new(a, NULL, "r.craft", false);
+    ctype_bind(w, f.tc, "r.craft");
     cw_set_tyctx(w, f.tc);
 
     memset(&e, 0, sizeof e);
     memset(&o, 0, sizeof o);
-    o.display_path = "r.sc";
+    o.display_path = "r.craft";
     e.a = a;
     e.cw = w;
     e.o = &o;

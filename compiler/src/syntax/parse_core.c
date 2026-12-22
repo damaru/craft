@@ -193,7 +193,7 @@ void p_check_foreign_word(Parser *p, const Token *t) {
     w = node_text(p->ast, t->sym);
     if (strcmp(w, "let") == 0 || strcmp(w, "impl") == 0 || strcmp(w, "trait") == 0 ||
         strcmp(w, "case") == 0 || strcmp(w, "do") == 0)
-        p_fail(p, E_113, t, "'%s' is not a SafeC keyword", w);
+        p_fail(p, E_113, t, "'%s' is not a Craft keyword", w);
 }
 
 /* ---- nodes ----------------------------------------------------------- */

@@ -4,7 +4,7 @@
 
 #include <stdint.h>
 #include <string.h>
-#include "safec_math.h"
+#include "craft_math.h"
 
 static uint64_t d2u(double x) {
     uint64_t u;

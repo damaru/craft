@@ -1,0 +1,10 @@
+use io = include(std/io.craft);
+use h = include(hash.craft);
+use c = cinclude(stdio.h);
+use d = include(std/a-b.craft);
+include(std/hash.craft);
+include(hash.craft);
+cinclude(fcntl.h);
+cinclude(sys/types.h);
+use e = include(path_const);
+include(path_const);

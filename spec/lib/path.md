@@ -15,7 +15,7 @@ Not in scope: globbing, URL paths, `~` expansion (`os.home_dir`), relative-path 
 ## 3. Import
 
 ```
-use path = include(std/path.sc);
+use path = include(std/path.craft);
 ```
 
 In scope under `path`: the types `Path`, `PathBuf`, `Component`, `Components`; the constant `SEP`; the free functions `join`, `dirname`, `basename`, `extension`, `normalize`, `is_absolute`.
@@ -145,7 +145,7 @@ Pure C99: `Path` and `Components` lower to C structs over `str`; no library call
 ## 10. Examples
 
 ```
-use path = include(std/path.sc);
+use path = include(std/path.craft);
 
 fn log_name(dir: str, run: u32) -> String {
     var p = path.PathBuf.from_str(dir);

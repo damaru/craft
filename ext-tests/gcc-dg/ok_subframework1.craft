@@ -1,0 +1,3 @@
+// source: refs/rust/src/gcc/gcc/testsuite/gcc.dg/cpp/subframework1.c
+// tags: portable needs-cpp
+// skip: dg-do preprocess { target *-*-darwin* } test (-F frame) whose whole content is #include <one/one-includeSubs.h> (which #imports OneSub/A.h and OneSub/B.h, both #importing OneSub/C.h with an #ifdef ONESUB_C_INCLUDED #error-once guard) plus #ifndef ONESUB_C_INCLUDED / #error check; Craft has no preprocessor, no Darwin framework search (-F) and no #import-once semantics, hand-resolution leaves only the stopped-guard define ONESUB_C_INCLUDED=1 with no declarations or statements, so nothing translatable remains.

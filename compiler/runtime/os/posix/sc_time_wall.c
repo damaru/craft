@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <time.h>
 
-#include "safec_os.h"
+#include "craft_os.h"
 
 int sc_time_wall(int64_t *secs, uint32_t *nanos, uint32_t *res_ns)
 {

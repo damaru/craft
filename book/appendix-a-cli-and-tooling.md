@@ -1,15 +1,15 @@
 # Appendix A. CLI, Building, and Tooling
 
-This appendix summarizes the `safec` driver commands, build options, target configurations, diagnostics, and debugging workflow (`spec/modules-and-tooling.md`).
+This appendix summarizes the `craft` driver commands, build options, target configurations, diagnostics, and debugging workflow (`spec/modules-and-tooling.md`).
 
 ## A.1 Driver Commands
 
 ```sh
-safec check   FILE.sc...    # Parse, expand, type-check, borrow-check, and check proofs (no C/link)
-safec compile FILE.sc...    # Compile unit(s) to FILE.c and FILE.sci interface
-safec build   MAIN.sc       # Compile missing/stale units in import closure, run program checks, and link
-safec link    UNIT...       # Link already-compiled units after whole-program checks
-safec test    FILE.sc...    # Compile and run `test "name" { ... }` items via std/test
+craft check   FILE.craft...    # Parse, expand, type-check, borrow-check, and check proofs (no C/link)
+craft compile FILE.craft...    # Compile unit(s) to FILE.c and FILE.crafti interface
+craft build   MAIN.craft       # Compile missing/stale units in import closure, run program checks, and link
+craft link    UNIT...       # Link already-compiled units after whole-program checks
+craft test    FILE.craft...    # Compile and run `test "name" { ... }` items via std/test
 ```
 
 Exit codes are fixed:
@@ -24,14 +24,14 @@ Exit codes are fixed:
 | Option | Effect |
 |---|---|
 | `-I DIR` | Add a module / embed search directory (repeatable) |
-| `--out-dir=DIR` | Directory for `.c`, `.sci`, and executable outputs |
+| `--out-dir=DIR` | Directory for `.c`, `.crafti`, and executable outputs |
 | `--cc=PATH` | Select the C99 compiler |
-| `--cc-flag=FLAG` | Pass an extra flag to the C compiler (repeatable; `SAFEC_CFLAGS` is also read) |
+| `--cc-flag=FLAG` | Pass an extra flag to the C compiler (repeatable; `CRAFT_CFLAGS` is also read) |
 | `--emit-c` | Stop after writing generated C99 |
-| `--keep-c` | Retain generated `.c` files after `safec build` |
+| `--keep-c` | Retain generated `.c` files after `craft build` |
 | `--strict-c` | Compile generated C with strict conformance warning flags |
-| `--no-rebuild` | Report stale `.sci` interfaces (**E404**) instead of rebuilding them |
-| `--no-line-directives` | Omit `#line N "file.sc"` directives from generated C |
+| `--no-rebuild` | Report stale `.crafti` interfaces (**E404**) instead of rebuilding them |
+| `--no-line-directives` | Omit `#line N "file.craft"` directives from generated C |
 | `--restrict=on\|off` | Emit C99 `restrict` on parameters (default `on`) |
 | `--report[=FILE]` | Write the build report (embedded files, target config, proof statuses) |
 
@@ -39,7 +39,7 @@ Exit codes are fixed:
 
 ### Target Configuration and Runtime Bindings
 
-Every unit in a program shares one target configuration (recorded in `.sci` hashes so changing a target flag rebuilds affected units automatically):
+Every unit in a program shares one target configuration (recorded in `.crafti` hashes so changing a target flag rebuilds affected units automatically):
 
 | Option | Values / Default | Notes |
 |---|---|---|
@@ -74,21 +74,21 @@ A runtime binding is **linked** only when it is both selected and transitively u
 | `--list-lints` | Print all lints and their default levels |
 | `--explain-drops` | List every statically edge-inserted drop and its source location |
 | `--json` | Emit machine-readable NDJSON diagnostics to stdout |
-| `--demangle` | Read text (stdin or arguments) and demangle `sc_...` C symbols to SafeC paths |
+| `--demangle` | Read text (stdin or arguments) and demangle `sc_...` C symbols to Craft paths |
 
 ## A.3 Debugging Generated C99
 
-Because `safec` emits `#line` directives by default, `gdb` and `lldb` step directly through `.sc` source lines:
+Because `craft` emits `#line` directives by default, `gdb` and `lldb` step directly through `.craft` source lines:
 
 ```sh
-safec build --keep-c --cc-flag=-g main.sc
+craft build --keep-c --cc-flag=-g main.craft
 gdb ./main
 ```
 
-When reading stack traces or linker messages containing mangled C identifiers (`sc_...`), pipe the output through `safec --demangle`:
+When reading stack traces or linker messages containing mangled C identifiers (`sc_...`), pipe the output through `craft --demangle`:
 
 ```sh
-nm ./main | safec --demangle
+nm ./main | craft --demangle
 ```
 
 ---

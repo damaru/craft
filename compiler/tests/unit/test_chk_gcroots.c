@@ -46,7 +46,7 @@ static void fix_open(Fix *x) {
     memset(x, 0, sizeof *x);
     HB_init(&x->f);
     x->sm = srcmap_new();
-    x->f.at.file = srcmap_add(x->sm, "gc.sc", text, strlen(text));
+    x->f.at.file = srcmap_add(x->sm, "gc.craft", text, strlen(text));
     x->f.at.off = 0;
     x->d = diags_new(x->sm);
     HB_cx(&x->f, &x->cx, x->d);

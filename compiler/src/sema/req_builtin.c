@@ -115,8 +115,8 @@ bool req_builtin(GenCtx *g, const Env *e, PreludeReq k, const Type *t) {
             return false;
         return g->hooks.send_sync(g->hooks.ud, t, (uint32_t)k);
     /* Add, Sub, Mul, Div and Rem are not compiler-provided: the prelude
-       writes a `satisfy` for each language-defined numeric pair (ints.sc and
-       floats.sc).  Answering them from here bypassed those satisfactions and
+       writes a `satisfy` for each language-defined numeric pair (ints.craft and
+       floats.craft).  Answering them from here bypassed those satisfactions and
        lost their domain (Rem is integer-only, language §7.1; CB-3), so the
        candidate table is the one answer.  An abstract `T` was answered from
        the environment above, before this switch. */

@@ -34,7 +34,7 @@ static HirUnit *load(Sema *s) {
         "    const w: str = \"hi\";\n"
         "    return m + t.0;\n"
         "}\n";
-    FileId f = srcmap_add(s->map, "lv.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "lv.craft", src, strlen(src));
     ParseOpts po;
     HirUnit *u = arena_alloc(s->arena, sizeof *u);
 

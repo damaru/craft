@@ -34,7 +34,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (o.version) {
-        printf("safec %s\n", SAFEC_VERSION);
+        printf("craft %s\n", CRAFT_VERSION);
         options_free(&o);
         return 0;
     }
@@ -52,7 +52,7 @@ int main(int argc, char **argv) {
       `--dump-sir`, `--explain-drops` (`--dump-drops`), `--dump-facts` and
       `--stats` are `check`'s options only (cmd_check.c); under the default
       `compile` they were accepted and silently ignored, so
-      `safec --dump-consts x.sc` exited 0 and printed nothing (d20).  A
+      `craft --dump-consts x.craft` exited 0 and printed nothing (d20).  A
       command-line that asks for one of them and names no command means
       `check` (`--dump-cinclude` is also printed by an explicit `compile`,
       like `--dump-sci`).  `--dump-reqs`/`--dump-insts` are M4's generics
@@ -68,7 +68,7 @@ int main(int argc, char **argv) {
                                 ? "check"
                                 : (o.out ? "build" : "compile")));
     if (!cmd) {
-        fprintf(stderr, "safec: error: unknown command %s\n", o.cmd);
+        fprintf(stderr, "craft: error: unknown command %s\n", o.cmd);
         options_free(&o);
         return 2;
     }

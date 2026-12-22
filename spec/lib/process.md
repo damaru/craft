@@ -13,7 +13,7 @@ There is **no `fork`**: `fork` in a multi-threaded program (`scope` runs childre
 ## 3. Import
 
 ```
-use process = include(std/process.sc);
+use process = include(std/process.craft);
 ```
 
 In scope under `process`: `Command`, `Stdio`, `Child`, `ChildStdin`, `ChildStdout`, `ChildStderr`, `ExitStatus`, `Output`, `shell`, `has_shell`. With no OS binding selected (freestanding) every item stays declared and a use is E214 at the call (`std/os` §9.3). With a selected binding whose `HAS_PROCESS` is false only `shell` and `has_shell` remain (and only with `HAS_SHELL`); the other names are not declared there and any use is E200.
@@ -85,7 +85,7 @@ pub fn Command.status(self: &Command) -> ExitStatus or IoErr;
 pub fn Command.output(self: &Command) -> Output or IoErr;
 ```
 
-- `spawn` starts the child and returns at once. Defaults for an unset stream: `Inherit` for all three. The program is looked up with the C library's `execvp` rule on POSIX (a name without `/` is searched in the **parent's** `PATH`, whatever `env` says) and with `CreateProcessW` search on Windows. **Launch failures are reported by `spawn`** (`NotFound`, `PermissionDenied`, a failed `cwd`, an unreadable image), not as an exit status 127: the POSIX binding uses `posix_spawn` where it can report `chdir` and `exec` errors, or `fork`+`exec` with a close-on-exec error pipe. No `fork` of the SafeC process runs user code. In the child: every descriptor other than 0, 1, 2 is closed (all of ours are close-on-exec), the signal mask is cleared, and every signal the parent has caught or set to ignore (including `SIGPIPE`) is reset to its default disposition. `spawn` is not a cancellation point.
+- `spawn` starts the child and returns at once. Defaults for an unset stream: `Inherit` for all three. The program is looked up with the C library's `execvp` rule on POSIX (a name without `/` is searched in the **parent's** `PATH`, whatever `env` says) and with `CreateProcessW` search on Windows. **Launch failures are reported by `spawn`** (`NotFound`, `PermissionDenied`, a failed `cwd`, an unreadable image), not as an exit status 127: the POSIX binding uses `posix_spawn` where it can report `chdir` and `exec` errors, or `fork`+`exec` with a close-on-exec error pipe. No `fork` of the Craft process runs user code. In the child: every descriptor other than 0, 1, 2 is closed (all of ours are close-on-exec), the signal mask is cleared, and every signal the parent has caught or set to ignore (including `SIGPIPE`) is reset to its default disposition. `spawn` is not a cancellation point.
 - `status` is `spawn` with the streams unset meaning `Inherit`, then `wait`. A stream set to `Piped` is `InvalidInput` (no handle to read it). It **is a cancellation point**: on cancellation it kills the child (`kill_and_wait`, §6.3), returns `Err` of kind `Cancelled`, and leaves no process behind, because it owns the child it started.
 - `output` runs the command to completion and captures its streams: unset `stdin` is `Null`, unset `stdout` and `stderr` are `Piped` and collected into `Output`; a stream set to `Inherit` or `Null` leaves the corresponding vector empty; `stdin` set to `Piped` is `InvalidInput`. The two output pipes are read **concurrently** (a wait-for-any loop, §9), so a child that fills one pipe while the parent reads the other cannot deadlock. **Memory is unbounded**: a child that writes without end exhausts memory and traps; use `spawn` and bounded reads for untrusted output. It is a cancellation point with the same kill-and-reap rule as `status`; partial output is discarded on cancellation.
 
@@ -174,8 +174,8 @@ int sc_proc_system(const uint8_t *cmd, size_t n, int *raw); // C99 system() wrap
 ## 10. Examples
 
 ```
-use process = include(std/process.sc);
-use io = include(std/io.sc);
+use process = include(std/process.craft);
+use io = include(std/io.craft);
 
 fn git_head() -> String or IoErr {
     var c = process.Command.new("git");

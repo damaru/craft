@@ -1,14 +1,14 @@
 # Appendix B. Standard Library Tour
 
-SafeC's standard library (`std/*`, backed by `libsafec`) is organized around two portability tiers plus compile-time libraries (`spec/stdlib.md`):
+Craft's standard library (`std/*`, backed by `libcraft`) is organized around two portability tiers plus compile-time libraries (`spec/stdlib.md`):
 
 - **Prelude:** always in scope with no `include` required.
 - **Tier 1 (no allocator):** usable in embedded, freestanding, and kernel targets.
-- **Tier 2 (allocator):** uses the `libsafec` allocator (or GC binding for `std/dyn`).
+- **Tier 2 (allocator):** uses the `libcraft` allocator (or GC binding for `std/dyn`).
 
 Whether an item calls into the operating system or a C-library capability (`c_setjmp`, `c_stdio`, etc.) is tracked separately as **binding-backed**. Importing a module is never an error; calling a binding-backed item whose binding or capability is unavailable fails with **E214** at the call site.
 
-Standard-library imports always use the bare form with `.sc`: `use io = include(std/io.sc);`.
+Standard-library imports always use the bare form with `.craft`: `use io = include(std/io.craft);`.
 
 ## B.1 Prelude (No Import Required)
 

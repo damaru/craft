@@ -1,6 +1,6 @@
 # Summary
 
-[The SafeC Programming Language](index.md)
+[The Craft Programming Language](index.md)
 - [Quick Reference & Grammar (LLMs / Agents)](llm-guide.md)
 
 # Core Language

@@ -1,7 +1,7 @@
 #include <stdint.h>
 #include <unistd.h>
 
-#include "safec_os.h"
+#include "craft_os.h"
 
 uint32_t sc_os_pid(void)
 {

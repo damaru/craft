@@ -1,7 +1,7 @@
 #!/bin/sh
 # Native slice n07: a whole program end to end.
 #
-# The slice emits C, links libsafec.a and runs the result.  This case covers
+# The slice emits C, links libcraft.a and runs the result.  This case covers
 # the N0 feature set only: integer arithmetic and assignment, a function call,
 # if/else, while, and `for i in 0..n`.  The program returns a value that is
 # the process exit status, so the final assertion checks every step at once.
@@ -9,10 +9,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_hello)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_hello: %s\n' "$1"; }
@@ -21,7 +21,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/hello.sc" <<'EOF'
+cat >"$TMP/hello.craft" <<'EOF'
 fn add(a: i32, b: i32) -> i32 { return a + b; }
 
 fn main() -> i32 {
@@ -45,12 +45,12 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build" "$TMP/hello.sc" -o "$TMP/hello" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/build" "$TMP/hello.craft" -o "$TMP/hello" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
-    pass "safec build exits 0"
+    pass "craft build exits 0"
 else
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
 fi
 
 if [ -x "$TMP/hello" ]; then

@@ -22,7 +22,7 @@ static void world_open(World *w) {
     Fx *f = &w->fx;
 
     fx_new(f);
-    w->user = fx_unit(f, "user.sc");
+    w->user = fx_unit(f, "user.craft");
     w->vec = fx_adt(f, "Vec", w->user, 1);
     w->list = fx_adt(f, "L", w->user, 1);
     w->point = fx_adt(f, "Point", w->user, 0);

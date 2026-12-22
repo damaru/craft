@@ -1,4 +1,4 @@
-#include "safec_platform.h"
+#include "craft_platform.h"
 
 #include <stdlib.h>
 

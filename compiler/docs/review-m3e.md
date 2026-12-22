@@ -71,14 +71,14 @@ builder's job (documented in `docs/lowering.md`).
 37 met: `hir_verify_core` enforces `TF_HAS_VAR` groundness and the elimination of
 `HX_OR`/`HX_ORELSE`/`HX_TRY`/`HX_SLICEOP`, skipped on a unit that already has
 errors, with four documented exemptions.
-38 met: `safec --check --dump-hir FILE` plus 46 typed-HIR goldens (44 in
+38 met: `craft --check --dump-hir FILE` plus 46 typed-HIR goldens (44 in
 `tests/goldens`, 2 in `tests/types`).
 39 met: every required code has an `err_` test (audited: E003 6, E014 1, E016 1,
 E018 2, E204 5, E300 68, E301 11, E302 13, E305 2, E306 2, E307 1, E308 6,
 E311 4, E312 2, E313 2, E314 2, E315 2, E319 4, E322 1, E505 4) and E303 has 12
 warning fixtures; `tests/qrows.d/M3.txt` declares the typer-observable rows due
 M3.
-40 **deferred**: `spec/examples/print.sc` needs M2's `comptime fn print*` expansion,
+40 **deferred**: `spec/examples/print.craft` needs M2's `comptime fn print*` expansion,
 i.e. M2e. It is M3e task E08 and runs when M2e lands.
 41 met: `ci.sh` green on gcc/clang x debug/opt, and every build carries
 ASan/UBSan.
@@ -91,7 +91,7 @@ binary, field, method, index, `for` and deref; `tc_check_fn_body` under
 `DK_TEST` gated on `test_mode`.
 44 met: `ty_is_gc_carrying` (traits), `tc_layout_ops` (`layout_ops.c` + `test_layout_ops`),
 and `tyfix.h` as the shared fixture.
-45 met: no weak symbols remain in our own objects (`nm build/safec` shows only
+45 met: no weak symbols remain in our own objects (`nm build/craft` shows only
 libc boilerplate); the M3c capture bug was exactly a weak reference and was
 fixed by making the reference strong.
 46 met: `HK_BORROW_CORE` origins print (`user`, `recv`, `index`,
@@ -123,5 +123,5 @@ equality, E300 on overflow).
 | `DS_TYPE_RESOLVING` on demand; duplicate-`HirDef` identity at the M2 predeclare site | M2 (small fixes) |
 | `TY_FN -> TY_FN` cast row (E016) | M3a `traits.c` (small fix) |
 | `HS_FOR` desugaring, `defer (e)` binder, capture set in the dump | M5, M1 builder, M3 dump |
-| `spec/examples/print.sc` (requirement 40 / E08) | M2e |
+| `spec/examples/print.craft` (requirement 40 / E08) | M2e |
 | `std/dyn` GC-carrying check | M2's std tree |

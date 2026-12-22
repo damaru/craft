@@ -13,14 +13,14 @@
 
 /* b32 + M4p P14: the builtins of spec/language.md §13.1 must be prelude names,
    and every prelude name is declared in exactly one of the units of prelude/.
-   Read the table from the repository (SAFEC_REPO, exported by the Makefile)
+   Read the table from the repository (CRAFT_REPO, exported by the Makefile)
    rather than hard-coding it, so a new row surfaces here.
 
-   The inventory is read from the text of prelude/NAME.sc, not from one file: the
+   The inventory is read from the text of prelude/NAME.craft, not from one file: the
    prelude scope is the union of the pub declarations of the nine units, so a
    name declared in two of them is a defect even when the loader happens to
    hide it.  Only a `pub` top-level item is a prelude name (prelude_load copies
-   the unit's exports): that is why prelude/c99.sc declares no prelude name,
+   the unit's exports): that is why prelude/c99.craft declares no prelude name,
    per §13.1's last bullet ("the C99 library table brings no name into scope"),
    even though it declares `free`.  A method or associated function
    (`Option.ok_or`, `gc.new`) is reached through its type and is not a prelude
@@ -53,7 +53,7 @@ static char *read_file(const char *path) {
 }
 
 static char *read_repo_file(const char *rel) {
-    const char *repo = getenv("SAFEC_REPO");
+    const char *repo = getenv("CRAFT_REPO");
     char path[4096];
 
     if (repo && *repo)
@@ -168,7 +168,7 @@ static bool word_at(const char *p, const char *w) {
     return strncmp(p, w, n) == 0 && !ident_char(p[n]);
 }
 
-/* One declaration per line in prelude/NAME.sc.  `pub [unsafe] keyword` starts it:
+/* One declaration per line in prelude/NAME.craft.  `pub [unsafe] keyword` starts it:
    record the name that follows, except for a method, whose name follows the
    receiver's parameter list and is not a prelude name.  `named` must list
    every named pub item form that prelude_load puts in the prelude scope
@@ -272,9 +272,9 @@ static int cmp_str(const void *a, const void *b) {
     return strcmp((const char *)a, (const char *)b);
 }
 
-/* Scan every prelude/NAME.sc.  Returns the number of units found. */
+/* Scan every prelude/NAME.craft.  Returns the number of units found. */
 static uint32_t scan_prelude(Sema *s, Decls *d) {
-    const char *repo = getenv("SAFEC_REPO");
+    const char *repo = getenv("CRAFT_REPO");
     char dir[4096];
     char files[32][PRELUDE_UNIT_MAX];
     uint32_t nfiles = 0;
@@ -293,7 +293,7 @@ static uint32_t scan_prelude(Sema *s, Decls *d) {
     while ((de = readdir(dh)) != NULL) {
         size_t n = strlen(de->d_name);
 
-        if (n < 4 || strcmp(de->d_name + n - 3, ".sc") != 0)
+        if (n < 7 || strcmp(de->d_name + n - 6, ".craft") != 0)
             continue;
         if (n >= PRELUDE_UNIT_MAX || nfiles >= 32)
             continue;

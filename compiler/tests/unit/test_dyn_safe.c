@@ -64,7 +64,7 @@ static void receiver_only_is_safe(void) {
     ObjWhy why = OBJ_OWN_PARAMS;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
+    u = fx_unit(&fx, "user.craft");
     i32 = fx_prim(&fx, P_I32);
     b = fx_prim(&fx, P_BOOL);
     /* A Writer-shaped requirement: `write(self: mut(T), n: i32) -> i32` and
@@ -109,7 +109,7 @@ static void partial_eq_is_not_safe(void) {
     ObjWhy why = OBJ_OK;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
+    u = fx_unit(&fx, "user.craft");
     b = fx_prim(&fx, P_BOOL);
     /* `fn equals(self: ref(T), other: ref(T)) -> bool` (PartialEq's shape):
        T appears in a non-receiver parameter. */
@@ -143,7 +143,7 @@ static void own_params_and_constraints(void) {
     ObjWhy why = OBJ_OK;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
+    u = fx_unit(&fx, "user.craft");
     i32 = fx_prim(&fx, P_I32);
     r = fx_req(&fx, "M", u, 1, (ReqId)0);
     t = fx_param(&fx, ((const Req *)req_get(fx.g, r))->def, 0);
@@ -205,7 +205,7 @@ static void two_param_req_and_receiver_shape(void) {
     ObjWhy why = OBJ_OK;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
+    u = fx_unit(&fx, "user.craft");
     i32 = fx_prim(&fx, P_I32);
     /* `Two(T: type, U: type)`: not a single type-parameter requirement. */
     r = fx_req(&fx, "Two", u, 2, (ReqId)0);

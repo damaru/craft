@@ -1,11 +1,11 @@
 # Translation issues — compiler findings from the gcc-torture port
 
-Date: 2026-12-16. Compiler: master 94d2610 (compiler/build/safec).
+Date: 2026-12-16. Compiler: master 94d2610 (compiler/build/craft).
 Method: 39 batches translating the 1926 gcc.c-torture/execute programs
-into ext-tests/gcc-torture/ (1741 passing safec check, 185 skipped,
+into ext-tests/gcc-torture/ (1741 passing craft check, 185 skipped,
 0 failed), plus targeted probes for each claim below. File references
 are translations that hit the issue; probe programs were run against
-safec check/build directly and the decisive ones are quoted inline.
+craft check/build directly and the decisive ones are quoted inline.
 
 Severity: P1 = wrong code emitted. P2 = build/conformance breakage.
 P3 = checker rejects valid translations (workarounds exist).
@@ -67,7 +67,7 @@ P4 = minor language/diagnostic friction.
 | TI-50 | E601 scalar const pointer initialized to null | P3 | var global read in unsafe |
 | TI-51 | E308 cannot call through ptr-to-function type directly | P3 | call (*fp)() in unsafe |
 | TI-52 | cinclude type names need alias qualification (io.FILE) | P4 | qualify via alias |
-| TI-53 | E114 SafeC-defined variadic fn rejected (must be foreign) | P3 | extern C decl; concretise calls |
+| TI-53 | E114 Craft-defined variadic fn rejected (must be foreign) | P3 | extern C decl; concretise calls |
 | TI-54 | E314 ref-to-integer cast rejected (address-of to usize) | P3 | cast via ptr type first |
 | TI-55 | E300 shift amount must match left-operand type | P4 | spell shift in LHS type |
 | TI-56 | E505 double indexing through ptr-to-array | P3 | cast to ptr elem, arithmetic |
@@ -104,10 +104,10 @@ folding widths for the c_ulonglong/c_longlong ops.
 
 ### TI-02 (P2) raw_ptr(arr) emits an undefined symbol
 
-safec check accepts raw_ptr(arr); safec build emits a call to
+craft check accepts raw_ptr(arr); craft build emits a call to
 sc_F7raw_ptr, which does not exist, and the C compile fails
 (implicit declaration + int-to-pointer conversion). Also noted in
-ext-tests/clang-c/ok_check-increment.sc. raw_ptr of a string literal
+ext-tests/clang-c/ok_check-increment.craft. raw_ptr of a string literal
 additionally fails check with E306 (a place is required). Workaround
 used throughout: (&arr[0]) as ptr T, or a local pointer from
 (&x) as ptr T. Implement raw_ptr lowering or reject it at check time
@@ -116,7 +116,7 @@ with a named diagnostic instead of emitting an undefined call.
 ### TI-03 (P2) goto inside unsafe checks but does not build
 
 goto is spec-legal inside unsafe (spec/language.md §8.6) and passes
-safec check, but safec build fails with E600-slice ("function has a
+craft check, but craft build fails with E600-slice ("function has a
 statement that is not lowerable yet"). Translations flatten gotos into
 loops/labeled break to stay buildable. Either lower goto or make the
 check/build behaviour agree explicitly.
@@ -132,10 +132,10 @@ Two variants, both check-clean and build-broken:
   (&arr[0]) as ptr const c_char elements do not lower (ok_pr84478);
   workaround is a zero-filled var array filled in main.
 
-### TI-21 (P4) safec build tolerates generated-C warnings
+### TI-21 (P4) craft build tolerates generated-C warnings
 
 A probe using sizeof(typeof(x)) builds with a cc -Wunused-variable
-warning printed for the generated C, yet safec build exits 0. The
+warning printed for the generated C, yet craft build exits 0. The
 compile-mode test runner compiles the same generated C with -Werror.
 If the difference is intended, fine; it is worth stating, since build
 users otherwise cannot rely on warning-free output.
@@ -146,7 +146,7 @@ users otherwise cannot rely on warning-free output.
 
 The unsafe gates (ISS-173, ISS-200, ISS-210, ISS-216 explicit
 dereference) landed after c-tests and clang-c were reviewed.
-Re-measured 2026-12-16 by running safec check over every file:
+Re-measured 2026-12-16 by running craft check over every file:
 
 - c-tests: 131 ok, 89 failed. Diagnostics: E401 x654 (var globals),
   E400 x569 (pointer deref/arithmetic/casts), E403 x16 (goto outside
@@ -213,7 +213,7 @@ absent reads as an oversight rather than a design stance.
 ### TI-11 (P3) E300: coercion inconsistencies around strings and C ints
 
 - A string literal binds to an extern "C" fn ptr const c_char parameter
-  but not to a SafeC-defined fn parameter (E300 cannot unify
+  but not to a Craft-defined fn parameter (E300 cannot unify
   str(static) with ptr(const(c_char))); ok_920726-1, ok_921124-1,
   ok_921202-1. Workaround: local [N]c_char array,
   (&arr[0]) as ptr const c_char.
@@ -320,7 +320,7 @@ calloc from the same header works.
 
 ### TI-22 (P4) E100: C octal escapes in literals are rejected
 
-The octal escape for byte 0xfe in a SafeC string is E100 "unknown
+The octal escape for byte 0xfe in a Craft string is E100 "unknown
 escape"; the hex spelling works (ok_921007-1). C octal escapes are
 common in generated test data.
 
@@ -339,7 +339,7 @@ These were stale in TRANSLATION.md and have been corrected there.
 ### TI-23 (P1) Octal integer literals are silently parsed as decimal
 
 Verified by building a probe main returning the literal 053 as its exit
-code: the program exits 53, not 43. SafeC treats a leading-zero integer
+code: the program exits 53, not 43. Craft treats a leading-zero integer
 literal as decimal, so form-for-form copying of C octal constants and
 indexes (053, 024, ...) is silently wrong; ok_103818 converted them to
 decimal 43/20 with a c-note. Distinct from TI-22 (octal escapes in char/
@@ -427,7 +427,7 @@ arithmetic itself is rejected for these pointee kinds.
 ### TI-31 (P3) cinclude("limits.h") exposes no INT_MAX-style macro items
 
 Probe: lim.INT_MAX fails E200 "module has no item INT_MAX", despite
-the c99.sc header comment stating macro-only header constants are
+the c99.craft header comment stating macro-only header constants are
 handled by the preprocessor probe. Hit in ok_20020409-1; workaround
 is folding INT_MAX to 2147483647 by hand with a c-note. The same
 presumably applies to the other object-like macros of limits.h,
@@ -464,7 +464,7 @@ beyond the first level.
 
 cinclude("ctype.h") exposes no isascii item (E200 "module has no
 item isascii"), hit in ok_20040415-2. Unlike TI-31 (missing macro
-constants), this is a plain libc function missing from the c99.sc
+constants), this is a plain libc function missing from the c99.craft
 ctype set. Workaround: hand-written extern "C" declaration.
 
 ### TI-36 (P3) E303: redundant default arm warning when enum cases are exhaustive
@@ -516,7 +516,7 @@ recorded as friction. Workaround: match on a variable copy.
 
 st.memcmp fails E200 "module has no item memcmp" (chibicc
 alloca/initializer/unicode). Analogous to TI-35 (missing isascii in
-ctype.h): the c99.sc string.h table omits memcmp (and presumably
+ctype.h): the c99.craft string.h table omits memcmp (and presumably
 memchr/strstr-family functions beyond the few listed). Workaround:
 hand-written extern "C" declaration.
 
@@ -537,7 +537,7 @@ Same family as TI-35/TI-42, more instances: cinclude stdlib.h has no
 strtoul (ok_20100609-1) and no getenv (ok_20111209-1); cinclude
 string.h has no memchr and no strncpy (ok_20151204), although strcmp
 and strlen do exist. Workaround in every case: hand-written
-extern "C" declaration. The c99.sc tables are a small subset of
+extern "C" declaration. The c99.craft tables are a small subset of
 the headers they claim to cover; translators discover the holes one
 E200 at a time.
 
@@ -571,11 +571,11 @@ Hit in tinycc ok_67_macro_concat (60 + +3) and ok_93_integer_promotion
 (+s.u3). Workaround: drop the unary plus. Distinct from TI-26/TI-39
 (call-argument parsing): unary plus appears unimplemented generally.
 
-### TI-48 (P3) safec build rejects the two-parameter main that check accepts
+### TI-48 (P3) craft build rejects the two-parameter main that check accepts
 
-safec build on a file with fn main(argc: i32, argv: ptr ptr c_char)
+craft build on a file with fn main(argc: i32, argv: ptr ptr c_char)
 -> i32 fails with "main must be declared fn main() -> i32"
-(emit_item.c:358), while safec check accepts it and TRANSLATION.md
+(emit_item.c:358), while craft check accepts it and TRANSLATION.md
 prescribes the argc/argv form (hit in tinycc ok_46_grep,
 ok_55_lshift_type, and pre-existing ok_31_args). Check/build
 disagreement: either the emitter should accept the documented form
@@ -607,12 +607,12 @@ type) fails E308 "a value of type ptr(() -> void) cannot be called"
 (ok_930607-1). Workaround used: call through an explicit dereference,
 (*fp)(), inside unsafe (with the pointer bytes copied in via the
 TI-18/TI-28 memcpy workaround). C calls through function pointers
-transparently; SafeC requires the explicit deref form here.
+transparently; Craft requires the explicit deref form here.
 
 ### TI-52 (P4) cinclude type names need alias qualification
 
 Under use io = cinclude("stdio.h"), the unqualified name FILE is
-unresolved (E200); io.FILE works (ok_991008-1). Primitive SafeC types
+unresolved (E200); io.FILE works (ok_991008-1). Primitive Craft types
 need no qualification, so the asymmetry surprises translators coming
 from C, where the header pollutes the global namespace. More TI-44
 instances: rand and strerror are also absent from the cinclude
@@ -620,14 +620,14 @@ stdlib.h table (ok_991229-3, ok_991026-2). More instances:
 cos and sin are absent from cinclude math.h (ok_pr110266);
 strcat is absent from cinclude string.h (ok_pr44246).
 
-### TI-53 (P3) E114: SafeC-defined variadic functions are rejected
+### TI-53 (P3) E114: Craft-defined variadic functions are rejected
 
 Probe: fn foo(a: i32, ...) -> i32 with a body fails E114 "a variadic
 function must be foreign" (found while considering gcc-compile
 pass.c; not in a translated file). Distinct from TI-29 (variadic
 fn-pointer types unparseable): here the definition form itself is
 rejected. Workaround used across the corpus: declare the variadic
-callee extern "C" and concretise SafeC-defined variadic helpers to
+callee extern "C" and concretise Craft-defined variadic helpers to
 the explicit arguments each call site passes, with c-notes.
 
 ### TI-54 (P3) E314: casting a ref (address-of) value directly to an integer
@@ -643,7 +643,7 @@ address values are routine in C offset idioms.
 1 << (nr as usize) fails E300 "cannot unify usize with i32": the
 shift count must have the same type as the left operand, so plain
 1 << nr is required (ok_pr39041). C freely mixes integer types in
-shifts; SafeC demands an exact match (contrast TI-08, const shift
+shifts; Craft demands an exact match (contrast TI-08, const shift
 range). Workaround: spell the shift in the left operand type and
 cast the result.
 

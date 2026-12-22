@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "safec_testrun.h"
+#include "craft_testrun.h"
 
 static void t_ok(void) { }
 static void t_skip(void) { sc_test_skip("optional"); }

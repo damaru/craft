@@ -138,9 +138,9 @@ static void extent_cb(const Node *c, const char *slot, void *ud) {
  *    contract this function may rely on.
  * 2. The fragment is position-PADDED with the original line and column, and
  *    registered under the original path, so a diagnostic raised while the
- *    re-lexed syntax is typed cites `file.sc:LINE:COL` where the user wrote
+ *    re-lexed syntax is typed cites `file.craft:LINE:COL` where the user wrote
  *    it, not a synthetic `<ct-arg>:1:1`.  sci_write_ct.c does the same thing
- *    for `comptime fn` bodies serialised into a `.sci`.
+ *    for `comptime fn` bodies serialised into a `.crafti`.
  *
  * Shared with the sequence-splice machinery (splice_seq.c), which re-lexes a
  * spliced value that kept no token run; a diagnostic raised on such a token
@@ -524,7 +524,7 @@ static int make_arg(CtCtx *cx, HirDef *fn, uint32_t idx, HirDef *p, HirExpr *e,
  * `const n: i32` receives the identifier `n`, exactly what `f` receives when
  * the same call is expanded at build time.  The intrinsic boundary keeps the
  * stricter tok_arg() rule -- `meta.category(N)` with an i32 `N` is E308
- * (meta/err_cat_not_a_token.sc) -- because those parameters are declared
+ * (meta/err_cat_not_a_token.craft) -- because those parameters are declared
  * `token` precisely to demand a token value.
  *
  * CT-C1 rest: rest_elem() handed the HirExpr to tok_arg(), which evaluated a

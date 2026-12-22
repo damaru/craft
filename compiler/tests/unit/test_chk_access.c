@@ -33,7 +33,7 @@ static void fxa_init(AFx *t) {
             "0123456789\n0123456789\n0123456789\n0123456789\n"
             "0123456789\n0123456789\n0123456789\n0123456789\n"
             "0123456789\n0123456789\n0123456789\n0123456789\n";
-        t->fa = srcmap_add(t->sm, "a.sc", txt, strlen(txt));
+        t->fa = srcmap_add(t->sm, "a.craft", txt, strlen(txt));
     }
     t->f.at.file = t->fa;
     t->f.at.off = 0;

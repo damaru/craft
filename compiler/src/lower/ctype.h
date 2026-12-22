@@ -6,7 +6,7 @@
 #include "lower/cwriter.h"
 #include "sema/types.h"
 
-/* The one place a SafeC Type becomes a C spelling.  Every emitter uses this
+/* The one place a Craft Type becomes a C spelling.  Every emitter uses this
    file, so a layout change lands in one place.
 
    Context: a Cw carries the TyCtx used for ADT names and layout checks, and

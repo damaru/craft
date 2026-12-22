@@ -1,54 +1,54 @@
 # `compiler/std/` sweep — issues to fix (stdlib-v3)
 
 Date: 2026-12-20
-Scope: `compiler/std/*.sc` (38 units, 10,790 lines), `compiler/tests/stdlib/`,
+Scope: `compiler/std/*.craft` (38 units, 10,790 lines), `compiler/tests/stdlib/`,
 `compiler/tests/stdlib-check/`, and `compiler/docs/stdlib.md`.
-Method: `safec check` on every unit, `tests/run.sh stdlib`, API diff against
+Method: `craft check` on every unit, `tests/run.sh stdlib`, API diff against
 `spec/lib/*.md`, and extern-vs-runtime symbol/signature comparison against
 `spec/bindings.md` and `runtime/include/*.h`.
 
 Runtime coverage today: only 10 script tests in `tests/stdlib/`, exercising 6
 modules (`error`, `encoding`, `meta`, `assert`, `rand`, `hash`). Every
-binding-backed module is `safec check`-only.
+binding-backed module is `craft check`-only.
 
 ---
 
 ## P0 — currently broken
 
-### 1. `std/fmt.sc` fails `safec check`
+### 1. `std/fmt.craft` fails `craft check`
 
-- `std/fmt.sc:332-333` — `E002: write of moved value self`.
+- `std/fmt.craft:332-333` — `E002: write of moved value self`.
   `const res: Result(void, FmtErr) = v.format(self);` moves `self`, then
   `self.cur_spec = saved;` uses it again. Fix the call/reborrow or the
   borrow-checker handling of `^Formatter` passed to a requirement operation.
 
-### 2. `std/poll.sc` fails `safec check`
+### 2. `std/poll.craft` fails `craft check`
 
-- `std/poll.sc:21` — `E002: use of moved value fds`.
+- `std/poll.craft:21` — `E002: use of moved value fds`.
   `sc_poll_wait(raw_ptr(fds), fds.len, ...)` moves `fds` in `raw_ptr` before
   reading `fds.len`. Save `const n: usize = fds.len;` first.
 
-### 3. `std/poll.sc` is not implemented to its proposal
+### 3. `std/poll.craft` is not implemented to its proposal
 
-- `sc_poll_wait` is declared only in `runtime/include/safec_poll.h`; there is
+- `sc_poll_wait` is declared only in `runtime/include/craft_poll.h`; there is
   **no definition** anywhere in `runtime/` or `src/` → link failure for any
   user that calls it.
 - `spec/proposals/concurrency-io-readiness-and-deadlines.md` specifies
   `Poller`, `PollEvent`, `Interest`, `PollFd`, `Poller.new`, `register`,
   `modify`, `deregister`, `wait -> Result(usize, IoErrOrCancelled)`,
-  `Option(u64)` timeout, and cancellation wake-up. Current `poll.sc` is a bare
+  `Option(u64)` timeout, and cancellation wake-up. Current `poll.craft` is a bare
   `wait(^[]PollFd, timeout_ms: u64) -> i32` with no `Poller` and no cancellation.
 - The proposal says to add `spec/lib/poll.md` and a `spec/bindings.md` entry;
   neither exists.
-- `poll.sc` has no `STATUS: EARLY DRAFT` / `REVISIT-M7-RULES` header, is absent
+- `poll.craft` has no `STATUS: EARLY DRAFT` / `REVISIT-M7-RULES` header, is absent
   from `tests/stdlib-check/check_all.sh`, and is absent from
   `compiler/docs/stdlib.md`.
 
-### 4. `std/meta.sc` fails direct `safec check`
+### 4. `std/meta.craft` fails direct `craft check`
 
-- `std/meta.sc:40-41` — `E308: 'ident' is not a type` for `Field.id` and
+- `std/meta.craft:40-41` — `E308: 'ident' is not a type` for `Field.id` and
   `Variant.id`. It only appears to pass because `check_all.sh` checks
-  `meta.sc` through `include(std/meta.sc)` (the compiler-provided path).
+  `meta.craft` through `include(std/meta.craft)` (the compiler-provided path).
   Either the compiler must accept these compile-time types here, or the check
   script must stop masking the direct failure.
 
@@ -57,23 +57,23 @@ binding-backed module is `safec check`-only.
 ## P1 — binding ABI drift vs `spec/bindings.md` / `runtime/`
 
 Every binding-backed draft declares externs that do not match the implemented
-runtime headers. These pass `safec check` but will not link, or will call with
+runtime headers. These pass `craft check` but will not link, or will call with
 the wrong ABI.
 
 | Module | Problem |
 |---|---|
-| `vec.sc`, `arena.sc`, `rc.sc` | `sc_rt_alloc`, `sc_rt_realloc`, `sc_rt_free` are declared nowhere in `runtime/` or `src/`. |
-| `io.sc` | `sc_stdio_read/write/flush` do not exist. `sc_fs_open/close/read/write` use old signatures (`c_int` fd, no `cancellable`/handle args) conflicting with `runtime/include/safec_os.h` (`sc_handle_t`, `int cancellable`, `size_t *got`). Missing `sc_stdio_lock/unlock`. |
-| `os.sc` | `sc_env_count`, `sc_env_entry`, `sc_env_unset` do not exist (runtime has `sc_env_each`, `sc_env_remove`). `sc_os_argv` prototype is wrong (runtime returns `const uint8_t *`). `sc_sig_watch/unwatch/take/wait` have mismatched pointer types/return conventions (`int *id` vs `ptr usize`, etc.). `sc_os_exit`, `sc_os_abort`, `sc_slice_from_raw_u8` do not exist. Verify `sc_os_cwd`'s `need` vs length-written semantics. |
-| `fs.sc` | `sc_fs_flush` (runtime `sc_fs_sync`), `sc_fs_canonicalize` (runtime `sc_fs_realpath`), `sc_fs_stat` layout (`sc_stat *out` vs four out params), `sc_fs_dir_*` (`sc_dir_t`/`sc_dirent` vs `ptr void`), and `sc_fs_open/close/read/write` signatures all differ; `sc_fs_read/write` lack `cancellable`. |
-| `net.sc` | `sc_net_tcp_*`, `sc_net_read/write`, `sc_net_udp_send_to/recv_from`, `sc_net_udp_bind` do not exist; runtime has `sc_net_listen/accept/connect/recv/send/udp_bind/recvfrom/sendto` with `sc_sockaddr`, `sc_handle_t`, timeout/cancellable arguments. `sc_net_close` return type differs (`void` vs `int`). |
-| `process.sc` | Old flat `sc_proc_spawn/wait/try_wait/kill` signatures vs runtime `sc_proc_spawn(const sc_proc_spec *, sc_child_t *, sc_handle_t pipes[3], uint32_t *pid)` and timeout/cancellable waits; `sc_proc_pipe_read/write/close` do not exist. |
-| `time.sc` | `sc_time_monotonic_ns`, `sc_time_wall_ns`, `sc_time_cpu_ns` do not exist; runtime exports `sc_time_mono(uint64_t *, uint32_t *)`, `sc_time_wall(int64_t *, uint32_t *, uint32_t *)` and local-offset support. |
-| `sync.sc` | `sc_mutex_try_lock` vs runtime `sc_mutex_trylock`; `sc_rwlock_unlock` vs `sc_rwlock_read_unlock`/`sc_rwlock_write_unlock`; `sc_chan_new` returns `ptr void` with `(elem_size, cap)` instead of `int` with an out pointer and `elem_align`; `sc_chan_*` signatures differ. |
-| `atomic.sc` | `sc_atomic_is_lock_free` does not exist (runtime has per-width `sc_atomicN_is_lock_free(void)`). All `Atomic(T)` operations hardcode `sc_atomic64_*` instead of 8/16/32/64 dispatch. `sc_atomic64_cas` returns `int` at runtime vs `bool`. |
-| `dyn.sc` | All `sc_dyn_list_*`, `sc_dyn_map_*`, `sc_dyn_str_*`, `sc_dyn_map_entry`, `sc_dyn_str_view`, `sc_slice_from_raw_u8` come from an old pointer-based API; `runtime/include/safec_dyn.h` uses `sc_dyn` by value and different functions. `sc_gc_alloc` is declared with 2 args but runtime has `void *sc_gc_alloc(size_t n)`. |
-| `str.sc` | `sc_slice_from_raw_u8` does not exist. |
-| `math.sc` | Used wrappers match `safec_math.h`; the module only wraps a subset of the binding surface (see P2). |
+| `vec.craft`, `arena.craft`, `rc.craft` | `sc_rt_alloc`, `sc_rt_realloc`, `sc_rt_free` are declared nowhere in `runtime/` or `src/`. |
+| `io.craft` | `sc_stdio_read/write/flush` do not exist. `sc_fs_open/close/read/write` use old signatures (`c_int` fd, no `cancellable`/handle args) conflicting with `runtime/include/craft_os.h` (`sc_handle_t`, `int cancellable`, `size_t *got`). Missing `sc_stdio_lock/unlock`. |
+| `os.craft` | `sc_env_count`, `sc_env_entry`, `sc_env_unset` do not exist (runtime has `sc_env_each`, `sc_env_remove`). `sc_os_argv` prototype is wrong (runtime returns `const uint8_t *`). `sc_sig_watch/unwatch/take/wait` have mismatched pointer types/return conventions (`int *id` vs `ptr usize`, etc.). `sc_os_exit`, `sc_os_abort`, `sc_slice_from_raw_u8` do not exist. Verify `sc_os_cwd`'s `need` vs length-written semantics. |
+| `fs.craft` | `sc_fs_flush` (runtime `sc_fs_sync`), `sc_fs_canonicalize` (runtime `sc_fs_realpath`), `sc_fs_stat` layout (`sc_stat *out` vs four out params), `sc_fs_dir_*` (`sc_dir_t`/`sc_dirent` vs `ptr void`), and `sc_fs_open/close/read/write` signatures all differ; `sc_fs_read/write` lack `cancellable`. |
+| `net.craft` | `sc_net_tcp_*`, `sc_net_read/write`, `sc_net_udp_send_to/recv_from`, `sc_net_udp_bind` do not exist; runtime has `sc_net_listen/accept/connect/recv/send/udp_bind/recvfrom/sendto` with `sc_sockaddr`, `sc_handle_t`, timeout/cancellable arguments. `sc_net_close` return type differs (`void` vs `int`). |
+| `process.craft` | Old flat `sc_proc_spawn/wait/try_wait/kill` signatures vs runtime `sc_proc_spawn(const sc_proc_spec *, sc_child_t *, sc_handle_t pipes[3], uint32_t *pid)` and timeout/cancellable waits; `sc_proc_pipe_read/write/close` do not exist. |
+| `time.craft` | `sc_time_monotonic_ns`, `sc_time_wall_ns`, `sc_time_cpu_ns` do not exist; runtime exports `sc_time_mono(uint64_t *, uint32_t *)`, `sc_time_wall(int64_t *, uint32_t *, uint32_t *)` and local-offset support. |
+| `sync.craft` | `sc_mutex_try_lock` vs runtime `sc_mutex_trylock`; `sc_rwlock_unlock` vs `sc_rwlock_read_unlock`/`sc_rwlock_write_unlock`; `sc_chan_new` returns `ptr void` with `(elem_size, cap)` instead of `int` with an out pointer and `elem_align`; `sc_chan_*` signatures differ. |
+| `atomic.craft` | `sc_atomic_is_lock_free` does not exist (runtime has per-width `sc_atomicN_is_lock_free(void)`). All `Atomic(T)` operations hardcode `sc_atomic64_*` instead of 8/16/32/64 dispatch. `sc_atomic64_cas` returns `int` at runtime vs `bool`. |
+| `dyn.craft` | All `sc_dyn_list_*`, `sc_dyn_map_*`, `sc_dyn_str_*`, `sc_dyn_map_entry`, `sc_dyn_str_view`, `sc_slice_from_raw_u8` come from an old pointer-based API; `runtime/include/craft_dyn.h` uses `sc_dyn` by value and different functions. `sc_gc_alloc` is declared with 2 args but runtime has `void *sc_gc_alloc(size_t n)`. |
+| `str.craft` | `sc_slice_from_raw_u8` does not exist. |
+| `math.craft` | Used wrappers match `craft_math.h`; the module only wraps a subset of the binding surface (see P2). |
 
 ---
 
@@ -134,7 +134,7 @@ names, beyond the P1 binding blockers:
 
 ### Missing modules
 
-- `std/derive.sc` and `std/induct.sc` are specified in `spec/lib/` and the
+- `std/derive.craft` and `std/induct.craft` are specified in `spec/lib/` and the
   catalogue (`spec/stdlib.md`) but do not exist. `compiler/docs/stdlib.md`
   lists both as `blocked-M7`.
 - `spec/lib/poll.md` does not exist despite the adopted proposal requiring it.
@@ -154,43 +154,43 @@ workarounds.
 
 - **Runtime coverage**: `sh compiler/tests/run.sh stdlib` is 10/10 but covers
   only 6 modules. No runtime test exists for any binding-backed module.
-  `safec build` probes for `vec`, `time`, and `io` currently fail with
+  `craft build` probes for `vec`, `time`, and `io` currently fail with
   `E600-slice` lowering errors before linking.
 - **`compiler/tests/stdlib-check/check_all.sh`**:
-  - omits `poll.sc` and `proof.sc`;
+  - omits `poll.craft` and `proof.craft`;
   - checks `meta`, `target`, `setjmp` through `include(...)`, masking the
-    direct-check `E308` failure in `meta.sc`;
+    direct-check `E308` failure in `meta.craft`;
   - its `V1_MODS` exemption lets `encoding`, `error`, `meta`, `target` (and
     `poll`, which is simply not listed) skip the `STATUS: EARLY DRAFT` /
     `REVISIT-M7-RULES` header checks.
 - **`compiler/docs/stdlib.md` is stale**:
   - says 38 modules / 36 green / 2 blocked, never mentions `poll` or `proof`;
-  - claims `fmt` is green while it fails `safec check`;
+  - claims `fmt` is green while it fails `craft check`;
   - still describes the CB-004 manual fat-pointer workaround for `fmt` and
     lists `shuffle_slice`/`launch`/`err`/`nil` as pending CB workarounds;
   - uses Tier 3 columns though `spec/stdlib.md` removed Tier 3.
-- **Ignored `.sci` artifacts**: generated `compiler/std/*.sci` files exist in
-  the working tree (`*.sci` is gitignored). `safec check` of the import-all
+- **Ignored `.crafti` artifacts**: generated `compiler/std/*.crafti` files exist in
+  the working tree (`*.crafti` is gitignored). `craft check` of the import-all
   smoke test passes through `include` even while direct
-  `safec check compiler/std/fmt.sc` fails, so the two verification paths
+  `craft check compiler/std/fmt.craft` fails, so the two verification paths
   disagree. Verify with fresh interfaces / `--force` rather than relying only
   on the import smoke test.
-- **`ok_import_all.sc`** does not import `poll.sc` or `proof.sc`.
+- **`ok_import_all.craft`** does not import `poll.craft` or `proof.craft`.
 
 ---
 
 ## Suggested fix order
 
-1. Fix the three check failures (`fmt.sc`, `poll.sc`, `meta.sc`/check script).
+1. Fix the three check failures (`fmt.craft`, `poll.craft`, `meta.craft`/check script).
 2. Reconcile every extern declaration in
    `std/{io,fs,os,process,net,time,sync,atomic,dyn,str,vec,arena,rc}.sc`
    against `spec/bindings.md` and `runtime/include/*.h`; add the missing
    runtime implementations (`sc_poll_wait`, allocation wrappers, etc.).
-3. Update `check_all.sh`, `ok_import_all.sc`, and `compiler/docs/stdlib.md`;
+3. Update `check_all.sh`, `ok_import_all.craft`, and `compiler/docs/stdlib.md`;
    add per-module build/runtime tests as modules become lowerable.
 4. Fill the public API gaps module by module against `spec/lib/*.md`
    (start with `log`, `cli`, `path`, `fs`, `net`, `time`, `json`); decide
-   whether `std/proof.sc` and `std/poll.sc` belong in the catalogue and
+   whether `std/proof.craft` and `std/poll.craft` belong in the catalogue and
    `spec/lib/`.
 
 ---
@@ -199,27 +199,27 @@ workarounds.
 
 ### Fixed
 
-- **P0.1 `std/fmt.sc`** — `put_with` now passes `^(*self)` to `v.format`
-  (`compiler/std/fmt.sc:332`); direct `safec check` passes.
-- **P0.2/P0.3 `std/poll.sc`** — moved-slice read fixed by capturing `len`
+- **P0.1 `std/fmt.craft`** — `put_with` now passes `^(*self)` to `v.format`
+  (`compiler/std/fmt.craft:332`); direct `craft check` passes.
+- **P0.2/P0.3 `std/poll.craft`** — moved-slice read fixed by capturing `len`
   before the pointer; `sc_poll_wait` implemented in
-  `compiler/runtime/safec_poll.c` and linked into native `libsafec.a` via
+  `compiler/runtime/craft_poll.c` and linked into native `libcraft.a` via
   `compiler/mk/runtime.mk`; header conventions added; added to
-  `tests/stdlib-check/check_all.sh` and `ok_import_all.sc`.
+  `tests/stdlib-check/check_all.sh` and `ok_import_all.craft`.
   The flat `wait` surface remains; the full `Poller`/`PollEvent`/`Interest`
   cancellation API from the proposal is still a follow-up (the proposal's
   `IoErrOrCancelled` type is also not specified in `spec/lib/`).
-- **P0.4 `std/meta.sc` direct check** — compiler type elaboration now lets a
+- **P0.4 `std/meta.craft` direct check** — compiler type elaboration now lets a
   prelude compile-time refinement type (`ident`, `expr`, ...) win over a
   same-named non-type declaration in type position
-  (`compiler/src/sema/hir_build_ty.c`); direct `safec check std/meta.sc`
+  (`compiler/src/sema/hir_build_ty.c`); direct `craft check std/meta.craft`
   passes and `check_all.sh` checks every unit directly (no `include` wrapper).
 - **Zero-initialized locals** — found by the new `std/math` runtime test:
   `var acc: [8]f64;` lowered to an uninitialized C array despite §6.1 Q29/Q52.
   `compiler/src/lower/emit_stmt.c` now emits `= {0}` for declarations without
   an initializer.
 - **Native math runtime** — `runtime/math/core/*.c` and
-  `runtime/math/exact/*.c` are now linked into native `libsafec.a`, so
+  `runtime/math/exact/*.c` are now linked into native `libcraft.a`, so
   `std/math` builds and runs.
 
 ### Runtime tests added
@@ -230,7 +230,7 @@ workarounds.
 | `ok_std_math` | `std/math` (exact ops, transcendentals, predicates, `sum`/`dot`) |
 | `ok_std_target` | `std/target` (constant ranges, `USIZE_BITS == PTR_BITS`, hosted stdio capability) |
 | `ok_std_proof` | `std/proof` (descriptor names, verdict tags) |
-| `ok_std_check_all` | runs direct `safec check` for all 38 `compiler/std/*.sc` |
+| `ok_std_check_all` | runs direct `craft check` for all 38 `compiler/std/*.craft` |
 
 Existing runtime tests: `ok_std_error`, `ok_std_encoding_{hex,base64,percent,int}`,
 `ok_std_assert*`, `ok_std_meta*`, `ok_std_core_modules` (`rand` + `hash`),
@@ -238,7 +238,7 @@ Existing runtime tests: `ok_std_error`, `ok_std_encoding_{hex,base64,percent,int
 
 ### Still blocked on compiler lowering (runtime tests not yet possible)
 
-The remaining 29 modules fail `safec build` before execution because lowering
+The remaining 29 modules fail `craft build` before execution because lowering
 still lacks generic item/method lowering and several SIR/HIR constructs:
 
 - `E600-slice` generic calls / unsupported constructs: `vec`, `str`, `map`,
@@ -264,42 +264,42 @@ Committed as `16c597b` (`fix(std): align P1 stdlib bindings to runtime ABI`).
 ### P1 ABI drift fixed
 
 - **Allocation (`vec`, `arena`, `rc`, `str`)** — added native runtime helpers
-  in `compiler/runtime/safec_rt.c`: `sc_rt_alloc`, `sc_rt_realloc`,
+  in `compiler/runtime/craft_rt.c`: `sc_rt_alloc`, `sc_rt_realloc`,
   `sc_rt_free` (checked multiplication, prefix-preserving resize) and
   `sc_slice_from_raw_u8` (ptr+len layout). Covered by new `test_rt` cases.
-- **`std/io.sc`** — extern declarations aligned to `runtime/include/safec_os.h`
+- **`std/io.craft`** — extern declarations aligned to `runtime/include/craft_os.h`
   (`sc_stdio_lock`/`unlock`, `sc_fs_open`/`close`/`read`/`write`/`sync` with
   `sc_handle_t`, out-parameters and `cancellable`); file helpers call the real
   `sc_fs_*` ABI. Standard-stream writes use direct descriptor I/O; flush is a
   no-op rather than `fsync` on stdout/stderr.
-- **`std/fs.sc`** — `sc_fs_sync`/`sc_fs_realpath`/`sc_fs_stat` (`ScStat` layout)
+- **`std/fs.craft`** — `sc_fs_sync`/`sc_fs_realpath`/`sc_fs_stat` (`ScStat` layout)
   and `sc_fs_dir_*` (`ScDirent` layout, `sc_dir_t` 64-byte handle) aligned to
   the runtime; file-kind codes fixed to runtime order (`File=0`, `Dir=1`,
   `Symlink=2`); `Metadata.modified_ns` now converts seconds + nanoseconds.
-- **`std/os.sc`** — `sc_os_argv` pointer return, `sc_env_each` iteration and
+- **`std/os.craft`** — `sc_os_argv` pointer return, `sc_env_each` iteration and
   `sc_env_remove`, signal signatures, `sc_platform_abort`; signal variant
   indices fixed to `0..8` matching runtime bit positions and
   `sc_sig_take`/`sc_sig_wait` returns; `Signals` tracks a separate `active`
   flag so valid watch id `0` unwatches correctly.
-- **`std/time.sc`** — `Instant.now`/`SystemTime.now` use `sc_time_mono` and
+- **`std/time.craft`** — `Instant.now`/`SystemTime.now` use `sc_time_mono` and
   `sc_time_wall`; `cpu_time` uses C `clock()`.
-- **`std/net.sc`** — sockaddr layout matches `sc_sockaddr` (private
+- **`std/net.craft`** — sockaddr layout matches `sc_sockaddr` (private
   `SockAddr`), calls `sc_net_listen`/`accept`/`connect`/`recv`/`send`/
   `udp_bind`/`recvfrom`/`sendto`/`resolve`/`close` with timeout/handle ABI.
-- **`std/process.sc`** — private `ScProcSpec`/`ScBytes` match
+- **`std/process.craft`** — private `ScProcSpec`/`ScBytes` match
   `sc_proc_spec`; spawn/wait/try_wait/kill/detach use `sc_child_t` handles and
   pipe I/O uses `sc_fs_read`/`write`/`close`; `Stdio` codes fixed to
   `SC_STDIO_INHERIT=0`, `SC_STDIO_NULL=1`, `SC_STDIO_PIPED=2`; public
   `Command.launch`/`Command.status` signatures restored.
-- **`std/sync.sc`** — `sc_mutex_trylock`, separate `sc_rwlock_read_unlock` /
+- **`std/sync.craft`** — `sc_mutex_trylock`, separate `sc_rwlock_read_unlock` /
   `sc_rwlock_write_unlock`, `sc_chan_new` out-pointer + `elem_align`.
-- **`std/atomic.sc`** — per-width `sc_atomic8/16/32/64_*` dispatch for
+- **`std/atomic.craft`** — per-width `sc_atomic8/16/32/64_*` dispatch for
   load/store/swap/cas/fetch ops, per-width `is_lock_free`, `cas` returns
   `c_int` as the runtime declares.
-- **`std/dyn.sc`** — rewritten to the real `safec_dyn.h` by-value `sc_dyn` API
-  and `safec_gc.h` `sc_gc_alloc(size)`; `Dyn` layout matches `sc_dyn`
+- **`std/dyn.craft`** — rewritten to the real `craft_dyn.h` by-value `sc_dyn` API
+  and `craft_gc.h` `sc_gc_alloc(size)`; `Dyn` layout matches `sc_dyn`
   (`tag:u32`, `aux:u32`, union payload).
-- **`std/rw.sc`** — `IoErr.from_status` now maps the spec's `SC_E_*` numbers
+- **`std/rw.craft`** — `IoErr.from_status` now maps the spec's `SC_E_*` numbers
   (1=NotFound, 2=PermissionDenied, 3=AlreadyExists, 7=InvalidInput,
   8=Interrupted, 9=WouldBlock, 10=TimedOut, 11=BrokenPipe, 18=Cancelled) and
   accepts the negative status the bindings return.
@@ -310,7 +310,7 @@ Committed as `16c597b` (`fix(std): align P1 stdlib bindings to runtime ABI`).
   `sc_rt_realloc` (prefix preservation, zero-count handling), `sc_rt_free` and
   `sc_slice_from_raw_u8`.
 - `sh compiler/tests/stdlib-check/check_all.sh`: **38/38** modules pass direct
-  `safec check`.
+  `craft check`.
 - `sh compiler/tests/run.sh stdlib`: **15 passed, 0 failed**.
 
 ### Still open after P1
@@ -318,7 +318,7 @@ Committed as `16c597b` (`fix(std): align P1 stdlib bindings to runtime ABI`).
 - Runtime *module* tests for the 29 binding/generic-heavy modules listed above
   remain blocked on compiler lowering (`E600-slice`, generic method lowering,
   duplicate C method names, setjmp intrinsic/header); the ABI changes are
-  verified by `safec check` plus the native `test_rt` helper tests, not yet by
+  verified by `craft check` plus the native `test_rt` helper tests, not yet by
   end-to-end module execution.
 - `std/io` standard streams currently write/read descriptors through
   `sc_fs_*` rather than the C `stdio` objects described in `spec/lib/io.md`
@@ -332,26 +332,26 @@ Committed as `16c597b` (`fix(std): align P1 stdlib bindings to runtime ABI`).
 ## Bugs reported in `examples/BUGS.md` (triaged into this list)
 
 Source: `examples/BUGS.md`, found while rewriting the standalone examples toward
-100% safe SafeC. These are additional compiler/lowering and stdlib gaps; they
+100% safe Craft. These are additional compiler/lowering and stdlib gaps; they
 are not all fixed by the P0/P1 passes above.
 
 | # | Area | Issue | Status / relation to this list |
 |---|---|---|---|
-| E1 | `std/fmt.sc` lowering | `examples/print` and `examples/print-types` pass `safec check` but fail `safec build` with `E600-slice: call to generic function 'format' is not lowered yet`. Only the safe `String.format`/`io.println` path is blocked; no safe way to print a computed integer exists without an `unsafe` foreign declaration. The located gap is `lower/emit_expr.c` `ex_call`: unlike `emit_call_direct` in `lower/emit_call.c`, it has no monomorphization handling and bails when `lv_fn_needs_mono()` is true (fmt/Formatter lifetime-parameterized generic method / `String.format`). | Open compiler-lowering work. Related to the P0.1 `fmt.sc` borrow fix (check-only) and the `E600-slice` blocker listed above. Repro direction from BUGS.md: start from passing repro C/D and morph toward `Formatter(a: lifetime)` / `String.format`. |
-| E2 | `std/io.sc`, `std/fs.sc` | `examples/cat` checks clean but `build` fails inside stdlib with `E300: cannot unify 'mut(_, File)' with 'mut(_, W)'` at `fs.sc:385` and `E300: cannot unify 'mut(_, Stdout)' with 'mut(_, W)'` at `io.sc:262,263,268,269,274,279` (calls to `rw.write_str`/`write_all`/`copy_all`). Also exposes a check/build inconsistency: `check` does not catch what lowering surfaces. | **Fixed in wave 2 (2026-12-20):** function-owned `T: type` parameters are now indexed in the M4 `Generics` layout in both `ty_param_index` and `m3_param_index` (only single-parameter functions had worked by index-0 accident), method C names include their receiver type even for interface stubs, requirement-operation calls on `T` bind the designator as a type argument and resolve own generic params from the call, and bound generic functions infer their type params from value arguments. `std/io`/`std/fs` now build cleanly once the sibling-owned `fmt.sc`/dyn lowering lands; see the wave-2 status section below. |
-| E3 | `std/hash.sc` | `examples/map` fails with `E508: 'consistent' is not a law of requirement 'Hash'`. `std/hash.sc` declares `pub requirement Hash(T) where Eq(T)` with no laws (`// TODO(M7-RULES): Attach Hash consistency law in M7`), although `spec/lib/hash.md` and the example use `law consistent`. | Open stdlib/M7 gap. Add the Hash consistency law to `std/hash.sc` (or reconcile with the spec). |
+| E1 | `std/fmt.craft` lowering | `examples/print` and `examples/print-types` pass `craft check` but fail `craft build` with `E600-slice: call to generic function 'format' is not lowered yet`. Only the safe `String.format`/`io.println` path is blocked; no safe way to print a computed integer exists without an `unsafe` foreign declaration. The located gap is `lower/emit_expr.c` `ex_call`: unlike `emit_call_direct` in `lower/emit_call.c`, it has no monomorphization handling and bails when `lv_fn_needs_mono()` is true (fmt/Formatter lifetime-parameterized generic method / `String.format`). | Open compiler-lowering work. Related to the P0.1 `fmt.craft` borrow fix (check-only) and the `E600-slice` blocker listed above. Repro direction from BUGS.md: start from passing repro C/D and morph toward `Formatter(a: lifetime)` / `String.format`. |
+| E2 | `std/io.craft`, `std/fs.craft` | `examples/cat` checks clean but `build` fails inside stdlib with `E300: cannot unify 'mut(_, File)' with 'mut(_, W)'` at `fs.craft:385` and `E300: cannot unify 'mut(_, Stdout)' with 'mut(_, W)'` at `io.craft:262,263,268,269,274,279` (calls to `rw.write_str`/`write_all`/`copy_all`). Also exposes a check/build inconsistency: `check` does not catch what lowering surfaces. | **Fixed in wave 2 (2026-12-20):** function-owned `T: type` parameters are now indexed in the M4 `Generics` layout in both `ty_param_index` and `m3_param_index` (only single-parameter functions had worked by index-0 accident), method C names include their receiver type even for interface stubs, requirement-operation calls on `T` bind the designator as a type argument and resolve own generic params from the call, and bound generic functions infer their type params from value arguments. `std/io`/`std/fs` now build cleanly once the sibling-owned `fmt.craft`/dyn lowering lands; see the wave-2 status section below. |
+| E3 | `std/hash.craft` | `examples/map` fails with `E508: 'consistent' is not a law of requirement 'Hash'`. `std/hash.craft` declares `pub requirement Hash(T) where Eq(T)` with no laws (`// TODO(M7-RULES): Attach Hash consistency law in M7`), although `spec/lib/hash.md` and the example use `law consistent`. | Open stdlib/M7 gap. Add the Hash consistency law to `std/hash.craft` (or reconcile with the spec). |
 | E4 | const generics | `examples/tensor` is a deliberate spec stress test (`❌ expected`): 10 errors covering const type params as values (`for k in 0..R` → `E308`), const-type-param values/arguments (`E511`/`E308`), const-param arithmetic width (`u64` vs `usize`), and `Ok(())` / zero-element tuple handling (`E399`, `E319` `void` payload). | **Fixed (wave 2, Q205, SI-105):** all listed compiler gaps are closed; `examples/tensor` now reports only its own missing `Index.has` binding (`E508`, rules.md B.5). See “Status after wave2 const-generic fixes” below. |
-| E5 | `examples/json_rpc` | `safec check` reports 8 errors: missing local module `http_client.sc` (`E200`, described as example-local but never shipped) and unresolved `Dyn`/`String`/`Vec`/`http` names once it resolves. Also needs a decision on whether `pragma(dynamic)` auto-imports `Dyn` or the example must import it explicitly. | Open example/tooling gap: ship a minimal `http_client.sc` over `std/net.sc` and clarify `Dyn` scoping for `pragma(dynamic)`. |
+| E5 | `examples/json_rpc` | `craft check` reports 8 errors: missing local module `http_client.craft` (`E200`, described as example-local but never shipped) and unresolved `Dyn`/`String`/`Vec`/`http` names once it resolves. Also needs a decision on whether `pragma(dynamic)` auto-imports `Dyn` or the example must import it explicitly. | Open example/tooling gap: ship a minimal `http_client.craft` over `std/net.craft` and clarify `Dyn` scoping for `pragma(dynamic)`. |
 
 ### Suggested priority from `examples/BUGS.md`
 
 1. **E2** — generic `mut(W)` inference for `rw.write_str`/`write_all`/`copy_all`,
-   and make `safec check` validate imported unit bodies the way `build` does
+   and make `craft check` validate imported unit bodies the way `build` does
    (blocks all safe I/O).
-2. **E1** — lower `std/fmt.sc` and generic `format` dispatch (blocks safe
+2. **E1** — lower `std/fmt.craft` and generic `format` dispatch (blocks safe
    integer printing).
-3. **E3** — add the `Hash` consistency law to `std/hash.sc` (M7).
-4. **E5** — ship minimal `http_client.sc`; clarify `pragma(dynamic)` / `Dyn`
+3. **E3** — add the `Hash` consistency law to `std/hash.craft` (M7).
+4. **E5** — ship minimal `http_client.craft`; clarify `pragma(dynamic)` / `Dyn`
    scoping.
 5. **E4** — const-generic stress items remain expected compiler gaps (Q205).
 
@@ -359,7 +359,7 @@ are not all fixed by the P0/P1 passes above.
 
 ## Status after wave1 spec/hash/poll/E5 fixes (2026-12-20)
 
-- **E3 `std/hash.sc`** — added the `Hash` consistency law required by
+- **E3 `std/hash.craft`** — added the `Hash` consistency law required by
   `spec/lib/hash.md` (`law consistent(a, b, h) -> eq(ByteLog, log_of(a), log_of(b))`)
   with `ByteLog` equality, `log_of`, and `law consistent by test(sample(256))`
   on every `Hash` satisfaction. `examples/map` now checks clean of E508.
@@ -367,15 +367,15 @@ are not all fixed by the P0/P1 passes above.
   `keyed`/`from_key`/one-shot forms, `Sha256.reset`, `ct_eq`, `write_u8/u32/u64/str`,
   `hash_with`, and fixed `Fnv1a64.keyed` (ignores the key), `hash_bytes`/`hash_str`
   (`mix64(fnv1a64(...))`).
-- **`std/poll.sc`** — implemented `Poller`, `PollEvent`, `Interest`, `PollFd`,
+- **`std/poll.craft`** — implemented `Poller`, `PollEvent`, `Interest`, `PollFd`,
   `PollErr`/`PollErrKind`, `Poller.new/register/modify/deregister/wait`,
   and preserved the flat `wait`; added `spec/lib/poll.md`, the `spec/bindings.md`
   §3.8 polling entry/row, and the `spec/stdlib.md` catalogue row. Cancellation
   wake-up remains a documented limitation: `sc_poll_wait` honours timeouts only
   until the M9 task wake-object backend exists.
-- **E5 `examples/json_rpc`** — shipped `examples/json_rpc/http_client.sc`
+- **E5 `examples/json_rpc`** — shipped `examples/json_rpc/http_client.craft`
   (`post(url, body)` over `std/net.TcpStream`), and added explicit
-  `include(std/dyn.sc)`, `include(std/str.sc)` to the example:
+  `include(std/dyn.craft)`, `include(std/str.craft)` to the example:
   `pragma(dynamic)` does **not** auto-import `Dyn` (`spec/lib/dyn.md` says a
   dynamic file imports it like any file). The example was aligned with the
   actual `io.read_file`/`json.parse`/`http.post` `String` signatures. All
@@ -423,10 +423,10 @@ never monomorphized — is fixed in the SIR lowering path.
 
 ### Still open
 
-- **E1 (`std/fmt.sc`) and E2 (`std/io.sc`/`std/fs.sc`)** are only partially
+- **E1 (`std/fmt.craft`) and E2 (`std/io.craft`/`std/fs.craft`)** are only partially
   resolved: cross-unit generic methods/functions now instantiate, but
-  `examples/print` and `examples/cat` still fail `safec build` on remaining
-  `E600-slice` lowering gaps inside `fmt.sc`/`io.sc` (other unsupported
+  `examples/print` and `examples/cat` still fail `craft build` on remaining
+  `E600-slice` lowering gaps inside `fmt.craft`/`io.craft` (other unsupported
   constructs and the `mut(W)` binding issue are separate from
   monomorphization).  `std/vec`, `std/arena` and other generic modules can now
   be runtime-tested; the rest of the 29-module list still needs per-module
@@ -449,33 +449,33 @@ combined tree: `make -C compiler` and `build` succeed; `hdrcheck` passes;
 
 ### P2 API implementation
 
-- **Containers/strings** — `std/vec.sc` (`VecIntoIter`, `Vec.into_iter`),
-  `std/str.sc` (`Split`, `Lines`, `Bytes`, `split`/`split_once`/`lines`/`join`,
+- **Containers/strings** — `std/vec.craft` (`VecIntoIter`, `Vec.into_iter`),
+  `std/str.craft` (`Split`, `Lines`, `Bytes`, `split`/`split_once`/`lines`/`join`,
   ASCII helpers, `String.from_bytes`/`from_utf8_lossy`/`into_cstring`/
-  `try_format`/`iter`/`bytes`, `CString.from_string`), `std/map.sc`
+  `try_format`/`iter`/`bytes`, `CString.from_string`), `std/map.craft`
   (`MapIter`/`MapKeys`/`MapValues`/`SetIter` + iterator satisfactions),
-  `std/slice.sc` (`ChunksMut`, `split_at_mut`, `chunks_mut`, `par_chunks`), and
-  `std/arena.sc` (`alloc_slice`, `try_alloc_slice`).
-- **I/O, filesystem, OS, CLI, log** — `std/io.sc` (`flush_stdout`, `Lines`,
-  `Printer`, `read_to_end`, `try_print`/`try_println`), `std/fs.sc` (`list_dir`,
+  `std/slice.craft` (`ChunksMut`, `split_at_mut`, `chunks_mut`, `par_chunks`), and
+  `std/arena.craft` (`alloc_slice`, `try_alloc_slice`).
+- **I/O, filesystem, OS, CLI, log** — `std/io.craft` (`flush_stdout`, `Lines`,
+  `Printer`, `read_to_end`, `try_print`/`try_println`), `std/fs.craft` (`list_dir`,
   `metadata`, `mkdir_all`, `remove_dir_all`, symlink/hardlink helpers,
   `set_permissions`, `try_exists`, `TempDir`, `OpenOptions`/`File` methods),
-  `std/os.sc` (`exe_path`, `home_dir`, `hostname`, `temp_dir`, `set_cwd`,
-  `RawPrev`), `std/path.sc` (Path/PathBuf/Component/Components API),
-  `std/cli.sc` (`Arg`/`ArgKind`/`FromArg`/`Cmd` methods/`parse_args`), and
-  `std/log.sc` (`Logger`/`Record`/`Field`/`Filter`/`WriterSink`/formatters/
+  `std/os.craft` (`exe_path`, `home_dir`, `hostname`, `temp_dir`, `set_cwd`,
+  `RawPrev`), `std/path.craft` (Path/PathBuf/Component/Components API),
+  `std/cli.craft` (`Arg`/`ArgKind`/`FromArg`/`Cmd` methods/`parse_args`), and
+  `std/log.craft` (`Logger`/`Record`/`Field`/`Filter`/`WriterSink`/formatters/
   `kv_*`/level helpers/`LogErr`).  Supporting compiler changes: `str.from_bytes`
   conversion in `lower/emit_operand.c`, plus modular allocation helpers in
   `runtime/platform/sc_rt_std.c` (`sc_rt_alloc`/`sc_rt_realloc`/`sc_rt_free`/
-  `sc_slice_from_raw_u8`) so SIR modular links work without `libsafec.a`.
-- **Net/process/sync/time/test/errobj** — `std/net.sc` (address methods,
-  constants, `NetErr`, `Shutdown`, stream halves/timeouts), `std/process.sc`
+  `sc_slice_from_raw_u8`) so SIR modular links work without `libcraft.a`.
+- **Net/process/sync/time/test/errobj** — `std/net.craft` (address methods,
+  constants, `NetErr`, `Shutdown`, stream halves/timeouts), `std/process.craft`
   (`Child.id`/`kill_and_wait`/`terminate`/`wait_timeout`/`wait_output`,
-  `Command` args/env/output/shell helpers), `std/sync.sc`
-  (`Condvar.wait_while`, `MutexGuard.unlock`), `std/time.sc` (full Duration,
-  DateTime, SystemTime, `SystemTimeErr`, `UNIX_EPOCH`/`ZERO`/`MAX`), `std/test.sc`
+  `Command` args/env/output/shell helpers), `std/sync.craft`
+  (`Condvar.wait_while`, `MutexGuard.unlock`), `std/time.craft` (full Duration,
+  DateTime, SystemTime, `SystemTimeErr`, `UNIX_EPOCH`/`ZERO`/`MAX`), `std/test.craft`
   (`require*`/`fail`/`skip`/`check_at`/`expect_near`/`seed`), and
-  `std/errobj.sc` (`here`, `ErrObj` constructors/accessors, `with_cause`).
+  `std/errobj.craft` (`here`, `ErrObj` constructors/accessors, `with_cause`).
 
 ### Runtime-test reality (important)
 
@@ -493,13 +493,13 @@ build and execute** end-to-end in out-dir mode:
 
 The new probes `ok_std_cli`, `ok_std_errobj`, `ok_std_fs`, `ok_std_io`,
 `ok_std_log`, `ok_std_net`, `ok_std_os`, `ok_std_path`, `ok_std_process`,
-`ok_std_sync`, `ok_std_test`, and `ok_std_time` attempt a real `safec build`
+`ok_std_sync`, `ok_std_test`, and `ok_std_time` attempt a real `craft build`
 but currently print `SKIP` and exit 0 on known lowering blockers (so the
 harness counts them as passed).  Current observed skips:
 
-- `cli`: `std/map.sc:66` E300 coercion (`ref(_, ?540)` / map iterator shape).
+- `cli`: `std/map.craft:66` E300 coercion (`ref(_, ?540)` / map iterator shape).
 - `errobj`, `fs`, `io`, `log`, `net`, `os`, `path`, `process`, `test`:
-  `E600-slice: cannot lower fmt.sc`.
+  `E600-slice: cannot lower fmt.craft`.
 - `sync`: `E600-slice: call to generic function 'drop' is not lowered yet`.
 - `time`: `E600-slice: unsupported construct HX_MATCH`.
 
@@ -508,7 +508,7 @@ underlying lowering/linkage issues are fixed.
 
 ### Wave-2 data: math, num, utf8, dyn, json (2026-12-20)
 
-- **`std/math.sc`** — full P2 surface: `FloatClass`, `classify`/`classifyf`,
+- **`std/math.craft`** — full P2 surface: `FloatClass`, `classify`/`classifyf`,
   `to_bits`/`from_bits` (`f32` twins), `copysign`, `fmin`/`fmax`/`fmod`/`fma`,
   `frexp`/`ldexp`/`modf`, `exp2`/`expm1`/`log1p`, hyperbolic and inverse
   functions, `powi`, `sin_cos`, `to_radians`/`to_degrees`, `round_even`,
@@ -517,19 +517,19 @@ underlying lowering/linkage issues are fixed.
   `LN_2`, `F64_*`, `F32_*`; legacy `LN2`/`SQRT2` kept).
   Runtime test: `tests/stdlib/ok_std_math_p2.sh` (execute, out-dir; exact
   stdout over 16 lines, all APIs exercised).
-- **`std/num.sc`** — spec types `ParseErrKind` (non-exhaustive), `ParseErr`,
+- **`std/num.craft`** — spec types `ParseErrKind` (non-exhaustive), `ParseErr`,
   `parse_int`/`parse_int_radix`, `try_float_to_int`/`sat_float_to_int`
   (declared as intrinsics in the toolchain unit and lowered by
   `src/lower/intrin_num.c` to concrete `T`), concrete wrappers
   (`parse_i32`/`i64`/`u32`/`u64`/`usize`), and portable `parse_f64`/`parse_f32`.
   Runtime test: `tests/stdlib/ok_std_num_p2.sh` (execute, out-dir; exact
   stdout with boundary/overflow/underflow/radix/float-conversion/parse errors).
-- **`std/utf8.sc`** — error offsets at the start of the ill-formed sequence,
+- **`std/utf8.craft`** — error offsets at the start of the ill-formed sequence,
   spec example messages, non-exhaustive `Utf8ErrKind`, and Unicode maximal-
   subpart replacement in `Utf8Chars.next`.  Runtime test:
   `tests/stdlib/ok_std_utf8.sh` (execute, out-dir; maximal subparts, overlong,
   surrogate, out-of-range, truncated, encode/decode/validate/boundaries).
-- **`std/dyn.sc`** — spec surface `DynTag`, `DynFn`, `DynIter`, `HostObj`,
+- **`std/dyn.craft`** — spec surface `DynTag`, `DynFn`, `DynIter`, `HostObj`,
   `DynStr`, `HostVtable`, non-exhaustive `DynErrKind` + `DynErr` Error message,
   `IntoDyn`/`FromDyn` satisfactions (bool, i64, u64, f64, static str), `Dyn.from`,
   tag predicates/extractors (`as_*`/`try_as_*`/`to_f64`), container methods
@@ -543,7 +543,7 @@ underlying lowering/linkage issues are fixed.
   `sc_dyn_call`, `sc_dyn_fn_new_raw`, `sc_dyn_fn_new_closure`,
   `sc_dyn_host_new_vt`, `sc_dyn_host_parts`; capability
   leaf mapping `sc_dyn_` -> GC.
-- **`std/json.sc`** — spec types `JsonErrKind`/`JsonErr`/`IntOverflow`/
+- **`std/json.craft`** — spec types `JsonErrKind`/`JsonErr`/`IntOverflow`/
   `ParseOpts`, `default_opts`, `parse`, `parse_str`, `parse_with`,
   `parse_str_with`, `stringify`, `stringify_pretty`, `try_stringify`,
   `write_into`, over the C99 runtime `sc_json_parse`/`sc_json_write` (fixes:
@@ -554,7 +554,7 @@ underlying lowering/linkage issues are fixed.
   Test: `tests/stdlib/ok_std_json.sh` is committed with the full fixture
   (including pretty/compact/error/options/cycle/not-serializable/write_into
   expectations).  After rebasing onto the wave-2 fmt/trait-object lowering
-  commit, `fmt.sc` lowers normally, so the script executes end-to-end with no
+  commit, `fmt.craft` lowers normally, so the script executes end-to-end with no
   skip and passes with the rest of the stdlib suite (`stdlib` 38/38).
 
 Supporting compiler/runtime fixes landed with this slice (all SIR/out-dir):
@@ -574,7 +574,7 @@ Supporting compiler/runtime fixes landed with this slice (all SIR/out-dir):
   sc_dyn_/sc_json_ -> GC;
   `driver/link_run.c` libsc_json.a; `lower/intrin_num.c` num intrinsics.
 
-Verification for this slice: `make -C compiler` (clean build), `safec build`
+Verification for this slice: `make -C compiler` (clean build), `craft build`
 out-dir fixtures above, `make -C compiler test-rt-json`/`test-rt-dyn`,
 `tests/stdlib-check/check_all.sh`, and `tests/run.sh -j 4 stdlib`.
 Also fixed on rebase integration: plain-enum `E.from_int` builtin calls stay
@@ -588,27 +588,27 @@ functions (use `--out-dir`).
 
 ### Remaining open items after wave 1
 
-- **E1 `std/fmt.sc` lowering** is now the widest blocker: `fmt.sc` still fails
+- **E1 `std/fmt.craft` lowering** is now the widest blocker: `fmt.craft` still fails
   SIR build, which blocks `str`-dependent modules (`io`, `fs`, `path`, `log`,
   `errobj`, `net`, `process`, `test`, `os` probes).  `examples/print` still
   fails; `dyn_mut` trait-object dispatch and remaining `E600-slice`
   constructs need implementing.
-- **E2 `std/io.sc`/`fs.sc` `mut(W)` generic binding** and the `check`/`build`
+- **E2 `std/io.craft`/`fs.craft` `mut(W)` generic binding** and the `check`/`build`
   body-validation inconsistency remain beyond the canonicalization fixes.
 - **Per-module lowering gaps:** `sync` generic `drop`, `time` `HX_MATCH`
   plus native time-clock archive linkage (`E406`), `cli` map E300 coercion.
 - **`std/poll` Poller** timeout/modify/deregister/readiness works; cancellation
   wake-up awaits the task wake-object backend.
 - **E5 `examples/json_rpc`:** unresolved names are fixed by explicit
-  `Dyn`/`String` imports and `http_client.sc`, but dynamic `Dyn` indexing
-  (`cfg["key"]`) is still typed as a `str` index and `http_client.sc` hits an
+  `Dyn`/`String` imports and `http_client.craft`, but dynamic `Dyn` indexing
+  (`cfg["key"]`) is still typed as a `str` index and `http_client.craft` hits an
   `HK_VIEW` lowering gap.
-- **`std/hash.sc`** has the consistency law and P2 APIs; generic hash helpers
+- **`std/hash.craft`** has the consistency law and P2 APIs; generic hash helpers
   (`hash_with`, etc.) are still non-lowerable at build time, so runtime tests
   use concrete hashers.
 - **`VecIntoIter` consume/drop interaction** noted above; `Vec.iter()` works
   and is tested, consuming `for x in vec` still risks a use-after-free.
-- **Legacy HIR fallback path (`--build-dir` / `safec build --build-dir`)**
+- **Legacy HIR fallback path (`--build-dir` / `craft build --build-dir`)**
   still lacks monomorphization; the normal SIR path (`--out-dir`/default) is
   fixed.  Issue doc and tests should avoid relying on the legacy path.
 - **Issue-list/status documents:** `compiler/docs/stdlib.md` is still stale;
@@ -640,7 +640,7 @@ program while other Vec methods work) had two root causes:
 
 Verification:
 
-- `examples/repros/r04_index_access/main.sc` builds and exits `20` (reads
+- `examples/repros/r04_index_access/main.craft` builds and exits `20` (reads
   `v[1] == 20`); value, assignment (`v[1] = 25`) and shared read (`&v[1]`) all
   build and run.
 - `ok_std_vec` now exercises literal and `usize` variable index reads, index
@@ -651,11 +651,11 @@ Verification:
 
 ### Directory-input robustness fix (2026-12-20)
 
-`safec build <directory>` previously opened the directory with `fopen`, read a
+`craft build <directory>` previously opened the directory with `fopen`, read a
 huge/undefined `ftell` size, and aborted in `xmalloc` under ASan.
 `fs_read_all` (`compiler/src/sema/fsutil.c`) now requires a regular file via
 `fstat` and bounds-checks the measured length before allocating, so a directory
-argument produces the normal `safec: error: cannot read <path>` diagnostic and
+argument produces the normal `craft: error: cannot read <path>` diagnostic and
 exit 2.  `compiler/tests/cli/build.sh` covers this regression.
 
 ---
@@ -663,7 +663,7 @@ exit 2.  `compiler/tests/cli/build.sh` covers this regression.
 ## Status after wave2 const-generic fixes (2026-12-20; E4 / Q205)
 
 E4's compiler-side gaps are fixed (details in `compiler/docs/spec-issues.md`
-SI-105).  `safec check examples/tensor/tensor.sc` now reports only the
+SI-105).  `craft check examples/tensor/tensor.craft` now reports only the
 example's own incomplete `Index` satisfaction (`E508`: operation `has` not
 bound), which is a spec requirement (rules.md B.5), not a compiler gap.
 
@@ -685,9 +685,9 @@ bound), which is a spec requirement (rules.md B.5), not a compiler gap.
   `Result(void, void)`); `Ok(())` is accepted for a `void` payload, and
   `return ();` is accepted in a `void` function.  `Ok(x)` with a non-unit
   value for a `void` payload remains E319.
-- **Tests added:** `tests/generics/ok_const_param_range_run.sc`,
-  `ok_const_param_args_run.sc`, `ok_const_param_arith_run.sc`,
-  `ok_unit_ok_run.sc` (all `// q: Q205`, `Q126` for the unit case).
+- **Tests added:** `tests/generics/ok_const_param_range_run.craft`,
+  `ok_const_param_args_run.craft`, `ok_const_param_arith_run.craft`,
+  `ok_unit_ok_run.craft` (all `// q: Q205`, `Q126` for the unit case).
 - **Verification:** `make -C compiler`, `hdrcheck`, `qcheck`,
   `tests/run.sh -j 8 ct`, `generics`, `emit`, `stdlib-check/check_all.sh`
   (38/38) and `test-unit` pass.  Full `tests/run.sh -j 8` is 1564 passed, 1
@@ -698,7 +698,7 @@ bound), which is a spec requirement (rules.md B.5), not a compiler gap.
 
 ## Status after wave-2 fmt / trait-object lowering (2026-12-20)
 
-E1 (`std/fmt.sc` and `examples/print`) is fixed on the normal SIR build path.
+E1 (`std/fmt.craft` and `examples/print`) is fixed on the normal SIR build path.
 `examples/print` and `examples/print-types` build and run without `--target`
 (`42`, `7`, `84` and `42`, `hello`).
 
@@ -744,11 +744,11 @@ E1 (`std/fmt.sc` and `examples/print`) is fixed on the normal SIR build path.
 - **Default host OS binding include (`driver/ccinv.c`)** — with no `--target`
   preset naming a binding, the host `os` binding defaults to the `posix`
   include directory, matching `link_set`'s default archive selection so
-  `sc_program_init.c` can find `safec_os_conf.h` for stdio programs.
+  `sc_program_init.c` can find `craft_os_conf.h` for stdio programs.
 
 ### Tests and verification
 
-- Added `tests/stdlib/ok_std_fmt` (fixture `ok_std_fmt.sc`): runtime formatting
+- Added `tests/stdlib/ok_std_fmt` (fixture `ok_std_fmt.craft`): runtime formatting
   of positive/negative/minimum integers and strings, width/fill/left/right/
   center alignment, plus/alt/zero flags, lower/upper hex, binary and octal,
   `format_len`, `format_to_str`, and the `str`/`io` printing path
@@ -771,14 +771,14 @@ green).  The compiled runtime fixtures `ok_dyn_methods` (returns 35),
 
 ### Still open after wave 2
 
-`std/fmt.sc` itself is no longer an `E600-slice` blocker, but other probe
+`std/fmt.craft` itself is no longer an `E600-slice` blocker, but other probe
 modules still hit independent SIR/legacy gaps and remain skip-on-blocker:
 `cli` (map/lowering), `errobj` (`from_error`), `fs`/`process` (`len`), `io`
 (`next`), `log`/`test` (link/legacy fallback), `net` (`raw_ptr`), `sync`
 (`drop`), `time` (legacy `HX_MATCH`).  `dyn_own` vtables carry a NULL `drop`
 slot (payload destruction on `dyn_own` drop still needs drop-glue wiring), and
 the legacy `--build-dir` path remains without monomorphization.  E2 (`mut(W)`
-bindings in `io.sc`/`fs.sc`) is narrowed by the generic parameter-index fix
+bindings in `io.craft`/`fs.craft`) is narrowed by the generic parameter-index fix
 but its remaining stdlib lowering gaps are separate from E1.
 
 ---
@@ -788,8 +788,8 @@ but its remaining stdlib lowering gaps are separate from E1.
 ## Status after wave-2 io/fs/generic/linkage fixes (2026-12-20)
 
 Wave 2 fixed the io/fs-related blockers and the remaining probe lowering/link
-gaps.  `std/io.sc`, `std/fs.sc` and `std/cli.sc` still compile behind the
-sibling-owned `fmt.sc`/dyn trait-object dispatch (`cannot lower fmt.sc`); with
+gaps.  `std/io.craft`, `std/fs.craft` and `std/cli.craft` still compile behind the
+sibling-owned `fmt.craft`/dyn trait-object dispatch (`cannot lower fmt.craft`); with
 that isolated they compile and (fs/cli) run with the real stdlib code.
 
 Root causes fixed:
@@ -834,7 +834,7 @@ Root causes fixed:
   are found without a PATH binding; `sync` opaque lock/condvar buffers are
   sized for all reference bindings (96/192/128 bytes: `[12]u64`, `[24]u64`,
   `[16]u64`).
-- **`std/io.sc`:** `BufReader`/`BufWriter` methods carry the same
+- **`std/io.craft`:** `BufReader`/`BufWriter` methods carry the same
   `where rw.Reader/Writer` constraint as their structs so qualified dispatch
   typechecks in the method bodies.
 
@@ -858,9 +858,9 @@ exact stdout checks, no silent pass-on-blocker for fixed issues):
 7 8
 a 7 9
 buf`.
-- The last three still SKIP only on the sibling-owned `cannot lower fmt.sc`
+- The last three still SKIP only on the sibling-owned `cannot lower fmt.craft`
   error (their E2/generic blockers are gone); their fixtures compile with a
-  diagnostic `fmt.sc` stub and fs/cli run to the exact expected output.  Once
+  diagnostic `fmt.craft` stub and fs/cli run to the exact expected output.  Once
   the fmt/dyn sibling lands they execute end-to-end without skip.
 - Additional emit regression tests: `emit/ok_cross_unit_two_tparams` (two
   independent type params across units) and `emit/ok_str_range` (`str` range
@@ -895,7 +895,7 @@ preserving all wave-2 behavior:
   separator observed in `Printer.arg` (`sp` vs `sp_20`).
 
 After the fmt merge, `ok_std_io`, `ok_std_fs`, and `ok_std_cli` no longer hit
-`cannot lower fmt.sc` and execute end-to-end with their exact assertions.
+`cannot lower fmt.craft` and execute end-to-end with their exact assertions.
 
 Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
 `stdlib-check/check_all.sh` 38/38, `tests/run.sh stdlib` 38/38, `emit` 44/44,
@@ -910,7 +910,7 @@ Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
 - **Runtime probes are hard assertions.** `tests/stdlib/ok_std_{cli,errobj,fs,io,json,log,net,process,test}.sh`
   now build in isolated `--sci-dir` / `--out-dir` directories and fail on any
   build error (no `SKIP` branches).  This also avoids stale ignored
-  `compiler/std/*.sci` artifacts and the root `build/` directory.  `tests/run.sh stdlib`
+  `compiler/std/*.crafti` artifacts and the root `build/` directory.  `tests/run.sh stdlib`
   is **38/38**.
 - **`VecIntoIter` ownership fixed.** `Vec.into_iter` now moves the fields out
   of its by-value `self` (nulling them before the Vec's own drop runs), and
@@ -922,12 +922,12 @@ Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
   (payload `Drop` + `free`) and `dyn_own(R)` (vtable `drop` slot).  Trait-object
   vtables now carry a drop thunk (`lower/vtable.c`) that runs the payload's
   `Drop` satisfaction, if any, and frees the boxed allocation.  New runtime
-  test `tests/emit/ok_dyn_own_drop.sc` checks scope drop and consuming
+  test `tests/emit/ok_dyn_own_drop.craft` checks scope drop and consuming
   `self: own(T)` operation behavior.
 - **Dynamic `Dyn` method resolution.** A dynamic file's `d.m(args)` now
   resolves a real static `Dyn` method first (e.g. `as_i64`, `as_str`, `get`)
   and only falls back to the dynamic hook when no such method exists.
-  `examples/json_rpc/json_rpc.sc` now passes `safec check` and builds.
+  `examples/json_rpc/json_rpc.craft` now passes `craft check` and builds.
 - **Long string literal overflow fixed.** `const_expr` in
   `lower/emit_sir_stmt.c` copied `snprintf`'s would-be length out of a
   fixed 128-byte stack buffer; it now uses arena formatting.  The default
@@ -983,7 +983,7 @@ Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
 ## Status after Vec drops and C stdio streams (2026-12-20)
 
 - **C stdio standard streams (`std/io`).** The prelude C99 table now exposes
-  `fread`, `fwrite`, `fputc`, `feof` and `ferror` (`compiler/prelude/c99.sc`).
+  `fread`, `fwrite`, `fputc`, `feof` and `ferror` (`compiler/prelude/c99.craft`).
   `io.Stdin`/`Stdout`/`Stderr` are zero-sized markers; `Stdin.read`,
   `Stdout.write`/`flush` and `Stderr.write`/`flush` call the C `stdin`,
   `stdout` and `stderr` objects through `cinclude("stdio.h")` (errors map via

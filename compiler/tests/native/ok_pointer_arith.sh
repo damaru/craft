@@ -19,10 +19,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_pointer_arith)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_pointer_arith: %s\n' "$1"; }
@@ -31,7 +31,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/ptr.sc" <<'SC'
+cat >"$TMP/ptr.craft" <<'SC'
 fn main() -> i32 {
     var a: [4]i32 = [10, 20, 30, 40];
     var p: ptr i32 = (&a[0]) as ptr i32;
@@ -55,7 +55,7 @@ fn main() -> i32 {
 }
 SC
 
-cat >"$TMP/pair.sc" <<'SC'
+cat >"$TMP/pair.craft" <<'SC'
 fn main() -> i32 {
     var a: [4]i32 = [1, 2, 3, 4];
     var p: ptr i32 = (&a[0]) as ptr i32;
@@ -66,13 +66,13 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/ptr.sc" -o "$TMP/ptr" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/ptr.craft" -o "$TMP/ptr" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/ptr.c
 if [ -f "$C" ]; then
@@ -110,8 +110,8 @@ else
 fi
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/pair-build" \
-    "$TMP/pair.sc" -o "$TMP/pair" >"$TMP/pair.out" 2>"$TMP/pair.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/pair-build" \
+    "$TMP/pair.craft" -o "$TMP/pair" >"$TMP/pair.out" 2>"$TMP/pair.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "a pointer pair p - q builds inside unsafe"
     prc=0

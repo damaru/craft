@@ -17,7 +17,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* The helper bodies name sc_trap* from <safec_trap.h>.  That header is not
+/* The helper bodies name sc_trap* from <craft_trap.h>.  That header is not
    part of this milestone, so the test writes a recording stand-in that keeps
    the kind (and the bounds operands) and unwinds through longjmp.  The
    generated program then checks the value or the trap kind at every site. */
@@ -26,8 +26,8 @@ static char incdir[CCT_PATH_MAX];
 static char incflag[CCT_PATH_MAX + 4];
 
 static const char trap_hdr[] =
-    "#ifndef SC_TU_SAFEC_TRAP_H\n"
-    "#define SC_TU_SAFEC_TRAP_H\n"
+    "#ifndef SC_TU_CRAFT_TRAP_H\n"
+    "#define SC_TU_CRAFT_TRAP_H\n"
     "#include <stdint.h>\n"
     "#include <stddef.h>\n"
     "#include <setjmp.h>\n"
@@ -126,7 +126,7 @@ static void write_trap_hdr(void) {
     FILE *f;
 
     mkdir(incdir, 0700);
-    snprintf(path, sizeof path, "%s/safec_trap.h", incdir);
+    snprintf(path, sizeof path, "%s/craft_trap.h", incdir);
     f = fopen(path, "w");
     if (!f) {
         CHECK(0);
@@ -201,7 +201,7 @@ static void test_shift(void) {
         }
         src = render(w);
 
-        cct_puts(&b, "#include <safec_trap.h>\n");
+        cct_puts(&b, "#include <craft_trap.h>\n");
         cct_puts(&b, src);
         cct_puts(&b, prelude_c);
         cct_puts(&b, "int main(void)\n{\n");
@@ -291,7 +291,7 @@ static void test_cast(void) {
     }
     src = render(w);
 
-    cct_puts(&b, "#include <safec_trap.h>\n");
+    cct_puts(&b, "#include <craft_trap.h>\n");
     cct_puts(&b, src);
     cct_puts(&b, prelude_c);
     cct_puts(&b, "int main(void)\n{\n");
@@ -373,7 +373,7 @@ static void test_f2i(void) {
     }
     src = render(w);
 
-    cct_puts(&b, "#include <safec_trap.h>\n");
+    cct_puts(&b, "#include <craft_trap.h>\n");
     cct_puts(&b, src);
     cct_puts(&b, prelude_c);
     cct_puts(&b, "int main(void)\n{\n");
@@ -454,7 +454,7 @@ static void test_index(void) {
     }
     src = render(w);
 
-    cct_puts(&b, "#include <safec_trap.h>\n");
+    cct_puts(&b, "#include <craft_trap.h>\n");
     cct_puts(&b, src);
     cct_puts(&b, prelude_c);
     cct_puts(&b, "int main(void)\n{\n");
@@ -493,7 +493,7 @@ static void test_index(void) {
 }
 
 int main(void) {
-    snprintf(incdir, sizeof incdir, "/tmp/safec-m6b-b45-%ld", (long)getpid());
+    snprintf(incdir, sizeof incdir, "/tmp/craft-m6b-b45-%ld", (long)getpid());
     snprintf(incflag, sizeof incflag, "-I%s", incdir);
     write_trap_hdr();
     setenv("TMPDIR", incdir, 1);

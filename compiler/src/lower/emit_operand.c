@@ -6,7 +6,7 @@
  * ownership bookkeeping, not a C difference), SO_CONST is the literal
  * spelling.  Float constants arrive as an IEEE-754 binary64 bit pattern in a
  * CV_INT (see sir/build_operand.c); non-finite values spell the SC_INF_/
- * SC_NAN_ macros of safec_base.h and never need <math.h> (requirement 9). */
+ * SC_NAN_ macros of craft_base.h and never need <math.h> (requirement 9). */
 
 #include "lower/emit_int.h"
 #include "lower/mono.h"
@@ -293,13 +293,13 @@ static const char *float_const(Emit *e, uint64_t bits, bool is_f32) {
         double fd = (double)f;
 
         if (isnan(fd) || isinf(fd)) {
-            cw_include(e->cw, "safec_base.h", false);
+            cw_include(e->cw, "craft_base.h", false);
             return isnan(fd) ? "SC_NAN_F32" : (signbit(fd) ? "(-SC_INF_F32)" : "SC_INF_F32");
         }
         return cfloat_lit(e->cw, fd, true);
     }
     if (isnan(d) || isinf(d)) {
-        cw_include(e->cw, "safec_base.h", false);
+        cw_include(e->cw, "craft_base.h", false);
         return isnan(d) ? "SC_NAN_F64" : (signbit(d) ? "(-SC_INF_F64)" : "SC_INF_F64");
     }
     return cfloat_lit(e->cw, d, false);
@@ -504,7 +504,7 @@ static const char *size_align_text(Emit *e, const Type *ty) {
     if (!ct)
         return zero_const(e, ty);
     if (kind == HX_ALIGNOF) {
-        cw_include(e->cw, "safec_base.h", false);
+        cw_include(e->cw, "craft_base.h", false);
         return em_fmt(e, "((size_t)SC_ALIGNOF(%s))", ct);
     }
     return em_fmt(e, "((size_t)sizeof(%s))", ct);

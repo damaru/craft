@@ -232,8 +232,8 @@ const Node *p_fn(Parser *p, bool pub, bool ct) {
         /* A bodiless method declaration is an intrinsic declaration in a
            compiler-provided unit (language §6.7 and §13.1's own example
            `fn u32.checked_add(self: u32, b: u32) -> Option(u32);`, rules.md
-           B.9), and E114 elsewhere.  M4p's prelude/ints.sc and
-           prelude/floats.sc declare the Q179 method tables this way. */
+           B.9), and E114 elsewhere.  M4p's prelude/ints.craft and
+           prelude/floats.craft declare the Q179 method tables this way. */
         if (n->a && !p->opts->compiler_unit)
             p_fail(p, E_114, p_peek(p), "a method declaration needs a body");
         p_expect(p, P_SEMI);
@@ -740,7 +740,7 @@ const Node *p_item(Parser *p) {
            string used to be parsed and thrown away, so `extern "stdcall"`
            was silently treated as C. */
         if (strcmp(abi, "C") != 0)
-            p_fail(p, E_114, abi_tok, "unknown ABI \"%s\": SafeC defines only \"C\"", abi);
+            p_fail(p, E_114, abi_tok, "unknown ABI \"%s\": Craft defines only \"C\"", abi);
         fn = (Node *)p_fn(p, pub, false);
         fn->flags |= NF_EXPORT;
         if (unsafe)

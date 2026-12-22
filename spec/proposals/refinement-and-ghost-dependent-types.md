@@ -2,13 +2,13 @@
 
 Status: **Draft proposal** (not adopted).
 Amends/relates: `spec/language.md` §4 (types), §5.2–§5.4 (generics, const parameters), §13 (contracts, laws, proofs), `spec/grammar.md`, `spec/borrow-checker.md`, `compiler/src/proof/`, `compiler/src/sir/bounds.c`.
-Motivation: Close the ergonomic and verification gap between SafeC's contract/proof system and dependently typed systems languages (such as Lean, Liquid Haskell, and Rattle/AnTT) while preserving SafeC's C99/LLVM/Wasm ABI, statically known layouts, fast compilation, and gradual verification model.
+Motivation: Close the ergonomic and verification gap between Craft's contract/proof system and dependently typed systems languages (such as Lean, Liquid Haskell, and Rattle/AnTT) while preserving Craft's C99/LLVM/Wasm ABI, statically known layouts, fast compilation, and gradual verification model.
 
 ---
 
 ## 1. Problem
 
-SafeC already supports:
+Craft already supports:
 - `const N: T` generic parameters (`[N]T`, `ConstTerm` arithmetic),
 - function contracts (`requires`, `ensures`, `decreases`, `old(...)`), `law`, and `theorem` with gradual discharge (`proof`, `test`, `check`, `assume`, `--require=proved`),
 - static bounds-check elision in SIR (`bounds.c` -> `PJF_UNCHECKED`), and
@@ -32,14 +32,14 @@ At the same time, **full unified dependent type theory** (where types depend on 
 ### Goals
 1. **100% opt-in.** Code that does not use refinement types or `ghost` parameters compiles identically with zero extra compile-time cost.
 2. **Zero runtime & ABI overhead (complete erasure).** Every refinement type `{ x: T | P(x) }` has the exact same representation, size, alignment, and C ABI as `T`. Every `ghost` parameter, field, local, and proof witness is completely erased before SIR/C/LLVM/Wasm emission.
-3. **Gradual verification preserved.** Refinement obligations integrate directly with SafeC's existing discharge system (`proof`, `test`, `check`, `assume`, `--require=proved|tested|assumed`).
+3. **Gradual verification preserved.** Refinement obligations integrate directly with Craft's existing discharge system (`proof`, `test`, `check`, `assume`, `--require=proved|tested|assumed`).
 4. **Proof-driven check elision.** Verified refinements feed directly into SIR lowering to elide bounds checks, division-by-zero checks, and shift/cast traps.
-5. **External prover extensibility.** Keep SafeC's zero-dependency built-in judge as the default while allowing `--emit-core` obligations to be discharged by optional external provers (SMT/dependent checkers) for deep mathematical invariants.
+5. **External prover extensibility.** Keep Craft's zero-dependency built-in judge as the default while allowing `--emit-core` obligations to be discharged by optional external provers (SMT/dependent checkers) for deep mathematical invariants.
 
 ### Non-Goals
 - **No runtime-varying layouts.** `sizeof(T)` and `alignof(T)` remain compile-time constants determined solely by `LayoutModel` and `TargetCfg`.
-- **No `Type : Type` universe hierarchy or tactic language in core SafeC.** Type-level branching at compile time continues to use `comptime fn` + `when`; runtime-tagged choice continues to use `enum`.
-- **No mandatory proofs.** Unrefined SafeC remains the default; adopting refinements is incremental per module or per function.
+- **No `Type : Type` universe hierarchy or tactic language in core Craft.** Type-level branching at compile time continues to use `comptime fn` + `when`; runtime-tagged choice continues to use `enum`.
+- **No mandatory proofs.** Unrefined Craft remains the default; adopting refinements is incremental per module or per function.
 
 ---
 
@@ -55,7 +55,7 @@ refinement_type = "{" ident ":" type "|" expr "}" ;
 
 Parameterized type aliases may accept value parameters when their body is a refinement type (or uses those parameters only in refinement predicates / `ghost` positions):
 
-```safec
+```craft
 pub type NonZero = { x: i32 | x != 0 };
 pub type Positive = { x: i32 | x > 0 };
 pub type Index(n: usize) = { i: usize | i < n };
@@ -64,7 +64,7 @@ pub type Bounded(lo: i32, hi: i32) = { x: i32 | lo <= x && x <= hi };
 
 Usage in signatures and locals:
 
-```safec
+```craft
 pub fn div(a: i32, b: NonZero) -> i32 {
     return a / b; // b != 0 known from type; division-by-zero check elided
 }
@@ -76,7 +76,7 @@ pub fn get(T: type, xs: []T, i: Index(xs.len)) -> &T {
 
 **Struct invariants** attach a predicate to a `struct` declaration:
 
-```safec
+```craft
 pub struct Range {
     pub lo: i32,
     pub hi: i32,
@@ -97,7 +97,7 @@ Let `base(T)` denote the underlying unrefined type of `T`.
    Always valid implicitly with zero cost. A `NonZero` can be passed anywhere an `i32` is expected.
 2. **Strengthening (refinement introduction): `v: T` as `{ x: T | P(x) }`**  
    Generates proof obligation `P(v)` in the current path-sensitive context (including dominating `if` conditions, `match` arms, `requires` clauses, and other refined bindings in scope):
-   ```safec
+   ```craft
    fn safe_div(a: i32, b: i32) -> Option(i32) {
        if b == 0 { return None; }
        // Path condition `b != 0` discharges `NonZero` automatically:
@@ -115,10 +115,10 @@ Let `base(T)` denote the underlying unrefined type of `T`.
    - A `struct S { ... } where I(self)` requires `I(v)` at every `S { ... }` construction and after any mutation through `^S`, and makes `I(s)` available as an assumption whenever a valid `s: S` or `&S` is in scope.
 
 ### 3.4 Mutability and Borrowing (`^T`)
-Refinements interact with SafeC's borrow checker (`spec/borrow-checker.md`) via three clean rules:
+Refinements interact with Craft's borrow checker (`spec/borrow-checker.md`) via three clean rules:
 1. **Shared borrow `&{ x: T | P(x) }`** is covariant in the predicate: `&Positive <: &NonZero <: &i32`.
 2. **Exclusive borrow `^{ x: T | P(x) }`** is **invariant** in the predicate (you cannot pass `^Positive` where `^i32` is expected, because the callee could write `-1` and break the invariant).
-3. **Field mutation on a struct with an invariant (`where I(self)`)**: inside the defining module, mutating fields of `self: ^S` may temporarily break `I(self)` within a function body, provided `I(self)` is re-established at every return/exit point and before passing `self` to external code (matching SafeC's `mut` contract / `old(...)` semantics). Outside the defining module, public fields participating in `I(self)` are read-only unless updated through methods of `S`.
+3. **Field mutation on a struct with an invariant (`where I(self)`)**: inside the defining module, mutating fields of `self: ^S` may temporarily break `I(self)` within a function body, provided `I(self)` is re-established at every return/exit point and before passing `self` to external code (matching Craft's `mut` contract / `old(...)` semantics). Outside the defining module, public fields participating in `I(self)` are read-only unless updated through methods of `S`.
 
 ### 3.5 Erasure & SIR Lowering
 - Before SIR construction (or during HIR -> SIR lowering), every refinement type `{ x: T | P(x) }` erases to `base(T)` while attaching proven facts to `SirBody` / `BodyFacts`.
@@ -132,7 +132,7 @@ Tier 2 adds a contextual keyword `ghost` for **erased runtime-value indices and 
 
 ### 4.1 `ghost` Parameters, Fields, and Locals
 
-```safec
+```craft
 // Value-indexed vector: `n` is tracked statically, erased at runtime.
 pub struct Vec(T: type, ghost n: usize) {
     ptr: ptr T,
@@ -150,7 +150,7 @@ pub fn Vec.append(T: type, ghost n: usize, ghost m: usize,
 
 Functions can require or return explicit proof witnesses for properties that are expensive or impossible to check at runtime:
 
-```safec
+```craft
 pub fn binary_search(
     xs: []i32,
     target: i32,
@@ -185,7 +185,7 @@ To make indexed types ergonomic (e.g., matching `Vec(T, a + b)` with `Vec(T, b +
 - Propagate equality/inequality facts from dominating `if`/`match` branches and `requires` clauses into the local proof context.
 
 ### 5.2 Optional External Prover via `--emit-core`
-- SafeC's built-in judge remains the default (fast, deterministic, zero external dependencies).
+- Craft's built-in judge remains the default (fast, deterministic, zero external dependencies).
 - Add an optional `--prover=builtin|z3|cvc5|external:<cmd>` flag that translates Core proof obligations (`--emit-core`) to SMT-LIB2 (or a proof-assistant backend) and caches results in `--proof-cache=DIR` (keyed by obligation hash).
 - Any obligation unprovable by the built-in judge can either be discharged by `--prover=...` or remain explicit (`by test(...)` / `by check` / `by assume(...)`).
 
@@ -195,7 +195,7 @@ To make indexed types ergonomic (e.g., matching `Vec(T, a + b)` with `Vec(T, b +
 
 | Feature | Interaction |
 |---|---|
-| **`extern "C"` & `cinclude`** | Refinements on `extern "C"` signatures (e.g., `fn write(fd: i32, buf: ptr const u8, n: Positive) -> isize`) are checked at SafeC call sites and completely erased in the C ABI. `ghost` parameters are forbidden on `extern "C"` declarations. |
+| **`extern "C"` & `cinclude`** | Refinements on `extern "C"` signatures (e.g., `fn write(fd: i32, buf: ptr const u8, n: Positive) -> isize`) are checked at Craft call sites and completely erased in the C ABI. `ghost` parameters are forbidden on `extern "C"` declarations. |
 | **Generics & Monomorphisation** | Monomorphisation keys only on erased base types and `const` parameters, never on refinement predicates or `ghost` indices — zero code bloat from refined types. |
 | **`pragma(dynamic)` / `std/vm`** | Refinement annotations in dynamic mode act as runtime checked assertions (matching `spec/proposals/std-vm.md` §4). |
 | **Error Codes (`spec/language.md` §15.2)** | Reuse existing proof/contract diagnostic codes (`E700`–`E7xx`) for undischarged refinements and ghost non-interference errors; no new ad-hoc codes outside the spec table. |

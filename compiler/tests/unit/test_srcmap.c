@@ -9,7 +9,7 @@ static LineCol lc(const SrcMap *m, FileId f, uint32_t off) {
 
 static void t_empty(void) {
     SrcMap *m = srcmap_new();
-    FileId f = srcmap_add(m, "e.sc", "", 0);
+    FileId f = srcmap_add(m, "e.craft", "", 0);
     LineCol c = lc(m, f, 0);
     CHECK(c.line == 1 && c.col == 1);
     srcmap_free(m);
@@ -17,7 +17,7 @@ static void t_empty(void) {
 
 static void t_nonl(void) {
     SrcMap *m = srcmap_new();
-    FileId f = srcmap_add(m, "a.sc", "abc", 3);
+    FileId f = srcmap_add(m, "a.craft", "abc", 3);
     for (uint32_t i = 0; i <= 3; i++) {
         LineCol c = lc(m, f, i);
         CHECK(c.line == 1);
@@ -28,7 +28,7 @@ static void t_nonl(void) {
 
 static void t_lines(void) {
     SrcMap *m = srcmap_new();
-    FileId f = srcmap_add(m, "l.sc", "ab\ncd\n", 6);
+    FileId f = srcmap_add(m, "l.craft", "ab\ncd\n", 6);
     LineCol c = lc(m, f, 3);
     CHECK(c.line == 2 && c.col == 1);
     c = lc(m, f, 6);
@@ -45,8 +45,8 @@ static void t_crlf(void) {
     const char *c = "one\r\ntwo\r\n\r\nthree";
     size_t ln = strlen(l), cn = strlen(c);
     SrcMap *m = srcmap_new();
-    FileId fl = srcmap_add(m, "l.sc", l, ln);
-    FileId fc = srcmap_add(m, "c.sc", c, cn);
+    FileId fl = srcmap_add(m, "l.craft", l, ln);
+    FileId fc = srcmap_add(m, "c.craft", c, cn);
     size_t j = 0;
     for (size_t i = 0; i < cn; i++) {
         if (c[i] == '\r')
@@ -70,10 +70,10 @@ static void t_crlf(void) {
 
 static void t_cr_edges(void) {
     SrcMap *m = srcmap_new();
-    FileId a = srcmap_add(m, "a.sc", "a\rb", 3);
-    FileId b = srcmap_add(m, "b.sc", "ab\r\ncd", 6);
-    FileId c = srcmap_add(m, "c.sc", "ab\ncd", 5);
-    FileId n = srcmap_add(m, "n.sc", "\n", 1);
+    FileId a = srcmap_add(m, "a.craft", "a\rb", 3);
+    FileId b = srcmap_add(m, "b.craft", "ab\r\ncd", 6);
+    FileId c = srcmap_add(m, "c.craft", "ab\ncd", 5);
+    FileId n = srcmap_add(m, "n.craft", "\n", 1);
     LineCol x = lc(m, a, 2);
     CHECK(x.line == 1 && x.col == 3);
     x = lc(m, b, 2);
@@ -89,8 +89,8 @@ static void t_cr_edges(void) {
 
 static void t_tab_utf8(void) {
     SrcMap *m = srcmap_new();
-    FileId t = srcmap_add(m, "t.sc", "\tx", 2);
-    FileId u = srcmap_add(m, "u.sc", "\xc3\xa9=1", 4);
+    FileId t = srcmap_add(m, "t.craft", "\tx", 2);
+    FileId u = srcmap_add(m, "u.craft", "\xc3\xa9=1", 4);
     LineCol c = lc(m, t, 1);
     CHECK(c.line == 1 && c.col == 2);
     c = lc(m, u, 2);
@@ -99,7 +99,7 @@ static void t_tab_utf8(void) {
 }
 
 static void t_files(void) {
-    char pa[] = "a.sc", pb[] = "b.sc";
+    char pa[] = "a.craft", pb[] = "b.craft";
     char ta[] = "hello\n", tb[] = "wor\0ld";
     SrcMap *m = srcmap_new();
     FileId a = srcmap_add(m, pa, ta, 6);
@@ -109,8 +109,8 @@ static void t_files(void) {
     memset(pa, 'z', 4);
     memset(ta, 'z', 6);
     memset(tb, 'z', 6);
-    CHECK_EQ_STR(srcmap_path(m, a), "a.sc");
-    CHECK_EQ_STR(srcmap_path(m, b), "b.sc");
+    CHECK_EQ_STR(srcmap_path(m, a), "a.craft");
+    CHECK_EQ_STR(srcmap_path(m, b), "b.craft");
     size_t n = 0;
     const char *s = srcmap_text(m, a, &n);
     CHECK(n == 6);
@@ -131,7 +131,7 @@ static void t_many(void) {
         buf[2 * i + 1] = '\n';
     }
     SrcMap *m = srcmap_new();
-    FileId f = srcmap_add(m, "m.sc", buf, sizeof buf);
+    FileId f = srcmap_add(m, "m.craft", buf, sizeof buf);
     uint32_t ks[] = { 0, 1, 7, 250, 499, 500, 501, 998, 999 };
     for (size_t i = 0; i < sizeof ks / sizeof ks[0]; i++) {
         LineCol c = lc(m, f, 2 * ks[i]);

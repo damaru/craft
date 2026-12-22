@@ -1,7 +1,7 @@
 #ifndef SC_SEMA_SEXP_H
 #define SC_SEMA_SEXP_H
 
-/* Interface s-expressions (`.sci`).
+/* Interface s-expressions (`.crafti`).
 
    A document is a sequence of top-level forms.  A form whose first element
    is an atom beginning with `@` is a *section*; the reader records each

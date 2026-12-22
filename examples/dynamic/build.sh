@@ -1,12 +1,12 @@
 #!/bin/sh
-# Build and run the dynamic SafeC example.
+# Build and run the dynamic Craft example.
 set -e
 cd "$(dirname "$0")"
-SAFEC=../../compiler/build/safec
+CRAFT=../../compiler/build/craft
 TARGET=linux-x86_64
 case "$(uname -m)" in
   aarch64|arm64) TARGET=linux-aarch64 ;;
 esac
 rm -rf build
-"$SAFEC" build --target "$TARGET" --gc-binding=boehm main.sc -o dynamic-demo
+"$CRAFT" build --target "$TARGET" --gc-binding=boehm main.craft -o dynamic-demo
 ./dynamic-demo

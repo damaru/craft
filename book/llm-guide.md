@@ -1,19 +1,19 @@
-# SafeC Quick Reference & Grammar (for LLMs and Coding Agents)
+# Craft Quick Reference & Grammar (for LLMs and Coding Agents)
 
-This page is a self-contained, high-density reference for reading and writing valid, idiomatic SafeC. Every rule below is synchronized with `spec/language.md`, `spec/grammar.md`, and `spec/stdlib.md`.
+This page is a self-contained, high-density reference for reading and writing valid, idiomatic Craft. Every rule below is synchronized with `spec/language.md`, `spec/grammar.md`, and `spec/stdlib.md`.
 
 ---
 
-## 1. Terse Overview of SafeC
+## 1. Terse Overview of Craft
 
-- **Compilation model:** Compiles to portable C99 (one `.sc` file = one unit emitting `.c` + `.sci` interface). Zero hidden runtime, zero drop flags, zero implicit heap allocations.
+- **Compilation model:** Compiles to portable C99 (one `.craft` file = one unit emitting `.c` + `.crafti` interface). Zero hidden runtime, zero drop flags, zero implicit heap allocations.
 - **Memory & ownership:** Affine ownership (`own(T)` via `box`/`box_zeroed`/`unbox`/`free`, `Drop` destructors) + non-lexical borrows (`&x` shared `ref(a, T)`, `^x` exclusive `mut(a, T)`) + static edge-inserted drops at control-flow joins. Optional `Arena` (`std/arena`), `Rc`/`Arc` (`std/rc`), and opt-in Boehm `gc(T)` (`--gc-binding`).
 - **Types & arithmetic:** Fixed-width integers (`i8`..`i64`, `isize`, `u8`..`u64`, `usize`), IEEE-754 `f32`/`f64`, `bool`, `char` (Unicode scalar), `void`, `[N]T`, `[]T` (`slice`), `str(a)` (borrowed `{ ptr, len }`), tuples `(A, B)`, structs, tagged-union `enum`, untagged C `union`. All integer overflow wraps modulo 2^N (no signed-overflow UB); division by zero, bad shifts, and out-of-bounds index/slice trap. No implicit conversions (`as` required). Uninitialized `var x: T;` zero-initializes **only** when `Zeroable(T)`.
 - **Functions, inference, closures:** Private `fn` and local bindings use Hindley-Milner inference; `pub` items, fields, `extern "C"`, and proofs require explicit types. Methods are qualified functions `fn Type.name(self: &Type, ...)`. Closures require explicit capture lists `use [&x, ^y]` and explicit storage (`&((A)->R)`, `^((A)->R)`, `own((A)->R)`, `gc((A)->R)`).
 - **Generics & traits:** Parenthesized compile-time params `(T: type, a: lifetime, const N: usize)`, `where` bounds, `requirement` / `satisfy` (global coherence + orphan rule), sized two-pointer trait objects `dyn_ref(a, R)` / `dyn_mut(a, R)` / `dyn_own(R)`.
 - **Errors:** No exceptions. Recoverable errors use `Result(T, E)` (sugar `T or E`) and `Option(T)` with `?`, `ErrFrom`, `e or fallback`, `e or else (err) { ... }`, and error-only `defer (e) { ... }`. Unrecoverable bugs `trap(msg)`.
 - **Metaprogramming:** No C preprocessor. Compile-time `const`, `when (cond) { ... }`, `macro` / `comptime fn`, hygienic `quote { ... }` with `$splice`, reflection via `std/meta`, and derives via `std/derive`.
-- **Contracts & proofs:** `requires(e)` / `ensures((r) => e)` / `old(x)`, `theorem name(...) -> P { ... }` (`by proof`, `by test(...)`, `by assume("...")`), core proof terms (`refl()`, `rewrite(h, p)`, `absurd(h)`, `todo()`), erased before C99 emission, independently checkable via `safec --judge`.
+- **Contracts & proofs:** `requires(e)` / `ensures((r) => e)` / `old(x)`, `theorem name(...) -> P { ... }` (`by proof`, `by test(...)`, `by assume("...")`), core proof terms (`refl()`, `rewrite(h, p)`, `absurd(h)`, `todo()`), erased before C99 emission, independently checkable via `craft --judge`.
 - **Concurrency:** Lexical structured concurrency: `scope [timeout(5s)] { ... }`, `start` (fail-fast) / `spawn` (independent), scoped stack borrows, `Send`/`Sync`, `select { ... }`, `Mutex`/`RwLock`/`Condvar`/`Channel` (`std/sync`), `Atomic` (`std/atomic`). No `async`/`await`.
 - **Unsafe, FFI & dynamic:** Explicit `unsafe { ... }` for raw `ptr(T)`/`ptr const T`, `extern "C"` / `cinclude(header.h)`, `union` reads, `var` globals, `volatile_read`/`volatile_write`, `goto`, `std/setjmp`. Opt-in `Dyn` (`std/dyn`) and per-file `pragma(dynamic);`.
 
@@ -21,9 +21,9 @@ This page is a self-contained, high-density reference for reading and writing va
 
 ## 2. Critical Differences from C, Rust, Go, and C++
 
-Avoid these common cross-language mistakes — every item below is a hard compile error in SafeC:
+Avoid these common cross-language mistakes — every item below is a hard compile error in Craft:
 
-| Do NOT write (C / Rust / Go / C++) | Write in SafeC | Rule / Error |
+| Do NOT write (C / Rust / Go / C++) | Write in Craft | Rule / Error |
 |---|---|---|
 | `let x = 1;` / `let mut x = 1;` | `const x = 1;` / `var x = 1;` | `let` is rejected (**E113**); `const` is immutable, `var` is mutable |
 | `&mut x` / `&mut T` / `&mut [T]` | `^x` / `^T` (`mut(a, T)`) / `^[]T` (`slice_mut`) | Exclusive borrow operator and type sugar is `^`, not `&mut` |
@@ -31,8 +31,8 @@ Avoid these common cross-language mistakes — every item below is a hard compil
 | `impl Foo { fn bar(&self) {} }` | `fn Foo.bar(self: &Foo) -> T { ... }` | No `impl` blocks (**E113**); methods are qualified functions in the type's unit |
 | `trait Eq { ... }` / `impl Eq for T` | `requirement Eq(T: type) { ... }` / `satisfy Eq(T) { ... }` | `trait`/`impl` are rejected (**E113**) |
 | `#[derive(Eq, Hash)]` | `derive.derive_eq(T); derive.derive_hash(T);` | No attributes; call `std/derive` macros after the type declaration |
-| `#include <stdio.h>` / `#define N 4` | `use io = include(std/io.sc);` / `const N: i32 = 4;` | Preprocessor directives are **E110** |
-| `include("std/io.sc");` | `include(std/io.sc);` or `use io = include(std/io.sc);` | Stdlib imports are **bare** (no quotes, with `.sc`); project files use quotes `"foo.sc"` |
+| `#include <stdio.h>` / `#define N 4` | `use io = include(std/io.craft);` / `const N: i32 = 4;` | Preprocessor directives are **E110** |
+| `include("std/io.craft");` | `include(std/io.craft);` or `use io = include(std/io.craft);` | Stdlib imports are **bare** (no quotes, with `.craft`); project files use quotes `"foo.craft"` |
 | `switch (x) { case 1: ... }` | `match x { 1 => { ... } default => { ... } }` | `switch` is **E109**; arms always use `{ ... }` blocks, no fall-through |
 | `42u` / `100ULL` / `3.14f` | `42 as u32` / `100 as u64` / `3.14 as f32` | No numeric literal suffixes (**E101**), except duration `ms`/`s`/`m`/`h` |
 | `a \| b & c` | `a \| (b & c)` | Mixing different bitwise ops without parens is **E108**; bitwise binds tighter than `==` |
@@ -54,10 +54,10 @@ Avoid these common cross-language mistakes — every item below is a hard compil
 
 ## 3. Canonical Idioms at a Glance
 
-```safec
+```craft
 // 1. Imports, structs, methods, derives
-use io = include(std/io.sc);
-use derive = include(std/derive.sc);
+use io = include(std/io.craft);
+use derive = include(std/derive.craft);
 
 pub struct Point { pub x: i32, pub y: i32 }
 derive.derive_eq(Point);

@@ -12,7 +12,7 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 TOOL=${1:-$ROOT/build/tools/cinctool}
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/safec-cinctool.XXXXXX") || exit 2
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/craft-cinctool.XXXXXX") || exit 2
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 fail() {

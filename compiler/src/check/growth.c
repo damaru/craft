@@ -12,7 +12,7 @@
  * spelling (`std/vec`, `std/map`, or the `map_stubs/std/...` spelling used by
  * the M4 test stubs), the type-head name (`Vec`), and the method name
  * (`push`).  The unit spelling keeps the last `std/<name>` path component and
- * drops a trailing `.sc`, so the graph's test stubs match the same rows as
+ * drops a trailing `.craft`, so the graph's test stubs match the same rows as
  * the library units.
  *
  * A loan is an element borrow when its place projects an index (a built-in
@@ -64,7 +64,7 @@ static const char *gr_sym(CheckCx *cx, Sym s) {
 }
 
 /* Unit spelling of the callee's unit: `std/vec` for a toolchain or stub
- * `std/vec.sc` unit. */
+ * `std/vec.craft` unit. */
 static void growth_unit_name(CheckCx *cx, const HirDef *d, char *buf,
                              size_t cap) {
     const char *src = NULL;
@@ -90,8 +90,8 @@ static void growth_unit_name(CheckCx *cx, const HirDef *d, char *buf,
     }
     (void)cx;
     n = strlen(src);
-    if (n > 3 && strcmp(src + n - 3, ".sc") == 0)
-        n -= 3;
+    if (n > 6 && strcmp(src + n - 6, ".craft") == 0)
+        n -= 6;
     if (n >= cap)
         n = cap - 1;
     memcpy(buf, src, n);

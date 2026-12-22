@@ -1,7 +1,7 @@
 /* Unit build order and interface currency (M2c c09).
  *
  * `ensure_current` is the one place that decides whether an imported unit's
- * `.sci` interface may be used.  It reads the interface, runs the staleness
+ * `.crafti` interface may be used.  It reads the interface, runs the staleness
  * rules of `stale.c`, and, when the interface is missing or stale and source
  * is present, rebuilds the unit's dependencies first and then the unit itself
  * (Requirement 12, Q102/Q145/Q158).
@@ -52,27 +52,27 @@ static const char *src_path(const Module *m) {
     return m->real ? m->real : m->path;
 }
 
-/* `foo.sc` -> `foo.sci`; anything else gains `.sci`. */
+/* `foo.craft` -> `foo.crafti`; anything else gains `.crafti`. */
 static char *sci_ext(const char *p) {
     size_t n = strlen(p);
     char *q;
 
-    if (n >= 3 && strcmp(p + n - 3, ".sc") == 0) {
+    if (n >= 6 && strcmp(p + n - 6, ".craft") == 0) {
         q = xmalloc(n + 2);
-        memcpy(q, p, n - 3);
-        memcpy(q + n - 3, ".sci", 4);
+        memcpy(q, p, n);
+        q[n] = 'i';
         q[n + 1] = 0;
         return q;
     }
-    if (n >= 4 && strcmp(p + n - 4, ".sci") == 0) {
+    if (n >= 7 && strcmp(p + n - 7, ".crafti") == 0) {
         q = xmalloc(n + 1);
         memcpy(q, p, n + 1);
         return q;
     }
-    q = xmalloc(n + 5);
+    q = xmalloc(n + 8);
     memcpy(q, p, n);
-    memcpy(q + n, ".sci", 4);
-    q[n + 4] = 0;
+    memcpy(q + n, ".crafti", 7);
+    q[n + 7] = 0;
     return q;
 }
 
@@ -136,7 +136,7 @@ static void cycle_diag(Sema *s, const BFrame *up, const Module *m, Pos at) {
     names[n] = cycle_label(m);
 
     sb_init(&b);
-    /* Requirement 8: `a.sc -> b.sc -> a.sc`.  The frame chain may omit the
+    /* Requirement 8: `a.craft -> b.craft -> a.craft`.  The frame chain may omit the
        re-entered unit, so start with `m` unless it is already first, and
        close with it unless it is already last. */
     if (n == 0 || strcmp(names[0], cycle_label(m)) != 0)
@@ -157,11 +157,11 @@ static void cycle_diag(Sema *s, const BFrame *up, const Module *m, Pos at) {
 }
 
 /* ISS-203: write an interface atomically.  A truncating fopen() exposed a
-   half-written `.sci` to any reader running at the same time; concurrent
-   `safec check` runs of a fixture that shared an imported unit saw an empty
+   half-written `.crafti` to any reader running at the same time; concurrent
+   `craft check` runs of a fixture that shared an imported unit saw an empty
    or partial interface and reported a missing item.  The bytes now go to a
    unique temporary file in the same directory (mkstemp: a fixed
-   `NAME.sci.tmp` would itself be shared by concurrent writers and corrupt
+   `NAME.crafti.tmp` would itself be shared by concurrent writers and corrupt
    their temporary) and rename() moves it over the target, which is atomic on
    POSIX within one filesystem.  Every failure path removes the temporary
    before returning, and an unwritable directory fails at mkstemp exactly as
@@ -213,7 +213,7 @@ int iface_write_atomic(Sema *s, const HirUnit *u, const char *path) {
 
 static int write_iface(Sema *s, Module *m, const char *path) {
     if (s->opts.trace_io)
-        fprintf(stderr, "safec: trace-io: write interface %s\n", path);
+        fprintf(stderr, "craft: trace-io: write interface %s\n", path);
     if (iface_write_atomic(s, m->unit, path) != 0) {
         sema_diag(s, SEV_ERROR, 404, (Pos){ 0, 0 }, 0,
                   "cannot write interface '%s'", path);

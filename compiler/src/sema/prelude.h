@@ -10,7 +10,7 @@ ReservedClass prelude_reserved(Sema *, Sym);
 bool prelude_is_reserved(Sema *, Sym);
 HirDef *prelude_prim(Sema *, Sym);
 int  prelude_load(Sema *);
-/* SHA-256 of the toolchain prelude/laws.sc (64 hex chars, or 64 '0's when
+/* SHA-256 of the toolchain prelude/laws.craft (64 hex chars, or 64 '0's when
    unavailable).  Shared by interface writing and proof metadata so every
    unit records the same prelude identity, including interface rebuilds. */
 bool prelude_sha256(Sema *, char out[65]);

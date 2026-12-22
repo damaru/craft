@@ -1,10 +1,10 @@
 # Chapter 5. Ownership, Borrowing, and Lifetimes
 
-SafeC enforces memory safety — no use-after-free, no double-free, no dangling pointers, no aliasing mutation — statically at compile time with **zero runtime drop flags** and **zero reference counts** in the core language (`spec/borrow-checker.md`).
+Craft enforces memory safety — no use-after-free, no double-free, no dangling pointers, no aliasing mutation — statically at compile time with **zero runtime drop flags** and **zero reference counts** in the core language (`spec/borrow-checker.md`).
 
 ## 5.1 Owners, Moves, and `unbox`
 
-Every value in SafeC is either **`Copy`** (duplicated bitwise on assignment or argument passing, like `i32`, `f64`, `bool`, `ptr(T)`, `ref(a, T)`, `gc(T)`, and structs whose fields are all `Copy`) or an **owner** (single-owner, moved on transfer, and automatically dropped when its scope exits).
+Every value in Craft is either **`Copy`** (duplicated bitwise on assignment or argument passing, like `i32`, `f64`, `bool`, `ptr(T)`, `ref(a, T)`, `gc(T)`, and structs whose fields are all `Copy`) or an **owner** (single-owner, moved on transfer, and automatically dropped when its scope exits).
 
 The fundamental heap owner is `own(T)`: a non-null, single-owner heap pointer. Any type containing `own(T)` or satisfying `Drop` (Chapter 8) is automatically an owner.
 
@@ -20,9 +20,9 @@ The fundamental heap owner is `own(T)`: a non-null, single-owner heap pointer. A
 | `free(p)` | `void` (consumes `own(T)`) | Explicitly drops `*p` and frees the heap allocation |
 | `drop(x)` | `void` (consumes `x`) | Explicitly runs `x`'s destructor early |
 
-Here is heap allocation paired with `unbox` (`book/examples/ch-05/own_and_unbox.sc`):
+Here is heap allocation paired with `unbox` (`book/examples/ch-05/own_and_unbox.craft`):
 
-```safec
+```craft
 struct Buf {
     data: [64]u8,
     len: usize,
@@ -61,9 +61,9 @@ To let other functions read or modify data without transferring ownership, borro
 
 ### Disjoint Struct Fields and Non-Lexical Lifetimes (NLL)
 
-Two places overlap if and only if one path is a prefix of the other (array and slice indices collapse to `[*]`, so `a[0]` and `a[1]` overlap). Distinct fields `p.a` and `p.b` are disjoint and can be borrowed simultaneously (`book/examples/ch-05/disjoint_borrows.sc`):
+Two places overlap if and only if one path is a prefix of the other (array and slice indices collapse to `[*]`, so `a[0]` and `a[1]` overlap). Distinct fields `p.a` and `p.b` are disjoint and can be borrowed simultaneously (`book/examples/ch-05/disjoint_borrows.craft`):
 
-```safec
+```craft
 struct Pair {
     a: i32,
     b: i32,
@@ -92,13 +92,13 @@ Look closely at what makes this work:
 ### Deref-Borrowing and Reborrowing
 
 - **Deref-borrowing:** `&p` and `^p` on an `own(T)` borrow `*p` as `ref(_, T)` / `mut(_, T)`.
-- **Implicit reborrowing:** `mut(a, T)` is move-only (not `Copy`), because two live `mut` handles to the same place would alias. When you pass `m: mut(a, T)` directly to a parameter expecting `mut(_, T)`, SafeC implicitly reborrows `^*m`, temporarily freezing `m` for the duration of the call and leaving `m` usable afterward.
+- **Implicit reborrowing:** `mut(a, T)` is move-only (not `Copy`), because two live `mut` handles to the same place would alias. When you pass `m: mut(a, T)` directly to a parameter expecting `mut(_, T)`, Craft implicitly reborrows `^*m`, temporarily freezing `m` for the duration of the call and leaving `m` usable afterward.
 
 ## 5.3 Named Lifetimes and Variance
 
-Inside function bodies, lifetimes are inferred automatically. Across function signatures, when a returned borrow is tied to one or more input borrows, declare a lifetime parameter `a: lifetime` (`book/examples/ch-05/lifetimes.sc`):
+Inside function bodies, lifetimes are inferred automatically. Across function signatures, when a returned borrow is tied to one or more input borrows, declare a lifetime parameter `a: lifetime` (`book/examples/ch-05/lifetimes.craft`):
 
-```safec
+```craft
 fn longer(a: lifetime, x: str(a), y: str(a)) -> str(a) {
     if x.len >= y.len {
         return x;
@@ -129,20 +129,20 @@ Variance determines when a longer lifetime `'long` can be used where a shorter l
 
 ## 5.4 Control-Flow Joins Without Drop Flags
 
-In languages with runtime drop flags, conditionally moving an owner (`if cond { consume(b); }`) emits a hidden `bool` on the stack to decide whether to run the destructor at scope exit. SafeC never emits drop flags.
+In languages with runtime drop flags, conditionally moving an owner (`if cond { consume(b); }`) emits a hidden `bool` on the stack to decide whether to run the destructor at scope exit. Craft never emits drop flags.
 
 Instead, at every control-flow join (after `if`/`else` or `match`), if an owner `x` is `Moved` or `Freed` on one incoming edge and still `Owned` on another:
 
-1. SafeC statically inserts `drop(x)` on the `Owned` incoming edge right before the join.
+1. Craft statically inserts `drop(x)` on the `Owned` incoming edge right before the join.
 2. After the join, `x` is statically in state `Moved` (using it afterward is **E002**).
 
-The compiler reports every edge-inserted drop with the `implicit_drop` lint (default `note`), and `safec --explain-drops` prints the exact location of every inserted drop.
+The compiler reports every edge-inserted drop with the `implicit_drop` lint (default `note`), and `craft --explain-drops` prints the exact location of every inserted drop.
 
 ## 5.5 Exercises
 
-1. In `own_and_unbox.sc`, try returning `b.len as i32` after `const raw = unbox(b);`. Which error code does the borrow checker emit?
+1. In `own_and_unbox.craft`, try returning `b.len as i32` after `const raw = unbox(b);`. Which error code does the borrow checker emit?
 2. Write a function `first_mut(a: lifetime, xs: slice_mut(a, i32)) -> Option(mut(a, i32))` that returns `None` for an empty slice and `Some(^xs[0])` otherwise.
-3. In `disjoint_borrows.sc`, move `swap(^p.a, ^p.b);` **before** `add_to(mb, ra);`. Explain why the borrow checker rejects it with **E001**.
+3. In `disjoint_borrows.craft`, move `swap(^p.a, ^p.b);` **before** `add_to(mb, ra);`. Explain why the borrow checker rejects it with **E001**.
 4. Why is `mut(a, T)` invariant in `T`? Construct a 5-line counterexample that would create a dangling pointer if `mut(a, ref(b, i32))` were covariant in `b`.
 
 ---

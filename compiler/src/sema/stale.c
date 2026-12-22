@@ -103,7 +103,7 @@ static char *iface_path(const Module *m, const SciImport *im) {
     p = fs_join(dir, rel);
     free(dir);
     n = strlen(p);
-    if (n >= 3 && strcmp(p + n - 3, ".sc") == 0) {
+    if (n >= 6 && strcmp(p + n - 6, ".craft") == 0) {
         char *q = xmalloc(n + 2);
 
         memcpy(q, p, n);
@@ -171,7 +171,7 @@ static bool source_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) 
     return false;
 }
 
-/* Exported ABI hash of an imported `.sci` file; false when unreadable. */
+/* Exported ABI hash of an imported `.crafti` file; false when unreadable. */
 static bool hash_iface_file(const char *path, char out[65]) {
     size_t n = 0;
     char *buf;
@@ -444,12 +444,12 @@ static bool cincs_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) {
             why_set(s, w, SW_CINC, "cinclude");
             return true;
         }
-        /* A header outside every SafeC search root is one only the C compiler
+        /* A header outside every Craft search root is one only the C compiler
          * resolves (`cinc_rec` writes it as root `cc`).  This compiler never
          * opens it, so there is no hash to re-check; its identity reaches the
          * interface through the configuration hash's `cc` key, and the
          * declarations the include contributes come from the prelude table,
-         * not from the header.  Requiring a SafeC-path hit here made every
+         * not from the header.  Requiring a Craft-path hit here made every
          * unit with a system `cinclude` stale for ever. */
         if (r->root_kind < 0)
             continue;

@@ -1,0 +1,5 @@
+// source: refs/zig/test/errors/redundant_inline
+// tags: portable zig
+// skip: redundant inline keyword in comptime scope is a Zig compile-time error with no Craft runtime behaviour to translate
+fn entry() -> void {
+}

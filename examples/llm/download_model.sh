@@ -1,6 +1,6 @@
 #!/bin/sh
 # Download the GPT-2 124M checkpoint, tokenizer, and debug state used by
-# examples/llm/llm.sc and examples/llm/llm_cuda.sc.
+# examples/llm/llm.craft and examples/llm/llm_cuda.craft.
 #
 # Usage: sh examples/llm/download_model.sh [target-dir]
 # Default target: refs/llm.c/model

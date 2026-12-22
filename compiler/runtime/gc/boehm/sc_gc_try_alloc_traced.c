@@ -1,6 +1,6 @@
 #define GC_THREADS
 #include <gc/gc.h>
-#include "safec_gc.h"
+#include "craft_gc.h"
 
 void *sc_gc_try_alloc_traced(size_t n) {
     sc_gc_init();

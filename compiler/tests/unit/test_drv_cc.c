@@ -33,7 +33,7 @@ static bool mkcc(char *path, size_t n, int flt) {
 
     if (!tmp || !*tmp)
         tmp = "/tmp";
-    snprintf(path, n, "%s/safec-ccfake-XXXXXX", tmp);
+    snprintf(path, n, "%s/craft-ccfake-XXXXXX", tmp);
     fd = mkstemp(path);
     if (fd < 0)
         return false;
@@ -64,7 +64,7 @@ static bool mkcc_fail(char *path, size_t n) {
 
     if (!tmp || !*tmp)
         tmp = "/tmp";
-    snprintf(path, n, "%s/safec-ccfail-XXXXXX", tmp);
+    snprintf(path, n, "%s/craft-ccfail-XXXXXX", tmp);
     fd = mkstemp(path);
     if (fd < 0)
         return false;
@@ -250,7 +250,7 @@ static const char *const bad[] = {
     "-ffast-math", "-Ofast", "-funsafe-math-optimizations",
     "-ffinite-math-only", "-fassociative-math", "/fp:fast"
 };
-static const char *const labels[] = { "--cc-flag", "SAFEC_CFLAGS", "target cflags" };
+static const char *const labels[] = { "--cc-flag", "CRAFT_CFLAGS", "target cflags" };
 
 static void refused_checks(SrcMap *m) {
     for (size_t src = 0; src < 3; src++) {
@@ -266,7 +266,7 @@ static void refused_checks(SrcMap *m) {
                 o.cc_flags = (const char **)&bad[i];
                 o.ncc_flags = 1;
             } else if (src == 1) {
-                setenv("SAFEC_CFLAGS", bad[i], 1);
+                setenv("CRAFT_CFLAGS", bad[i], 1);
             } else {
                 t.cflags = (char **)&bad[i];
                 t.ncflags = 1;
@@ -283,7 +283,7 @@ static void refused_checks(SrcMap *m) {
             free(s);
 
             if (src == 1)
-                unsetenv("SAFEC_CFLAGS");
+                unsetenv("CRAFT_CFLAGS");
             diags_free(d);
         }
     }
@@ -300,7 +300,7 @@ static void refused_checks(SrcMap *m) {
 
         o.cc_flags = cf;
         o.ncc_flags = 1;
-        setenv("SAFEC_CFLAGS", "-g -Wall", 1);
+        setenv("CRAFT_CFLAGS", "-g -Wall", 1);
         t.cflags = (char **)tf;
         t.ncflags = 1;
 
@@ -315,7 +315,7 @@ static void refused_checks(SrcMap *m) {
         for (size_t i = 0; i < n; i++)
             free(v[i]);
         free(v);
-        unsetenv("SAFEC_CFLAGS");
+        unsetenv("CRAFT_CFLAGS");
         CHECK_EQ_INT(diags_count(d, SEV_ERROR), 0);
         diags_free(d);
     }
@@ -324,7 +324,7 @@ static void refused_checks(SrcMap *m) {
 static void run_checks(void) {
     char *a1[] = { "sh", "-c", "exit 3", NULL };
     char *a2[] = { "sh", "-c", "kill -TERM $$", NULL };
-    char *a3[] = { "safec-no-such-cc-xyz", NULL };
+    char *a3[] = { "craft-no-such-cc-xyz", NULL };
     CcRun r = {0};
 
     CHECK_EQ_INT(cc_run(a1, &r), 3);
@@ -349,7 +349,7 @@ static void run_checks(void) {
 int main(void) {
     SrcMap *m = srcmap_new();
 
-    srcmap_add(m, "drv.sc", "", 0);
+    srcmap_add(m, "drv.craft", "", 0);
     probe_checks(m);
     fp_checks(m);
     refused_checks(m);

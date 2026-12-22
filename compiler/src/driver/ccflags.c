@@ -105,7 +105,7 @@ static bool add_env(char ***v, size_t *n, size_t *cap, const char *env, Diags *d
         tok = xmalloc(len + 1);
         memcpy(tok, start, len);
         tok[len] = 0;
-        ok = add_one(v, n, cap, tok, "SAFEC_CFLAGS", d);
+        ok = add_one(v, n, cap, tok, "CRAFT_CFLAGS", d);
         free(tok);
         if (!ok)
             return false;
@@ -122,7 +122,7 @@ bool cc_options(const TargetCfg *c, const Options *o, char ***argv, size_t *n, D
     *n = 0;
 
     /* A release build defaults to -O2.  It is prepended so an explicit
-       --cc-flag / SAFEC_CFLAGS / target cflags -O... still wins (the C
+       --cc-flag / CRAFT_CFLAGS / target cflags -O... still wins (the C
        compilers use the last -O option).  Strict FP flags are added by the
        caller and remain in force. */
     if (o && o->release)
@@ -130,7 +130,7 @@ bool cc_options(const TargetCfg *c, const Options *o, char ***argv, size_t *n, D
     if (o && o->ncc_flags &&
         !add_src(&v, &nv, &cap, o->cc_flags, o->ncc_flags, "--cc-flag", d))
         goto bad;
-    env = getenv("SAFEC_CFLAGS");
+    env = getenv("CRAFT_CFLAGS");
     if (env && *env && !add_env(&v, &nv, &cap, env, d))
         goto bad;
     if (c && c->ncflags &&

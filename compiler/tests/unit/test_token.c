@@ -21,7 +21,7 @@ static void env_open(Env *e) {
 }
 
 static CtVal *mk(Env *e, const char *src, ParseCat cat, bool parse) {
-    FileId f = srcmap_add(e->s->map, "t.sc", src, strlen(src));
+    FileId f = srcmap_add(e->s->map, "t.craft", src, strlen(src));
     unsigned nerr = 0;
     TokVec tv = lex_file(e->s->ast, f, &nerr);
     TokSlice ts = { tv.v, tv.n - (tv.n > 0 ? 1u : 0u) };
@@ -164,7 +164,7 @@ int main(void) {
 
     /* A run whose space flags were lost still separates two identifiers. */
     {
-        FileId f = srcmap_add(e.s->map, "t.sc", "a b", 3);
+        FileId f = srcmap_add(e.s->map, "t.craft", "a b", 3);
         unsigned nerr = 0;
         TokVec tv = lex_file(e.s->ast, f, &nerr);
         Token *mutable_toks = (Token *)tv.v;
@@ -193,7 +193,7 @@ int main(void) {
         };
 
         for (size_t i = 0; i < sizeof qc / sizeof qc[0]; i++) {
-            FileId f = srcmap_add(e.s->map, "t.sc", qc[i].src, strlen(qc[i].src));
+            FileId f = srcmap_add(e.s->map, "t.craft", qc[i].src, strlen(qc[i].src));
             unsigned nerr = 0;
             TokVec tv = lex_file(e.s->ast, f, &nerr);
             ParseOpts po;
@@ -211,7 +211,7 @@ int main(void) {
         }
     }
     {
-        FileId f = srcmap_add(e.s->map, "t.sc", "quote { f(1, 2) + g }", 22);
+        FileId f = srcmap_add(e.s->map, "t.craft", "quote { f(1, 2) + g }", 22);
         unsigned nerr = 0;
         TokVec tv = lex_file(e.s->ast, f, &nerr);
         ParseOpts po;
@@ -252,8 +252,8 @@ int main(void) {
         };
 
         for (size_t i = 0; i < sizeof glue / sizeof glue[0]; i++) {
-            FileId fa = srcmap_add(e.s->map, "a.sc", glue[i].a, strlen(glue[i].a));
-            FileId fb = srcmap_add(e.s->map, "b.sc", glue[i].b, strlen(glue[i].b));
+            FileId fa = srcmap_add(e.s->map, "a.craft", glue[i].a, strlen(glue[i].a));
+            FileId fb = srcmap_add(e.s->map, "b.craft", glue[i].b, strlen(glue[i].b));
             unsigned ea = 0, eb = 0;
             TokVec ta = lex_file(e.s->ast, fa, &ea);
             TokVec tb = lex_file(e.s->ast, fb, &eb);

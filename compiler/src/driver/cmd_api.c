@@ -14,7 +14,7 @@
 #include "sema/resolve.h"
 #include "sema/sema.h"
 
-/* `safec api FILE.sc` (spec/proposals/safec-api-cli.md):
+/* `craft api FILE.craft` (spec/proposals/craft-api-cli.md):
  * Inspect public unit signatures, types, functions, methods, requirements,
  * and laws in human-readable or `--json` format. */
 
@@ -46,7 +46,7 @@ int cmd_api(Session *s) {
     bool first = true;
 
     if (o->nfiles == 0) {
-        fprintf(stderr, "safec: error: api requires at least one input file\n");
+        fprintf(stderr, "craft: error: api requires at least one input file\n");
         return 2;
     }
     (void)paths_find(o->argv0, &paths);
@@ -75,7 +75,7 @@ int cmd_api(Session *s) {
     u = sema_load_main(sema, o->files[0]);
     if (!u) {
         diags_print(sema->diags, o->json ? stdout : stderr, o->json);
-        fprintf(stderr, "safec: error: cannot read %s\n", o->files[0]);
+        fprintf(stderr, "craft: error: cannot read %s\n", o->files[0]);
         sema_free(sema);
         paths_free(&paths);
         target_free(&tcfg);

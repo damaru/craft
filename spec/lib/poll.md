@@ -3,7 +3,7 @@
 Tier: 2 (binding-backed: `sc_poll_wait`, `spec/bindings.md` §3.8). Importing the
 module is never E214; using a binding-backed operation requires the OS binding
 (`HAS_NET`/hosted), like the other `sc_*` families.
-Depends on: none at the SafeC level (the module deliberately keeps its error
+Depends on: none at the Craft level (the module deliberately keeps its error
 type local so it can be imported by freestanding code for the flat `wait`).
 Replaces: `poll(2)`/`WSAPoll`/`epoll`/`kqueue` loops in user code.
 
@@ -31,7 +31,7 @@ can be allocated). The flat `wait` surface returns the negative status directly.
 ## Import
 
 ```
-use poll = include(std/poll.sc);
+use poll = include(std/poll.craft);
 ```
 
 Qualified: `poll.Poller`, `poll.PollEvent`, `poll.PollFd`, `poll.Interest`,
@@ -49,7 +49,7 @@ pub struct Poller { ... }  // owns up to 256 registrations
 ```
 
 Constants: `POLL_IN = 1`, `POLL_OUT = 2`, `POLL_ERR = 4`, `POLL_HUP = 8`
-(the same bit values as `safec_poll.h`), and the `Interest` values `READABLE`,
+(the same bit values as `craft_poll.h`), and the `Interest` values `READABLE`,
 `WRITABLE`, `READ_WRITE`.
 
 `PollFd.handle` is the OS descriptor (`intptr_t`), `events` is a mask of
@@ -105,8 +105,8 @@ and the count is bounded by the local array's length.
 ## C lowering and platform
 
 `sc_poll_wait(sc_poll_fd *fds, size_t nfds, uint64_t timeout_ms)` is declared
-in `runtime/include/safec_poll.h` and implemented natively in
-`runtime/safec_poll.c` over POSIX `poll(2)` (or an equivalent platform wait).
+in `runtime/include/craft_poll.h` and implemented natively in
+`runtime/craft_poll.c` over POSIX `poll(2)` (or an equivalent platform wait).
 `SC_POLL_*` bits match `POLL_*`. `timeout_ms == UINT64_MAX` maps to an infinite
 wait; otherwise the value is clamped to `INT_MAX`. `nfds == 0` is a portable
 sleep. On the POSIX archive the call goes through the task wake object
@@ -116,7 +116,7 @@ sleep. On the POSIX archive the call goes through the task wake object
 ## Example
 
 ```
-use poll = include(std/poll.sc);
+use poll = include(std/poll.craft);
 
 fn wait_stdin() -> Result(usize, poll.PollErr) {
     var p = poll.Poller.new()?;

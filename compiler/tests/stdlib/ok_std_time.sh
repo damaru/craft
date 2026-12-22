@@ -3,10 +3,10 @@
 # RFC-3339 parsing, and the Instant/SystemTime/cpu_time bindings.
 set -u
 . "$(dirname "$0")/lib.sh"
-FIX="$(dirname "$0")/fixtures/ok_std_time.sc"
+FIX="$(dirname "$0")/fixtures/ok_std_time.craft"
 SCRATCH=$(sc_scratch ok_std_time)
 sc_trap_rm "$SCRATCH"
-out=$("$(sc_safec)" build --sci-dir "$SCRATCH/sci" --out-dir "$SCRATCH/build" "$FIX" -o "$SCRATCH/prog" 2>&1)
+out=$("$(sc_craft)" build --sci-dir "$SCRATCH/sci" --out-dir "$SCRATCH/build" "$FIX" -o "$SCRATCH/prog" 2>&1)
 rc=$?
 if [ "$rc" -ne 0 ]; then
     printf 'FAIL ok_std_time: build failed:\n%s\n' "$out" >&2

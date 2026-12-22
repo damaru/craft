@@ -1,4 +1,4 @@
-# libsafec build (M6r1): archives under $(B)/rt from explicit source lists.
+# libcraft build (M6r1): archives under $(B)/rt from explicit source lists.
 # Archive names follow the binding contract: libsc_<family>.a for families
 # without a binding, libsc_<family>_<binding>.a for a bound family.  Every
 # archive lists its own sources; there is no implicit common/ fold.  M8 and
@@ -58,8 +58,8 @@ RT_TRAP_SRC := $(wildcard runtime/trap/*.c)
 RT_PLATFORM_SRC := $(wildcard runtime/platform/*.c)
 RT_MEM_SRC := $(wildcard runtime/mem/*.c)
 RT_THREAD_SINGLE_SRC := $(wildcard runtime/thread/single/*.c)
-RT_OS_POSIX_SRC := $(wildcard runtime/os/posix/*.c) runtime/safec_poll.c
-RT_OS_STDC_SRC := $(wildcard runtime/os/stdc/*.c) runtime/safec_poll.c
+RT_OS_POSIX_SRC := $(wildcard runtime/os/posix/*.c) runtime/craft_poll.c
+RT_OS_STDC_SRC := $(wildcard runtime/os/stdc/*.c) runtime/craft_poll.c
 
 $(call sc_rt_archive,trap,$(RT_TRAP_SRC),)
 $(call sc_rt_archive,platform,$(RT_PLATFORM_SRC),)
@@ -204,12 +204,12 @@ test-rt-os: $(RT_OS_BINS)
 
 .PHONY: test-rt-core test-rt-os rt-archives
 
-# ---- Native slice runtime (transitional monolithic libsafec.a) ----
-# The native driver and tests still link build/libsafec.a from runtime/*.c.
+# ---- Native slice runtime (transitional monolithic libcraft.a) ----
+# The native driver and tests still link build/libcraft.a from runtime/*.c.
 
-LIBSC := $(B)/libsafec.a
-RT_NATIVE_SRC := runtime/safec_bounds.c runtime/safec_platform.c \
-                 runtime/safec_poll.c runtime/safec_rt.c runtime/safec_str.c
+LIBSC := $(B)/libcraft.a
+RT_NATIVE_SRC := runtime/craft_bounds.c runtime/craft_platform.c \
+                 runtime/craft_poll.c runtime/craft_rt.c runtime/craft_str.c
 RT_NATIVE_MATH_SRC := $(sort $(wildcard runtime/math/core/*.c) \
                               $(wildcard runtime/math/exact/*.c))
 RT_NATIVE_OBJ := $(patsubst runtime/%.c,$(B)/rt-native/%.o,$(RT_NATIVE_SRC)) \
@@ -230,9 +230,9 @@ $(LIBSC): $(RT_NATIVE_OBJ)
 	@rm -f $@
 	$(AR) rcs $@ $^
 
-libsafec: $(LIBSC)
+libcraft: $(LIBSC)
 
-build: all libsafec
+build: all libcraft
 
 $(B)/unit/test_rt: tests/unit/test_rt.c tests/unit/harness.h $(LIBSC)
 	@mkdir -p $(@D)
@@ -247,6 +247,6 @@ hdrcheck-runtime:
 	  $(CC) $(CFLAGS) -MMD -MF $(B)/hdrcheck-rt.d -Iruntime -fsyntax-only $(B)/hdrcheck-rt.c; \
 	done
 
-.PHONY: libsafec build hdrcheck-runtime
+.PHONY: libcraft build hdrcheck-runtime
 
 -include $(RT_NATIVE_OBJ:.o=.d)

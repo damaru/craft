@@ -1,7 +1,7 @@
-# Dynamic SafeC demo
+# Dynamic Craft demo
 
-`main.sc` is a small order-processing program written as a **dynamic file**
-(`pragma(dynamic);`). It uses SafeC's dynamic layer, not `unsafe` or a C host
+`main.craft` is a small order-processing program written as a **dynamic file**
+(`pragma(dynamic);`). It uses Craft's dynamic layer, not `unsafe` or a C host
 embedding layer.
 
 What it demonstrates:

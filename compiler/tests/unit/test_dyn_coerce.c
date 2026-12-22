@@ -38,7 +38,7 @@ static void world_open(World *w) {
     const Type *ref_t[1], *refs[2];
 
     fx_new(f);
-    w->u = fx_unit(f, "user.sc");
+    w->u = fx_unit(f, "user.craft");
     i32 = fx_prim(f, P_I32);
     b = fx_prim(f, P_BOOL);
     w->pt = fx_adt(f, "Point", w->u, 0);

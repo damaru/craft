@@ -20,7 +20,7 @@ static void reborrow_table(void) {
     uint32_t i;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
+    u = fx_unit(&fx, "user.craft");
     r = fx_req(&fx, "Shape", u, 1, (ReqId)0);
     reqd = ((const Req *)req_get(fx.g, r))->def;
     pt = fx_adt(&fx, "Point", u, 0);

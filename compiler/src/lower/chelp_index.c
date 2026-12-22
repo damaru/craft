@@ -74,7 +74,7 @@ const char *chelp_index(Cw *w, IntKind idx) {
     if (!cw_once(w, fn))
         return fn;
 
-    cw_include(w, "safec_trap.h", true);
+    cw_include(w, "craft_trap.h", true);
     cw_printf(w, CW_HELPERS,
               "static inline size_t %s(%s i, size_t n, const char *file, unsigned line, unsigned col)\n"
               "{\n",
@@ -117,7 +117,7 @@ const char *chelp_vec_index(Cw *w, IntKind idx) {
     if (!cw_once(w, fn))
         return fn;
 
-    cw_include(w, "safec_trap.h", true);
+    cw_include(w, "craft_trap.h", true);
     cw_printf(w, CW_HELPERS,
               "static inline size_t %s(%s i, size_t n, size_t k, const char *file, unsigned line, unsigned col)\n"
               "{\n",

@@ -1,6 +1,6 @@
 # Target files
 
-A target file describes the machine a program is built for. `safec --target`
+A target file describes the machine a program is built for. `craft --target`
 takes either a preset name (`linux-x86_64`, `linux-aarch64`, `arm32-none`,
 resolved under the toolchain's `targets/` directory) or a path containing `/`.
 The host is used when no target is named.
@@ -25,7 +25,7 @@ drift apart.
 | `gc_binding`, `thread_binding`, `os_binding`, `math` | text | a built-in name (`none`, `posix`, `stdc`, `single`) or a path containing `/` naming the binding header |
 | `c_setjmp`, `c_stdio`, `c_stdlib`, `c_time`, `c_mem` | bool | C99 facilities the target guarantees |
 | `entropy`, `poll_interval_ms` | int, uint | entropy source and polling interval (0 is rejected for the interval) |
-| `cflags` | list | extra C compiler flags, appended after `--cc-flag` and `SAFEC_CFLAGS` |
+| `cflags` | list | extra C compiler flags, appended after `--cc-flag` and `CRAFT_CFLAGS` |
 | `link` | list | foreign objects and libraries for the link |
 | `simd` | text | `portable` (default) or `vector_size` (Q202) |
 | `features` | list | target features the target guarantees (Q202) |

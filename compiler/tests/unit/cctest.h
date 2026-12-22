@@ -114,7 +114,7 @@ static inline bool cct_slot(char *dst, const char *tag) {
     for (unsigned k = 0; k < 1000; k++) {
         FILE *f;
 
-        snprintf(dst, CCT_PATH_MAX, "%s/safec-cctest-%u-%u-%u-%s", tmp, pid, base, k, tag);
+        snprintf(dst, CCT_PATH_MAX, "%s/craft-cctest-%u-%u-%u-%s", tmp, pid, base, k, tag);
         f = fopen(dst, "wx");
         if (f) {
             fclose(f);

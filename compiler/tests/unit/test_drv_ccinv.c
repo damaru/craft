@@ -22,7 +22,7 @@
 static SrcMap *test_map(void) {
     SrcMap *m = srcmap_new();
 
-    srcmap_add(m, "test.sc", "", 0);
+    srcmap_add(m, "test.craft", "", 0);
     return m;
 }
 
@@ -95,7 +95,7 @@ static void compile_basic(void) {
     cc = mkcc(CC_GCC, "/usr/bin/gcc", "gcc");
     m = test_map();
     d = diags_new(m);
-    setenv("SAFEC_CFLAGS", "-g -DFOO=1", 1);
+    setenv("CRAFT_CFLAGS", "-g -DFOO=1", 1);
     memset(&inv, 0, sizeof inv);
     CHECK(cc_inv_compile(&o, &cfg, &cc, &p, "/src/main.c", "/out/main.o",
                          FPM_STRICT, &inv, d));
@@ -104,7 +104,7 @@ static void compile_basic(void) {
     cc_inv_free(&inv);
     CHECK(inv.argv == NULL);
     CHECK_EQ_INT(inv.argc, 0);
-    unsetenv("SAFEC_CFLAGS");
+    unsetenv("CRAFT_CFLAGS");
     target_free(&cfg);
     diags_free(d);
     srcmap_free(m);
@@ -216,7 +216,7 @@ static void relaxed_modes(void) {
     tcfg_host(&cfg);
     m = test_map();
     d = diags_new(m);
-    unsetenv("SAFEC_CFLAGS");
+    unsetenv("CRAFT_CFLAGS");
     unsetenv("CC");
 
     cc = mkcc(CC_GCC, "gcc", "gcc");
@@ -296,7 +296,7 @@ static void relaxed_modes(void) {
 }
 
 static void binding_includes(void) {
-    char root[] = "/tmp/safec-ccinv-XXXXXX";
+    char root[] = "/tmp/craft-ccinv-XXXXXX";
     char gcfile[2048], gcdir[1024], thr[1024], osd[1024], mathd[1024], rti[1024];
     Options o;
     TargetCfg cfg;
@@ -311,7 +311,7 @@ static void binding_includes(void) {
     CHECK(mkdtemp(root) != NULL);
     snprintf(rti, sizeof rti, "%s/rt-inc", root);
     snprintf(gcdir, sizeof gcdir, "%s/custom", root);
-    snprintf(gcfile, sizeof gcfile, "%s/safec_gc_conf.h", gcdir);
+    snprintf(gcfile, sizeof gcfile, "%s/craft_gc_conf.h", gcdir);
     snprintf(thr, sizeof thr, "%s/runtime/thread/single", root);
     snprintf(osd, sizeof osd, "%s/runtime/os/posix", root);
     snprintf(mathd, sizeof mathd, "%s/runtime/math/stdc", root);
@@ -407,7 +407,7 @@ static void link_checks(void) {
     cc = mkcc(CC_CLANG, "clang", "clang");
     m = test_map();
     d = diags_new(m);
-    unsetenv("SAFEC_CFLAGS");
+    unsetenv("CRAFT_CFLAGS");
     unsetenv("CC");
     memset(&inv, 0, sizeof inv);
     CHECK(cc_inv_link(&o, &cfg, &cc, NULL, inputs, 3, "prog", &inv, d));
@@ -483,7 +483,7 @@ static void refusals_and_args(void) {
     cc = mkcc(CC_GCC, "gcc", "gcc");
     m = test_map();
     d = diags_new(m);
-    unsetenv("SAFEC_CFLAGS");
+    unsetenv("CRAFT_CFLAGS");
     unsetenv("CC");
 
     /* Refused --cc-flag via cc_inv_compile is E409 and writes no command. */
@@ -525,7 +525,7 @@ static void refusals_and_args(void) {
 
 int main(void) {
     char *old_cc = getenv("CC") ? strdup(getenv("CC")) : NULL;
-    char *old_cf = getenv("SAFEC_CFLAGS") ? strdup(getenv("SAFEC_CFLAGS")) : NULL;
+    char *old_cf = getenv("CRAFT_CFLAGS") ? strdup(getenv("CRAFT_CFLAGS")) : NULL;
 
     compile_basic();
     program_and_family();
@@ -540,10 +540,10 @@ int main(void) {
         unsetenv("CC");
     }
     if (old_cf) {
-        setenv("SAFEC_CFLAGS", old_cf, 1);
+        setenv("CRAFT_CFLAGS", old_cf, 1);
         free(old_cf);
     } else {
-        unsetenv("SAFEC_CFLAGS");
+        unsetenv("CRAFT_CFLAGS");
     }
     TEST_MAIN_END()
 }

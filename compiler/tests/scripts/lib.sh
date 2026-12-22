@@ -2,8 +2,8 @@
 #
 #	SCRATCH=$(sc_scratch "name")   fresh temp directory
 #	sc_trap_rm "$SCRATCH"          remove it on exit and on signals
-#	sc_safec                       path to the safec binary under test
-#	sc_need_safec                  exit 2 now if that binary is missing
+#	sc_craft                       path to the craft binary under test
+#	sc_need_craft                  exit 2 now if that binary is missing
 #	sc_cmd SECS CMD...             run CMD under timeout(1), rc 124 on hang
 #
 # `sc_scratch` cannot install the cleanup trap itself: it runs inside the
@@ -13,12 +13,12 @@
 set -u
 
 SC_ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-SC_SAFEC=${SAFEC:-$SC_ROOT/build/safec}
+SC_CRAFT=${CRAFT:-$SC_ROOT/build/craft}
 
-sc_safec() { printf '%s\n' "$SC_SAFEC"; }
+sc_craft() { printf '%s\n' "$SC_CRAFT"; }
 
 sc_scratch() {
-    mktemp -d "${TMPDIR:-/tmp}/safec-$1.XXXXXX" || exit 2
+    mktemp -d "${TMPDIR:-/tmp}/craft-$1.XXXXXX" || exit 2
 }
 
 sc_trap_rm() {
@@ -31,10 +31,10 @@ sc_trap_rm() {
 # script); this one bounds a single command so the failure names it.
 SC_TIMEOUT=${SC_TIMEOUT:-60}
 
-sc_need_safec() {
-    if [ ! -x "$SC_SAFEC" ]; then
-        printf 'FAIL: no safec binary at %s (run: make -C compiler)\n' \
-            "$SC_SAFEC" >&2
+sc_need_craft() {
+    if [ ! -x "$SC_CRAFT" ]; then
+        printf 'FAIL: no craft binary at %s (run: make -C compiler)\n' \
+            "$SC_CRAFT" >&2
         exit 2
     fi
 }
@@ -42,7 +42,7 @@ sc_need_safec() {
 # The cinclude tool is built beside the compiler under test (mk/m2.mk), so a
 # script that drives it works in whichever build configuration runs the suite.
 sc_cinctool() {
-    printf '%s/tools/cinctool\n' "$(dirname "$SC_SAFEC")"
+    printf '%s/tools/cinctool\n' "$(dirname "$SC_CRAFT")"
 }
 
 sc_need_cinctool() {
@@ -64,7 +64,7 @@ sc_cinc_case() { # sc_cinc_case MARKER PREFIX ARGS...
     _cc_m=$1
     _cc_p=$2
     shift 2
-    _cc_tmp=$(mktemp -d "${TMPDIR:-/tmp}/safec-cinc-case.XXXXXX") || exit 2
+    _cc_tmp=$(mktemp -d "${TMPDIR:-/tmp}/craft-cinc-case.XXXXXX") || exit 2
     _cc_rc=0
     sc_cmd "$SC_TIMEOUT" "$(sc_cinctool)" "$@" \
         >"$_cc_tmp/out" 2>"$_cc_tmp/err" || _cc_rc=$?

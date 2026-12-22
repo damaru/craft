@@ -26,10 +26,10 @@ enum {
     E_107 = 107,   /* Assignment used as an expression, or chained assignment */
     E_108 = 108,   /* Different bitwise operators mixed without parentheses */
     E_109 = 109,   /* `switch` used; the diagnostic names `match` */
-    E_110 = 110,   /* C preprocessor directive (`#include`, `#define`, `#if`, ...) in SafeC source; the diagnostic names the SafeC form */
+    E_110 = 110,   /* C preprocessor directive (`#include`, `#define`, `#if`, ...) in Craft source; the diagnostic names the Craft form */
     E_111 = 111,   /* One-element tuple or empty tuple `()` */
     E_112 = 112,   /* A surface head outside its declaration position or with the wrong result domain: `comptime` not before `fn`, `macro` not at item start, `macro ... -> prop` (use `theorem`), `theorem` with a non-proposition result, or `@` outside the deprecated `fn @` alias */
-    E_113 = 113,   /* Reserved word used as an identifier, or a word from another language (`let`, `impl`, `trait`, `case`, `do`) used as one; the diagnostic names the SafeC form */
+    E_113 = 113,   /* Reserved word used as an identifier, or a word from another language (`let`, `impl`, `trait`, `case`, `do`) used as one; the diagnostic names the Craft form */
     E_114 = 114,   /* Any other syntax error: the input does not match grammar.md */
     E_115 = 115,   /* Unterminated raw string literal: no closing `"` followed by the same number of `#` before the end of the file */
     E_116 = 116,   /* Intrinsic declaration (an `fn` or `comptime fn` with `;` in place of a body, a body-less `macro` naming this rule and the canonical form, a `struct` with `;` in place of its field list (Q157), or a `const` without an initializer) outside a compiler-provided unit */

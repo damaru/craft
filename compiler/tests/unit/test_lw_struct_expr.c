@@ -32,7 +32,7 @@ static HirUnit *load(Sema *s) {
         "    l.x = 5;\n"
         "    return l.x;\n"
         "}\n";
-    FileId f = srcmap_add(s->map, "se.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "se.craft", src, strlen(src));
     ParseOpts po;
     HirUnit *u = arena_alloc(s->arena, sizeof *u);
 
@@ -169,8 +169,8 @@ int main(void) {
     tcfg_host(&tcfg);
     layout_model_from(&tcfg, &m);
 
-    w = cw_new(a, NULL, "se.sc", false);
-    ctype_bind(w, tctx, "se.sc");
+    w = cw_new(a, NULL, "se.craft", false);
+    ctype_bind(w, tctx, "se.craft");
     cw_set_model(w, &m);
     memset(&cx, 0, sizeof cx);
     cx.arena = a;

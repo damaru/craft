@@ -60,11 +60,11 @@ int proof_hook_run(Session *s, Sema *sema, const HirUnit *u, const TargetCfg *tc
         char tmp_core[128];
         const char *cpath = popts.core_path;
         if (!cpath) {
-            snprintf(tmp_core, sizeof tmp_core, "/tmp/safec_m7_%lu.core", (unsigned long)getpid());
+            snprintf(tmp_core, sizeof tmp_core, "/tmp/craft_m7_%lu.core", (unsigned long)getpid());
             cpath = tmp_core;
         }
         if (core_file_write(&pcx, res, cpath) != 0) {
-            fprintf(stderr, "safec: error: cannot write core file %s\n", cpath);
+            fprintf(stderr, "craft: error: cannot write core file %s\n", cpath);
             rc = 2;
         } else if (popts.judge) {
             char jbin[512];

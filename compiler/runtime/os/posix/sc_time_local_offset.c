@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <time.h>
 
-#include "safec_os.h"
+#include "craft_os.h"
 
 int sc_time_local_offset(int64_t unix_secs, int *offset_min)
 {

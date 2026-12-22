@@ -16,7 +16,7 @@
    rewrite keeps a section this compiler does not own. */
 
 static char *write_unit(Sema *s, HirUnit *u, const Sci *prev) {
-    char path[] = "/tmp/safec-sci-write-XXXXXX";
+    char path[] = "/tmp/craft-sci-write-XXXXXX";
     int fd = mkstemp(path);
     FILE *f;
     char *text;
@@ -53,7 +53,7 @@ static void test_embeds_and_cincs_are_written(void) {
     {
         const char *src = "const A: i32 = 1;\n";
 
-        u.file = srcmap_add(s->map, "main.sc", src, strlen(src));
+        u.file = srcmap_add(s->map, "main.craft", src, strlen(src));
     }
     u.embeds = arena_alloc(s->arena, 2 * sizeof *u.embeds);
     memset(u.embeds, 0, 2 * sizeof *u.embeds);
@@ -155,7 +155,7 @@ static void test_rewrite_keeps_foreign_sections(void) {
     {
         const char *src = "const A: i32 = 1;\n";
 
-        u.file = srcmap_add(s->map, "main.sc", src, strlen(src));
+        u.file = srcmap_add(s->map, "main.craft", src, strlen(src));
     }
     doc = sexp_doc_new();
     CHECK(sexp_read(doc, d, srcmap_add(map, "<test>", iface, strlen(iface)), iface, strlen(iface)) != NULL);

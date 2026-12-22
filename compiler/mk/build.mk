@@ -3,7 +3,7 @@
 
 TEST_TARGETS += test-build
 
-test-build: $(B)/safec libsafec rt-archives
+test-build: $(B)/craft libcraft rt-archives
 	@sh tests/build/run.sh
 
 .PHONY: test-build

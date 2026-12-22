@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Guidance for AI coding agents working in the SafeC repository.
+Guidance for AI coding agents working in the Craft repository.
 
 ## Project Overview
 
-SafeC is a systems programming language based on C that compiles to C99. It replaces unsafe, implicit, or inconsistent parts of C with explicit types, ownership/borrowing, generics and requirements, laws/proofs, and compile-time functions/macros (no C preprocessor).
+Craft is a systems programming language based on C that compiles to C99. It replaces unsafe, implicit, or inconsistent parts of C with explicit types, ownership/borrowing, generics and requirements, laws/proofs, and compile-time functions/macros (no C preprocessor).
 
 - **Normative specification**: `spec/` (`spec/language.md`, `spec/grammar.md`, `spec/rules.md`, `spec/borrow-checker.md`, `spec/generics.md`, `spec/modules-and-tooling.md`, etc.). Where code or older docs disagree with `spec/`, the spec takes precedence.
 - **Compiler**: `compiler/` — written in strict C11, actively developed across milestones (M0–M10). *(Note: the root `README.md` predates the compiler implementation.)*
@@ -15,16 +15,16 @@ SafeC is a systems programming language based on C that compiles to C99. It repl
 | Path | Purpose |
 |---|---|
 | `spec/` | Normative language specification, grammar, rules, borrow-checker, examples, proposals. |
-| `compiler/` | The `safec` C11 compiler, runtime (`libsafec.a`), prelude, stdlib, tools, and test suites. |
+| `compiler/` | The `craft` C11 compiler, runtime (`libcraft.a`), prelude, stdlib, tools, and test suites. |
 | `compiler/src/` | Compiler source trees: `base/`, `driver/`, `syntax/`, `ct/`, `sema/`, `lower/`. |
-| `compiler/runtime/` | Native runtime C sources built into `libsafec.a` (`safec_rt.c`, `safec_bounds.c`, `safec_str.c`). |
-| `compiler/prelude/` | Compiler-provided prelude `.sc` units (`ints.sc` and `laws.sc` are generated). |
-| `compiler/std/` | Standard library units (`meta.sc`, `target.sc`, ...). |
-| `compiler/tools/` | Helper tools and generators (`scparse.c`, `cinctool.c`, `gen_ints.sh`, `gen_laws.sh`, `check_prelude.sh`). |
+| `compiler/runtime/` | Native runtime C sources built into `libcraft.a` (`craft_rt.c`, `craft_bounds.c`, `craft_str.c`). |
+| `compiler/prelude/` | Compiler-provided prelude `.craft` units (`ints.craft` and `laws.craft` are generated). |
+| `compiler/std/` | Standard library units (`meta.craft`, `target.craft`, ...). |
+| `compiler/tools/` | Helper tools and generators (`craftparse.c`, `cinctool.c`, `gen_ints.sh`, `gen_laws.sh`, `check_prelude.sh`). |
 | `compiler/docs/` | Compiler architecture, testing contract, format specs, and `spec-issues.md`. |
-| `book/` | SafeC language book (mdBook), `llm-guide.md`, standalone `examples/`, and `verify.sh`. |
+| `book/` | Craft language book (mdBook), `llm-guide.md`, standalone `examples/`, and `verify.sh`. |
 | `docs/` | Compiler design docs (`docs/design/`) and milestone implementation plans (`docs/plans/`). |
-| `ext-tests/` | External C/Clang/GCC/Zig test suites ported to SafeC. |
+| `ext-tests/` | External C/Clang/GCC/Zig test suites ported to Craft. |
 | `experiments/` | Early prototypes (`prototype/`, `borrowck/`, `spike/`). Legacy reference only. |
 | `research-docs/` | Non-normative background notes and surveys. |
 | `refs/` | Upstream reference repos (Rust, Zig, c-testsuite) — do not modify. |
@@ -35,8 +35,8 @@ Run compiler commands from the repo root using `make -C compiler ...` (or from i
 
 ### Building
 ```sh
-make -C compiler              # Build libbase.a, libcomp.a, build/safec, and tools (scparse, cinctool)
-make -C compiler build        # Build everything above plus build/libsafec.a (needed for `safec build`)
+make -C compiler              # Build libbase.a, libcomp.a, build/craft, and tools (craftparse, cinctool)
+make -C compiler build        # Build everything above plus build/libcraft.a (needed for `craft build`)
 make -C compiler clean        # Remove compiler/build
 ```
 Default flags: `CC=cc`, `OPT=-O0`, `SAN='-fsanitize=address,undefined -fno-sanitize-recover=all'`, with `ASAN_OPTIONS=detect_leaks=1` and `UBSAN_OPTIONS=halt_on_error=1`.
@@ -94,33 +94,33 @@ See `compiler/docs/architecture.md` and `compiler/mk/README` for full details.
 
 ## Coding Standards & Invariants
 
-- **Strict C11 & Sanitizers**: All compiler code builds with `-std=c11 -Wall -Wextra -Wpedantic -Werror`. Fix all warnings, ASan leaks, and UBSan errors. (`libsafec.a` is compiled without sanitizer flags so generated user binaries don't require the sanitizer runtime.)
+- **Strict C11 & Sanitizers**: All compiler code builds with `-std=c11 -Wall -Wextra -Wpedantic -Werror`. Fix all warnings, ASan leaks, and UBSan errors. (`libcraft.a` is compiled without sanitizer flags so generated user binaries don't require the sanitizer runtime.)
 - **No `docs/plans` references in code or tests**: `compiler/ci.sh` greps `compiler/src/` and `compiler/tests/` for `docs/plans` and **fails CI** if any match exists. Reference spec sections (`spec/language.md §...`, `Qnnn`) or `compiler/docs/` instead.
-- **Determinism**: Diagnostics, `.sci` interfaces, and mangled names must be deterministic. Use `base/map.h` (insertion-ordered) rather than unordered hashing where iteration order affects output.
+- **Determinism**: Diagnostics, `.crafti` interfaces, and mangled names must be deterministic. Use `base/map.h` (insertion-ordered) rather than unordered hashing where iteration order affects output.
 - **Memory & overflow safety**: Use `base/arena.h` for AST/HIR/compiler-phase allocations, and `xmalloc`/`xcalloc`/`base_calloc_n`/`base_realloc_n`/`base_cap_grow` from `base/base.h` for checked heap allocations.
 - **Diagnostic channels & exit codes**: Human diagnostics go to `stderr`; `--json` emits NDJSON to `stdout`. Exit `0` (clean), `1` (error diagnostic or denied lint), `2` (usage or I/O failure).
-- **Generated prelude files**: `compiler/prelude/ints.sc` and `compiler/prelude/laws.sc` are generated and committed. Edit `compiler/tools/gen_ints.sh` or `compiler/tools/laws.tab` / `gen_laws.sh` and regenerate:
+- **Generated prelude files**: `compiler/prelude/ints.craft` and `compiler/prelude/laws.craft` are generated and committed. Edit `compiler/tools/gen_ints.sh` or `compiler/tools/laws.tab` / `gen_laws.sh` and regenerate:
   ```sh
-  sh compiler/tools/gen_ints.sh > compiler/prelude/ints.sc
-  sh compiler/tools/gen_laws.sh > compiler/prelude/laws.sc
+  sh compiler/tools/gen_ints.sh > compiler/prelude/ints.craft
+  sh compiler/tools/gen_laws.sh > compiler/prelude/laws.craft
   ```
-- **Book examples**: Code blocks in `book/*.md` referencing `book/examples/.../*.sc` must match the standalone `.sc` files verbatim and avoid retired syntax (`#include`, `fn @`, `switch (...)`). Run `bash book/verify.sh` after editing book chapters or examples.
+- **Book examples**: Code blocks in `book/*.md` referencing `book/examples/.../*.craft` must match the standalone `.craft` files verbatim and avoid retired syntax (`#include`, `fn @`, `switch (...)`). Run `bash book/verify.sh` after editing book chapters or examples.
 
 ## Conformance Test Conventions
 
 See `compiler/docs/testing.md` for the complete normative contract.
 
 - **Test layout**: Each area is a directory `compiler/tests/<area>/` with a one-word `mode` file (default `check`) and tests named:
-  - `ok_NAME.sc` (or `g_NAME.sc`) — must succeed (exit 0, no unexpected warnings).
-  - `err_NAME.sc` — must fail (exit 1) with exact error multiset matching `// expect:`.
-  - `trap_NAME.sc` — builds cleanly, runs, and aborts (exit 134) with `FILE:LINE:COL: trap: KIND...`.
-  - Directory variants (`ok_NAME/`, `err_NAME/`, `trap_NAME/`) with `main.sc` entry point are passed `-I` for multi-unit tests.
+  - `ok_NAME.craft` (or `g_NAME.craft`) — must succeed (exit 0, no unexpected warnings).
+  - `err_NAME.craft` — must fail (exit 1) with exact error multiset matching `// expect:`.
+  - `trap_NAME.craft` — builds cleanly, runs, and aborts (exit 134) with `FILE:LINE:COL: trap: KIND...`.
+  - Directory variants (`ok_NAME/`, `err_NAME/`, `trap_NAME/`) with `main.craft` entry point are passed `-I` for multi-unit tests.
 - **Header directives**: Placed in the leading `//` comment block (stops at first non-`//` line):
-  - `// expect: E105 line 7 [col C] [file util.sc]` or `lint:NAME`
+  - `// expect: E105 line 7 [col C] [file util.craft]` or `lint:NAME`
   - `// warn:` / `// note:` (same format as `expect:`)
   - `// run:` (expected stdout line, repeatable), `// args:`, `// stdin:`, `// exit: N`, `// trap: KIND`
   - `// flags:`, `// mode:`, `// dump: KIND`, `// xfail: reason`, `// skip: reason`, `// requires:`, `// files:`, `// timeout: N`, `// q: Q12 Q40`
-- **Matching**: The runner judges tests solely from `safec --json` NDJSON output. Keep Q-row annotations (`// q:`) accurate and run `make -C compiler qcheck` after adding or editing tests.
+- **Matching**: The runner judges tests solely from `craft --json` NDJSON output. Keep Q-row annotations (`// q:`) accurate and run `make -C compiler qcheck` after adding or editing tests.
 
 ## Key Reference Documents
 
@@ -129,4 +129,4 @@ See `compiler/docs/testing.md` for the complete normative contract.
 - `compiler/mk/README` — Makefile archive and fragment contract
 - `compiler/docs/spec-issues.md` — recorded spec ambiguities and implemented resolutions
 - `spec/language.md` & `spec/grammar.md` — normative language and EBNF grammar
-- `book/llm-guide.md` — concise SafeC syntax and EBNF quick reference
+- `book/llm-guide.md` — concise Craft syntax and EBNF quick reference

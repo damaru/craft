@@ -5,5 +5,5 @@
 # for imported method calls).
 set -u
 . "$(dirname "$0")/lib.sh"
-STD_USE_OUT_DIR=1 std_case ok_std_hash_vectors "$(dirname "$0")/fixtures/ok_std_hash_vectors.sc" \
+STD_USE_OUT_DIR=1 std_case ok_std_hash_vectors "$(dirname "$0")/fixtures/ok_std_hash_vectors.craft" \
     --exit 0 --out ""

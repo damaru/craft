@@ -1,4 +1,4 @@
-# SafeC Standard Library Module Specifications (`spec/lib/`)
+# Craft Standard Library Module Specifications (`spec/lib/`)
 
 One file per module of the catalogue in `spec/stdlib.md`. `spec/stdlib.md` stays the index (tiers and exclusions); each `spec/lib/<module>.md` is the API specification of one module.
 
@@ -16,11 +16,11 @@ Every module file uses these sections, in this order (a section with nothing to 
 3. **Import**: `use <name> = include(std/<name>.sc);` (the bare form, `language.md` §3.3), and what is in scope after it.
 4. **Types**: each type with its declaration in `spec/grammar.md` syntax and its properties: `Copy`, `Zeroable`, `Drop`, owner or not, `Send`/`Sync`, variance, GC-carrying, C layout.
 5. **Requirements**: the requirements the module declares (with laws), and the satisfactions it provides.
-6. **Functions and methods**: every public operation as a SafeC signature (`pub fn Type(T: type).name(self: ref(Type(T)), ...) -> R`), followed by its semantics, preconditions (`requires` where it is checkable), result, errors, traps, complexity, and whether it allocates.
+6. **Functions and methods**: every public operation as a Craft signature (`pub fn Type(T: type).name(self: ref(Type(T)), ...) -> R`), followed by its semantics, preconditions (`requires` where it is checkable), result, errors, traps, complexity, and whether it allocates.
 7. **Errors**: the module's error types (they satisfy `Error`, `spec/errors.md` §3) and which compile-time diagnostics (E-codes of `language.md` §15.2) its misuse raises.
 8. **Safety**: the `unsafe` surface, the invariants the safe API relies on, and any `unsafe satisfy`.
-9. **C lowering and platform**: how the types lower to C99, which C99 library functions or `libsafec` bindings implement it, and behaviour on freestanding targets.
-10. **Examples**: short SafeC examples in `spec/grammar.md` syntax.
+9. **C lowering and platform**: how the types lower to C99, which C99 library functions or `libcraft` bindings implement it, and behaviour on freestanding targets.
+10. **Examples**: short Craft examples in `spec/grammar.md` syntax.
 
 ## Conventions
 

@@ -13,10 +13,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_range_bounds)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_range_bounds: %s\n' "$1"; }
@@ -25,7 +25,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/bounds.sc" <<'EOF'
+cat >"$TMP/bounds.craft" <<'EOF'
 use io = cinclude("stdio.h");
 
 var count: i32 = 0;
@@ -50,7 +50,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build" "$TMP/bounds.sc" -o "$TMP/bounds" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/build" "$TMP/bounds.craft" -o "$TMP/bounds" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "s[f()..g()] builds"

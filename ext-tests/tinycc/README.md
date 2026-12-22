@@ -1,4 +1,4 @@
-# tinycc — TinyCC tests/tests2 ported to SafeC
+# tinycc — TinyCC tests/tests2 ported to Craft
 
 Source: refs/tinycc/tests/tests2 (151 C programs with .expect stdout).
 Area mode: check (the .expect lines are recorded as // run: directives).

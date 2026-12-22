@@ -12,8 +12,8 @@
      * a bit-field's allocation, a flexible array member, `long double` on a
        target that does not describe it, `__int128` and a vector type: each
        has a hat rather than a number, because C leaves it to the
-       implementation and no SafeC type stands for it (§13.3 Q74, Q202).
-     * any SafeC type.  This file answers "how big" and "is it complete"; what
+       implementation and no Craft type stands for it (§13.3 Q74, Q202).
+     * any Craft type.  This file answers "how big" and "is it complete"; what
        the type becomes is cmap_types.c. */
 
 #include "cdecl.h"
@@ -149,7 +149,7 @@ static bool agg_layout(const TargetCfg *cfg, const CType *t, CLayout *out,
         return false;
     }
     if (tag->has_vector) {
-        *why = "an aggregate with a vector member has no SafeC mapping (Q202)";
+        *why = "an aggregate with a vector member has no Craft mapping (Q202)";
         return false;
     }
     if (tag->nmembers == 0) {
@@ -204,13 +204,13 @@ bool ctype_layout(const TargetCfg *cfg, const CType *t, CLayout *out, const char
         out->align = 1;
         return true;
     case CTY_INT128:
-        *why = "__int128 has no SafeC type";
+        *why = "__int128 has no Craft type";
         return false;
     case CTY_LDOUBLE:
-        *why = "long double has no SafeC type of its own";
+        *why = "long double has no Craft type of its own";
         return false;
     case CTY_VECTOR:
-        *why = "a vector type has no SafeC mapping (Q202)";
+        *why = "a vector type has no Craft mapping (Q202)";
         return false;
     case CTY_FUNC:
         *why = "a function type has no size";

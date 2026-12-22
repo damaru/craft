@@ -18,7 +18,7 @@ typedef struct BindDesc {
     const char *archives[3]; /* link order, NULL-terminated */
     const char *libs[2];     /* extra system libs (-lpthread, -lgc, -lm) */
     const char *pins[2];     /* symbols to pin with -Wl,-u when paired */
-    const char *conf_dir;    /* runtime/... dir holding safec_*_conf.h */
+    const char *conf_dir;    /* runtime/... dir holding craft_*_conf.h */
 } BindDesc;
 
 const BindDesc *bindtab_find(BindKind k, const char *name);

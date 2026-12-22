@@ -96,7 +96,7 @@ static HirUnit *load(Sema *s) {
         "fn mp(p: P) -> i32 {\n"
         "    return match p { P { x } => x };\n"
         "}\n";
-    FileId f = srcmap_add(s->map, "emit_flow.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "emit_flow.craft", src, strlen(src));
     ParseOpts po;
     HirUnit *u = arena_alloc(s->arena, sizeof *u);
 
@@ -236,9 +236,9 @@ static const HirStmt *find_stmt(const HirBlock *b, uint32_t kind) {
 
 static Cw *setup(Arena *a, Sema *s, Tc *tc, LayoutModel *m,
                  const HirUnit *u, const HirDef *fn, EmitCx *cx) {
-    Cw *w = cw_new(a, s->map, "emit_flow.sc", false);
+    Cw *w = cw_new(a, s->map, "emit_flow.craft", false);
 
-    ctype_bind(w, tc->tctx, "emit_flow.sc");
+    ctype_bind(w, tc->tctx, "emit_flow.craft");
     cw_set_model(w, m);
     memset(cx, 0, sizeof *cx);
     cx->w = w;

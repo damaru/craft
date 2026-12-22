@@ -7,10 +7,10 @@ set -u
 . "$(dirname "$0")/../scripts/lib.sh"
 SCRATCH=$(sc_scratch ifvalue)
 sc_trap_rm "$SCRATCH"
-sc_need_safec
-SAFEC=$(sc_safec)
+sc_need_craft
+CRAFT=$(sc_craft)
 
-src="$SCRATCH/v.sc"
+src="$SCRATCH/v.craft"
 cat > "$src" <<'EOF'
 use io = cinclude("stdio.h");
 
@@ -41,12 +41,12 @@ fn main() -> i32 {
 EOF
 
 bin="$SCRATCH/v"
-if ! sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy "$src" -o "$bin" >/dev/null 2>"$SCRATCH/err"; then
+if ! sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy "$src" -o "$bin" >/dev/null 2>"$SCRATCH/err"; then
     echo "FAIL ok_if_value: build failed"
     cat "$SCRATCH/err" >&2
     exit 1
 fi
-echo "PASS ok_if_value: safec build exits 0"
+echo "PASS ok_if_value: craft build exits 0"
 
 want="pick=4
 grade=3

@@ -133,7 +133,7 @@ static bool param_leaf(const Type *const *args, uint32_t n) {
    fallback matches the parameter by name against the body's Generics and
    rewrites the argument through `ty_apply`; `check_call.c`'s env_holds
    carries the index-keyed form for gcall.  Needed for an abstract key with
-   `where Integer(K)` (`a[k]`, prelude/index.sc). */
+   `where Integer(K)` (`a[k]`, prelude/index.craft). */
 static void bind_param_names(GenCtx *g, const Env *e, const Type *t, Subst *sb) {
     uint32_t i;
 

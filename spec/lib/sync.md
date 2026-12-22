@@ -13,8 +13,8 @@ Not provided: barriers, once-initialisation, semaphores, lock timeouts, poisonin
 ## 2. Import
 
 ```
-use sync = include(std/sync.sc);
-include(std/sync.sc);              // Mutex, RwLock, Condvar, Channel, SendErr, RecvErr, TryRecvErr, guards
+use sync = include(std/sync.craft);
+include(std/sync.craft);              // Mutex, RwLock, Condvar, Channel, SendErr, RecvErr, TryRecvErr, guards
 ```
 
 A program that uses `scope` or any type below links the thread binding; a program that does not links nothing for concurrency (`concurrency.md` §1).
@@ -83,7 +83,7 @@ pub fn MutexGuard.unlock(a: lifetime, T: type, g: MutexGuard(a, T)); // consumin
 - `new` moves `val` into the mutex; O(1), no allocation.
 - `lock` blocks until the lock is acquired, or returns `Err(Cancelled)` at once if the task is cancelled (before or while waiting). A cancellation point. The guard is tied to `a`: the mutex cannot move or drop while a guard lives.
 - `try_lock` returns `None` when the lock is held (including by the calling task); never blocks.
-- **`lock_nc`.** Blocks until the lock is acquired and **ignores the cancellation flag**: it returns the guard directly (no `Result`), it is **not** a cancellation point, and it never returns `Cancelled` even in a cancelled task. It exists for code that must run during cancellation cleanup (logging, flushing a sink, releasing a resource under a lock), where `lock` would return `Err(Cancelled)` at once and `try_lock` can fail spuriously under contention. Obligation on callers: a lock taken with `lock_nc` must have holders that release in bounded time, so no code may block on a cancellable wait (`recv`, `send`, `lock`, `read`, `write`, a socket or pipe read) while holding such a guard; the library cannot check this, and a violation is a deadlock of the cleanup path, not unsafety. Same guard type, same `Drop`, same non-recursive rule as `lock`. The name is `lock_nc`; the binding operation is `int sc_mutex_lock_nc(sc_mutex_t *)` (always `SC_OK`; it waits without observing the task's wake object), in `safec_thread.h` and `concurrency.md` §7.4 next to `sc_mutex_lock`, part of `sc_thread_abi_1`. It never returns `SC_CANCELLED`; under `single` it traps on a deadlock like `lock`. `RwLock` has the twins `read_nc` and `write_nc` (§6.2).
+- **`lock_nc`.** Blocks until the lock is acquired and **ignores the cancellation flag**: it returns the guard directly (no `Result`), it is **not** a cancellation point, and it never returns `Cancelled` even in a cancelled task. It exists for code that must run during cancellation cleanup (logging, flushing a sink, releasing a resource under a lock), where `lock` would return `Err(Cancelled)` at once and `try_lock` can fail spuriously under contention. Obligation on callers: a lock taken with `lock_nc` must have holders that release in bounded time, so no code may block on a cancellable wait (`recv`, `send`, `lock`, `read`, `write`, a socket or pipe read) while holding such a guard; the library cannot check this, and a violation is a deadlock of the cleanup path, not unsafety. Same guard type, same `Drop`, same non-recursive rule as `lock`. The name is `lock_nc`; the binding operation is `int sc_mutex_lock_nc(sc_mutex_t *)` (always `SC_OK`; it waits without observing the task's wake object), in `craft_thread.h` and `concurrency.md` §7.4 next to `sc_mutex_lock`, part of `sc_thread_abi_1`. It never returns `SC_CANCELLED`; under `single` it traps on a deadlock like `lock`. `RwLock` has the twins `read_nc` and `write_nc` (§6.2).
 - **Guard.** `MutexGuard(a, T)` satisfies `Deref` and `DerefMut` (`language.md` §7.2): `&g` gives `ref(_, T)` and `^g` gives `mut(_, T)` (the latter needs `var g = m.lock()?;`), and field access, indexing and method calls on `g` resolve on `T` after the guard's own type. The guard declares no `self` methods (E321); `MutexGuard.unlock(g)` is a consuming associated function. Dropping the guard (scope end in reverse declaration order, or `drop(g)`) releases the lock; `T` is unreachable except through a live guard, so unsynchronised access is a compile-time error (`concurrency.md` §5.1). `MutexGuard` is not `Send`.
 - `into_inner` consumes the mutex and returns the value (exclusive ownership needs no lock); `inner_mut` gives `mut(a, T)` through an exclusive borrow of the mutex without locking. Neither blocks.
 
@@ -172,7 +172,7 @@ const TABLE: Mutex([16]u32) = Mutex.new([..]);
 
 No other function is a constant constructor; `Channel.new` is not (it allocates). The lowering is a C99 static initializer through the binding's `SC_ATOMIC<N>_INIT(v)`, `SC_MUTEX_INIT`, `SC_RWLOCK_INIT`, `SC_COND_INIT` macros, so no code runs before `main`. A `const` of `Mutex`/`RwLock`/`Condvar` type lives in static storage as a non-const C static (it is interior-mutable, `language.md` §6.4, §7.2), and its `Drop` never runs: static globals are never dropped and global locks are never destroyed. The payload `T` need not be `Zeroable` and may contain `own(U)`, as in `const CACHE: Mutex(Option(own(Table))) = Mutex.new(None);`.
 
-**Note for C programmers.** All-zero storage is a valid unlocked mutex in C (`PTHREAD_MUTEX_INITIALIZER` is often all zeros), but a SafeC `Mutex(T)` is not `Zeroable`: there is no bare `var m: Mutex(T);`, no `box_zeroed(Mutex(T))`, and a struct holding a `Mutex` is not `Zeroable`. Build the lock with `Mutex.new(v)`, which lowers to the static initializer and runs no code.
+**Note for C programmers.** All-zero storage is a valid unlocked mutex in C (`PTHREAD_MUTEX_INITIALIZER` is often all zeros), but a Craft `Mutex(T)` is not `Zeroable`: there is no bare `var m: Mutex(T);`, no `box_zeroed(Mutex(T))`, and a struct holding a `Mutex` is not `Zeroable`. Build the lock with `Mutex.new(v)`, which lowers to the static initializer and runs no code.
 
 ## 7. Errors
 
@@ -188,7 +188,7 @@ No other function is a constant constructor; `Channel.new` is not (it allocates)
 
 ## 9. C lowering and platform
 
-- Each type embeds the binding's opaque storage of `concurrency.md` §7.2 (`sc_mutex_t`, `sc_rwlock_t`, `sc_cond_t`; `sc_chan_t` is heap-allocated and held by pointer). Generated code never includes `<threads.h>`, `<stdatomic.h>` or `<pthread.h>`; every operation is a call of `safec_thread.h` (`sc_mutex_lock`, `sc_rwlock_read`, `sc_chan_send`, `sc_select`, ...), whose ABI is checked at link time (`sc_thread_abi_1`, E406).
+- Each type embeds the binding's opaque storage of `concurrency.md` §7.2 (`sc_mutex_t`, `sc_rwlock_t`, `sc_cond_t`; `sc_chan_t` is heap-allocated and held by pointer). Generated code never includes `<threads.h>`, `<stdatomic.h>` or `<pthread.h>`; every operation is a call of `craft_thread.h` (`sc_mutex_lock`, `sc_rwlock_read`, `sc_chan_send`, `sc_select`, ...), whose ABI is checked at link time (`sc_thread_abi_1`, E406).
 - Status codes map to results: `SC_OK` to `Ok`, `SC_CANCELLED` to `Err(Cancelled)`/`SendErr.Cancelled`/`RecvErr.Cancelled`, `SC_CLOSED` to `Closed`, `SC_BUSY` to `None`/`Empty` (`concurrency.md` §7.3).
 - Bindings: `c11`, `posix`, `single` (`--thread-binding=`, `concurrency.md` §7.6). Under `single`, locks record state and a wait no other task can satisfy traps (atomics: `atomic.md` §9).
 - An implementation option may emit C11 atomics inline instead of binding calls; that output is C11, outside design rule 5, and the build report says so (`concurrency.md` §1).
@@ -198,8 +198,8 @@ No other function is a constant constructor; `Channel.new` is not (it allocates)
 ## 10. Examples
 
 ```
-include(std/atomic.sc);                            // Atomic, Ordering
-include(std/sync.sc);                              // unqualified: Channel, Mutex, RecvErr
+include(std/atomic.craft);                            // Atomic, Ordering
+include(std/sync.craft);                              // unqualified: Channel, Mutex, RecvErr
 
 const HITS: Atomic(u64) = Atomic.new(0);
 

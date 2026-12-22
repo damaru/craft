@@ -8,7 +8,7 @@
 #include <unistd.h>
 
 static const char *write_temp(const char *text) {
-    static char path[] = "/tmp/safec-sess-XXXXXX";
+    static char path[] = "/tmp/craft-sess-XXXXXX";
     int fd = mkstemp(path);
     FILE *f;
 
@@ -53,7 +53,7 @@ int main(void) {
     unlink(path);
 
     s = sess_new(&o);
-    CHECK(!sess_load(s, "/nonexistent/safec-file.sc", &id));
+    CHECK(!sess_load(s, "/nonexistent/craft-file.craft", &id));
     sess_free(s);
 
     TEST_MAIN_END()

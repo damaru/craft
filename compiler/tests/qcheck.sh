@@ -20,7 +20,7 @@ GLOBAL=$LIB/qrows.txt
 STRICT=${STRICT:-0}
 DUE=${DUE:-}
 
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/safec-qcheck.XXXXXX") || exit 2
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/craft-qcheck.XXXXXX") || exit 2
 trap 'rm -rf "$WORK"' EXIT HUP INT TERM
 
 [ -f "$SPEC" ] || { echo "qcheck: missing $SPEC" >&2; exit 2; }
@@ -39,10 +39,10 @@ for d in "$LIB"/*; do
     [ -d "$d" ] || continue
     area=$(basename "$d")
     case $area in unit|lib|runner|cli) continue ;; esac
-    for f in "$d"/*.sc "$d"/*/*.sc; do
+    for f in "$d"/*.craft "$d"/*/*.craft; do
         [ -f "$f" ] || continue
-        tname=$(basename "$f" .sc)
-        case $f in */main.sc) tname=$(basename "$(dirname "$f")") ;; esac
+        tname=$(basename "$f" .craft)
+        case $f in */main.craft) tname=$(basename "$(dirname "$f")") ;; esac
         awk -f "$LIB/lib/hdr.awk" "$f" 2>/dev/null |
             awk -F'\t' -v t="$area/$tname" \
                 '$1 == "q" { n = split($2, a, " "); for (i = 1; i <= n; i++) if (a[i] != "") print a[i] "\t" t }' \
@@ -59,7 +59,7 @@ for d in "$LIB"/*; do
     [ -d "$d" ] || continue
     area=$(basename "$d")
     case $area in unit|lib|runner|cli) continue ;; esac
-    for f in "$d"/*.sc "$d"/*/*.sc; do
+    for f in "$d"/*.craft "$d"/*/*.craft; do
         [ -f "$f" ] || continue
         awk -f "$LIB/lib/hdr.awk" "$f" 2>/dev/null |
             awk -F'\t' -v f="$f" '{ print $1 "\t" f }'
@@ -162,7 +162,7 @@ for d in "$LIB"/*; do
     [ -d "$d" ] || continue
     area=$(basename "$d")
     case $area in unit|lib|runner|cli) continue ;; esac
-    for f in "$d"/err_*.sc "$d"/err_*/main.sc; do
+    for f in "$d"/err_*.craft "$d"/err_*/main.craft; do
         [ -f "$f" ] || continue
         awk -f "$LIB/lib/hdr.awk" "$f" 2>/dev/null |
             awk -F'\t' '$1 == "expect" { print $2 }' |

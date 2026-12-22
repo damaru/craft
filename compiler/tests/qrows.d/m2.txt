@@ -7,8 +7,8 @@
 # modules, sci, ct, meta, quote, embed and demand.  M2g g06 added the tags to
 # the tests that already exercised Q2, Q45, Q98, Q102, Q111, Q116, Q119, Q145,
 # Q147 and Q158, and added two fixtures for rows that had no qcheck-visible
-# test: tests/ct/g_file_line_pos.sc (Q153) and tests/resolve/err_setjmp_unit
-# (Q157: a project file named setjmp.sc is an ordinary unit, so its intrinsic
+# test: tests/ct/g_file_line_pos.craft (Q153) and tests/resolve/err_setjmp_unit
+# (Q157: a project file named setjmp.craft is an ordinary unit, so its intrinsic
 # declaration is E116).  The cinclude rows Q65, Q67 and Q74 are covered by the
 # tests/cinclude fixtures that M2g g31 adds (and by the tests/scripts
 # test_cinclude_*.sh cases, which qcheck does not scan).

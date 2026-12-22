@@ -10,10 +10,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_bounds)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_bounds: %s\n' "$1"; }
@@ -22,7 +22,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/oob.sc" <<'EOF'
+cat >"$TMP/oob.craft" <<'EOF'
 fn main() -> i32 {
     var a: [3]i32 = [1, 2, 3];
     const s: []i32 = a[0..2];
@@ -31,7 +31,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/oob-build" "$TMP/oob.sc" -o "$TMP/oob" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/oob-build" "$TMP/oob.craft" -o "$TMP/oob" \
     >"$TMP/oob-build.out" 2>"$TMP/oob-build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "oob program builds"
@@ -47,19 +47,19 @@ if [ "$fail" -eq 0 ]; then
     else
         bad "oob program exit $rc, wanted 134"
     fi
-    if grep -q '^safec trap: index 3 out of bounds for length 2' "$TMP/oob.err"; then
+    if grep -q '^craft trap: index 3 out of bounds for length 2' "$TMP/oob.err"; then
         pass "trap names the index and the slice length"
     else
         bad "trap line missing: $(tr '\n' ' ' <"$TMP/oob.err")"
     fi
-    if grep -q 'oob\.sc:4:' "$TMP/oob.err"; then
+    if grep -q 'oob\.craft:4:' "$TMP/oob.err"; then
         pass "trap names the source position"
     else
         bad "trap position missing: $(tr '\n' ' ' <"$TMP/oob.err")"
     fi
 fi
 
-cat >"$TMP/ok.sc" <<'EOF'
+cat >"$TMP/ok.craft" <<'EOF'
 fn main() -> i32 {
     var a: [3]i32 = [1, 2, 3];
     const s: []i32 = a[0..2];
@@ -69,7 +69,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/ok-build" "$TMP/ok.sc" -o "$TMP/ok" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/ok-build" "$TMP/ok.craft" -o "$TMP/ok" \
     >"$TMP/ok-build.out" 2>"$TMP/ok-build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "in-bounds program builds"

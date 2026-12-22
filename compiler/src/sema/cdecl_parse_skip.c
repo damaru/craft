@@ -4,7 +4,7 @@
    This file exists so that the reader can be pointed at any system header.
    Whatever it cannot represent is recorded once, with a reason, and the
    tokens are walked past; the parse then continues with the next
-   declaration.  Nothing here reports a SafeC diagnostic, nothing aborts, and
+   declaration.  Nothing here reports a Craft diagnostic, nothing aborts, and
    every skip helper stops at end of input, so no caller can loop.
 
    Recorded here:
@@ -28,7 +28,7 @@
 const char *cskip_text(CSkipKind k) {
     switch (k) {
     case CSK_NONE: return "nothing was skipped";
-    case CSK_UNKNOWN_TYPE: return "a C type with no SafeC mapping";
+    case CSK_UNKNOWN_TYPE: return "a C type with no Craft mapping";
     case CSK_ATTRIBUTE: return "an attribute with no meaning for the translation";
     case CSK_BODY: return "a body or an initialiser, which is not translated";
     case CSK_ASM: return "an asm label, which is not translated";
@@ -215,7 +215,7 @@ uint32_t cparse_attributes(CParse *p) {
             if (vec) {
                 found |= ATTR_VECTOR;
                 cskip_add(p->u, CSK_VECTOR, 0,
-                          "a __attribute__((vector_size)) type has no SafeC mapping "
+                          "a __attribute__((vector_size)) type has no Craft mapping "
                           "(Q202)", pos);
             } else if (mode) {
                 /* The mode fixes the declared type itself; the caller applies

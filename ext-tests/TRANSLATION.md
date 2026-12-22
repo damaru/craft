@@ -1,10 +1,10 @@
-# Translating C programs to SafeC
+# Translating C programs to Craft
 
-This is the C→SafeC contract for every area under `ext-tests/`.  The
-`c-tests/` area is the reference: every `ok_NNNNN.sc` there is the
+This is the C→Craft contract for every area under `ext-tests/`.  The
+`c-tests/` area is the reference: every `ok_NNNNN.craft` there is the
 translation of `refs/c-testsuite/tests/single-exec/NNNNN.c`, keeping the
 original number.  `gcc-torture/`, `clang-c/`, `gcc-dg/` and `zig-tests/`
-follow the same rules.  The translation must stay inside the C-equivalent subset of SafeC: no
+follow the same rules.  The translation must stay inside the C-equivalent subset of Craft: no
 borrow checker, no generics/templates, no requirements or proofs, no
 `own`/`gc`, no `Option`/`Result`, no `defer`, no `when`/`quote`, no methods,
 no slices or ranges as values. `match` replaces C `switch` (it is the same
@@ -18,7 +18,7 @@ passed, and the `// run:` lines record the C test's `.expected` stdout.
 
 This suite has two gates, and they are not the same:
 
-* **`safec check`** — the mode of every area today. A test passes when the
+* **`craft check`** — the mode of every area today. A test passes when the
   checker reports no errors (and no unlisted warnings). Re-measured
   2026-12-16 at master `94d2610`: `gcc-torture` **1741 passed, 185 skipped,
   0 failed** of 1926, and `clang-c` 1423/1424. The older `c-tests`
@@ -28,9 +28,9 @@ This suite has two gates, and they are not the same:
   rejected until wrapped in `unsafe`. Re-measure after any compiler change
   that touches the `unsafe` gate, since that migrates every area at once.
   In check mode an `// xfail:` only makes sense for a file that actually
-  fails `safec check`; an emitter-only gap that passes check must not be
+  fails `craft check`; an emitter-only gap that passes check must not be
   marked (it would be an XPASS failure).
-* **`safec build` + run** — the C emitter (native slice). Measured
+* **`craft build` + run** — the C emitter (native slice). Measured
   2026-12-14 at `a0ace8c`: **136 of 220 `c-tests` build** (62 `E600-slice`,
   22 generated-C errors, the rest succeed). Do not switch an area's mode to
   `run` until that area builds in full.
@@ -40,7 +40,7 @@ what blocks the second.
 
 ## File layout
 
-A test is one file, `ok_NNNNN.sc`, whose first lines are `//` directive lines:
+A test is one file, `ok_NNNNN.craft`, whose first lines are `//` directive lines:
 
 ```
 // source: refs/c-testsuite/tests/single-exec/00001.c
@@ -48,7 +48,7 @@ A test is one file, `ok_NNNNN.sc`, whose first lines are `//` directive lines:
 // exit: 3
 // run: hello
 // xfail: foreign calls are not type-checked yet (E399)
-// skip: no SafeC equivalent for <reason>
+// skip: no Craft equivalent for <reason>
 // c-note: rewrite: duff's device switch+do-while written as a loop
 ```
 
@@ -66,7 +66,7 @@ A test is one file, `ok_NNNNN.sc`, whose first lines are `//` directive lines:
   names the gap. Drop the directive once the gap closes and the test passes.
 * `skip:` — no translation is possible; the reason says why. Prefer
   translating with `unsafe`/`ptr` over skipping.
-* `c-note:` — free text recording any place where the SafeC code had to be
+* `c-note:` — free text recording any place where the Craft code had to be
   restructured instead of translated form-for-form.
 
 Nothing may precede the directive block, and the block ends at the first line
@@ -74,7 +74,7 @@ that does not start with `//`.
 
 ## Types
 
-| C | SafeC |
+| C | Craft |
 | --- | --- |
 | `int` | `i32` |
 | `unsigned int` | `c_uint` |
@@ -105,16 +105,16 @@ Enum members are not in scope unqualified: write `E.A` in values and in
 `match` patterns alike (`E200`).
 
 **Octal literals (silent difference from C):** Per spec §5 / Q35, a
-leading-zero integer literal in SafeC is **decimal**, not octal — octal uses
+leading-zero integer literal in Craft is **decimal**, not octal — octal uses
 the `0o` prefix. Copying a C octal literal verbatim silently changes its value
-(for example, C `053` is octal 43, whereas SafeC `053` is decimal 53). Always
+(for example, C `053` is octal 43, whereas Craft `053` is decimal 53). Always
 rewrite C octal literals as `0oNN` (e.g. `053` → `0o53`, `024` → `0o24`) or as
 their explicit decimal values, and record any non-obvious rewrite in a
 `// c-note:`.
 
 ## Declarations and statements
 
-* `int x;` → `var x: i32 = 0;` (SafeC needs a value; C locals are
+* `int x;` → `var x: i32 = 0;` (Craft needs a value; C locals are
   uninitialised, so zero is a deliberate choice — say so in a `c-note:` only
   when the test relies on the value being set later).
 * `int x = 1;` → `var x: i32 = 1;`; a value never re-assigned → `const`.
@@ -132,7 +132,7 @@ their explicit decimal values, and record any non-obvious rewrite in a
   the C value of the expression is used, sequence the two steps explicitly and
   note it in a `c-note:`.
 * Comma expressions `a = (b, c)` → separate statements.
-* `e ? x : y` → `if (e) { x } else { y }` (an expression in SafeC).
+* `e ? x : y` → `if (e) { x } else { y }` (an expression in Craft).
 * A nested `if` expression as the tail of an `else` block, or as the sole
   statement of an `if` branch, fails `E300` ("block has no tail
 expression"): sequence it through a temporary `var`, or flatten to an
@@ -167,7 +167,7 @@ expression"): sequence it through a temporary `var`, or flatten to an
   (`const N: usize = 16;` used as `[N]i32` checks and builds).
 * `!`, `-`, `~`, `&`, `|`, `^`, `<<`, `>>` keep their C spellings. Mixed
   bitwise operators at one level need parentheses (`a & b == c` in C is
-  `(a & b) == c`, written `((a & b)) == c` is not enough — SafeC parses `&`
+  `(a & b) == c`, written `((a & b)) == c` is not enough — Craft parses `&`
   tighter than `==`, so `x & y == 0` already means `(x & y) == 0`; writing
   `x & (y == 0)` would be the C meaning). Never chain two different bitwise
   operators without parentheses: it is error E108. `^` and `|` are not
@@ -177,10 +177,10 @@ expression"): sequence it through a temporary `var`, or flatten to an
 * Integer conversions are never implicit: every C conversion needs `as`.
   `x = x + 1` on a `c_short` is `x = (x + 1) as c_short;`, mixing `usize` and
   an `i32` needs `as usize`, comparing a `c_char` with a character literal
-  needs `'h' as c_char`. SafeC integer arithmetic wraps modulo 2^n for every
+  needs `'h' as c_char`. Craft integer arithmetic wraps modulo 2^n for every
   integer type, which is C's unsigned behaviour and differs from C's signed
   overflow UB; that difference never changes the result of these tests.
-* Traps: SafeC bounds-checks every index, traps on `/ 0`, `% 0`, a bad shift
+* Traps: Craft bounds-checks every index, traps on `/ 0`, `% 0`, a bad shift
   count and a trapping `as`. A C test that relies on such UB cannot be given a
   passing `ok_` translation: use `// skip:` naming the UB. Indexing a
   `[0]T` member is `E300` even when the read is dead: widen the member to
@@ -254,7 +254,7 @@ use io = cinclude("stdio.h");
     io.printf("%d\n", v);
 ```
 
-The supported header set is whatever `compiler/prelude/c99.sc` lists, and it
+The supported header set is whatever `compiler/prelude/c99.craft` lists, and it
 is derived from that file, not duplicated: `stdio.h`, `stdlib.h`,
 `string.h`, `math.h`, `ctype.h`, `stdint.h`, `stdbool.h`, `stddef.h`,
 `limits.h`. Anything else is `E600-slice` and must be `// skip:`.
@@ -268,10 +268,10 @@ extern "C" {
 ```
 
 Declare only what the test uses. Use the spellings of the C99 table in
-`compiler/prelude/c99.sc` for the parameter types.
+`compiler/prelude/c99.craft` for the parameter types.
 
 Two current-compiler wrinkles: a string literal binds to an `extern "C"`
-`ptr const c_char` parameter but not to a SafeC-defined `fn`'s (`E300`) —
+`ptr const c_char` parameter but not to a Craft-defined `fn`'s (`E300`) —
 pass `(&arr[0]) as ptr const c_char` from a local `[N]c_char` array
 instead. The `cinclude` `stdlib.h` `free` rejects a `ptr void` argument
 (it expects `own(T)`, `E300`), and declaring `fn free` in an `extern "C"`
@@ -309,7 +309,7 @@ or reserved words (`test`, `type`, `fn`, `var`, `start`, `in`, `error`,
 `eval`, `lane`, `space`, `line`, `token`, `file`, `u8`/`u32`/`i8`/`f16`
 as names or aliases) fail `E114`/`E201`/`E209` — rename.
 
-**Emitter gaps** (the checker accepts these, `safec build` fails; in a
+**Emitter gaps** (the checker accepts these, `craft build` fails; in a
 `run`-mode area mark them `// xfail: cannot lower yet` and keep the
 translation):
 

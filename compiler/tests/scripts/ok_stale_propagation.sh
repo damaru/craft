@@ -11,31 +11,31 @@
 #      (c, d) alone.  A second rebuild then leaves every interface alone.
 #
 # `--trace-io` names every interface `ensure_current` rewrites, in the order
-# it rewrites them; the top unit's own `.sci` is written last by the driver
+# it rewrites them; the top unit's own `.crafti` is written last by the driver
 # with no trace line, so its mtime is compared against b's.
 set -eu
 
 . "$(dirname "$0")/lib.sh"
 
-S=$(sc_safec)
-sc_need_safec
-D=$(mktemp -d "${TMPDIR:-/tmp}/safec-stale_propagation.XXXXXX")
+S=$(sc_craft)
+sc_need_craft
+D=$(mktemp -d "${TMPDIR:-/tmp}/craft-stale_propagation.XXXXXX")
 trap 'rm -rf "$D"' EXIT HUP INT TERM
 cd "$D"
 
-cat >c.sc <<'EOF'
+cat >c.craft <<'EOF'
 pub const C: i32 = 1;
 EOF
-cat >b.sc <<'EOF'
-include("c.sc");
+cat >b.craft <<'EOF'
+include("c.craft");
 pub fn bval() -> i32 { return C; }
 EOF
-cat >d.sc <<'EOF'
+cat >d.craft <<'EOF'
 pub const D: i32 = 9;
 EOF
-cat >a.sc <<'EOF'
-include("b.sc");
-include("d.sc");
+cat >a.craft <<'EOF'
+include("b.craft");
+include("d.craft");
 fn main() -> i32 { return bval() + D; }
 EOF
 
@@ -61,53 +61,53 @@ writes() {
 
 # --- 1. a cold build compiles dependencies first -----------------------
 
-run a.sc
-[ -f a.sci ] || fail "a.sci was not written"
+run a.craft
+[ -f a.crafti ] || fail "a.crafti was not written"
 writes >cold.order
-for u in b.sci c.sci d.sci; do
+for u in b.crafti c.crafti d.crafti; do
     grep -qx "$u" cold.order || fail "$u was not built for a"
 done
-lc=$(grep -n '^c\.sci$' cold.order | cut -d: -f1)
-lb=$(grep -n '^b\.sci$' cold.order | cut -d: -f1)
+lc=$(grep -n '^c\.crafti$' cold.order | cut -d: -f1)
+lb=$(grep -n '^b\.crafti$' cold.order | cut -d: -f1)
 [ "$lc" -lt "$lb" ] || fail "c was not built before b (order: $(tr '\n' ' ' <cold.order))"
 
-cp a.sci a.0
-cp b.sci b.0
-cp c.sci c.0
-cp d.sci d.0
+cp a.crafti a.0
+cp b.crafti b.0
+cp c.crafti c.0
+cp d.crafti d.0
 
 # --- 2. a change in c propagates to b, but not to d --------------------
 
-cat >c.sc <<'EOF'
+cat >c.craft <<'EOF'
 pub const C: i32 = 2;
 EOF
 
 # Refresh the unit whose source changed; its interface is the new input the
 # importer's staleness check hashes.
-run c.sc
-cmp -s c.sci c.0 && fail "c interface was not rewritten after its source changed"
-cp c.sci c.1
+run c.craft
+cmp -s c.crafti c.0 && fail "c interface was not rewritten after its source changed"
+cp c.crafti c.1
 
-run a.sc
+run a.craft
 writes >prop.order
-[ "$(cat prop.order)" = b.sci ] ||
+[ "$(cat prop.order)" = b.crafti ] ||
     fail "expected only b rebuilt, got: $(tr '\n' ' ' <prop.order)"
 
-cmp -s b.sci b.0 && fail "b was not rebuilt although c's interface changed"
-cmp -s c.sci c.1 || fail "c was rebuilt although it was unchanged"
-cmp -s d.sci d.0 || fail "d was rebuilt although it was unchanged"
-cmp -s a.sci a.0 && fail "a was not rewritten against the new b"
+cmp -s b.crafti b.0 && fail "b was not rebuilt although c's interface changed"
+cmp -s c.crafti c.1 || fail "c was rebuilt although it was unchanged"
+cmp -s d.crafti d.0 || fail "d was rebuilt although it was unchanged"
+cmp -s a.crafti a.0 && fail "a was not rewritten against the new b"
 
 # a is written after its dependencies resolve.
-[ ! a.sci -ot b.sci ] || fail "a.sci is older than b.sci"
+[ ! a.crafti -ot b.crafti ] || fail "a.crafti is older than b.crafti"
 
 # --- 3. a stable tree rebuilds nothing ---------------------------------
 
-run a.sc
+run a.craft
 writes >again.order
 [ -s again.order ] && fail "an unchanged tree rebuilt: $(tr '\n' ' ' <again.order)"
-cmp -s a.sci a.0 && fail "a.sci should carry the new b hash"
+cmp -s a.crafti a.0 && fail "a.crafti should carry the new b hash"
 
-cp a.sci a.2
-run a.sc
-cmp -s a.sci a.2 || fail "a.sci is not deterministic across rebuilds"
+cp a.crafti a.2
+run a.craft
+cmp -s a.crafti a.2 || fail "a.crafti is not deterministic across rebuilds"

@@ -333,8 +333,8 @@ int report_write(const ReportCtx *ctx, FILE *out) {
     } else {
         fprintf(out, "linked gc=no thread=no os=no math=no\n");
     }
-    print_prelude(out, ctx->paths, "c99.sc");
-    print_prelude(out, ctx->paths, "laws.sc");
+    print_prelude(out, ctx->paths, "c99.craft");
+    print_prelude(out, ctx->paths, "laws.craft");
     restrict_on = !(ctx->opt && ctx->opt->restrict_mode &&
                     strcmp(ctx->opt->restrict_mode, "off") == 0);
     fprintf(out, "config restrict=%s\n", restrict_on ? "on" : "off");
@@ -368,7 +368,7 @@ int report_emit(const ReportCtx *ctx) {
     if (!o || (!o->report && !o->report_file))
         return 0;
     if (o->json && o->report && !o->report_file) {
-        fprintf(stderr, "safec: error: --report writes plain text to stdout and "
+        fprintf(stderr, "craft: error: --report writes plain text to stdout and "
                         "cannot be used with --json\n");
         return 2;
     }
@@ -376,12 +376,12 @@ int report_emit(const ReportCtx *ctx) {
         FILE *f = fopen(o->report_file, "w");
 
         if (!f) {
-            fprintf(stderr, "safec: error: cannot write %s\n", o->report_file);
+            fprintf(stderr, "craft: error: cannot write %s\n", o->report_file);
             return 2;
         }
         report_write(ctx, f);
         if (fclose(f) != 0) {
-            fprintf(stderr, "safec: error: cannot write %s\n", o->report_file);
+            fprintf(stderr, "craft: error: cannot write %s\n", o->report_file);
             return 2;
         }
         return 0;

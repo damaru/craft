@@ -86,18 +86,18 @@ static HirDef *member_of(Sema *s, HirDef *base, Sym name, Pos at) {
 
 /* Q67: naming a C macro (or a C declaration) a `cinclude`d header carries
    but the translator refused is an error that names the name, its header
-   and the libsafec wrapper.  No diagnostic code is assigned to it (the plan
+   and the libcraft wrapper.  No diagnostic code is assigned to it (the plan
    leaves it codeless).  Reported at the use. */
 static bool untr_report(Sema *s, Sym name, const char *hdr, bool macro, Pos at) {
     if (macro)
         sema_diag(s, SEV_ERROR, 0, at, 0,
-                  "C macro '%s' in header '%s' has no SafeC translation (Q67); "
-                  "write a libsafec wrapper function and call it instead",
+                  "C macro '%s' in header '%s' has no Craft translation (Q67); "
+                  "write a libcraft wrapper function and call it instead",
                   intern_str(s->in, name, NULL), hdr ? hdr : "?");
     else
         sema_diag(s, SEV_ERROR, 0, at, 0,
-                  "C declaration '%s' in header '%s' has no SafeC translation (Q65); "
-                  "write a libsafec wrapper function and call it instead",
+                  "C declaration '%s' in header '%s' has no Craft translation (Q65); "
+                  "write a libcraft wrapper function and call it instead",
                   intern_str(s->in, name, NULL), hdr ? hdr : "?");
     return true;
 }

@@ -1,4 +1,4 @@
-# SafeC Error Handling, Multiple Returns, and `setjmp`/`longjmp`
+# Craft Error Handling, Multiple Returns, and `setjmp`/`longjmp`
 
 
 Related: `spec/language.md` (§1.4, §4.3b, §6.3, §8.7, §8.9), `spec/borrow-checker.md` (§10.3), `spec/generics.md` (§1).
@@ -7,7 +7,7 @@ Related: `spec/language.md` (§1.4, §4.3b, §6.3, §8.7, §8.9), `spec/borrow-c
 
 ## 1. Error model: values, not exceptions
 
-SafeC has **no exceptions** and no hidden stack unwinding. Recoverable errors are returned as values using the prelude tagged union `Result(T, E)`, defined with `Option(T)` in `spec/language.md` §4.3c:
+Craft has **no exceptions** and no hidden stack unwinding. Recoverable errors are returned as values using the prelude tagged union `Result(T, E)`, defined with `Option(T)` in `spec/language.md` §4.3c:
 
 ```
 enum Result(T: type, E: type) { Ok(T), Err(E) }   // prelude, language.md §4.3c
@@ -22,7 +22,7 @@ enum Result(T: type, E: type) { Ok(T), Err(E) }   // prelude, language.md §4.3c
 
 ## 2. Happy-path syntax sugar (`or` and `?`)
 
-One new reserved keyword, `or`, serves both type position and short-circuit fallback expressions (SafeC uses `||` for boolean OR, so `or` has no conflict):
+One new reserved keyword, `or`, serves both type position and short-circuit fallback expressions (Craft uses `||` for boolean OR, so `or` has no conflict):
 
 ### 2.1 Type sugar: `T or E`
 - `T or E` is sugar for `Result(T, E)`.
@@ -55,8 +55,8 @@ One new reserved keyword, `or`, serves both type position and short-circuit fall
 - Precedence: `or` is the loosest expression operator (level 11 of `spec/language.md` §7.1): looser than `?`, every binary operator and `||`. It is non-associative, so `a or b or c` needs parentheses. Assignment is a statement (§7.1), so `x = e or d;` assigns `e or d`.
 
 ```
-use io = include(std/io.sc);
-use json = include(std/json.sc);
+use io = include(std/io.craft);
+use json = include(std/json.craft);
 
 enum AppErr { Io(IoErr), Json(JsonErr), BadPort }
 
@@ -84,10 +84,10 @@ fn main() -> i32 {
 
 ---
 
-## 3. Error objects (`libsafec`)
+## 3. Error objects (`libcraft`)
 
 - Low-level and embedded code uses zero-allocation `enum` error codes directly as `E`.
-- For applications that want rich error context, `libsafec` defines:
+- For applications that want rich error context, `libcraft` defines:
  - `requirement Error(T: type) { fn message(a: lifetime, self: ref(a, T)) -> str(a); }` in `std/error` (Tier 1, no imports beyond the prelude; a library requirement, not a prelude one) (the message borrows from the error value, or is a literal `str(static)`, `spec/language.md` §4.4)
  - `ErrObj`: an owned error object. It is a plain struct in `std/errobj` (Tier 2, split from `std/error` so that `std/error` needs no `String`), not GC-backed and not GC-carrying (`spec/language.md` §11.4), so it may hold owners:
 
@@ -123,10 +123,10 @@ const (q, r) = divmod(17, 5);
 
 ## 5. `setjmp` and `longjmp`
 
-- `cinclude(setjmp.h)` does not translate `setjmp` (C99 allows it to be only a C macro) or `jmp_buf` (an array type), and `prelude/c99.sc` has no entry for either (`language.md` §13.4). The only interface is the `libsafec` module `std/setjmp`:
+- `cinclude(setjmp.h)` does not translate `setjmp` (C99 allows it to be only a C macro) or `jmp_buf` (an array type), and `prelude/c99.craft` has no entry for either (`language.md` §13.4). The only interface is the `libcraft` module `std/setjmp`:
 
   ```
-  use sj = include(std/setjmp.sc);
+  use sj = include(std/setjmp.craft);
  pub struct JmpBuf; // intrinsic type declaration (language.md §3.1); lowers to struct { jmp_buf b; } (§6.8 name)
   // compiler intrinsic, lowered inline to setjmp(buf->b):
   pub unsafe fn setjmp(buf: ^JmpBuf) -> c_int;

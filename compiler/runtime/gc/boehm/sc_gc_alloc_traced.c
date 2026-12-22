@@ -1,7 +1,7 @@
 #define GC_THREADS
 #include <gc/gc.h>
-#include "safec_gc.h"
-#include "safec_trap.h"
+#include "craft_gc.h"
+#include "craft_trap.h"
 
 void *sc_gc_alloc_traced(size_t n) {
     void *p;

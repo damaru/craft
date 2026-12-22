@@ -20,7 +20,7 @@ Not here: HMAC, other digests (SHA-1, SHA-512, BLAKE), password hashing, CRC and
 ## Import
 
 ```
-use hash = include(std/hash.sc);
+use hash = include(std/hash.craft);
 ```
 
 Qualified: `hash.Hash`, `hash.Hasher`, `hash.fnv1a64`, `hash.Sha256`. A `Hash` satisfaction is written `satisfy hash.Hash(K) { const hash = ...; }`.
@@ -59,7 +59,7 @@ pub requirement StrKey(K: type) where AsStr(K), Hash(K) {
 pub fn log_of(T: type, x: ref(T)) -> ByteLog where Hash(T);     // ByteLog.new(), Hash.hash(ByteLog, x, &log), the log
 ```
 
-- **`Hash(T)`** is the key requirement of `std/map` (`Map(K, V)` needs `Hash(K)` and, through `Hash`, `Eq(K)`). **Streaming form.** `Hash.hash(H, x, h)` writes the value into any hasher `H` with `Hasher(H)`; it returns nothing and never computes a number itself. It is a requirement operation with its own type parameter `H` and `where` clause (monomorphised per hasher, not object-safe, `rules.md` B.3), and the prerequisite is `where Eq(T)` as before (`spec/modules-and-tooling.md` §2, `examples/map/map.sc`). **Keying lives in the hasher:** `Hasher.keyed(k0, k1)` builds a hasher from a 128-bit key (an unkeyed hasher ignores it), so the key type never sees a key. The law (the only one) says equal values write **equal byte logs**: `log_of(x)` records everything `Hash.hash` writes for `x` into a `ByteLog`, and because every `H` sees only `write` calls, equal byte logs imply equal hashes for every hasher. Each satisfaction states `law consistent by test(sample(n))` or `by proof`. The law does not say that unequal values write different bytes, and nothing is promised about the distribution of the low bits beyond what each algorithm below states. `hash` is a pure function of the value and the hasher (no address, no ambient state); the per-process seed enters only through the key `Map` passes to `keyed` (Seeding, below), so it changes timing, never the observable iteration order (insertion order, `map.md` §7). Calls are written `Hash.hash(H, &k, ^h)`, and `H` is inferred when `h` is a `mut(H)` argument.
+- **`Hash(T)`** is the key requirement of `std/map` (`Map(K, V)` needs `Hash(K)` and, through `Hash`, `Eq(K)`). **Streaming form.** `Hash.hash(H, x, h)` writes the value into any hasher `H` with `Hasher(H)`; it returns nothing and never computes a number itself. It is a requirement operation with its own type parameter `H` and `where` clause (monomorphised per hasher, not object-safe, `rules.md` B.3), and the prerequisite is `where Eq(T)` as before (`spec/modules-and-tooling.md` §2, `examples/map/map.craft`). **Keying lives in the hasher:** `Hasher.keyed(k0, k1)` builds a hasher from a 128-bit key (an unkeyed hasher ignores it), so the key type never sees a key. The law (the only one) says equal values write **equal byte logs**: `log_of(x)` records everything `Hash.hash` writes for `x` into a `ByteLog`, and because every `H` sees only `write` calls, equal byte logs imply equal hashes for every hasher. Each satisfaction states `law consistent by test(sample(n))` or `by proof`. The law does not say that unequal values write different bytes, and nothing is promised about the distribution of the low bits beyond what each algorithm below states. `hash` is a pure function of the value and the hasher (no address, no ambient state); the per-process seed enters only through the key `Map` passes to `keyed` (Seeding, below), so it changes timing, never the observable iteration order (insertion order, `map.md` §7). Calls are written `Hash.hash(H, &k, ^h)`, and `H` is inferred when `h` is a `mut(H)` argument.
 - **Derived satisfactions state `consistent` `by test(sample(256))`.** `derive_hash` (`derive.md` §5.3) adds the law to every derived `Hash`: `equals(a, b)` implies equal `ByteLog`s, the property `HashMap` relies on. It is not proved in v1, because the proof needs an induction over the byte encodings of every field type; the other laws of derived requirements are in `derive.md` §5.0.
 - **`StrKey(K)`** lets a hashtable look up a text-like key by a borrowed `str`: a key type `K` that satisfies `AsStr(K)` (`language.md` §4.3) and `Hash(K)` also promises that its `as_str()` view hashes and compares like the key (`hash_view`, `eq_view`). `Map.get_str`, `contains_str`, `remove_str` and the `Set` twins require it (`map.md` §6.3). It lives here because its laws mention `Hash` (so it is not a prelude requirement); `std/hash` is place 1 for it. `String` satisfies it in `std/str` by `law... by test(sample(n))` (a `String` needs a drop, so the laws are tested rather than proved); a user string or path type opts in with `AsStr` plus `StrKey`. **The laws are stated through byte logs:** `hash_view` says the byte log of `k` equals the byte log of `k.as_str()`. Since every hasher sees only `write` calls, equal byte logs mean `k` and its view hash equally under every `H` and every key, so `Map.get_str` can hash the borrowed `str` with the map's own hasher. There is no identity case (`get(&k)` covers it), no blanket satisfaction and so no overlap. A type that breaks the laws gets wrong lookups only, caught by its own build's test run. The slice analogue `SliceKey(K, E)` is deferred.
 - **Invariant for owners:** an owner's hash equals the hash of its borrowed view: `Hash(String)` delegates to `str` through `as_str()`, and `Hash(Vec(T))` to `[]T` through `as_slice()`. A satisfaction for an owner that breaks this also breaks `StrKey`.
@@ -151,7 +151,7 @@ pub fn hash_with(H: type, h: H, data: []u8) -> u64 where Hasher(H)
 pub fn ct_eq(a: []u8, b: []u8) -> bool
 ```
 
-True when `a.len == b.len` and all bytes are equal. For equal lengths the running time and memory access pattern do not depend on the contents (no early exit; the byte differences are or-ed together). Different lengths return false at once (lengths are public). Use it to compare digests and MACs; do not compare secrets with a hand-written loop. Semantics are `a == b` on the bytes, and lengths are public. The guarantee is **best effort**, nothing is promised about timing: `ct_eq` is a libsafec C function (`sc_ct_eq`) that uses no data-dependent branch, early exit or table lookup, accumulates the byte differences in a `volatile` accumulator (or behind an optimisation barrier), lives in its own translation unit that is excluded from link-time optimisation, and is never inlined into SafeC output; the build report lists "constant time: best effort" for a program that uses it.
+True when `a.len == b.len` and all bytes are equal. For equal lengths the running time and memory access pattern do not depend on the contents (no early exit; the byte differences are or-ed together). Different lengths return false at once (lengths are public). Use it to compare digests and MACs; do not compare secrets with a hand-written loop. Semantics are `a == b` on the bytes, and lengths are public. The guarantee is **best effort**, nothing is promised about timing: `ct_eq` is a libcraft C function (`sc_ct_eq`) that uses no data-dependent branch, early exit or table lookup, accumulates the byte differences in a `volatile` accumulator (or behind an optimisation barrier), lives in its own translation unit that is excluded from link-time optimisation, and is never inlined into Craft output; the build report lists "constant time: best effort" for a program that uses it.
 
 ## Errors
 
@@ -161,7 +161,7 @@ None. No function returns a `Result`. Traps: `Sha256.update` past 2^61 - 1 total
 
 All public functions are safe. `unsafe` is used only internally, to read a byte view as aligned words (`raw_ptr`) where the loop is proven in range; every read has an in-range byte offset and unaligned loads are composed from bytes, never cast. Algorithm state is plain data; there are no pointers, so no `unsafe satisfy` is needed (`Send` and `Sync` are structural).
 
-Secret hygiene: `SipHash*` copies and `Sha256` states contain key material or message residue, and SafeC has no "secure erase". A program that cares must overwrite the struct (`*h = SipHash24.new(0, 0)`) and accept that the C compiler may elide dead stores.
+Secret hygiene: `SipHash*` copies and `Sha256` states contain key material or message residue, and Craft has no "secure erase". A program that cares must overwrite the struct (`*h = SipHash24.new(0, 0)`) and accept that the C compiler may elide dead stores.
 
 ## C lowering and platform
 
@@ -173,7 +173,7 @@ Secret hygiene: `SipHash*` copies and `Sha256` states contain key material or me
 ## Examples
 
 ```
-use hash = include(std/hash.sc);
+use hash = include(std/hash.craft);
 
 struct Key { id: u32, name: str(static) }
 

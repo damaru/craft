@@ -4,7 +4,7 @@
 # The emitter spells the primitive as C's `bool` and its literals as `true` and
 # `false` (spec/language.md §4.1, §6.4: `bool` is `bool` from `<stdbool.h>`,
 # and the header is in the freestanding C99 set of Q172).  It never emitted the
-# include, so `safec check` passed and `safec build` failed in the C compiler
+# include, so `craft check` passed and `craft build` failed in the C compiler
 # with "unknown type name 'bool'" -- for a local and, through the prototype,
 # for a parameter too.  The emitted C is checked to be C99-pedantic clean on
 # every available C compiler, which is the promise the choice of header rests
@@ -15,10 +15,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_bool_stdbool)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_bool_stdbool: %s\n' "$1"; }
@@ -27,7 +27,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/b.sc" <<'EOF'
+cat >"$TMP/b.craft" <<'EOF'
 fn tally(p_on: bool, q_on: bool) -> i32 {
     if p_on { return 1; }
     if q_on { return 2; }
@@ -46,13 +46,13 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/b.sc" -o "$TMP/b" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/b.craft" -o "$TMP/b" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0 (the C compiler accepts the emitted C)"
+pass "craft build exits 0 (the C compiler accepts the emitted C)"
 
 if [ -f "$TMP/build/b.c" ]; then
     if grep -qE '^#include <stdbool\.h>$' "$TMP/build/b.c"; then
@@ -72,7 +72,7 @@ fi
 # The C99 promise: -std=c99 -pedantic must accept the emitted C.  gcc and
 # clang both, when both exist; #pragma STDC FP_CONTRACT is C99 but gcc only
 # warns that it ignores it, so that one pragma warning is masked the same way
-# `safec build` masks it.
+# `craft build` masks it.
 cc_list=
 for cc in gcc clang; do
     if command -v "$cc" >/dev/null 2>&1; then
@@ -82,7 +82,7 @@ done
 if [ -z "$cc_list" ]; then
     printf 'SKIP ok_bool_stdbool: no C compiler on PATH\n'
 else
-    # The runtime headers the generated C includes are the ones `safec build`
+    # The runtime headers the generated C includes are the ones `craft build`
     # passes as -I; SC_ROOT is the compiler directory, whatever build
     # directory the configuration under test uses.
     rtdir=$SC_ROOT/runtime

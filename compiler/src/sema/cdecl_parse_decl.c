@@ -263,7 +263,7 @@ static bool quals(CParse *p, CQual *q) {
         }
         if (cparse_accept(p, "_Atomic")) {
             /* `_Atomic` as a qualifier; `_Atomic(T)` is handled as a
-               specifier.  Atomicity has no SafeC type, so it is dropped. */
+               specifier.  Atomicity has no Craft type, so it is dropped. */
             if (!cparse_at(p, "("))
                 any = true;
             continue;
@@ -448,7 +448,7 @@ bool cparse_specs(CParse *p, CType **base, uint32_t *flags, bool *is_typedef) {
             }
             c.bad = true;
             any = true;
-            cskip_add(p->u, CSK_UNKNOWN_TYPE, 0, "a typeof type has no SafeC mapping", cpos(p));
+            cskip_add(p->u, CSK_UNKNOWN_TYPE, 0, "a typeof type has no Craft mapping", cpos(p));
             continue;
         }
         if (ctok_is(t, "_Complex") || ctok_is(t, "_Imaginary") ||
@@ -462,7 +462,7 @@ bool cparse_specs(CParse *p, CType **base, uint32_t *flags, bool *is_typedef) {
             any = true;
             cparse_advance(p);
             cskip_add(p->u, CSK_UNKNOWN_TYPE, cparse_sym(p, t),
-                      "this C type has no SafeC mapping", cpos(p));
+                      "this C type has no Craft mapping", cpos(p));
             continue;
         }
         if (ctok_is(t, "void")) { c.nvoid++; cparse_advance(p); any = true; continue; }
@@ -872,7 +872,7 @@ static CType *decl(CParse *p, CType *ty, CDeclr *out, bool abstract_ok, bool *ok
                 v->of = ty;
                 ty = v;
                 cskip_add(p->u, CSK_VECTOR, 0,
-                          "a __attribute__((vector_size)) type has no SafeC mapping (Q202)",
+                          "a __attribute__((vector_size)) type has no Craft mapping (Q202)",
                           cpos(p));
             }
             continue;
@@ -1152,7 +1152,7 @@ CDecl *cparse_extern(CParse *p) {
             v->of = dr.ty;
             dr.ty = v;
             cskip_add(p->u, CSK_VECTOR, dr.name,
-                      "a __attribute__((vector_size)) type has no SafeC mapping (Q202)",
+                      "a __attribute__((vector_size)) type has no Craft mapping (Q202)",
                       dr.pos);
         }
         if (is_typedef) {

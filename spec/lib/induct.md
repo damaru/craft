@@ -15,10 +15,10 @@ induction principles are library functions, each proved by recursive proof defs 
 ## 2. Import
 
 ```
-use induct = include(std/induct.sc);
+use induct = include(std/induct.craft);
 ```
 
-`include(std/induct.sc)` imports the unit's `pub` laws and proof defs with their statuses, without copying text and without re-checking them in the importing unit (`rules.md` §I.2, `language.md` §2.1). The search order is that of `language.md` §3.3. The file name `std/induct.sc` follows the `std/<name>.sc` convention of `spec/lib/README.md`. After `use induct =...` the qualified names `induct.sym`, `induct.induct_u32`, and so on are in scope; with the unqualified form `include(std/induct.sc);` the names `sym`, `trans`, `cong` are brought in and may clash (E203).
+`include(std/induct.craft)` imports the unit's `pub` laws and proof defs with their statuses, without copying text and without re-checking them in the importing unit (`rules.md` §I.2, `language.md` §2.1). The search order is that of `language.md` §3.3. The file name `std/induct.craft` follows the `std/<name>.sc` convention of `spec/lib/README.md`. After `use induct =...` the qualified names `induct.sym`, `induct.induct_u32`, and so on are in scope; with the unqualified form `include(std/induct.craft);` the names `sym`, `trans`, `cong` are brought in and may clash (E203).
 
 A proof def is not a runtime function: its name may be shared with its law only, never with a runtime function in the same scope (`language.md` §3.1, E210).
 
@@ -129,7 +129,7 @@ Proofs: `match o { None => { return h_none; } Some(x) => { return h_some(x); } }
 | E500 | an application of a pattern is not accepted: motive, argument or result type does not check (`rules.md` §I.3) |
 | E503 | the motive or an argument mentions data a proof may not depend on (`own`, `gc`, `ptr`, `union`, floats, `unsafe` code; `rules.md` §C.5) |
 | E504 | a recursive proof def fails the structural check (a defect of this library, or of a user proof that recurses itself) |
-| E200, E404 | `include(std/induct.sc)` does not resolve, or its interface is missing or stale |
+| E200, E404 | `include(std/induct.craft)` does not resolve, or its interface is missing or stale |
 | E203 | an unqualified import clashes on `sym`, `trans` or `cong` |
 
 An application that leaves a law `open` (a `todo()` inside an argument) reports `open`, below every gate level (`rules.md` §C.6, §G.4.5).
@@ -140,14 +140,14 @@ No `unsafe`, no `unsafe satisfy`. The module adds nothing to the trusted base: e
 
 ## 8. C lowering and platform
 
-None. The unit contains only `pub law` items and `comptime fn` proof defs, which are checked and never run or lowered (`rules.md` §C.1; `language.md` §3.1). Compiling it writes the interface (`.sci`) with the checked proof bodies and statuses (`language.md` §2.1); it emits no run-time code and no C definitions. An implementation may omit the `.c` file, or emit a placeholder declaration so the file is a non-empty C99 translation unit. Nothing is linked. Behaviour on a freestanding target is the same as on a hosted one. The proofs do not depend on the target, except through `usize` (width of `usize` is the target's and is recorded in the core file, `rules.md` §C.3), which affects only `induct_usize`.
+None. The unit contains only `pub law` items and `comptime fn` proof defs, which are checked and never run or lowered (`rules.md` §C.1; `language.md` §3.1). Compiling it writes the interface (`.crafti`) with the checked proof bodies and statuses (`language.md` §2.1); it emits no run-time code and no C definitions. An implementation may omit the `.c` file, or emit a placeholder declaration so the file is a non-empty C99 translation unit. Nothing is linked. Behaviour on a freestanding target is the same as on a hosted one. The proofs do not depend on the target, except through `usize` (width of `usize` is the target's and is recorded in the core file, `rules.md` §C.3), which affects only `induct_usize`.
 
 ## 9. Examples
 
 Symmetry, then transitivity, in a user proof:
 
 ```
-use induct = include(std/induct.sc);
+use induct = include(std/induct.craft);
 
 law eq_chain(a: u32, b: u32, c: u32, h1: eq(u32, a, b), h2: eq(u32, c, b)) -> eq(u32, a, c) by proof;
 comptime fn eq_chain(a: u32, b: u32, c: u32, h1: eq(u32, a, b), h2: eq(u32, c, b)) -> eq(u32, a, c) {

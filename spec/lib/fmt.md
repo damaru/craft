@@ -15,7 +15,7 @@ Not here: parsing (`std/json`, `std/str`), locale and time formatting (`std/time
 ## Import
 
 ```
-use fmt = include(std/fmt.sc);
+use fmt = include(std/fmt.craft);
 ```
 
 Qualified names `fmt.Format`, `fmt.Formatter`, `fmt.FmtSpec`, `fmt.FmtErr`, `fmt.format_to_slice`, and so on. A type's `Format` satisfaction is written `satisfy fmt.Format(T) { const fmt = ...; }`.
@@ -129,7 +129,7 @@ pub fn Formatter(a: lifetime).put_with(T: type, self: ^Formatter(a), v: &T, spec
 
 - **Integers.** `Display`: base 10, `-` for negatives, `+` when `plus` and non-negative, no grouping, `MIN` of a signed type prints exactly. `LowerHex`/`UpperHex`/`Binary`/`Octal`: the unsigned digits of the value read as the type's own width in two's complement (so `-1_i8` is `ff`), with the prefix `0x`/`0x`/`0b`/`0o` when `alt` (upper case digits and `0x` for `UpperHex`). `precision` is ignored. `Debug` is `Display`.
 - **Floats** (`f32` and `f64`, with the type's own precision). Results are exact and do not depend on the platform or the C locale: conversion uses the exact binary value, never `printf`. NaN prints `NaN` (its sign is not shown), infinities `inf` and `-inf` (`+inf` with `plus`); zero-padding does not apply to them. Negative zero prints `-0.0`.
- - `Display` and `Debug` without `precision` (normative): the digits are the **shortest** decimal digit string that reads back to the same value; among the shortest candidates, the one **closest to the exact binary value**; on an exact tie, the one whose last digit is **even**. This is the Steele-White/Ryu definition; an implementation may use Ryu, Grisu with exact fallback or Dragonbox, and every implementation must produce the same digits. Fixed notation when `1e-5 <= |x| < 1e16`, `d.ddd` with the shortest digits; scientific notation outside that range, `d.ddde<exp>`, with `e` lowercase, no `+` and no leading zeros in the exponent (`1e16`, `1.5e-7`). An integral value in fixed notation keeps `.0` (`1.0`, `100.0`, `-0.0`), in `Display` as in `Debug`; scientific notation has no `.0` (`1e16`). Special values: `-0.0`, `inf`, `-inf`, `NaN`. **Round trip:** because the digit string is the shortest one that reads back to the same value (a Ryu-like algorithm; no `printf`), `std/num`'s `parse_f64` (`parse_f32` for `f32`) maps it back to the same value bit for bit, `-0.0` included, for every non-NaN `x`: `parse_f64(format(x)) == Ok(x)`. The property crosses the two modules and is checked by the libsafec conformance tests, not stated as a `law` (a law may not mention floats, `rules.md` C.5); infinities print as `inf` and `-inf`, which `parse_f64` accepts (`num.md` 6.3).
+ - `Display` and `Debug` without `precision` (normative): the digits are the **shortest** decimal digit string that reads back to the same value; among the shortest candidates, the one **closest to the exact binary value**; on an exact tie, the one whose last digit is **even**. This is the Steele-White/Ryu definition; an implementation may use Ryu, Grisu with exact fallback or Dragonbox, and every implementation must produce the same digits. Fixed notation when `1e-5 <= |x| < 1e16`, `d.ddd` with the shortest digits; scientific notation outside that range, `d.ddde<exp>`, with `e` lowercase, no `+` and no leading zeros in the exponent (`1e16`, `1.5e-7`). An integral value in fixed notation keeps `.0` (`1.0`, `100.0`, `-0.0`), in `Display` as in `Debug`; scientific notation has no `.0` (`1e16`). Special values: `-0.0`, `inf`, `-inf`, `NaN`. **Round trip:** because the digit string is the shortest one that reads back to the same value (a Ryu-like algorithm; no `printf`), `std/num`'s `parse_f64` (`parse_f32` for `f32`) maps it back to the same value bit for bit, `-0.0` included, for every non-NaN `x`: `parse_f64(format(x)) == Ok(x)`. The property crosses the two modules and is checked by the libcraft conformance tests, not stated as a `law` (a law may not mention floats, `rules.md` C.5); infinities print as `inf` and `-inf`, which `parse_f64` accepts (`num.md` 6.3).
   - `Fixed`, and `Display` with `precision = Some(p)`: decimal notation with exactly `p` digits after the point (none and no point when `p == 0`), correctly rounded from the exact binary value, ties to even (an explicit precision is never derived from the shortest digits).
   - `Exp`/`UpperExp`: `d.ddde<exp>` (`E` for `UpperExp`); with `precision = Some(p)` exactly `p` fraction digits, otherwise the shortest digits.
   - Implementation constraint: no allocation; the exact conversion uses a fixed work area on the stack of at most 1100 decimal digits plus bookkeeping (about 1.3 KiB for `f64`); precision beyond the exact expansion is zero-filled while streaming.
@@ -159,7 +159,7 @@ No `unsafe satisfy`.
 ## Examples
 
 ```
-use fmt = include(std/fmt.sc);
+use fmt = include(std/fmt.craft);
 
 struct Point { x: i32, y: i32 }
 

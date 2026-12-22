@@ -25,7 +25,7 @@ typedef struct { const Token *v; uint32_t n; } TokSlice;
 X(NK_FILE,       "file",        "pragma","","","","", "items","",   AUX_NONE) \
 X(NK_PRAGMA,     "pragma",      "","","","","", "args","",          AUX_NONE) /* name */ \
 X(NK_IMPORT,     "import",      "path","","","","", "","",          AUX_IMPORT) /* name = alias of `use` form or 0 */ \
-X(NK_BARE_PATH,  "bare-path",   "","","","","", "","",              AUX_NONE) /* name = "std/vec.sc" verbatim */ \
+X(NK_BARE_PATH,  "bare-path",   "","","","","", "","",              AUX_NONE) /* name = "std/vec.craft" verbatim */ \
 X(NK_CONST,      "const",       "type","init","","","", "","",      AUX_NONE) /* name; also a satisfy member */ \
 X(NK_VAR,        "var",         "type","init","","","", "","",      AUX_NONE) \
 X(NK_STRUCT,     "struct",      "generics","where","","","", "fields","", AUX_NONE) /* NF_INTRINSIC: `struct S;` */ \

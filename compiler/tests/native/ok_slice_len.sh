@@ -5,16 +5,16 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_slice_len)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_slice_len: %s\n' "$1"; }
 bad() { printf 'FAIL ok_slice_len: %s\n' "$1" >&2; fail=1; }
 
-cat >"$TMP/len.sc" <<'EOF'
+cat >"$TMP/len.craft" <<'EOF'
 use io = cinclude("stdio.h");
 
 fn main() -> i32 {
@@ -27,9 +27,9 @@ fn main() -> i32 {
 }
 EOF
 
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy "$TMP/len.sc" -o "$TMP/len" >"$TMP/build.log" 2>&1 \
-    || { bad "safec build failed: $(tr '\n' ' ' <"$TMP/build.log")"; exit 1; }
-pass "safec build exits 0"
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy "$TMP/len.craft" -o "$TMP/len" >"$TMP/build.log" 2>&1 \
+    || { bad "craft build failed: $(tr '\n' ' ' <"$TMP/build.log")"; exit 1; }
+pass "craft build exits 0"
 
 rc=0
 sc_cmd 30 "$TMP/len" >"$TMP/out" 2>&1 || rc=$?

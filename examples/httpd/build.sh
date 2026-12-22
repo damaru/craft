@@ -4,9 +4,9 @@
 set -u
 cd "$(dirname "$0")"
 ROOT=$(pwd)
-SAFEC="$ROOT/../../compiler/build/safec"
-if [ ! -x "$SAFEC" ]; then
-    echo "build.sh: missing safec at $SAFEC (run: make -C compiler build)" >&2
+CRAFT="$ROOT/../../compiler/build/craft"
+if [ ! -x "$CRAFT" ]; then
+    echo "build.sh: missing craft at $CRAFT (run: make -C compiler build)" >&2
     exit 2
 fi
 TARGET=linux-x86_64
@@ -42,14 +42,14 @@ cc_flags_from() {
     printf '%s' "$out"
 }
 
-echo "== SafeC httpd capability report =="
-printf 'safec: %s\n' "$("$SAFEC" --version 2>/dev/null | head -1)"
+echo "== Craft httpd capability report =="
+printf 'craft: %s\n' "$("$CRAFT" --version 2>/dev/null | head -1)"
 printf 'target: %s\n' "$TARGET"
 
 # ---- base HTTP/1.1 (always) ----
 echo "-- building httpd_h1 (no external protocol libraries) --"
-if "$SAFEC" build $BASE_FLAGS --out-dir build/h1_build --sci-dir build/h1_sci \
-       main.sc -o build/httpd_h1 >build/h1.log 2>&1; then
+if "$CRAFT" build $BASE_FLAGS --out-dir build/h1_build --sci-dir build/h1_sci \
+       main.craft -o build/httpd_h1 >build/h1.log 2>&1; then
     echo "httpd_h1: built build/httpd_h1"
 else
     echo "httpd_h1: BUILD FAILED (see build/h1.log)" >&2
@@ -67,8 +67,8 @@ if [ "$HAVE_SSL" = 1 ] && [ "$HAVE_H2" = 1 ]; then
     CC_TLS_H2=$(cc_flags_from "$(pkg-config --cflags openssl libnghttp2 2>/dev/null)")
     echo "-- building httpd_tls_h2 (OpenSSL + nghttp2) --"
     mkdir -p build/tls_build build/tls_sci
-    if "$SAFEC" build $BASE_FLAGS $CC_TLS_H2 $LD_TLS_H2 --out-dir build/tls_build \
-           --sci-dir build/tls_sci main_tls_h2.sc -o build/httpd_tls_h2 \
+    if "$CRAFT" build $BASE_FLAGS $CC_TLS_H2 $LD_TLS_H2 --out-dir build/tls_build \
+           --sci-dir build/tls_sci main_tls_h2.craft -o build/httpd_tls_h2 \
            >build/tls_h2.log 2>&1; then
         echo "httpd_tls_h2: built build/httpd_tls_h2"
     else
@@ -85,7 +85,7 @@ have_pkg libngtcp2 && HAVE_NGTCP2=1
 HAVE_NGHTTP3=0
 have_pkg libnghttp3 && HAVE_NGHTTP3=1
 if [ "$HAVE_SSL" = 1 ] && [ "$HAVE_NGTCP2" = 1 ] && [ "$HAVE_NGHTTP3" = 1 ]; then
-    echo "httpd_h3: BLOCKED by SafeC compiler/cinclude limitations (ngtcp2/nghttp3 function-like macros untranslatable, callback structs not usable, duplicate cinclude header declarations); see PORTING-REPORT.md and repros/. Libraries are present but the variant is not built."
+    echo "httpd_h3: BLOCKED by Craft compiler/cinclude limitations (ngtcp2/nghttp3 function-like macros untranslatable, callback structs not usable, duplicate cinclude header declarations); see PORTING-REPORT.md and repros/. Libraries are present but the variant is not built."
 else
     echo "httpd_h3: unavailable (need pkg-config openssl + libngtcp2 + libnghttp3)"
 fi
@@ -97,8 +97,8 @@ if [ "$HAVE_BR" = 1 ]; then
     LD_BR=$(ld_flags_from "$(pkg_libs libbrotlienc libbrotlidec libbrotlicommon)")
     CC_BR=$(cc_flags_from "$(pkg-config --cflags libbrotlienc libbrotlidec libbrotlicommon 2>/dev/null)")
     mkdir -p build/br_build build/br_sci
-    if "$SAFEC" build $BASE_FLAGS $CC_BR $LD_BR --out-dir build/br_build \
-           --sci-dir build/br_sci tests/brotli_selftest.sc -o build/brotli_selftest \
+    if "$CRAFT" build $BASE_FLAGS $CC_BR $LD_BR --out-dir build/br_build \
+           --sci-dir build/br_sci tests/brotli_selftest.craft -o build/brotli_selftest \
            >build/brotli.log 2>&1; then
         echo "brotli: built build/brotli_selftest"
     else

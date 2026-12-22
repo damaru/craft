@@ -1,7 +1,7 @@
 #include <stdio.h>
 
-#include "safec_os.h"
-#include "safec_thread.h"
+#include "craft_os.h"
+#include "craft_thread.h"
 
 void sc_stdio_unlock(void)
 {

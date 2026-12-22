@@ -111,7 +111,7 @@ void intrin_alloc_box(Emit *e, const SirCall *c, const char *dst) {
         return;
     }
     cw_include(e->cw, "stdlib.h", true);
-    cw_include(e->cw, "safec_trap.h", false);
+    cw_include(e->cw, "craft_trap.h", false);
     em_line_col(e, &line, &col);
     n = e->ntmp++;
     em_printf(e, "{");
@@ -141,7 +141,7 @@ void intrin_alloc_box_zeroed(Emit *e, const SirCall *c, const char *dst) {
         return;
     }
     cw_include(e->cw, "stdlib.h", true);
-    cw_include(e->cw, "safec_trap.h", false);
+    cw_include(e->cw, "craft_trap.h", false);
     em_line_col(e, &line, &col);
     n = e->ntmp++;
     em_printf(e, "{");
@@ -206,7 +206,7 @@ void intrin_alloc_try_box_zeroed(Emit *e, const SirCall *c,
     }
     cw_include(e->cw, "stdlib.h", true);
     n = e->ntmp++;
-    /* Option dest: None = 0, Some = 1 (prelude core.sc). */
+    /* Option dest: None = 0, Some = 1 (prelude core.craft). */
     em_printf(e, "{");
     em_printf(e, "%s sc_bx%u = (%s)calloc(1, sizeof(*sc_bx%u));", ct, n, ct,
               n);
@@ -300,7 +300,7 @@ void intrin_gc_new(Emit *e, const SirCall *c, const char *dst) {
         return;
     }
     sumry_note_cap(e, CAP_GC);
-    cw_include(e->cw, "safec_gc.h", false);
+    cw_include(e->cw, "craft_gc.h", false);
     em_printf(e, "{");
     em_printf(e, "%s = sc_gc_alloc(sizeof(*%s));", decl, tmp);
     alloc_emit_store(e, elem, tmp, val);
@@ -334,7 +334,7 @@ void intrin_gc_zeroed(Emit *e, const SirCall *c, const char *dst) {
         return;
     }
     sumry_note_cap(e, CAP_GC);
-    cw_include(e->cw, "safec_gc.h", false);
+    cw_include(e->cw, "craft_gc.h", false);
     em_printf(e, "{");
     em_printf(e, "%s = sc_gc_alloc(sizeof(*%s));", decl, tmp);
     if (dst)
@@ -370,7 +370,7 @@ void intrin_gc_try_new(Emit *e, const SirCall *c, const char *dst) {
         return;
     }
     sumry_note_cap(e, CAP_GC);
-    cw_include(e->cw, "safec_gc.h", false);
+    cw_include(e->cw, "craft_gc.h", false);
     em_printf(e, "{");
     em_printf(e, "%s = sc_gc_try_alloc(sizeof(*%s));", decl, tmp);
     if (alloc_is_array(elem)) {
@@ -421,7 +421,7 @@ void intrin_gc_from_box(Emit *e, const SirCall *c, const char *dst) {
         return;
     }
     sumry_note_cap(e, CAP_GC);
-    cw_include(e->cw, "safec_gc.h", false);
+    cw_include(e->cw, "craft_gc.h", false);
     cw_include(e->cw, "stdlib.h", true);
     em_printf(e, "{");
     em_printf(e, "%s = %s;", indecl, ptr);

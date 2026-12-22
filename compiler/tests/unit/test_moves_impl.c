@@ -22,7 +22,7 @@ static void fx_init(TFx *t) {
     t->sm = srcmap_new();
     {
         static const char *txt = "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\n";
-        t->fa = srcmap_add(t->sm, "a.sc", txt, strlen(txt));
+        t->fa = srcmap_add(t->sm, "a.craft", txt, strlen(txt));
     }
     t->f.at.file = t->fa;
     t->f.at.off = 0;

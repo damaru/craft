@@ -94,7 +94,7 @@ static char *dirname_of(const char *path) {
     if (!slash)
         return xdup(".");
     n = (size_t)(slash - path);
-    /* "/safec_os.h" is in the root directory, not in "": the empty string
+    /* "/craft_os.h" is in the root directory, not in "": the empty string
        became the include argument "-I", which the C compiler then reads as
        "the next word is my directory" and the probe could not run (D-M7). */
     if (n == 0)
@@ -238,7 +238,7 @@ static bool os_cap(const TargetCfg *c, const char *name) {
             break;
     if (i == CAP_OS_COUNT)
         return false;
-    probe(b, "safec_os_conf.h", "safec_os.h", os_macros, vals, CAP_OS_COUNT);
+    probe(b, "craft_os_conf.h", "craft_os.h", os_macros, vals, CAP_OS_COUNT);
     return vals[i];
 }
 
@@ -266,7 +266,7 @@ static bool thread_cap(const TargetCfg *c, const char *name) {
     if (strcmp(b, "posix") == 0 || strcmp(b, "c11") == 0)
         return true;
 
-    probe(b, "safec_thread_conf.h", "safec_thread.h", names, vals, 3);
+    probe(b, "craft_thread_conf.h", "craft_thread.h", names, vals, 3);
     return vals[i];
 }
 

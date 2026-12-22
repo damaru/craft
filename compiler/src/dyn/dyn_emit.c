@@ -8,7 +8,7 @@
 #include "sir/intrin.h"
 
 /* M10c: C99 emitters for pragma(dynamic) list[...] / map{...} literals
- * (IN_DYN_LIST, IN_DYN_MAP -> libsc_dyn.a calls against safec_dyn.h).
+ * (IN_DYN_LIST, IN_DYN_MAP -> libsc_dyn.a calls against craft_dyn.h).
  *
  * libsc_dyn.a allocates through sc_gc_alloc, so both emitters record CAP_GC
  * in the unit summary so the linker pulls in libsc_gc_boehm.a (-lgc). */

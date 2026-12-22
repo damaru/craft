@@ -1,4 +1,4 @@
-# SafeC `Dyn` Type and Dynamic Files
+# Craft `Dyn` Type and Dynamic Files
 
 
 Related: `spec/language.md` (§4.5, §4.8, §6.7, §7.1, §11.4, §15), `spec/rules.md` (§C.5, §H.6), `spec/borrow-checker.md` (§10.1), `spec/type-inference.md`.
@@ -7,9 +7,9 @@ Related: `spec/language.md` (§4.5, §4.8, §6.7, §7.1, §11.4, §15), `spec/ru
 
 ## 1. Architecture: Two orthogonal layers
 
-SafeC separates dynamic values from dynamic syntax into two layers:
+Craft separates dynamic values from dynamic syntax into two layers:
 
-1. **Layer 1 — `Dyn` (`libsafec`):** a regular, `Copy` tagged-union value type usable in ordinary static SafeC with no implicit conversions and no core-language changes.
+1. **Layer 1 — `Dyn` (`libcraft`):** a regular, `Copy` tagged-union value type usable in ordinary static Craft with no implicit conversions and no core-language changes.
 2. **Layer 2 — dynamic files:** an opt-in, per-file frontend desugaring pass (before Step 4 type checking) that defaults omitted types to `Dyn`, enables implicit boxing and dynamic operators/method dispatch on `Dyn`, and preserves gradual static typing. A file opts in by declaring `pragma(dynamic);` (§3); the source, not a compiler flag, says which rules apply.
 
 Neither layer is a trait object. `Dyn` is dynamic *data* over a fixed set of variants; runtime polymorphism over a requirement in static code uses the trait objects `dyn_ref`, `dyn_mut` and `dyn_own` of `spec/generics.md` §5, whose operations are checked statically against the requirement. The two coexist: a `Host` value (§4) may wrap a `dyn_own(R)` payload by forwarding its vtable calls.
@@ -40,12 +40,12 @@ In C99 lowering, `Dyn` is a 16-byte tagged union (`typedef struct { uint8_t tag;
 - Safe code may not form `^d` to mutate a GC object's internals directly (`spec/language.md` §11.4); `DynList` and `DynMap` keep their contents in a `RefCell` (`spec/memory.md` §2b) and hold a guard only for the duration of one operation.
 - **Order.** A `DynMap` keeps its entries in **insertion order**: `keys`, iteration and `std/json` output visit them in the order the keys were first set, and replacing the value of an existing key keeps its position. Map equality (`deep_eq`) ignores the order.
 - **Storage.** `std/dyn` builds `DynList` and `DynMap` in `unsafe` on the binding's collected allocation of a byte count (`spec/language.md` §11.4), not on `Vec`/`Map`: those are always owners with `Drop` (`spec/memory.md` §2a) and could not live inside `gc(DynList)` (E013). `Dyn` is on the interior-mutability list (`spec/language.md` §7.2).
-- `Dyn` is GC-carrying (`spec/language.md` §11.4): an owner that holds a `Dyn` is allocated in traced storage, an untraced arena rejects it (E013), and in static SafeC `Dyn` is neither `Send` nor `Sync` unless a thread-aware GC binding is linked. `DynList`, `DynMap`, `DynFn` and `HostObj` contain no owners (§11.4); a host object's resources are released by the host, not by the collector.
+- `Dyn` is GC-carrying (`spec/language.md` §11.4): an owner that holds a `Dyn` is allocated in traced storage, an untraced arena rejects it (E013), and in static Craft `Dyn` is neither `Send` nor `Sync` unless a thread-aware GC binding is linked. `DynList`, `DynMap`, `DynFn` and `HostObj` contain no owners (§11.4); a host object's resources are released by the host, not by the collector.
 - Because `Dyn` contains `gc(...)`, `spec/rules.md` §C.5 automatically excludes `Dyn` from `by proof` defs with no changes to the proof core.
 
-### 2.3 Static SafeC API (explicit conversions only)
-In normal static SafeC (`language.md` §4.8, no implicit conversions):
-- **Construction:** `Dyn.null()`, `Dyn.from(x)`, `Dyn.str_copy(s)`, `Dyn.list()`, `Dyn.map()`. SafeC has no overloading (`spec/language.md` §6.3), so `Dyn.from` is one generic function, `fn Dyn.from(T: type, x: T) -> Dyn where IntoDyn(T)`, over the requirement `requirement IntoDyn(T: type) { fn into_dyn(x: T) -> Dyn; }`. `IntoDyn` is not a prelude requirement: it is declared in `std/dyn`, the unit that declares `Dyn`, together with its inverse `FromDyn(T: type) { fn from_dyn(d: Dyn) -> Result(T, DynErr); }`, and dynamic-file desugaring reaches it through that unit. `std/dyn` satisfies `IntoDyn` for the builtin and std types it lists: `bool`, `i64`, `f64` and `str(static)` under place 1 of the orphan rule (the requirement's unit, rules.md H.3), and `gc(DynList)`, `gc(DynMap)`, `gc(DynFn)` and `gc(HostObj)`, whose types the same unit declares. A user type satisfies it in its own unit (place 2 of the orphan rule), usually through `derive_dyn` (`spec/lib/derive.md`). Any other type is E505 at the call. Converting another integer or float type is written with `as` first (`Dyn.from(n as i64)`); `IntoDyn` has the single operation `into_dyn`, with no fallible twin, so a `u64` or `usize` that may exceed `i64` is converted explicitly by the caller (`derive_dyn` traps on overflow).
+### 2.3 Static Craft API (explicit conversions only)
+In normal static Craft (`language.md` §4.8, no implicit conversions):
+- **Construction:** `Dyn.null()`, `Dyn.from(x)`, `Dyn.str_copy(s)`, `Dyn.list()`, `Dyn.map()`. Craft has no overloading (`spec/language.md` §6.3), so `Dyn.from` is one generic function, `fn Dyn.from(T: type, x: T) -> Dyn where IntoDyn(T)`, over the requirement `requirement IntoDyn(T: type) { fn into_dyn(x: T) -> Dyn; }`. `IntoDyn` is not a prelude requirement: it is declared in `std/dyn`, the unit that declares `Dyn`, together with its inverse `FromDyn(T: type) { fn from_dyn(d: Dyn) -> Result(T, DynErr); }`, and dynamic-file desugaring reaches it through that unit. `std/dyn` satisfies `IntoDyn` for the builtin and std types it lists: `bool`, `i64`, `f64` and `str(static)` under place 1 of the orphan rule (the requirement's unit, rules.md H.3), and `gc(DynList)`, `gc(DynMap)`, `gc(DynFn)` and `gc(HostObj)`, whose types the same unit declares. A user type satisfies it in its own unit (place 2 of the orphan rule), usually through `derive_dyn` (`spec/lib/derive.md`). Any other type is E505 at the call. Converting another integer or float type is written with `as` first (`Dyn.from(n as i64)`); `IntoDyn` has the single operation `into_dyn`, with no fallible twin, so a `u64` or `usize` that may exceed `i64` is converted explicitly by the caller (`derive_dyn` traps on overflow).
 - **Borrowed text:** `Dyn.str_copy(s: str)` (copies the bytes of a borrowed `str(a)` into a GC-owned `DynStr`, because `Dyn` has no lifetime and cannot hold a borrow, `spec/language.md` §4.4).
 - **Inspection and extraction:** `d.tag()`, `d.is_null()`, `d.as_i64()`, `d.as_f64()`, `d.as_bool()`, `d.as_str()` (trapping on tag mismatch; checked `try_as_*` variants return an `enum` option). `as_str` has the receiver `self: ref(a, Dyn)` and returns `str(a)`: the text stays valid while the borrowed `Dyn` keeps its GC object reachable.
 - **Indexing:** `Dyn` satisfies `Index(Dyn, Dyn, Dyn)` and `IndexSet(Dyn, Dyn, Dyn)` (`d[k]` reads list by `Int` index or map by `Str` key; `d[k] = v` writes/inserts).
@@ -57,7 +57,7 @@ In normal static SafeC (`language.md` §4.8, no implicit conversions):
 
 ## 3. Layer 2: dynamic files
 
-**Declaration.** A file is a *dynamic file* when its first item is `pragma(dynamic);`. Nothing else makes a file dynamic: there is no `--dynamic` compiler flag, and the same source text always has the same meaning whatever flags are given. `pragma(dynamic)` anywhere other than as the first item is an error. A file without it is a static file, and the rules of this section never apply to it. Because every file is its own unit (`spec/language.md` §2.1), a program may mix static and dynamic files freely (§5). The interpreter's interactive prompt (REPL) and a script given to `safec run` with no `pragma` line are treated as if they began with `pragma(dynamic);`; this is a property of that entry point, not of compilation, and the compiler reports it on the first line of its output.
+**Declaration.** A file is a *dynamic file* when its first item is `pragma(dynamic);`. Nothing else makes a file dynamic: there is no `--dynamic` compiler flag, and the same source text always has the same meaning whatever flags are given. `pragma(dynamic)` anywhere other than as the first item is an error. A file without it is a static file, and the rules of this section never apply to it. Because every file is its own unit (`spec/language.md` §2.1), a program may mix static and dynamic files freely (§5). The interpreter's interactive prompt (REPL) and a script given to `craft run` with no `pragma` line are treated as if they began with `pragma(dynamic);`; this is a property of that entry point, not of compilation, and the compiler reports it on the first line of its output.
 
 In a dynamic file the frontend applies four desugaring rules between Step 3 (parse/expand) and Step 4 (type checking/inference):
 
@@ -74,26 +74,26 @@ In a dynamic file the frontend applies four desugaring rules between Step 3 (par
    - `for x in d` where `d: Dyn` uses the `IntoIter(Dyn, DynIter)` satisfaction of §2.3 (`List` elements, `Map` keys, or `Str` bytes).
    - A write through a nested index whose base has type `Dyn`, such as `d[k][j] = v` or `d[k][j] += v`, is rewritten to bind each intermediate handle to a fresh `var` first (`var t = d[k]; t[j] = v;`), as §2.3 **Nested writes** describes; the write reaches the shared object.
 4. **Gradual typing escape hatch:**
-   - Any binding or parameter with an explicit static type (e.g. `var total: i64 = 0;`) remains unboxed native SafeC and participates in normal Step 4–5 type and borrow checking.
+   - Any binding or parameter with an explicit static type (e.g. `var total: i64 = 0;`) remains unboxed native Craft and participates in normal Step 4–5 type and borrow checking.
    - Crossing between a static type `T` and `Dyn` inserts an explicit `Dyn.from(x)` (boxing; for a non-literal `str(a)` the boxing is `Dyn.str_copy(x)`, §2.3) or `d.as_T()` (checked unboxing, trapping on tag mismatch).
 
 ---
 
 ## 4. Embedding C Host API
 
-An embedding C host interacts with dynamic files (either compiled to C99 or run in SafeC's interpreter) through `<safec_dyn.h>`:
+An embedding C host interacts with dynamic files (either compiled to C99 or run in Craft's interpreter) through `<craft_dyn.h>`:
 
 - `ScVm *sc_vm_new(void)` / `sc_vm_free(ScVm *)` — create/destroy a script runtime and GC heap.
 - `ScDyn sc_dyn_int(int64_t)`, `sc_dyn_float(double)`, `sc_dyn_str(ScVm *, const char *, size_t)`, `sc_dyn_map(ScVm *)`, `sc_dyn_list(ScVm *)` — construct values.
-- `ScDyn sc_dyn_host(ScVm *, void *ptr, const ScHostVtable *vt)` — wrap a host C object with a method-dispatch vtable (`invoke(void *ptr, const char *name, ScDyn *args, size_t argc) -> ScDyn`) and an optional host finalizer: a C callback the GC binding may run after the object is collected, at an unspecified time. It is host code; no SafeC value is dropped in it (`spec/language.md` §11.4).
+- `ScDyn sc_dyn_host(ScVm *, void *ptr, const ScHostVtable *vt)` — wrap a host C object with a method-dispatch vtable (`invoke(void *ptr, const char *name, ScDyn *args, size_t argc) -> ScDyn`) and an optional host finalizer: a C callback the GC binding may run after the object is collected, at an unspecified time. It is host code; no Craft value is dropped in it (`spec/language.md` §11.4).
 - `ScDyn sc_vm_call(ScVm *, const char *fn_name, ScDyn *args, size_t argc)` — invoke a script function from C.
 
 ---
 
-## 5. Interaction with static SafeC guarantees
+## 5. Interaction with static Craft guarantees
 
-- **Design rule 5.** A static file's C output contains no runtime type information and no name lookup. Its only indirect calls go through function values, closures and trait-object vtables (`spec/generics.md` §5); each vtable is a constant table of function pointers built at compile time for one (requirement, type) pair and carries no type identity, so there is no downcast, no type test and no `any` type. A dynamic file, and every program that embeds the host API of §4, depends on libsafec runtime services instead: the collector, `Dyn` tags and dispatch helpers (`dyn_add`, `dyn_invoke`,...), and, for `sc_vm_call`, a table of the names of the script's `pub` functions that the compiler emits for each dynamic unit. These are runtime type information and name lookup in the sense of design rule 5, so dynamic files are in the libsafec platform-binding tier of `spec/language.md` §0.3 and are exempt from the rule's no-RTTI clause. The generated C is still conforming C99, and the build report lists every dynamic unit.
+- **Design rule 5.** A static file's C output contains no runtime type information and no name lookup. Its only indirect calls go through function values, closures and trait-object vtables (`spec/generics.md` §5); each vtable is a constant table of function pointers built at compile time for one (requirement, type) pair and carries no type identity, so there is no downcast, no type test and no `any` type. A dynamic file, and every program that embeds the host API of §4, depends on libcraft runtime services instead: the collector, `Dyn` tags and dispatch helpers (`dyn_add`, `dyn_invoke`,...), and, for `sc_vm_call`, a table of the names of the script's `pub` functions that the compiler emits for each dynamic unit. These are runtime type information and name lookup in the sense of design rule 5, so dynamic files are in the libcraft platform-binding tier of `spec/language.md` §0.3 and are exempt from the rule's no-RTTI clause. The generated C is still conforming C99, and the build report lists every dynamic unit.
 
 - Dynamic files do **not** weaken static files: a file without `pragma(dynamic);` is strictly typed with no implicit conversions (`language.md` §4.8) and no runtime dispatch (`rules.md` §H.6), whatever other files of the program are dynamic.
 - Mixing static and dynamic files in one program is permitted through explicit `pub fn` signatures using `Dyn` or concrete C-ABI types. A `pub` function of a dynamic file must write every parameter and result type (`spec/type-inference.md` §2); the desugaring rules of §3 apply only inside the dynamic file's bodies.
-- The compile-time function (SafeC macro) `json.lit(...)` (`std/json`, `spec/modules-and-tooling.md` §2) is a `comptime fn` that takes a compile-time constant string, usually a raw string (`json.lit(r#"{ "a": [1, 2] }"#)`, `spec/language.md` §5), and parses the JSON text itself, so it is usable in static files without the `list`/`map` literal forms; it expands to `Dyn.map()`/`Dyn.list()` construction calls. A JSON error is reported at the exact position inside the string; any other argument is an error at the call.
+- The compile-time function (Craft macro) `json.lit(...)` (`std/json`, `spec/modules-and-tooling.md` §2) is a `comptime fn` that takes a compile-time constant string, usually a raw string (`json.lit(r#"{ "a": [1, 2] }"#)`, `spec/language.md` §5), and parses the JSON text itself, so it is usable in static files without the `list`/`map` literal forms; it expands to `Dyn.map()`/`Dyn.list()` construction calls. A JSON error is reported at the exact position inside the string; any other argument is an error at the call.

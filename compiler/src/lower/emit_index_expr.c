@@ -211,7 +211,7 @@ static const char *sub_binary(EmitCx *cx, const HirExpr *e) {
            (rejected by C99) rather than the byte comparison the language
            defines; sc_str_eq is that comparison.  `!=` is its negation. */
         if (lv_ty_kind(lv_expr_type(a)) == TY_STR) {
-            cw_include(w, "safec_str.h", false);
+            cw_include(w, "craft_str.h", false);
             return s_fmt(w, "%ssc_str_eq(%s, %s)", ne ? "!" : "", l, r);
         }
         return s_fmt(w, ne ? "((%s) != (%s))" : "((%s) == (%s))", l, r);
@@ -292,7 +292,7 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
 
         if (!p || (n && memchr(p, 0, n) != NULL))
             return NULL;              /* an embedded NUL needs the length form */
-        cw_include(w, "safec_str.h", false);
+        cw_include(w, "craft_str.h", false);
         return s_fmt(w, "sc_str_from_c(%s)", cstr_bytes(w, p, n));
     }
     case HX_LOCAL:
@@ -345,7 +345,7 @@ static const char *sub(EmitCx *cx, const HirExpr *e) {
         if (!x)
             return NULL;
         if (co == CO_STR_FROM_C) {
-            cw_include(w, "safec_str.h", false);
+            cw_include(w, "craft_str.h", false);
             return s_fmt(w, "sc_str_from_c(%s)", x);
         }
         if (co == CO_ADD_CONST || co == CO_FN_LIT || co == CO_REBORROW)
@@ -563,7 +563,7 @@ static const char *checked_index(EmitCx *cx, const HirExpr *e,
 
     if (!ix)
         return NULL;
-    cw_include(w, "safec_bounds.h", true);
+    cw_include(w, "craft_bounds.h", true);
     return s_fmt(w, "sc_index_check(%s, %s, %s)", ix, len, loc_args(cx, e));
 }
 
@@ -777,7 +777,7 @@ static const char *view_read(EmitCx *cx, const HirExpr *e) {
     /* hi is exclusive in the check: `..=` adds one here, once. */
     hi_x = incl ? s_fmt(w, "(((size_t)(%s)) + 1u)", hi_s)
                 : s_fmt(w, "((size_t)(%s))", hi_s);
-    cw_include(w, "safec_bounds.h", true);
+    cw_include(w, "craft_bounds.h", true);
     chk = s_fmt(w, "sc_slice_check((size_t)(%s), %s, 1u, (size_t)(%s), %s)",
                 lo_s, hi_x, len_s, loc_args(cx, e));
     ptr = bk == TY_ARRAY ? s_fmt(w, "(%s) + (size_t)(%s)", b, lo_s)

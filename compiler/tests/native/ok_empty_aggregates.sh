@@ -12,17 +12,17 @@
 # What it emitted before was `typedef struct S { } S;` and `int32_t a[0];`.
 # The empty struct made the generated C fail its own assertion
 # (`sc_layout_chk_0[(sizeof(S) == 1)]` — gcc gives an empty struct size 0),
-# and `T a[0]` was a GNU extension with size 0.  So "safec build exits 0" *is*
+# and `T a[0]` was a GNU extension with size 0.  So "craft build exits 0" *is*
 # the layout assertion here: every size, alignment and offset in this program
 # is checked by the C compiler.
 set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_empty_aggregates)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_empty_aggregates: %s\n' "$1"; }
@@ -31,7 +31,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/ea.sc" <<'EOF'
+cat >"$TMP/ea.craft" <<'EOF'
 struct Empty { }
 struct Holder { e: Empty, a: [0]i32, n: i32 }
 
@@ -49,12 +49,12 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/ea.sc" -o "$TMP/ea" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/ea.craft" -o "$TMP/ea" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
-    pass "safec build exits 0 and every layout assertion holds"
+    pass "craft build exits 0 and every layout assertion holds"
 else
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
 fi
 
 if [ -f "$TMP/build/ea.c" ]; then

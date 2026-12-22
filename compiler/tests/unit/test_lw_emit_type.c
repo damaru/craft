@@ -37,7 +37,7 @@ static HirUnit *load(Sema *s) {
         "fn rect(n: i32) -> Shape { return Shape.Rect(n, n); }\n"
         "fn dot() -> Shape { return Shape.Dot; }\n"
         "fn red() -> Color { return Color.Red; }\n";
-    FileId f = srcmap_add(s->map, "et.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "et.craft", src, strlen(src));
     ParseOpts po;
     HirUnit *u = arena_alloc(s->arena, sizeof *u);
 
@@ -185,8 +185,8 @@ int main(void) {
     a = arena_new();
     tcfg_host(&tcfg);
     layout_model_from(&tcfg, &m);
-    w = cw_new(a, NULL, "et.sc", false);
-    ctype_bind(w, tctx, "et.sc");
+    w = cw_new(a, NULL, "et.craft", false);
+    ctype_bind(w, tctx, "et.craft");
     cw_set_model(w, &m);
     memset(&cx, 0, sizeof cx);
     cx.arena = a;

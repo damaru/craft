@@ -11,7 +11,7 @@ set -u
 
 LIB=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$LIB/../.." && pwd)
-export SAFEC_REPO=${SAFEC_REPO:-$REPO}
+export CRAFT_REPO=${CRAFT_REPO:-$REPO}
 
 ROOT=$LIB
 J=1
@@ -28,7 +28,7 @@ usage: sh run.sh [-v] [-j N] [--root DIR] [--update] [--selftest] [AREA[/TEST]..
   -j N          run up to N tests in parallel (default 1)
   --root DIR    test root (default: this script's directory)
   --update      rewrite // dump: golden files from actual output
-  --selftest    run the runner over runner/cases with the stub safec
+  --selftest    run the runner over runner/cases with the stub craft
   AREA[/TEST]   run one area, or one test of an area
 EOF
 }
@@ -49,7 +49,7 @@ done
 
 export VERBOSE UPDATE TIMEOUT
 
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/safec-conf.XXXXXX") || exit 2
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/craft-conf.XXXXXX") || exit 2
 trap 'rm -rf "$WORK"' EXIT HUP INT TERM
 
 # --- test discovery -----------------------------------------------------
@@ -70,10 +70,10 @@ list_tests() { # list_tests ROOT: "area/name<TAB>path<TAB>area_dir" lines
         for p in "$d"/ok_* "$d"/g_* "$d"/err_* "$d"/trap_*; do
             [ -e "$p" ] || continue
             if [ -d "$p" ]; then
-                [ -f "$p/main.sc" ] || continue
+                [ -f "$p/main.craft" ] || continue
                 name=$(basename "$p")
             else
-                case $p in *.sc) name=$(basename "$p" .sc) ;; *) continue ;; esac
+                case $p in *.craft) name=$(basename "$p" .craft) ;; *) continue ;; esac
             fi
             printf '%s/%s\t%s\t%s\n' "$area" "$name" "$p" "$d"
         done
@@ -84,7 +84,7 @@ list_tests() { # list_tests ROOT: "area/name<TAB>path<TAB>area_dir" lines
 
 if [ "$SELFTEST" = 1 ]; then
     CASES=${SELFTEST_ROOT:-$LIB/runner/cases}
-    FAKE=$LIB/runner/fake_safec
+    FAKE=$LIB/runner/fake_craft
     areas=
     if [ -n "$SEL" ]; then
         areas=$SEL
@@ -97,7 +97,7 @@ if [ "$SELFTEST" = 1 ]; then
     failed=0
     for a in $areas; do
         out=$WORK/selftest.$a
-        SAFEC=$FAKE sh "$0" --root "$CASES" "$a" >"$out" 2>&1
+        CRAFT=$FAKE sh "$0" --root "$CASES" "$a" >"$out" 2>&1
         exp=$CASES/$a/expected.txt
         if [ -f "$exp" ] && cmp -s "$out" "$exp"; then
             printf 'selftest %s: ok\n' "$a"
@@ -173,7 +173,7 @@ run_test() { # run_test IDX KEY PATH AREA_DIR
         return
     fi
     if [ -d "$rt_path" ]; then
-        rt_entry=$rt_path/main.sc
+        rt_entry=$rt_path/main.craft
     else
         rt_entry=$rt_path
     fi

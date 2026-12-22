@@ -1,6 +1,6 @@
-// CUDA backend for examples/llm/llm_cuda.sc: GPT-2 single-token decode
+// CUDA backend for examples/llm/llm_cuda.craft: GPT-2 single-token decode
 // with a KV cache and cuBLAS matmuls.  Exposed through a small C ABI; the
-// SafeC side talks to it through cuda_model.sc.
+// Craft side talks to it through cuda_model.craft.
 
 #include <cuda_runtime.h>
 #include <cublas_v2.h>

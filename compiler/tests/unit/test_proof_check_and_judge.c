@@ -105,7 +105,7 @@ static void test_corefile_and_judge_roundtrip(void) {
     ProofTarget tgt = { 64, 64, 16, 32, 64, 64, 64 };
     ProofCx pcx;
     ProofResult res;
-    const char *tmp_core = "/tmp/safec_m7_judge_rt.core";
+    const char *tmp_core = "/tmp/craft_m7_judge_rt.core";
 
     proof_opts_default(&opts);
     proof_cx_init(&pcx, a, in, NULL, &opts, tgt);
@@ -137,9 +137,9 @@ static void test_corefile_and_judge_roundtrip(void) {
     res.tgt = tgt;
     res.seed = PROOF_DEFAULT_SEED;
     res.max_len = PROOF_DEFAULT_MAX_LEN;
-    /* Compute real SHA-256 of prelude/laws.sc so --prelude check passes! */
+    /* Compute real SHA-256 of prelude/laws.craft so --prelude check passes! */
     {
-        FILE *pf = fopen("prelude/laws.sc", "rb");
+        FILE *pf = fopen("prelude/laws.craft", "rb");
         CHECK(pf != NULL);
         if (pf) {
             Sha256 sh;
@@ -156,14 +156,14 @@ static void test_corefile_and_judge_roundtrip(void) {
     }
 
     CHECK(core_file_write(&pcx, &res, tmp_core) == 0);
-    /* Run real build/judge with --prelude prelude/laws.sc -> must pass and clear main_only! */
-    CHECK(judge_run(&pcx, "build/judge", tmp_core, "prelude/laws.sc", &res) == 0);
+    /* Run real build/judge with --prelude prelude/laws.craft -> must pass and clear main_only! */
+    CHECK(judge_run(&pcx, "build/judge", tmp_core, "prelude/laws.craft", &res) == 0);
     CHECK(res.obls[0].main_only == 0);
 
     /* Corrupt prelude sha256 -> judge must reject! */
     res.prelude_sha256[0] = (res.prelude_sha256[0] == 'a') ? 'b' : 'a';
     CHECK(core_file_write(&pcx, &res, tmp_core) == 0);
-    CHECK(judge_run(&pcx, "build/judge", tmp_core, "prelude/laws.sc", &res) != 0);
+    CHECK(judge_run(&pcx, "build/judge", tmp_core, "prelude/laws.craft", &res) != 0);
 
     remove(tmp_core);
     proof_cx_free(&pcx);

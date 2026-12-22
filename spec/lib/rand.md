@@ -15,7 +15,7 @@ Seeding from the operating system is split in two (see §Seeding): this module d
 ## Import
 
 ```
-use rand = include(std/rand.sc);
+use rand = include(std/rand.craft);
 ```
 
 Names are qualified: `rand.SplitMix64`, `rand.Pcg32`, `rand.Rng`, `rand.below_u64`, `rand.shuffle_slice`, ...
@@ -136,8 +136,8 @@ Pure C99 on `uint64_t`/`uint32_t`; `<<` counts are in range (`rot` is masked, so
 ## Examples
 
 ```
-use rand = include(std/rand.sc);
-use os   = include(std/os.sc);
+use rand = include(std/rand.craft);
+use os   = include(std/os.craft);
 
 fn main() -> i32 {
     var g = rand.SplitMix64.new(42);                  // reproducible

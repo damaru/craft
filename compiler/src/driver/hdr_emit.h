@@ -5,7 +5,7 @@
 
 #include "base.h"
 
-/* Deterministic C99/C++ FFI header generator for `safec build --emit-lib`
+/* Deterministic C99/C++ FFI header generator for `craft build --emit-lib`
  * (spec/language.md §14.4, M8 Req 32). */
 
 typedef struct HdrFnProto {

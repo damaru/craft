@@ -31,7 +31,7 @@ static HirUnit *load(Sema *s) {
         "fn vb(n: i32) -> S { return S.B(n); }\n"
         "fn f(s: S) -> i32 { return match s { S.A => 2, S.B(n) => n }; }\n"
         "fn gi(n: i32) -> i32 { return match n { 1 => 10, _ => 20 }; }\n";
-    FileId f = srcmap_add(s->map, "variant.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "variant.craft", src, strlen(src));
     ParseOpts po;
     HirUnit *u = arena_alloc(s->arena, sizeof *u);
 
@@ -103,9 +103,9 @@ static const HirExpr *ret_expr(const HirDef *fn) {
 
 static Cw *setup(Arena *a, Sema *s, Tc *tc, LayoutModel *m,
                  const HirUnit *u, const HirDef *fn, EmitCx *cx) {
-    Cw *w = cw_new(a, s->map, "variant.sc", false);
+    Cw *w = cw_new(a, s->map, "variant.craft", false);
 
-    ctype_bind(w, tc->tctx, "variant.sc");
+    ctype_bind(w, tc->tctx, "variant.craft");
     cw_set_model(w, m);
     memset(cx, 0, sizeof *cx);
     cx->w = w;

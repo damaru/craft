@@ -4,18 +4,18 @@ set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
-SAFEC=${SAFEC:-$ROOT/build/safec}
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/safec-m6d2.XXXXXX")
+CRAFT=${CRAFT:-$ROOT/build/craft}
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/craft-m6d2.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
-cat >"$TMP/util.sc" <<'EOF'
+cat >"$TMP/util.craft" <<'EOF'
 pub fn add(a: i32, b: i32) -> i32 {
     return a + b;
 }
 EOF
 
-cat >"$TMP/main.sc" <<'EOF'
-use u = include("util.sc");
+cat >"$TMP/main.craft" <<'EOF'
+use u = include("util.craft");
 use io = cinclude("stdio.h");
 
 fn main() -> i32 {
@@ -29,27 +29,27 @@ EOF
 mkdir -p "$TMP/sci" "$TMP/out" "$TMP/out_nr"
 
 # 1. Two-unit build with --strict-c
-(cd "$TMP" && "$SAFEC" build --strict-c -I "$TMP" --sci-dir "$TMP/sci" \
-    --out-dir "$TMP/out" -o "$TMP/out/prog" main.sc)
+(cd "$TMP" && "$CRAFT" build --strict-c -I "$TMP" --sci-dir "$TMP/sci" \
+    --out-dir "$TMP/out" -o "$TMP/out/prog" main.craft)
 out=$("$TMP/out/prog")
 [ "$out" = "sum=42" ] || { echo "expected sum=42, got: $out" >&2; exit 1; }
 
-# 2. Verify @fnsum section was emitted into util.sci
-grep -q '@fnsum' "$TMP/sci/util.sci" || {
-    echo "expected @fnsum in $TMP/sci/util.sci" >&2
-    cat "$TMP/sci/util.sci" >&2
+# 2. Verify @fnsum section was emitted into util.crafti
+grep -q '@fnsum' "$TMP/sci/util.crafti" || {
+    echo "expected @fnsum in $TMP/sci/util.crafti" >&2
+    cat "$TMP/sci/util.crafti" >&2
     exit 1
 }
 
 # 3. Rebuild with --force
-(cd "$TMP" && "$SAFEC" build --force --strict-c -I "$TMP" --sci-dir "$TMP/sci" \
-    --out-dir "$TMP/out" -o "$TMP/out/prog" main.sc)
+(cd "$TMP" && "$CRAFT" build --force --strict-c -I "$TMP" --sci-dir "$TMP/sci" \
+    --out-dir "$TMP/out" -o "$TMP/out/prog" main.craft)
 out2=$("$TMP/out/prog")
 [ "$out2" = "sum=42" ] || { echo "expected sum=42 after --force, got: $out2" >&2; exit 1; }
 
 # 4. Build with --restrict=off
-(cd "$TMP" && "$SAFEC" build --restrict=off --strict-c -I "$TMP" \
-    --sci-dir "$TMP/sci" --out-dir "$TMP/out_nr" -o "$TMP/out_nr/prog" main.sc)
+(cd "$TMP" && "$CRAFT" build --restrict=off --strict-c -I "$TMP" \
+    --sci-dir "$TMP/sci" --out-dir "$TMP/out_nr" -o "$TMP/out_nr/prog" main.craft)
 out3=$("$TMP/out_nr/prog")
 [ "$out3" = "sum=42" ] || { echo "expected sum=42 with --restrict=off, got: $out3" >&2; exit 1; }
 

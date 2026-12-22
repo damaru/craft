@@ -27,7 +27,7 @@ static char *render(Cw *w) {
 
 static void setup(TyFix *f, Cw **wp, Emit *e, CcInfo *cc) {
     tyfix_new(f);
-    *wp = cw_new(f->arena, f->map, "t.sc", false);
+    *wp = cw_new(f->arena, f->map, "t.craft", false);
     memset(e, 0, sizeof *e);
     memset(cc, 0, sizeof *cc);
     e->a = f->arena;

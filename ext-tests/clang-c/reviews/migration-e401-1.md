@@ -14,12 +14,12 @@ Work stayed inside the 113 files. No `compiler/src/` or header change, no
 | | |
 | --- | --- |
 | files repaired | **113 / 113** |
-| files clean under `safec check` | **113** (0 diagnostics of any code) |
+| files clean under `craft check` | **113** (0 diagnostics of any code) |
 | E401 diagnostics left | **0** (from 806) |
 | files that also build + run (exit 0) | **112** |
-| files that cannot build | **1** — `ok_address-constant.sc`, ISS-180 (see below) |
+| files that cannot build | **1** — `ok_address-constant.craft`, ISS-180 (see below) |
 
-Verification: `safec check` on all 113 (silent), `safec build -o` on all 113,
+Verification: `craft check` on all 113 (silent), `craft build -o` on all 113,
 then each binary run with a 10 s timeout — every one exited 0.
 
 ## Approach and split
@@ -57,7 +57,7 @@ repair, so no review history was dropped.
 
 ## The one file that cannot build
 
-`ok_address-constant.sc`: after ISS-165/ISS-166 fixed the pointer-valued
+`ok_address-constant.craft`: after ISS-165/ISS-166 fixed the pointer-valued
 elements, the file-scope `array` initialiser still needs `unsafe`, because `i`,
 `a` and `s` are `var` globals. `= unsafe { [ … ] };` checks clean, but the
 emitter rejects a file-scope initialiser inside an unsafe block
@@ -65,7 +65,7 @@ emitter rejects a file-scope initialiser inside an unsafe block
 const escape is closed as well (`const a: [1]i32 = [0]` does not lower; a const
 struct literal is E601). The c-note and review line now say this, replacing the
 stale ISS-165 attribution. This file's build was already unavailable for the
-area (build/run stay unavailable, `safec check` is what it gates).
+area (build/run stay unavailable, `craft check` is what it gates).
 
 ## Issues
 

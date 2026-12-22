@@ -1,7 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
-#include "safec_thread.h"
-#include "safec_trap.h"
+#include "craft_thread.h"
+#include "craft_trap.h"
 #include "single.h"
 
 #include <string.h>

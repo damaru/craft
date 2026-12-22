@@ -1,4 +1,4 @@
-/* The C-to-SafeC type mapping of cinclude (cdecl.h, M2f f08).
+/* The C-to-Craft type mapping of cinclude (cdecl.h, M2f f08).
 
    The mapping is the table of spec/language.md §13.2 and §13.3:
 
@@ -9,15 +9,15 @@
      ptr(T), ptr const T a C `T *`, `const T *`
      [N]T                a C `T a[N]` with N >= 1
 
-   A C typedef name is kept as its own SafeC type (§13.3 Q74), except the
-   <stdint.h>/<stddef.h>/POSIX names, which have a SafeC type of their own:
+   A C typedef name is kept as its own Craft type (§13.3 Q74), except the
+   <stdint.h>/<stddef.h>/POSIX names, which have a Craft type of their own:
    `size_t` is `usize`, `int32_t` is `i32`, `ssize_t` is `c_ssize`.  A tagged
    type becomes `struct_X`, `union_X` or `enum_X`; the declaration that name
    denotes is supplied by the caller (cdecl_ice.c's sibling, cmap_decls.c),
    which is why this file takes a CMapEnv instead of creating declarations
    itself: it maps types, it does not declare them.
 
-   A C type that has no SafeC type at all is refused with a reason rather than
+   A C type that has no Craft type at all is refused with a reason rather than
    approximated.  Two kinds of refusal:
 
      CMAP_OPAQUE          the type may be used behind `ptr`/`ptr const` and
@@ -55,7 +55,7 @@ static const PrimName prim_names[] = {
 
 typedef struct StdName { const char *c; const char *sc; } StdName;
 
-/* The <stdint.h>, <stddef.h> and POSIX names that have a SafeC type of their
+/* The <stdint.h>, <stddef.h> and POSIX names that have a Craft type of their
    own.  `intptr_t` and `uintptr_t` are absent on purpose: they are not
    `isize`/`usize` (those two are exactly ptrdiff_t and size_t, Q69), so this
    reader has no type for them and says so rather than picking one. */
@@ -98,7 +98,7 @@ HirDef *cmap_prim(Sema *s, CTyKind k) {
     return prelude_prim(s, intern(s->in, n, strlen(n)));
 }
 
-/* A HirTy naming a prelude primitive by its SafeC name. */
+/* A HirTy naming a prelude primitive by its Craft name. */
 static HirTy *prim_ty(Sema *s, const char *name) {
     HirTy *t;
     HirDef *d;
@@ -163,7 +163,7 @@ static CMapRes map_fn_type(Sema *s, const TargetCfg *cfg, CType *fn, const CMapE
 
 /* A typedef's mapping: the <stdint.h> name first (Q69, §13.2), then a
    declaration the caller made for the typedef (§13.3 Q74 keeps the name).
-   An aliased type that has no SafeC type at all (Q202, or a type that did
+   An aliased type that has no Craft type at all (Q202, or a type that did
    not parse) keeps its refusal before any name is handed out: a typedef
    cannot make an untranslatable type translatable, and a caller supplying a
    declaration for the name must not hide that.  Without a declaration the
@@ -192,7 +192,7 @@ static CMapRes map_typedef(Sema *s, const TargetCfg *cfg, CType *t, const CMapEn
     }
     /* No declaration from the caller: cdecl.h's CMapEnv says the mapping
        reports CMAP_OPAQUE, because Q74 keeps the C typedef name as its own
-       SafeC name and there is nothing to name yet. */
+       Craft name and there is nothing to name yet. */
     return opaque("no declaration was made for this C typedef");
 }
 
@@ -216,11 +216,11 @@ static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv
     case CTY_FLOAT: case CTY_DOUBLE:
         return res(CMAP_TYPE, prim_ty(s, cmap_prim_name(t->kind)), NULL);
     case CTY_LDOUBLE:
-        return unmappable("a C long double has no SafeC type (spec/language.md §13.3)");
+        return unmappable("a C long double has no Craft type (spec/language.md §13.3)");
     case CTY_INT128:
-        return unmappable("a C __int128 has no SafeC type (i128 is reserved, Q204)");
+        return unmappable("a C __int128 has no Craft type (i128 is reserved, Q204)");
     case CTY_VECTOR: {
-        CMapRes r = unmappable("a GCC/Clang vector type has no SafeC mapping (Q202)");
+        CMapRes r = unmappable("a GCC/Clang vector type has no Craft mapping (Q202)");
 
         r.vec = true;
         return r;
@@ -230,7 +230,7 @@ static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv
     case CTY_PTR: {
         CType *fn_target = t->of ? ctype_resolve(t->of) : NULL;
 
-        /* A C pointer to a function is SafeC's function-pointer type
+        /* A C pointer to a function is Craft's function-pointer type
            `(params) -> result` (§4.6, §13.3), not `ptr(fn)`. */
         if (fn_target && fn_target->kind == CTY_FUNC)
             return map_fn_type(s, cfg, fn_target, env, depth);
@@ -357,9 +357,9 @@ static CMapRes cmap_depth(Sema *s, const TargetCfg *cfg, CType *t, const CMapEnv
     return unmappable("a C type this reader does not model");
 }
 
-/* A C function type or pointer to one becomes the SafeC function-pointer type
+/* A C function type or pointer to one becomes the Craft function-pointer type
    `(params) -> result` (§4.6, §13.3).  A C function with no prototype or a
-   variadic one has no SafeC function type yet (SafeC function types take
+   variadic one has no Craft function type yet (Craft function types take
    fixed parameters only), so the translation refuses it rather than
    approximating the signature. */
 static CMapRes map_fn_type(Sema *s, const TargetCfg *cfg, CType *fn, const CMapEnv *env,
@@ -371,7 +371,7 @@ static CMapRes map_fn_type(Sema *s, const TargetCfg *cfg, CType *fn, const CMapE
     if (!r || r->kind != CTY_FUNC)
         return unmappable("a C function type that did not parse");
     if (!r->has_proto)
-        return unmappable("a prototype-less C function pointer has no SafeC type");
+        return unmappable("a prototype-less C function pointer has no Craft type");
     if (depth > 64)
         return unmappable("a type that nests too deeply");
     rr = cmap_depth(s, cfg, r->of, env, depth + 1);

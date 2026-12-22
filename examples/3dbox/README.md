@@ -1,4 +1,4 @@
-# 3dbox — a rotating box in SafeC + Vulkan
+# 3dbox — a rotating box in Craft + Vulkan
 
 A windowed Vulkan demo: a coloured cube (24 vertices, 36 indices, one
 uniform buffer with the MVP matrix) drawn through a GLFW window and a
@@ -6,9 +6,9 @@ Vulkan swapchain, with a depth buffer.
 
 ## Safety boundary
 
-- **`main.sc` is 100% safe** — no `unsafe`, no foreign calls, no raw
+- **`main.craft` is 100% safe** — no `unsafe`, no foreign calls, no raw
   pointers. It only supplies cube data and computes the MVP matrix.
-- **`vulkan.sc` is the adapter.** Every `unsafe` block, every `extern "C"`
+- **`vulkan.craft` is the adapter.** Every `unsafe` block, every `extern "C"`
   Vulkan/GLFW call and every raw-pointer dereference lives there. It
   exposes a safe API (`App.create`, `App.frame`, `App.should_close`,
   `poll_events`) with opaque handles, checked `VkResult`s mapped to
@@ -17,17 +17,17 @@ Vulkan swapchain, with a depth buffer.
 
 ## Build & run
 
-Prerequisites: a C compiler, `safec`, Vulkan SDK/loader (`libvulkan`),
+Prerequisites: a C compiler, `craft`, Vulkan SDK/loader (`libvulkan`),
 GLFW 3, and `glslc`.
 
 ```sh
-sh build.sh        # compiles shaders, then runs safec build
+sh build.sh        # compiles shaders, then runs craft build
 ./3dbox            # shaders are embedded in the binary; any cwd works
 ```
 
 The SPIR-V bytes are embedded at compile time with `meta.embed`, so the
 binary has no runtime dependency on the `.spv` files or the working
-directory. `build.sh` runs `glslc` before `safec build` so the embedded
+directory. `build.sh` runs `glslc` before `craft build` so the embedded
 bytes reflect the current GLSL sources.
 
 Close the window to exit. On a headless machine with no GPU/WSI surface

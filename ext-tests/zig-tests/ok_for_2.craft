@@ -1,0 +1,5 @@
+// source: refs/zig/test/errors/for
+// tags: portable zig
+// skip: mismatched/non-indexable/unbounded for operands are Zig compile-time errors with no Craft runtime behaviour to translate
+fn entry() -> void {
+}

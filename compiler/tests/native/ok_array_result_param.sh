@@ -34,10 +34,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_array_result_param)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_array_result_param: %s\n' "$1"; }
@@ -46,7 +46,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/arr.sc" <<'SC'
+cat >"$TMP/arr.craft" <<'SC'
 struct P { x: i32, y: i32 }
 
 fn mk() -> [16]i32 {
@@ -84,13 +84,13 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/arr.sc" -o "$TMP/arr" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/arr.craft" -o "$TMP/arr" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/arr.c
 if [ -f "$C" ]; then

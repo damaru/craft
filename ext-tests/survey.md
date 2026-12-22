@@ -1,9 +1,9 @@
-# Survey: test-case sources under `refs/` for SafeC translation
+# Survey: test-case sources under `refs/` for Craft translation
 
 Surveyed 2026-12-11. Goal: find more candidate programs beyond
 `refs/c-testsuite` (already fully ported to `ext-tests/c-tests`, 220/220
-passing) that we can translate into SafeC under `ext-tests/`, keeping the
-same discipline: exercise the front end (and later `safec build`) with
+passing) that we can translate into Craft under `ext-tests/`, keeping the
+same discipline: exercise the front end (and later `craft build`) with
 real-world C-level and language-level programs.
 
 Sources inspected: `refs/zig/`, `refs/rust/` (rustc tree),
@@ -39,7 +39,7 @@ signals success by `exit(0)` and failure by `abort()`. This maps 1:1 onto
 our runner's `run:` expectation once we treat `abort`/`exit` as libc
 externs (same trick as `printf` in c-tests). Programs cover arithmetic,
 conversions, pointers, structs/unions, bitfields, control flow — exactly
-the C-equivalent subset SafeC targets.
+the C-equivalent subset Craft targets.
 
 Samples seen: `20000112-1.c` (`strchr` format probing), `20000217-1.c`
 (unsigned short wrap-around comparison), `20000402-1.c` (64-bit division
@@ -47,7 +47,7 @@ against `limits.h` bounds).
 
 Translation notes: many files use K&R-style parameter declarations
 (`special_format (fmt) const char *fmt;`) and declare `void abort(void);
-void exit(int);` inline — both fine once we normalize to SafeC `fn` with
+void exit(int);` inline — both fine once we normalize to Craft `fn` with
 typed params. Skip files needing `__builtin_*` or target pragmas.
 
 ### `gcc.dg/` sub-directories worth mining
@@ -82,24 +82,24 @@ named after WG14 N-numbers or DRs and carry `-verify` RUN lines with
 `expected-error`/`expected-warning` annotations — e.g. `C/C99/n448.c`
 (restricted pointers), `C/drs/dr011.c`. These are small, focused, and
 probe exactly the corners (storage classes, `restrict`, type qualifiers,
-literals) where SafeC's parser/sema can earn its keep.
+literals) where Craft's parser/sema can earn its keep.
 
 ### `Parser` (114) and `Sema` (1163) — diagnostics mode (priority: medium)
 
 Parse- and type-level error cases with `expected-error {{...}}` comments
 (e.g. `Parser/argument_qualified.c`, `Sema/2009-07-17-VoidParameter.c`).
-Natural fit for a check-mode area that compares SafeC diagnostics, once
+Natural fit for a check-mode area that compares Craft diagnostics, once
 the runner grows expected-diagnostic support.
 
 ### `CodeGen` (5770) — low priority
 
-Expectations are LLVM IR dumps; relevant only when SafeC's C back end
-grows IR-level checking. Revisit after `safec build` lands.
+Expectations are LLVM IR dumps; relevant only when Craft's C back end
+grows IR-level checking. Revisit after `craft build` lands.
 
 ## 3. Zig — `refs/zig/test/` (priority: medium)
 
-Zig-language tests, so translation is Zig→SafeC rather than C→SafeC, but
-they probe language semantics SafeC shares.
+Zig-language tests, so translation is Zig→Craft rather than C→Craft, but
+they probe language semantics Craft shares.
 
 ### `behavior/` — 119 files (+7 subdirs) (priority: medium)
 
@@ -107,7 +107,7 @@ Runtime-semantics asserts: integer truncation/casts (`basic.zig`,
 `cast_int.zig`), bool semantics (`bool.zig`), shifts, bit packing,
 enums, unions, defer, error sets. E.g. `basic.zig` checks `@truncate`
 across power-of-two and non-power-of-two widths — a good cast-semantics
-checklist for SafeC.
+checklist for Craft.
 
 ### `safety/` + `errors/` — 1159 single-file fixtures (priority: medium)
 
@@ -128,7 +128,7 @@ extern declarations we already write.
 
 27790 `.rs` files: compile-test `ui/` diagnostics, `mir-opt`, `codegen`,
 `assembly-gcc`, plus `library/` unit tests. Rust is outside the
-C-equivalent subset, so these matter later — for SafeC's own
+C-equivalent subset, so these matter later — for Craft's own
 traits/generics/`Option`/`Result` story (ch08 of the book) rather than
 the C-port areas. `tests/assembly-gcc` is the one GCC-flavoured pocket.
 
@@ -144,8 +144,8 @@ ext-tests/
 ```
 
 Each area follows the c-tests contract: `mode`, `run.sh`, `README.md`, one
-`ok_NNNNN.sc` per source case with `// source:`, `// tags:`, `// run:` and
-`// c-note:` headers. The C→SafeC contract itself is shared and lives at
+`ok_NNNNN.craft` per source case with `// source:`, `// tags:`, `// run:` and
+`// c-note:` headers. The C→Craft contract itself is shared and lives at
 `ext-tests/TRANSLATION.md`.
 
 ## Recommended first batches

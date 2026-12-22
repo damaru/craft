@@ -1,4 +1,4 @@
-# M10d `safec test` isolated runner archive (libsc_testrun.a).
+# M10d `craft test` isolated runner archive (libsc_testrun.a).
 
 RT_TESTRUN_SRC := $(sort $(wildcard runtime/testrun/*.c))
 

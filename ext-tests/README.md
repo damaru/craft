@@ -1,8 +1,8 @@
-# ext-tests — external test suites ported to SafeC
+# ext-tests — external test suites ported to Craft
 
 Each sub-directory is one conformance area driven by
 `compiler/tests/run.sh` (area = directory with a `mode` file and
-`ok_`/`err_`/`trap_` tests). The normative C→SafeC translation contract
+`ok_`/`err_`/`trap_` tests). The normative C→Craft translation contract
 lives in `TRANSLATION.md`; `survey.md` inventories the upstream
 sources and the selection criteria; `tests.md` lists every test case
 with provenance, source and destination files (regenerate with
@@ -20,8 +20,8 @@ with provenance, source and destination files (regenerate with
 | `tinycc/` | `refs/tinycc/tests/tests2` | 151 | done, 112 passing, 39 skipped |
 | `gcc-compile/` | `refs/rust/src/gcc/.../gcc.c-torture/compile` | 2017 | done, 1750 passing, 267 skipped |
 
-Every area stays in `check` mode until `safec build` covers it, then flips
-to `run` for the executable suites. Today `safec build` handles 136 of the
+Every area stays in `check` mode until `craft build` covers it, then flips
+to `run` for the executable suites. Today `craft build` handles 136 of the
 220 `c-tests` translations; see `TRANSLATION.md`, "Two levels of
 acceptance".
 

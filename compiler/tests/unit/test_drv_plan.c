@@ -51,17 +51,17 @@ static char *sci_name(const char *sc) {
 }
 
 static void fx_init(Fx *fx) {
-    char tmpl[] = "/tmp/safec-plan-XXXXXX";
+    char tmpl[] = "/tmp/craft-plan-XXXXXX";
     char *dir;
 
     CHECK(mkdtemp(tmpl) != NULL);
     snprintf(fx->dir, sizeof fx->dir, "%s", tmpl);
     dir = fx->dir;
-    fx->main_sc = fs_join(dir, "main.sc");
-    fx->a_sc = fs_join(dir, "a.sc");
-    fx->b_sc = fs_join(dir, "b.sc");
-    fx->c_sc = fs_join(dir, "c.sc");
-    fx->z_sc = fs_join(dir, "z.sc");
+    fx->main_sc = fs_join(dir, "main.craft");
+    fx->a_sc = fs_join(dir, "a.craft");
+    fx->b_sc = fs_join(dir, "b.craft");
+    fx->c_sc = fs_join(dir, "c.craft");
+    fx->z_sc = fs_join(dir, "z.craft");
     fx->main_sci = sci_name(fx->main_sc);
     fx->a_sci = sci_name(fx->a_sc);
     fx->b_sci = sci_name(fx->b_sc);
@@ -69,16 +69,16 @@ static void fx_init(Fx *fx) {
 
     /* main -> a -> b, main -> c; z is unrelated.  The imports are visited
        in source order, so the topological order is b, a, c, main. */
-    putfile(fx->main_sc, "include(\"a.sc\");\ninclude(\"c.sc\");\nconst M: i32 = 1;\n");
-    putfile(fx->a_sc, "include(\"b.sc\");\nconst A: i32 = 1;\n");
+    putfile(fx->main_sc, "include(\"a.craft\");\ninclude(\"c.craft\");\nconst M: i32 = 1;\n");
+    putfile(fx->a_sc, "include(\"b.craft\");\nconst A: i32 = 1;\n");
     putfile(fx->b_sc, "const B: i32 = 1;\n");
     putfile(fx->c_sc, "const C: i32 = 1;\n");
     putfile(fx->z_sc, "const Z: i32 = 1;\n");
 }
 
 static void fx_reset(Fx *fx) {
-    putfile(fx->main_sc, "include(\"a.sc\");\ninclude(\"c.sc\");\nconst M: i32 = 1;\n");
-    putfile(fx->a_sc, "include(\"b.sc\");\nconst A: i32 = 1;\n");
+    putfile(fx->main_sc, "include(\"a.craft\");\ninclude(\"c.craft\");\nconst M: i32 = 1;\n");
+    putfile(fx->a_sc, "include(\"b.craft\");\nconst A: i32 = 1;\n");
     putfile(fx->b_sc, "const B: i32 = 1;\n");
     putfile(fx->c_sc, "const C: i32 = 1;\n");
     putfile(fx->z_sc, "const Z: i32 = 1;\n");
@@ -178,9 +178,9 @@ static void test_closure_order(TargetCfg *cfg, Fx *fx) {
         CHECK_EQ_STR(build_plan_name(p, 1), "a");
         CHECK_EQ_STR(build_plan_name(p, 2), "c");
         CHECK_EQ_STR(build_plan_name(p, 3), "main");
-        CHECK(ends_with(build_plan_source(p, 0), "/b.sc"));
-        CHECK(ends_with(build_plan_source(p, 1), "/a.sc"));
-        CHECK(ends_with(build_plan_source(p, 2), "/c.sc"));
+        CHECK(ends_with(build_plan_source(p, 0), "/b.craft"));
+        CHECK(ends_with(build_plan_source(p, 1), "/a.craft"));
+        CHECK(ends_with(build_plan_source(p, 2), "/c.craft"));
         CHECK(build_plan_has_source(p, 0));
         CHECK(build_plan_has_source(p, 3));
         for (size_t i = 0; i < 4; i++) {
@@ -188,10 +188,10 @@ static void test_closure_order(TargetCfg *cfg, Fx *fx) {
             CHECK_EQ_INT(build_plan_why(p, i), SW_NONE);
             CHECK(!build_plan_propagated(p, i));
         }
-        CHECK(ends_with(build_plan_iface(p, 0), "/b.sci"));
+        CHECK(ends_with(build_plan_iface(p, 0), "/b.crafti"));
     }
     for (size_t i = 0; i < build_plan_count(p); i++)
-        CHECK(strstr(build_plan_rel(p, i) ? build_plan_rel(p, i) : "", "z.sc") == NULL);
+        CHECK(strstr(build_plan_rel(p, i) ? build_plan_rel(p, i) : "", "z.craft") == NULL);
     build_plan_free(p);
     sema_free(s);
 }
@@ -227,7 +227,7 @@ static void test_propagation(TargetCfg *cfg, Fx *fx) {
     CHECK_EQ_INT(build_plan_state(p, a), BUILD_UNIT_REBUILD);
     CHECK_EQ_INT(build_plan_why(p, a), SW_INCLUDE);
     CHECK(!build_plan_propagated(p, a));
-    CHECK(strcmp(build_plan_why_what(p, a), "b.sc") == 0);
+    CHECK(strcmp(build_plan_why_what(p, a), "b.craft") == 0);
     /* c is unrelated and stays current. */
     CHECK_EQ_INT(build_plan_state(p, c), BUILD_UNIT_CURRENT);
     CHECK_EQ_INT(build_plan_why(p, c), SW_NONE);
@@ -236,7 +236,7 @@ static void test_propagation(TargetCfg *cfg, Fx *fx) {
     CHECK_EQ_INT(build_plan_state(p, m), BUILD_UNIT_REBUILD);
     CHECK(build_plan_propagated(p, m));
     CHECK_EQ_INT(build_plan_why(p, m), SW_IMPORT);
-    CHECK(strcmp(build_plan_why_what(p, m), "a.sc") == 0);
+    CHECK(strcmp(build_plan_why_what(p, m), "a.craft") == 0);
     build_plan_free(p);
     sema_free(s);
     putfile(fx->b_sc, "const B: i32 = 1;\n");
@@ -252,7 +252,7 @@ static void test_no_rebuild(TargetCfg *cfg, Fx *fx) {
     p = build_plan_new(s, fx->main_sc);
     CHECK(p == NULL);
     CHECK(has_error(s, E_404, "--no-rebuild"));
-    CHECK(has_error(s, E_404, "b.sc"));
+    CHECK(has_error(s, E_404, "b.craft"));
     build_plan_free(p);
     sema_free(s);
     putfile(fx->b_sc, "const B: i32 = 1;\n");
@@ -268,7 +268,7 @@ static void test_unrebuildable_cfg(TargetCfg *cfg, Fx *fx) {
     s = new_sema(cfg, false);
     p = build_plan_new(s, fx->main_sc);
     CHECK(p == NULL);
-    CHECK(has_error(s, E_406, "c.sc"));
+    CHECK(has_error(s, E_406, "c.craft"));
     CHECK(has_error(s, E_406, "configuration"));
     build_plan_free(p);
     sema_free(s);
@@ -289,7 +289,7 @@ static void test_unrebuildable_version(TargetCfg *cfg, Fx *fx) {
     CHECK(p == NULL);
     /* An interface-only unit with no source and a stale version cannot be
        rebuilt: E404 names the missing source. */
-    CHECK(has_error(s, E_404, "c.sc"));
+    CHECK(has_error(s, E_404, "c.craft"));
     build_plan_free(p);
     sema_free(s);
     putfile(fx->c_sc, "const C: i32 = 1;\n");

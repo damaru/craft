@@ -18,10 +18,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_const_pointee)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_const_pointee: %s\n' "$1"; }
@@ -30,7 +30,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/cp.sc" <<'EOF'
+cat >"$TMP/cp.craft" <<'EOF'
 struct S { x: i32 }
 
 fn f(p: ptr(const(i32))) -> i32 { return 1; }
@@ -46,12 +46,12 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/cp.sc" -o "$TMP/cp" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/cp.craft" -o "$TMP/cp" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
-    pass "safec build exits 0"
+    pass "craft build exits 0"
 else
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
 fi
 
 check_decl() { # check_decl WANT DESCRIPTION

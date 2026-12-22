@@ -31,7 +31,7 @@ int lchk_gate(LinkCtx *c);
 int link_checks_run(const LinkCtx *c);
 
 /* Link the program of PLAN: run the program checks, generate and compile
-   sc_program_init, assemble the program objects before the libsafec
+   sc_program_init, assemble the program objects before the libcraft
    archives (thread, GC, OS, math, trap, platform, mem), and invoke the C
    compiler as the linker.  OUT_PATH defaults to --out, then "a.out".
    Returns 0 on success, 1 when a program check fails (no executable is

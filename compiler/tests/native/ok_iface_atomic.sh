@@ -3,10 +3,10 @@
 # escape their tree.
 #
 # The conformance flake root-caused in 6cafa39 was a truncating fopen(): when
-# two safec check/build runs shared an imported unit's .sci, one could read
+# two craft check/build runs shared an imported unit's .sci, one could read
 # the other's half-written file.  write_iface (and cmd_compile's copy) now
 # write to a unique temporary in the same directory -- mkstemp, because a
-# fixed NAME.sci.tmp would itself be shared by concurrent writers -- and
+# fixed NAME.crafti.tmp would itself be shared by concurrent writers -- and
 # rename() it over the target.  This test reproduces the shape that failed
 # in round 3: remove the imported unit's .sci, then run 8 concurrent checks
 # with one shared --sci-dir for several rounds; every process must exit 0
@@ -17,10 +17,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_iface_atomic)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_iface_atomic: %s\n' "$1"; }
@@ -41,8 +41,8 @@ mkdir -p "$U" "$SCI"
         printf 'pub const K%d: i32 = %d;\n' "$i" "$i"
         i=$((i + 1))
     done
-} >"$U/dep.sc"
-printf 'use d = include("dep.sc");\nfn main() -> i32 { return 0; }\n' >"$U/main.sc"
+} >"$U/dep.craft"
+printf 'use d = include("dep.craft");\nfn main() -> i32 { return 0; }\n' >"$U/main.craft"
 
 # --- part 1: concurrent writers and readers on one shared --sci-dir --------
 # Each writer both rebuilds the missing interface (writing it) and then reads
@@ -53,13 +53,13 @@ total_failed=0
 rounds=8
 r=1
 while [ "$r" -le "$rounds" ]; do
-    rm -f "$SCI/dep.sci" "$SCI"/dep.sci.tmp*
+    rm -f "$SCI/dep.crafti" "$SCI"/dep.crafti.tmp*
     i=0
     while [ "$i" -lt 8 ]; do
         (
             wrc=0
-            sc_cmd "$SC_TIMEOUT" "$SAFEC" check --sci-dir "$SCI" \
-                "$U/main.sc" >"$TMP/w.$r.$i.out" 2>"$TMP/w.$r.$i.err" \
+            sc_cmd "$SC_TIMEOUT" "$CRAFT" check --sci-dir "$SCI" \
+                "$U/main.craft" >"$TMP/w.$r.$i.out" 2>"$TMP/w.$r.$i.err" \
                 || wrc=$?
             printf '%d\n' "$wrc" >"$TMP/w.$r.$i.rc"
         ) &
@@ -92,7 +92,7 @@ if [ "$fail_rounds" -eq 0 ]; then
 else
     bad "$fail_rounds of $rounds rounds had $total_failed failed checks"
 fi
-if [ -f "$SCI/dep.sci" ] && [ ! -e "$SCI/dep.sci.tmp" ]; then
+if [ -f "$SCI/dep.crafti" ] && [ ! -e "$SCI/dep.crafti.tmp" ]; then
     pass "the shared --sci-dir holds only the complete interface"
 else
     bad "unexpected files after the concurrent rounds"
@@ -104,8 +104,8 @@ fi
 # mkstemp the same way fopen used to fail (and does so for root too).
 : >"$TMP/blocker"
 wrc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" check --sci-dir "$TMP/blocker/sci" \
-    "$U/main.sc" >"$TMP/bad.out" 2>"$TMP/bad.err" || wrc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" check --sci-dir "$TMP/blocker/sci" \
+    "$U/main.craft" >"$TMP/bad.out" 2>"$TMP/bad.err" || wrc=$?
 if [ "$wrc" -eq 1 ] && grep -q 'cannot write interface' "$TMP/bad.err"; then
     pass "an unwritable interface directory fails with E404 (as before)"
 else
@@ -122,22 +122,22 @@ fi
 RSCI=$TMP/relsci
 (
     cd "$TMP" || exit 2
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" check --sci-dir "sub/../relsci" \
-        "$U/main.sc" >"$TMP/rel.out" 2>"$TMP/rel.err"
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" check --sci-dir "sub/../relsci" \
+        "$U/main.craft" >"$TMP/rel.out" 2>"$TMP/rel.err"
 ) || rrc=$?
 rrc=${rrc:-0}
-if [ "$rrc" -eq 0 ] && [ -f "$RSCI/dep.sci" ]; then
+if [ "$rrc" -eq 0 ] && [ -f "$RSCI/dep.crafti" ]; then
     pass "a relative --sci-dir is resolved and writable"
 else
-    bad "relative --sci-dir exited $rrc, expected interface at $RSCI/dep.sci: $(tr '\n' ' ' <"$TMP/rel.err")"
+    bad "relative --sci-dir exited $rrc, expected interface at $RSCI/dep.crafti: $(tr '\n' ' ' <"$TMP/rel.err")"
 fi
 
 esc=$TMP/esc-$rounds
 rrc=0
 (
     cd "$TMP" || exit 2
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" check --sci-dir "../$(basename "$esc")" \
-        "$U/main.sc" >"$TMP/esc.out" 2>"$TMP/esc.err"
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" check --sci-dir "../$(basename "$esc")" \
+        "$U/main.craft" >"$TMP/esc.out" 2>"$TMP/esc.err"
 ) || rrc=$?
 if [ "$rrc" -eq 2 ] && grep -q 'climbs out of the working directory' \
     "$TMP/esc.err" && [ ! -e "$esc" ]; then

@@ -19,8 +19,8 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 
-SC=$(sc_safec)
-sc_need_safec
+SC=$(sc_craft)
+sc_need_craft
 D=$(sc_scratch stale-cinclude-g33)
 sc_trap_rm "$D"
 
@@ -98,20 +98,20 @@ exec cc "$@"
 EOF
 chmod +x "$D/cc12" "$D/cc13" "$D/cc12x"
 
-cat >"$D/dep.sc.in" <<'DEP'
+cat >"$D/dep.craft.in" <<'DEP'
 cinclude("h.h");
 pub fn g() -> i32 { return 1; }
 DEP
-cat >"$D/main.sc.in" <<'MAIN'
-include("dep.sc");
+cat >"$D/main.craft.in" <<'MAIN'
+include("dep.craft");
 fn f() -> i32 { return g(); }
 MAIN
 
-unit_dir() { # unit_dir DIR: fresh h.h/dep.sc/main.sc in DIR
+unit_dir() { # unit_dir DIR: fresh h.h/dep.craft/main.craft in DIR
     mkdir -p "$1"
     printf '#define CINC_HELLO 1\nint hdr_fn(int);\n' >"$1/h.h"
-    cp "$D/dep.sc.in" "$1/dep.sc"
-    cp "$D/main.sc.in" "$1/main.sc"
+    cp "$D/dep.craft.in" "$1/dep.craft"
+    cp "$D/main.craft.in" "$1/main.craft"
 }
 
 cd "$D"
@@ -120,76 +120,76 @@ cd "$D"
 
 U=hdr
 unit_dir "$U"
-run_ok "$SC" compile "$U/main.sc"
-[ -f "$U/dep.sci" ] || fail "compile did not write $U/dep.sci"
-grep -Fq '(cinclude "h.h" quoted (found (root file) (rel "h.h"))' "$U/dep.sci" ||
-    fail "the header is not recorded as a file-root cinclude: $(grep cinclude "$U/dep.sci")"
-grep -q '(macros "[0-9a-f]' "$U/dep.sci" ||
+run_ok "$SC" compile "$U/main.craft"
+[ -f "$U/dep.crafti" ] || fail "compile did not write $U/dep.crafti"
+grep -Fq '(cinclude "h.h" quoted (found (root file) (rel "h.h"))' "$U/dep.crafti" ||
+    fail "the header is not recorded as a file-root cinclude: $(grep cinclude "$U/dep.crafti")"
+grep -q '(macros "[0-9a-f]' "$U/dep.crafti" ||
     fail "no predefined-macro hash in the cinclude record"
-grep -q '(cc "' "$U/dep.sci" ||
+grep -q '(cc "' "$U/dep.crafti" ||
     fail "no C compiler identity in the cinclude record"
-if grep -Fq "$D" "$U/dep.sci"; then
-    fail "the interface stores an absolute path: $(grep -F "$D" "$U/dep.sci" | head -n 1)"
+if grep -Fq "$D" "$U/dep.crafti"; then
+    fail "the interface stores an absolute path: $(grep -F "$D" "$U/dep.crafti" | head -n 1)"
 fi
-sha1=$(cinc_sha "$U/dep.sci")
-[ -n "$sha1" ] || fail "no header sha in $U/dep.sci"
-run_ok "$SC" check --no-rebuild "$U/main.sc"
+sha1=$(cinc_sha "$U/dep.crafti")
+[ -n "$sha1" ] || fail "no header sha in $U/dep.crafti"
+run_ok "$SC" check --no-rebuild "$U/main.craft"
 
 printf '#define CINC_HELLO 1\nint hdr_fn(int, int);\nint hdr_two(int);\n' >"$U/h.h"
 expect_stale 'cinclude resolves differently: h.h' \
-    "$SC" check --no-rebuild "$U/main.sc"
-[ "$(cinc_sha "$U/dep.sci")" = "$sha1" ] ||
+    "$SC" check --no-rebuild "$U/main.craft"
+[ "$(cinc_sha "$U/dep.crafti")" = "$sha1" ] ||
     fail "the stale interface was rewritten before a rebuild"
 
-run_ok "$SC" compile "$U/main.sc"
-sha2=$(cinc_sha "$U/dep.sci")
+run_ok "$SC" compile "$U/main.craft"
+sha2=$(cinc_sha "$U/dep.crafti")
 [ "$sha2" != "$sha1" ] || fail "the rebuild kept the old header sha"
-run_ok "$SC" check --no-rebuild "$U/main.sc"
+run_ok "$SC" check --no-rebuild "$U/main.craft"
 
 # --- 2. --cc wrapper reporting another version -------------------------
 
 V=ccver
 unit_dir "$V"
-run_ok "$SC" compile --cc "$D/cc12" "$V/main.sc"
-grep -q 'version=12.3.0' "$V/dep.sci" ||
-    fail "the interface does not record the probed version: $(grep '(cc "' "$V/dep.sci")"
-h12=$(cfg_hash "$V/dep.sci")
+run_ok "$SC" compile --cc "$D/cc12" "$V/main.craft"
+grep -q 'version=12.3.0' "$V/dep.crafti" ||
+    fail "the interface does not record the probed version: $(grep '(cc "' "$V/dep.crafti")"
+h12=$(cfg_hash "$V/dep.crafti")
 
 expect_stale 'configuration changed' \
-    "$SC" compile --no-rebuild --cc "$D/cc13" "$V/main.sc"
-grep -q 'version=12.3.0' "$V/dep.sci" ||
+    "$SC" compile --no-rebuild --cc "$D/cc13" "$V/main.craft"
+grep -q 'version=12.3.0' "$V/dep.crafti" ||
     fail "the stale interface was rewritten before a rebuild"
 
-run_ok "$SC" compile --cc "$D/cc13" "$V/main.sc"
-grep -q 'version=13.1.0' "$V/dep.sci" ||
+run_ok "$SC" compile --cc "$D/cc13" "$V/main.craft"
+grep -q 'version=13.1.0' "$V/dep.crafti" ||
     fail "the rebuilt interface did not record the new version"
-if grep -q 'version=12.3.0' "$V/dep.sci"; then
+if grep -q 'version=12.3.0' "$V/dep.crafti"; then
     fail "the rebuilt interface still names the old version"
 fi
-h13=$(cfg_hash "$V/dep.sci")
+h13=$(cfg_hash "$V/dep.crafti")
 [ "$h13" != "$h12" ] || fail "the configuration hash did not change with --cc"
-run_ok "$SC" compile --no-rebuild --cc "$D/cc13" "$V/main.sc"
+run_ok "$SC" compile --no-rebuild --cc "$D/cc13" "$V/main.craft"
 
 # --- 3. --cc wrapper reporting another macro set (same version) --------
 
 M=ccmac
 unit_dir "$M"
-run_ok "$SC" compile --cc "$D/cc12" "$M/main.sc"
-grep -q 'version=12.3.0' "$M/dep.sci" ||
+run_ok "$SC" compile --cc "$D/cc12" "$M/main.craft"
+grep -q 'version=12.3.0' "$M/dep.crafti" ||
     fail "the macro-set case did not start from version 12.3.0"
-h12=$(cfg_hash "$M/dep.sci")
+h12=$(cfg_hash "$M/dep.crafti")
 
 expect_stale 'configuration changed' \
-    "$SC" compile --no-rebuild --cc "$D/cc12x" "$M/main.sc"
-[ "$(cfg_hash "$M/dep.sci")" = "$h12" ] ||
+    "$SC" compile --no-rebuild --cc "$D/cc12x" "$M/main.craft"
+[ "$(cfg_hash "$M/dep.crafti")" = "$h12" ] ||
     fail "the stale interface was rewritten before a rebuild"
 
-run_ok "$SC" compile --cc "$D/cc12x" "$M/main.sc"
-grep -q 'version=12.3.0' "$M/dep.sci" ||
+run_ok "$SC" compile --cc "$D/cc12x" "$M/main.craft"
+grep -q 'version=12.3.0' "$M/dep.crafti" ||
     fail "the same-version macro-set rebuild changed the recorded version"
-h12x=$(cfg_hash "$M/dep.sci")
+h12x=$(cfg_hash "$M/dep.crafti")
 [ "$h12x" != "$h12" ] ||
     fail "the predefined-macro set change did not change the configuration hash"
-run_ok "$SC" compile --no-rebuild --cc "$D/cc12x" "$M/main.sc"
+run_ok "$SC" compile --no-rebuild --cc "$D/cc12x" "$M/main.craft"
 
 printf 'stale-cinclude: ok\n'

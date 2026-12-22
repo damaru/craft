@@ -11,7 +11,7 @@
 #include "lower/cconst.h"
 #include "syntax/ast.h"
 
-/* c27: call lowering.  Direct SafeC calls (generic instances through
+/* c27: call lowering.  Direct Craft calls (generic instances through
    mono_request), indirect function pointers, foreign calls with variadics
    and their C prototypes, pub imports as extern prototypes, and intrinsic
    calls for the core rows this stage owns.  Summary notes are fed here and
@@ -46,7 +46,7 @@ static bool foreign_def(const HirDef *d) {
         return true;
     /* A hand-written or prelude bodyless unsafe declaration names a C
        function; an imported module stub has no source AST and its unit owns
-       the SafeC definition (or an intrinsic). */
+       the Craft definition (or an intrinsic). */
     if (d->kind == DK_FN && !lv_fn_body(d) && (d->flags & DF_UNSAFE) &&
         d->ast != NULL)
         return true;
@@ -74,7 +74,7 @@ static bool sig_variadic(const HirDef *def) {
     return ft && ft->kind == TY_FN && (ft->aux & FN_VARIADIC) != 0;
 }
 
-/* Thread-binding runtime functions are declared by safec_thread.h, whose
+/* Thread-binding runtime functions are declared by craft_thread.h, whose
    prototypes use the opaque storage types of spec/bindings.md §2.2.  A unit
    that calls them (including a monomorphised std/sync or std/atomic generic)
    includes that header so the typed opaque declarations resolve to the same C
@@ -112,7 +112,7 @@ static bool emit_proto(Emit *e, const HirDef *def, const char *name,
     if (!w || !def || !name || !*name)
         return false;
     if (thread_binding_name(name))
-        cw_include(w, "safec_thread.h", false);
+        cw_include(w, "craft_thread.h", false);
     snprintf(key, sizeof key, "proto:%s", name);
     if (!cw_once_shared(w, key))
         return true;
@@ -318,7 +318,7 @@ static bool core_type_is_void(const Type *t) {
     return !t || (t->kind == TY_PRIM && t->prim == P_VOID);
 }
 
-/* Prelude core.sc intrinsic methods: Result(T, E).ok and Option(T, E).ok_or. */
+/* Prelude core.craft intrinsic methods: Result(T, E).ok and Option(T, E).ok_or. */
 static bool emit_core_opt_res_method(Emit *e, const SirTerm *t,
                                      const HirDef *def) {
     const char *mname = def && def->name ? intern_str_any(def->name) : NULL;

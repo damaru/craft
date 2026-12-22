@@ -27,14 +27,14 @@ static char g_archive[4096];
 static char g_cc[512];
 
 static void find_runtime(void) {
-    const char *repo = getenv("SAFEC_REPO");
+    const char *repo = getenv("CRAFT_REPO");
     char cand[4096];
 
     if (repo && *repo) {
         char *probe;
 
         snprintf(cand, sizeof cand, "%s/compiler/runtime", repo);
-        probe = fs_join(cand, "include/safec_thread.h");
+        probe = fs_join(cand, "include/craft_thread.h");
         if (fs_is_regular(probe)) {
             snprintf(g_rt, sizeof g_rt, "%s", cand);
             free(probe);
@@ -42,7 +42,7 @@ static void find_runtime(void) {
         }
         free(probe);
     }
-    if (fs_is_regular("runtime/include/safec_thread.h")) {
+    if (fs_is_regular("runtime/include/craft_thread.h")) {
         snprintf(g_rt, sizeof g_rt, "runtime");
         return;
     }
@@ -51,7 +51,7 @@ static void find_runtime(void) {
 
         if (paths_find(NULL, &p)) {
             char *rt = fs_dirname(p.rt_include);
-            char *probe = rt ? fs_join(rt, "include/safec_thread.h") : NULL;
+            char *probe = rt ? fs_join(rt, "include/craft_thread.h") : NULL;
 
             if (rt && probe && fs_is_regular(probe))
                 snprintf(g_rt, sizeof g_rt, "%s", rt);
@@ -72,8 +72,8 @@ static bool candidate_archive(const char *path) {
 
 static void find_archive(int argc, char **argv) {
     char buf[4096];
-    const char *rt = getenv("SAFEC_RT_LIB");
-    const char *safe = getenv("SAFEC");
+    const char *rt = getenv("CRAFT_RT_LIB");
+    const char *safe = getenv("CRAFT");
 
     if (rt && *rt) {
         snprintf(buf, sizeof buf, "%s/rt/libsc_thread_single.a", rt);
@@ -301,7 +301,7 @@ static void compile_and_run(const char *tag, const LinkSet *set,
 }
 
 int main(int argc, char **argv) {
-    char tmpl[] = "/tmp/safec-init-XXXXXX";
+    char tmpl[] = "/tmp/craft-init-XXXXXX";
     const char *cc = getenv("CC");
     char *init;
     LinkSet set;
@@ -339,10 +339,10 @@ int main(int argc, char **argv) {
     set.thread = true;
     set.thread_name = "single";
     init = link_init_source(&set);
-    has(init, "#include \"safec_thread.h\"");
-    has_not(init, "safec_gc.h");
-    has_not(init, "safec_os.h");
-    has_not(init, "safec_math.h");
+    has(init, "#include \"craft_thread.h\"");
+    has_not(init, "craft_gc.h");
+    has_not(init, "craft_os.h");
+    has_not(init, "craft_math.h");
     has(init, "sc_thread_abi_1");
     has(init, "sc_thread_init();");
     has_not(init, "sc_os_abi_1");
@@ -360,12 +360,12 @@ int main(int argc, char **argv) {
     set.os = true;
     set.os_name = "posix";
     init = link_init_source(&set);
-    has(init, "#include \"safec_gc.h\"");
-    has(init, "#include \"safec_thread.h\"");
-    has(init, "#include \"safec_os.h\"");
-    has_not(init, "safec_math.h");
-    before(init, "safec_gc.h", "safec_thread.h");
-    before(init, "safec_thread.h", "safec_os.h");
+    has(init, "#include \"craft_gc.h\"");
+    has(init, "#include \"craft_thread.h\"");
+    has(init, "#include \"craft_os.h\"");
+    has_not(init, "craft_math.h");
+    before(init, "craft_gc.h", "craft_thread.h");
+    before(init, "craft_thread.h", "craft_os.h");
     has(init, "sc_gc_init();");
     has(init, "sc_thread_init();");
     has(init, "sc_os_init(argc, argv);");
@@ -385,9 +385,9 @@ int main(int argc, char **argv) {
     set.os = true;
     set.os_name = "posix";
     init = link_init_source(&set);
-    has(init, "safec_thread.h");
-    has(init, "safec_os.h");
-    has_not(init, "safec_gc.h");
+    has(init, "craft_thread.h");
+    has(init, "craft_os.h");
+    has_not(init, "craft_gc.h");
     has_not(init, "sc_gc_init(");
     before(init, "sc_thread_init();", "sc_os_init(argc, argv);");
     compile_and_run("thread_os", &set, init, 0, 1, tmpl);
@@ -400,9 +400,9 @@ int main(int argc, char **argv) {
     set.thread = true;
     set.thread_name = "single";
     init = link_init_source(&set);
-    has(init, "safec_gc.h");
-    has(init, "safec_thread.h");
-    has_not(init, "safec_os.h");
+    has(init, "craft_gc.h");
+    has(init, "craft_thread.h");
+    has_not(init, "craft_os.h");
     has_not(init, "sc_os_abi_1");
     has(init, "(void)argc;");
     has(init, "(void)argv;");
@@ -414,7 +414,7 @@ int main(int argc, char **argv) {
     memset(&set, 0, sizeof set);
     set.math = true;
     init = link_init_source(&set);
-    has(init, "#include \"safec_math.h\"");
+    has(init, "#include \"craft_math.h\"");
     has_not(init, "sc_gc_init(");
     has_not(init, "sc_thread_init(");
     has_not(init, "sc_os_init(");

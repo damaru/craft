@@ -4,11 +4,11 @@ set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
-SAFEC=${SAFEC:-$ROOT/build/safec}
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/safec-m7-sci.XXXXXX")
+CRAFT=${CRAFT:-$ROOT/build/craft}
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/craft-m7-sci.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
-cat >"$TMP/math_laws.sc" <<'EOF'
+cat >"$TMP/math_laws.craft" <<'EOF'
 pub fn inc(x: u8) -> u8 {
     return x + 1;
 }
@@ -16,8 +16,8 @@ pub fn inc(x: u8) -> u8 {
 theorem inc_id(x: u8) -> eq(u8, x + 0, x) by test(all());
 EOF
 
-cat >"$TMP/main.sc" <<'EOF'
-use m = include("math_laws.sc");
+cat >"$TMP/main.craft" <<'EOF'
+use m = include("math_laws.craft");
 
 fn main() -> i32 {
     const r: u8 = m.inc(41);
@@ -28,19 +28,19 @@ EOF
 
 mkdir -p "$TMP/sci" "$TMP/out"
 
-# 1. Build with --require=tested and verify @laws is emitted in math_laws.sci
-(cd "$TMP" && "$SAFEC" build --require=tested --strict-c -I "$TMP" \
-    --sci-dir "$TMP/sci" --out-dir "$TMP/out" -o "$TMP/out/prog" main.sc)
+# 1. Build with --require=tested and verify @laws is emitted in math_laws.crafti
+(cd "$TMP" && "$CRAFT" build --require=tested --strict-c -I "$TMP" \
+    --sci-dir "$TMP/sci" --out-dir "$TMP/out" -o "$TMP/out/prog" main.craft)
 "$TMP/out/prog"
 
-grep -q '@laws' "$TMP/sci/math_laws.sci" || {
-    echo "expected @laws in $TMP/sci/math_laws.sci" >&2
-    cat "$TMP/sci/math_laws.sci" >&2
+grep -q '@laws' "$TMP/sci/math_laws.crafti" || {
+    echo "expected @laws in $TMP/sci/math_laws.crafti" >&2
+    cat "$TMP/sci/math_laws.crafti" >&2
     exit 1
 }
-grep -q 'inc_id' "$TMP/sci/math_laws.sci" || {
-    echo "expected inc_id in $TMP/sci/math_laws.sci" >&2
-    cat "$TMP/sci/math_laws.sci" >&2
+grep -q 'inc_id' "$TMP/sci/math_laws.crafti" || {
+    echo "expected inc_id in $TMP/sci/math_laws.crafti" >&2
+    cat "$TMP/sci/math_laws.crafti" >&2
     exit 1
 }
 

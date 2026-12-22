@@ -59,13 +59,13 @@ static void test_names(void) {
 
     tyfix_new(&f);
     in = f.names;
-    w = cw_new(a, NULL, "other.sc", false);
-    ctype_bind(w, f.tc, "other.sc");
+    w = cw_new(a, NULL, "other.craft", false);
+    ctype_bind(w, f.tc, "other.craft");
     memset(&e, 0, sizeof e);
     e.cw = w;
     e.tc = f.tc;
     memset(&mod, 0, sizeof mod);
-    mod.rel = "geom/shapes.sc";
+    mod.rel = "geom/shapes.craft";
     memset(&unit, 0, sizeof unit);
     unit.mod = &mod;
 
@@ -78,14 +78,14 @@ static void test_names(void) {
     meth.name = intern(in, "area", 4);
     meth.parent = &ty;
     meth.unit = &unit;
-    CHECK_EQ_STR(name_def(&e, &meth), "sc_U4geomU6shapesU2scT6CircleM4area");
+    CHECK_EQ_STR(name_def(&e, &meth), "sc_U4geomU6shapesU5craftT6CircleM4area");
 
-    mod.rel = "main.sc";
+    mod.rel = "main.craft";
     memset(&fn, 0, sizeof fn);
     fn.kind = DK_FN;
     fn.name = intern(in, "int", 3);
     fn.unit = &unit;
-    CHECK_EQ_STR(name_def(&e, &fn), "sc_U4mainU2scF3int");
+    CHECK_EQ_STR(name_def(&e, &fn), "sc_U4mainU5craftF3int");
 
     /* exact names */
     memset(&foreign_d, 0, sizeof foreign_d);
@@ -128,7 +128,7 @@ static void test_names(void) {
     CHECK_EQ_STR(name_helper(&e, "div", targs, 1), "sc_H3divGP3i32E");
     CHECK_EQ_STR(name_type_component(&e, f.prim[P_I32]), "P3i32");
     CHECK_EQ_STR(name_type_component(&e, tyfix_adt(&f, f.point_decl, NULL, 0)),
-                 "U5otherU2scT5Point");
+                 "U5otherU5craftT5Point");
     memset(&cneg, 0, sizeof cneg);
     cneg.k = CONST_VAL;
     cneg.val = (uint64_t)(int64_t)-5;
@@ -139,7 +139,7 @@ static void test_names(void) {
     cargs[0] = &cneg;
     inst.cargs = cargs;
     inst.ncargs = 1;
-    CHECK_EQ_STR(name_inst(&e, &inst), "sc_U4mainU2scF3intGP3i32Cn5E");
+    CHECK_EQ_STR(name_inst(&e, &inst), "sc_U4mainU5craftF3intGP3i32Cn5E");
 
     tyfix_free(&f);
     arena_free(a);
@@ -185,8 +185,8 @@ static void test_consts(void) {
     tcfg_host(&tc);
     layout_model_from(&tc, &lm);
     tyfix_new(&f);
-    w = cw_new(a, NULL, "main.sc", false);
-    ctype_bind(w, f.tc, "main.sc");
+    w = cw_new(a, NULL, "main.craft", false);
+    ctype_bind(w, f.tc, "main.craft");
     cw_set_model(w, &lm);
     memset(&e, 0, sizeof e);
     e.cw = w;
@@ -295,9 +295,9 @@ static void test_consts(void) {
     cval.as.i = 3;
     kd.as.cnst.cval = &cval;
     nm = const_static_decl(&e, &kd);
-    CHECK_EQ_STR(nm, "sc_U4mainU2scF1K");
+    CHECK_EQ_STR(nm, "sc_U4mainU5craftF1K");
     out = render(w);
-    has(out, "static const int32_t sc_U4mainU2scF1K = ((int32_t)3);");
+    has(out, "static const int32_t sc_U4mainU5craftF1K = ((int32_t)3);");
     free(out);
 
     memset(&kd, 0, sizeof kd);
@@ -308,10 +308,10 @@ static void test_consts(void) {
     single.k = CV_STRUCT;
     kd.as.cnst.cval = &single;
     nm = const_static_decl(&e, &kd);
-    CHECK_EQ_STR(nm, "sc_U4mainU2scF2MU");
+    CHECK_EQ_STR(nm, "sc_U4mainU5craftF2MU");
     out = render(w);
-    has(out, "static sc_U4mainU2scT5Mutex sc_U4mainU2scF2MU = { ._dummy = 0 };");
-    CHECK(strstr(out, "static const sc_U4mainU2scT5Mutex sc_U4mainU2scF2MU") == NULL);
+    has(out, "static sc_U4mainU5craftT5Mutex sc_U4mainU5craftF2MU = { ._dummy = 0 };");
+    CHECK(strstr(out, "static const sc_U4mainU5craftT5Mutex sc_U4mainU5craftF2MU") == NULL);
     free(out);
 
     memset(&var, 0, sizeof var);
@@ -319,9 +319,9 @@ static void test_consts(void) {
     var.name = intern(f.names, "G", 1);
     var.ty = f.prim[P_I32];
     nm = const_static_decl(&e, &var);
-    CHECK_EQ_STR(nm, "sc_U4mainU2scF1G");
+    CHECK_EQ_STR(nm, "sc_U4mainU5craftF1G");
     out = render(w);
-    has(out, "static int32_t sc_U4mainU2scF1G;");
+    has(out, "static int32_t sc_U4mainU5craftF1G;");
     free(out);
 
     /* registered constant-constructor callback is consulted first */
@@ -334,10 +334,10 @@ static void test_consts(void) {
     kd.as.cnst.init = &marker;
     kd.as.cnst.cval = &cval;
     nm = const_static_decl(&e, &kd);
-    CHECK_EQ_STR(nm, "sc_U4mainU2scF2CC");
+    CHECK_EQ_STR(nm, "sc_U4mainU5craftF2CC");
     out = render(w);
-    has(out, "static const int32_t sc_U4mainU2scF2CC = (SC_MARK);");
-    CHECK(strstr(out, "sc_U4mainU2scF2CC = ((int32_t)3)") == NULL);
+    has(out, "static const int32_t sc_U4mainU5craftF2CC = (SC_MARK);");
+    CHECK(strstr(out, "sc_U4mainU5craftF2CC = ((int32_t)3)") == NULL);
     free(out);
 
     tyfix_free(&f);

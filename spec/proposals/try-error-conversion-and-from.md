@@ -1,17 +1,17 @@
 # Proposal: General `From`/`TryFrom` Conversions and Ergonomic `?` Error Plumbing
 
 Status: **Draft proposal** (not adopted).
-Amends/relates: `spec/errors.md` §2.2–§2.3, `spec/lib/error.md`, `spec/lib/errobj.md`, `compiler/prelude/core.sc`, `compiler/src/sema/sugar_try.c`, `spec/proposals/item-and-derive-macros.md`.
-Motivation: SafeC already has the prelude `ErrFrom(E, F)` requirement used by `?` (`sugar_try.c`) and `own(ErrObj)` in `std/errobj`. However, writing typed application error enums still requires repetitive manual `satisfy ErrFrom(AppErr, LibErr)` blocks, and SafeC lacks general value-conversion requirements (`From`/`TryFrom`) and lightweight error context attachment.
+Amends/relates: `spec/errors.md` §2.2–§2.3, `spec/lib/error.md`, `spec/lib/errobj.md`, `compiler/prelude/core.craft`, `compiler/src/sema/sugar_try.c`, `spec/proposals/item-and-derive-macros.md`.
+Motivation: Craft already has the prelude `ErrFrom(E, F)` requirement used by `?` (`sugar_try.c`) and `own(ErrObj)` in `std/errobj`. However, writing typed application error enums still requires repetitive manual `satisfy ErrFrom(AppErr, LibErr)` blocks, and Craft lacks general value-conversion requirements (`From`/`TryFrom`) and lightweight error context attachment.
 
 ---
 
 ## 1. Problem
 
-In real SafeC applications combining multiple modules (`std/rw`, `std/json`, `std/net`, `std/cli`, user errors):
+In real Craft applications combining multiple modules (`std/rw`, `std/json`, `std/net`, `std/cli`, user errors):
 
 1. **Repetitive `ErrFrom` boilerplate:** Every single-payload variant of an application error enum requires a hand-written `satisfy` block:
-   ```safec
+   ```craft
    pub enum AppErr {
        Io(rw.IoErr),
        Json(json.JsonErr),
@@ -28,9 +28,9 @@ In real SafeC applications combining multiple modules (`std/rw`, `std/json`, `st
 
 ## 2. Proposed Additions
 
-### 2.1 Standard `From` and `TryFrom` Requirements (`std/convert.sc` or Prelude)
+### 2.1 Standard `From` and `TryFrom` Requirements (`std/convert.craft` or Prelude)
 
-```safec
+```craft
 pub requirement From(T: type, U: type) {
     fn from(v: U) -> T;
 }
@@ -43,7 +43,7 @@ pub requirement TryFrom(T: type, U: type, out E: type) {
 **Relationship to `ErrFrom`:**
 - `ErrFrom(E, F)` remains the requirement queried by `?` (`sugar_try.c`), preserving coherence and the orphan rule (`spec/rules.md` H.3).
 - A blanket satisfaction bridges `From` to `ErrFrom` automatically (or `ErrFrom` is unified with `From` where coherence permits):
-  ```safec
+  ```craft
   satisfy(E: type, F: type) ErrFrom(E, F) where From(E, F) {
       const from_err = (f: F) -> E => From(E, F).from(f);
   }
@@ -52,10 +52,10 @@ pub requirement TryFrom(T: type, U: type, out E: type) {
 
 ### 2.2 Automatic `ErrFrom` & `Error` Derivation (`derive(d.Error)`)
 
-Using `spec/proposals/item-and-derive-macros.md`, `std/derive.sc` provides `derive.Error` (and `derive.ErrFrom`):
+Using `spec/proposals/item-and-derive-macros.md`, `std/derive.craft` provides `derive.Error` (and `derive.ErrFrom`):
 
-```safec
-use d = include(std/derive.sc);
+```craft
+use d = include(std/derive.craft);
 
 derive(d.Error)
 pub enum AppErr {
@@ -69,7 +69,7 @@ pub enum AppErr {
 Rules for `derive(d.Error)`:
 1. Generates `satisfy error.Error(AppErr)` forwarding `.message()` for variants whose single payload satisfies `error.Error`, or returning the variant's string/name otherwise.
 2. For every single-payload variant `V(P)` whose payload type `P` is **unique** among single-payload variants of `AppErr` and satisfies `error.Error(P)`, generates:
-   ```safec
+   ```craft
    satisfy ErrFrom(AppErr, P) {
        const from_err = (e: P) -> AppErr => AppErr.V(e);
    }
@@ -79,7 +79,7 @@ Rules for `derive(d.Error)`:
 ### 2.3 Ergonomic `Result` Context Helpers
 
 Add lightweight methods to `Result(T, E)` / `std/errobj`:
-- `r.map_err(f)` (ensure full generic closure support in `core.sc` / SIR lowering).
+- `r.map_err(f)` (ensure full generic closure support in `core.craft` / SIR lowering).
 - `r.with_context(msg: str(static)) -> Result(T, own(ErrObj))` (in `std/errobj`) to wrap any `Error(E)` with a zero-boilerplate cause chain before `?`.
 
 ---
@@ -93,6 +93,6 @@ Add lightweight methods to `Result(T, E)` / `std/errobj`:
 
 ## 4. Staged Delivery
 
-1. **Stage 1:** Add `std/convert.sc` (`From`, `TryFrom`) and verify coherence with `ErrFrom` in `sema/coherence.c`.
-2. **Stage 2:** Implement `derive.Error` / `derive.ErrFrom` in `std/derive.sc` (depends on Stage 1 of `spec/proposals/item-and-derive-macros.md`).
-3. **Stage 3:** Add `with_context` helpers in `std/errobj.sc` and end-to-end multi-module `?` conformance tests.
+1. **Stage 1:** Add `std/convert.craft` (`From`, `TryFrom`) and verify coherence with `ErrFrom` in `sema/coherence.c`.
+2. **Stage 2:** Implement `derive.Error` / `derive.ErrFrom` in `std/derive.craft` (depends on Stage 1 of `spec/proposals/item-and-derive-macros.md`).
+3. **Stage 3:** Add `with_context` helpers in `std/errobj.craft` and end-to-end multi-module `?` conformance tests.

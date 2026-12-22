@@ -6,15 +6,15 @@ set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
-SAFEC=${SAFEC:-$HERE/../../build/safec}
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/safec-examples.XXXXXX") || exit 2
+CRAFT=${CRAFT:-$HERE/../../build/craft}
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/craft-examples.XXXXXX") || exit 2
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
-[ -x "$SAFEC" ] || { echo "examples: skip (no $SAFEC)"; exit 0; }
+[ -x "$CRAFT" ] || { echo "examples: skip (no $CRAFT)"; exit 0; }
 
-probe="$TMP/probe.sc"
+probe="$TMP/probe.craft"
 printf 'fn main() -> i32 { return 0; }\n' >"$probe"
-"$SAFEC" --json --parse-only "$probe" >"$TMP/probe.json" 2>"$TMP/probe.err"
+"$CRAFT" --json --parse-only "$probe" >"$TMP/probe.json" 2>"$TMP/probe.err"
 if [ $? -ne 0 ]; then
     echo "examples: skip (parse-only not available yet)"
     exit 0
@@ -22,10 +22,10 @@ fi
 
 fail=0
 n=0
-for f in "$ROOT"/spec/examples/*.sc "$ROOT"/book/examples/*.sc; do
+for f in "$ROOT"/spec/examples/*.craft "$ROOT"/book/examples/*.craft; do
     [ -f "$f" ] || continue
     n=$((n + 1))
-    if ! "$SAFEC" --parse-only "$f" >/dev/null 2>"$TMP/err"; then
+    if ! "$CRAFT" --parse-only "$f" >/dev/null 2>"$TMP/err"; then
         echo "examples: FAIL $(basename "$f")"
         sed -n '1,3p' "$TMP/err"
         fail=1

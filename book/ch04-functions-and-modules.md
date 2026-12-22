@@ -1,12 +1,12 @@
 # Chapter 4. Functions, Methods, and Modules
 
-Functions in SafeC use C's call-by-value semantics, methods are qualified functions with explicit `self` receivers (no `impl` blocks), private functions participate in Hindley-Milner type inference, closures make every capture and heap allocation explicit, and every `.sc` file is a module.
+Functions in Craft use C's call-by-value semantics, methods are qualified functions with explicit `self` receivers (no `impl` blocks), private functions participate in Hindley-Milner type inference, closures make every capture and heap allocation explicit, and every `.craft` file is a module.
 
 ## 4.1 Functions and `var` Parameters
 
-Parameters are **immutable by default**. Prefixing a parameter with `var` makes the local parameter binding mutable inside the callee without mutating the caller's variable (`book/examples/ch-04/inference.sc`):
+Parameters are **immutable by default**. Prefixing a parameter with `var` makes the local parameter binding mutable inside the callee without mutating the caller's variable (`book/examples/ch-04/inference.craft`):
 
-```safec
+```craft
 fn add(a, b) {
     return a + b;
 }
@@ -33,10 +33,10 @@ Functions that return no value write `-> void`. Unlike C, a non-`void` function 
 
 ## 4.2 Hindley-Milner Type Inference
 
-SafeC runs constraint-based Hindley-Milner (HM) inference in Step 4 of the pipeline (`spec/type-inference.md`):
+Craft runs constraint-based Hindley-Milner (HM) inference in Step 4 of the pipeline (`spec/type-inference.md`):
 
 - **Local bindings** (`const x = e;`, `var x = e;`) infer bidirectionally from both the initializer and how `x` is used later in the block.
-- **Private functions** (such as `add(a, b)` above) may omit parameter and return types. SafeC generalizes the inferred scheme and monomorphises each distinct call site (`add(10, 20)` for `i32`, `add(1.5, 2.5)` for `f64`) into a concrete C99 function.
+- **Private functions** (such as `add(a, b)` above) may omit parameter and return types. Craft generalizes the inferred scheme and monomorphises each distinct call site (`add(10, 20)` for `i32`, `add(1.5, 2.5)` for `f64`) into a concrete C99 function.
 - **Explicit boundaries:** to keep interfaces readable, checkable in isolation, and fast to compile, **explicit types are required** on:
   - `pub fn` and `pub` methods;
   - `extern "C"` declarations;
@@ -46,9 +46,9 @@ SafeC runs constraint-based Hindley-Milner (HM) inference in Step 4 of the pipel
 
 ## 4.3 Methods
 
-A method is an ordinary function whose name is qualified by its receiver type (`Type.name`) and whose first parameter is named `self` with an explicit receiver mode (`book/examples/ch-04/methods.sc`):
+A method is an ordinary function whose name is qualified by its receiver type (`Type.name`) and whose first parameter is named `self` with an explicit receiver mode (`book/examples/ch-04/methods.craft`):
 
-```safec
+```craft
 pub struct Circle {
     pub r: f64,
 }
@@ -82,11 +82,11 @@ Method rules to remember:
 - **Associated functions:** a function named `Type.new(...)` without a `self` parameter is an associated function, called as `Type.new(...)`.
 - **Deep `const`:** calling a `self: ^T` method on a `const` binding, a `const own(T)`, a `ref(T)`, or a `gc(T)` is rejected (**E003**).
 - **Coherence & layout:** methods must be declared in the same unit as their type (**E507**), and a method name may not collide with any field of its struct. A type that satisfies `Deref` (such as a lock guard) may not declare `self` methods (**E321**), preventing method-resolution ambiguity with the inner type.
-- **C99 lowering:** `Circle.area` lowers to a mangled C function name (unmangled via `safec --demangle`).
+- **C99 lowering:** `Circle.area` lowers to a mangled C function name (unmangled via `craft --demangle`).
 
 ## 4.4 Closures and Function Values
 
-SafeC distinguishes plain function pointers from closures that capture outer bindings. There are **no hidden heap allocations** — every closure's storage and capture mode is visible in its type:
+Craft distinguishes plain function pointers from closures that capture outer bindings. There are **no hidden heap allocations** — every closure's storage and capture mode is visible in its type:
 
 | Type | Sugar | Environment storage | Captures allowed |
 |---|---|---|---|
@@ -96,9 +96,9 @@ SafeC distinguishes plain function pointers from closures that capture outer bin
 | `own((A) -> R)` | — | Heap via `box(...)` | Moves owned values (no borrows; **E014**) |
 | `gc((A) -> R)` | — | GC heap via `gc.new(...)` | Moves values (no borrows; **E014**) |
 
-Captures are always listed explicitly in `use [...]` (`book/examples/ch-04/closures.sc`):
+Captures are always listed explicitly in `use [...]` (`book/examples/ch-04/closures.craft`):
 
-```safec
+```craft
 fn apply_each(xs: []i32, f: ^((i32) -> void)) -> void {
     for x in xs {
         f(x);
@@ -124,25 +124,25 @@ Key closure rules:
 
 ## 4.5 Modules, Imports, and Visibility
 
-Every `.sc` file is both a module and a compilation unit with its own compiled interface (`.sci`).
+Every `.craft` file is both a module and a compilation unit with its own compiled interface (`.crafti`).
 
 - **Private by default:** top-level functions, types, constants, and struct fields are private to their file. Accessing a private item or field from another file is error **E204**. Marking an item `pub` exports it in the unit's interface and gives `pub` functions external C99 linkage (private functions lower to C `static`).
 - **Standard-library imports (bare form):**
-  - `use io = include(std/io.sc);` imports `std/io.sc`'s `pub` items under the qualifier `io`.
-  - `include(std/io.sc);` brings `pub` items directly into scope unqualified (a collision between two unqualified imports is **E203**).
-  - Always use the bare form (no quotes, with `.sc`) for standard library and `-I` wrapper modules.
+  - `use io = include(std/io.craft);` imports `std/io.craft`'s `pub` items under the qualifier `io`.
+  - `include(std/io.craft);` brings `pub` items directly into scope unqualified (a collision between two unqualified imports is **E203**).
+  - Always use the bare form (no quotes, with `.craft`) for standard library and `-I` wrapper modules.
 - **Project-file imports (quoted form):**
-  - `use math = include("math.sc");` or `include("math.sc");` searches the current file's directory first.
-- **Qualified C headers:** `use c = cinclude(stdlib.h);` namespaces C declarations so C names that collide with SafeC prelude names (such as `c.free`) stay reachable without ambiguity.
+  - `use math = include("math.craft");` or `include("math.craft");` searches the current file's directory first.
+- **Qualified C headers:** `use c = cinclude(stdlib.h);` namespaces C declarations so C names that collide with Craft prelude names (such as `c.free`) stay reachable without ambiguity.
 - **Deduplication and cycles:** including the same canonical file multiple times loads and compiles it once. Import cycles are rejected with **E202**, naming the cycle.
 - **Qualifiers cannot be shadowed:** a `use` qualifier shares the unit's namespace with locals and items (**E201**), and user items may not reuse prelude names (**E209**).
 
 ## 4.6 Exercises
 
-1. Add a `Circle.circumference(self: &Circle) -> f64` method and a `Circle.unit() -> Circle` associated function to `methods.sc`.
-2. Try passing `acc` from `closures.sc` to a helper `fn run_ptr(f: (i32) -> void) -> void`. Which error code is reported and why?
+1. Add a `Circle.circumference(self: &Circle) -> f64` method and a `Circle.unit() -> Circle` associated function to `methods.craft`.
+2. Try passing `acc` from `closures.craft` to a helper `fn run_ptr(f: (i32) -> void) -> void`. Which error code is reported and why?
 3. Write a private generic-by-inference helper `fn min_val(a, b)` and call it with both `i32` and `f64`. Then add `pub` to `min_val` and observe why explicit types are required at module boundaries.
-4. Split `methods.sc` into two files: `geom.sc` (declaring `pub struct Circle` and its methods) and `main.sc` (importing it via `use geom = include("geom.sc");`).
+4. Split `methods.craft` into two files: `geom.craft` (declaring `pub struct Circle` and its methods) and `main.craft` (importing it via `use geom = include("geom.craft");`).
 
 ---
 [← Chapter 3. Control Flow and Pattern Matching](ch03-control-flow.md) | [Index](index.md) | [Next: Chapter 5. Ownership, Borrowing, and Lifetimes →](ch05-ownership-and-borrowing.md)

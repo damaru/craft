@@ -16,9 +16,9 @@ static Pos np(void) {
 }
 
 static void test_splitmix_and_fnv(void) {
-    Rng r1 = rng_for_obl(PROOF_DEFAULT_SEED, "foo.sc::add_comm");
-    Rng r2 = rng_for_obl(PROOF_DEFAULT_SEED, "foo.sc::add_comm");
-    Rng r3 = rng_for_obl(PROOF_DEFAULT_SEED, "foo.sc::mul_comm");
+    Rng r1 = rng_for_obl(PROOF_DEFAULT_SEED, "foo.craft::add_comm");
+    Rng r2 = rng_for_obl(PROOF_DEFAULT_SEED, "foo.craft::add_comm");
+    Rng r3 = rng_for_obl(PROOF_DEFAULT_SEED, "foo.craft::mul_comm");
     CHECK(rng_next(&r1) == rng_next(&r2));
     CHECK(rng_next(&r1) != rng_next(&r3));
 }
@@ -46,7 +46,7 @@ static void test_by_test_all_and_counterex(void) {
 
         Obl *o = proof_cx_add_obl(&pcx);
         o->name = intern(in, "add_zero_u8", 11);
-        o->qname = "t.sc::add_zero_u8";
+        o->qname = "t.craft::add_zero_u8";
         o->mode = MD_TEST;
         o->domain = "all()";
         o->np = 1;
@@ -74,7 +74,7 @@ static void test_by_test_all_and_counterex(void) {
 
         Obl *o = proof_cx_add_obl(&pcx);
         o->name = intern(in, "inc_gt_u8", 9);
-        o->qname = "t.sc::inc_gt_u8";
+        o->qname = "t.craft::inc_gt_u8";
         o->mode = MD_TEST;
         o->domain = "sample(64)";
         o->np = 1;

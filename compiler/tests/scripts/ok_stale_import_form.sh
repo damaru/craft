@@ -11,8 +11,8 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 
-SC=$(sc_safec)
-sc_need_safec
+SC=$(sc_craft)
+sc_need_craft
 D=$(sc_scratch stale-import-form)
 
 fail() {
@@ -27,29 +27,29 @@ run_ok() {
 INC=$D/inc
 APP=$D/app
 mkdir -p "$INC" "$APP"
-printf 'pub const L: i32 = 1;\n' >"$INC/leaf.sc"
+printf 'pub const L: i32 = 1;\n' >"$INC/leaf.craft"
 # a same-named file beside the importer: a bare import never looks at it
-printf 'pub const L: i32 = 2;\n' >"$APP/leaf.sc"
-printf 'include(leaf.sc);\npub const W: i32 = 5;\n' >"$APP/dep.sc"
-printf 'include("dep.sc");\nfn f() -> i32 { return W; }\n' >"$APP/main.sc"
+printf 'pub const L: i32 = 2;\n' >"$APP/leaf.craft"
+printf 'include(leaf.craft);\npub const W: i32 = 5;\n' >"$APP/dep.craft"
+printf 'include("dep.craft");\nfn f() -> i32 { return W; }\n' >"$APP/main.craft"
 
-run_ok "$SC" compile -I "$INC" "$APP/main.sc"
-grep -q '(import "leaf.sc" bare ' "$APP/dep.sci" ||
-    fail "the bare import is not recorded as bare: $(grep import "$APP/dep.sci")"
-run_ok "$SC" -I "$INC" --no-rebuild check "$APP/main.sc"
+run_ok "$SC" compile -I "$INC" "$APP/main.craft"
+grep -q '(import "leaf.craft" bare ' "$APP/dep.crafti" ||
+    fail "the bare import is not recorded as bare: $(grep import "$APP/dep.crafti")"
+run_ok "$SC" -I "$INC" --no-rebuild check "$APP/main.craft"
 
 # A quoted import of a file beside the unit is recorded as quoted, and stays
 # current while it resolves through the same root.
-printf 'include("leaf.sc");\npub const W: i32 = 5;\n' >"$APP/dep.sc"
-run_ok "$SC" -I "$INC" compile "$APP/main.sc"
-grep -q '(import "leaf.sc" quoted ' "$APP/dep.sci" ||
-    fail "the quoted import is not recorded as quoted: $(grep import "$APP/dep.sci")"
-run_ok "$SC" -I "$INC" --no-rebuild check "$APP/main.sc"
+printf 'include("leaf.craft");\npub const W: i32 = 5;\n' >"$APP/dep.craft"
+run_ok "$SC" -I "$INC" compile "$APP/main.craft"
+grep -q '(import "leaf.craft" quoted ' "$APP/dep.crafti" ||
+    fail "the quoted import is not recorded as quoted: $(grep import "$APP/dep.crafti")"
+run_ok "$SC" -I "$INC" --no-rebuild check "$APP/main.craft"
 
 # The quoted import now resolves through the unit's directory; removing that
 # file really is a different resolution (SW_INCLUDE), not a silent rebuild.
-rm "$APP/leaf.sc"
-if _out=$(sc_cmd "$SC_TIMEOUT" "$SC" -I "$INC" --no-rebuild check "$APP/main.sc" 2>&1); then
+rm "$APP/leaf.craft"
+if _out=$(sc_cmd "$SC_TIMEOUT" "$SC" -I "$INC" --no-rebuild check "$APP/main.craft" 2>&1); then
     fail "--no-rebuild accepted an interface whose include moved root"
 fi
 printf '%s\n' "$_out" | grep -q 'include resolves differently' ||

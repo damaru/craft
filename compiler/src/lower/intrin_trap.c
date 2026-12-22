@@ -65,6 +65,6 @@ void intrin_trap_alignof(Emit *e, const SirCall *c, const char *dst) {
         trap_fail(e);
         return;
     }
-    cw_include(e->cw, "safec_base.h", false);
+    cw_include(e->cw, "craft_base.h", false);
     em_printf(e, "%s = (size_t)SC_ALIGNOF(%s);", dst, ct);
 }

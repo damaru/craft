@@ -1,4 +1,4 @@
-#include "safec_thread.h"
+#include "craft_thread.h"
 
 #if SC_W == 8
 #define T_VAL uint8_t

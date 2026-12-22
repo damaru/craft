@@ -1,0 +1,3 @@
+// expect: E611 line 3
+use m = include("../../std/meta.craft");
+const data = m.embed("/etc/passwd");

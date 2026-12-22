@@ -3,12 +3,12 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
-SAFEC="$ROOT/../../compiler/build/safec"
-[ -x "$SAFEC" ] || { echo "FAIL: missing safec" >&2; exit 2; }
+CRAFT="$ROOT/../../compiler/build/craft"
+[ -x "$CRAFT" ] || { echo "FAIL: missing craft" >&2; exit 2; }
 TARGET=linux-x86_64
 case "$(uname -m)" in aarch64|arm64) TARGET=linux-aarch64 ;; esac
-OUT=$("$SAFEC" check --target "$TARGET" --proof-report=text "$ROOT/proofs.sc" 2>&1) || {
-    echo "FAIL proofs: safec check failed" >&2
+OUT=$("$CRAFT" check --target "$TARGET" --proof-report=text "$ROOT/proofs.craft" 2>&1) || {
+    echo "FAIL proofs: craft check failed" >&2
     printf '%s\n' "$OUT" >&2
     exit 1
 }

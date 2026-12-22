@@ -55,7 +55,7 @@ def names(pairs):
             cand = f"{base}_{n}"
             n += 1
         used[cand] = src
-        out.append((src, parent, stem, cand + ".sc"))
+        out.append((src, parent, stem, cand + ".craft"))
     return out
 
 
@@ -66,7 +66,7 @@ def review_map(area):
     if not os.path.isdir(adir):
         return out
     for f in os.listdir(adir):
-        if not f.endswith(".sc"):
+        if not f.endswith(".craft"):
             continue
         review = "todo"
         with open(os.path.join(adir, f), encoding="utf-8", errors="replace") as fh:
@@ -114,7 +114,7 @@ def main():
     w("")
     w("Provenance: `c-testsuite` (refs/c-testsuite, the portable C test suite;")
     w("upstream of it the GNU C testsuite).  All cases are `ok_` (exit-0)")
-    w("translations in check mode.  `.sci` files are interface-dump goldens.")
+    w("translations in check mode.  `.crafti` files are interface-dump goldens.")
     w("")
     w("| Test case | Provenance | Source file | Destination file(s) | Review |")
     w("|---|---|---|---|---|")
@@ -134,7 +134,7 @@ def main():
                     val = line[len("// review:"):].strip()
                     review = val.split()[0] if val else "todo"
         dst = f"c-tests/{f}"
-        if os.path.exists(os.path.join(ROOT, "c-tests", name + ".sci")):
+        if os.path.exists(os.path.join(ROOT, "c-tests", name + ".crafti")):
             dst += f", c-tests/{name}.sci"
         w(f"| {name} | c-testsuite | {src} | {dst} | {review} |")
     w("")

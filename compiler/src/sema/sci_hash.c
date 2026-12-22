@@ -108,11 +108,11 @@ void sci_item_hash(const char *kind, const char *name, const char *sig, char out
     sha256_hex(d, out);
 }
 
-/* Exported ABI hash of a `.sci` document (spec/proposals/per-item-sci-hashes.md).
+/* Exported ABI hash of a `.crafti` document (spec/proposals/per-item-sci-hashes.md).
  * Skips `@unit` (source-hash) and `@imports` (unit-internal provenance) and
  * hashes each `@decls` item via `sci_item_hash` plus remaining ABI sections so
  * comment/private edits in an imported unit do not cascade rebuilds to importers.
- * Falls back to whole-file `sci_iface_hash` for non-framed / synthetic `.sci`. */
+ * Falls back to whole-file `sci_iface_hash` for non-framed / synthetic `.crafti`. */
 void sci_export_abi_hash(const void *p, size_t n, char out[65]) {
     const char *text = (const char *)p;
     SexpDoc *doc;

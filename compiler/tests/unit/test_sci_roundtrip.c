@@ -118,9 +118,9 @@ static void add_synthetic_import(Sema *s, HirUnit *u) {
     Module *m = arena_alloc(s->arena, sizeof *m);
     ImportRec *ir = arena_alloc(s->arena, sizeof *ir);
 
-    m->path = "/tmp/safec-import-other/other.sc";
+    m->path = "/tmp/craft-import-other/other.craft";
     m->real = m->path;
-    m->rel = "other.sc";
+    m->rel = "other.craft";
     m->root = "file";
     memset(ir, 0, sizeof *ir);
     ir->mod = m;
@@ -175,7 +175,7 @@ static void check_tags(const char *t) {
 }
 
 int main(void) {
-    char dir[] = "/tmp/safec-sci-XXXXXX";
+    char dir[] = "/tmp/craft-sci-XXXXXX";
     char src[512], sci1[512], sci2[512], sci3[512], bad[512];
     char *text, *t2;
     size_t n1 = 0, n2 = 0;
@@ -190,11 +190,11 @@ int main(void) {
 
     CHECK(iface_register_kind("@x-test", x_write, x_read) == 0);
     CHECK(mkdtemp(dir) != NULL);
-    snprintf(src, sizeof src, "%s/unit.sc", dir);
-    snprintf(sci1, sizeof sci1, "%s/unit.sci", dir);
-    snprintf(sci2, sizeof sci2, "%s/unit2.sci", dir);
-    snprintf(sci3, sizeof sci3, "%s/combined.sci", dir);
-    snprintf(bad, sizeof bad, "%s/bad.sci", dir);
+    snprintf(src, sizeof src, "%s/unit.craft", dir);
+    snprintf(sci1, sizeof sci1, "%s/unit.crafti", dir);
+    snprintf(sci2, sizeof sci2, "%s/unit2.crafti", dir);
+    snprintf(sci3, sizeof sci3, "%s/combined.crafti", dir);
+    snprintf(bad, sizeof bad, "%s/bad.crafti", dir);
     CHECK(spit(src, rich_src, strlen(rich_src)) == 0);
 
     s = sema_new(NULL);

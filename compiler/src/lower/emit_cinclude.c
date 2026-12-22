@@ -62,7 +62,7 @@ static void def_header(const Sema *s, const HirUnit *u, const HirDef *d,
 }
 
 /* The C99 table's declarations are what a whitelisted header exposes.  One
-   whose C type cannot be spelled is not emitted into SafeC; the omission is
+   whose C type cannot be spelled is not emitted into Craft; the omission is
    recorded in the generated C rather than failing the build (requirement 5d,
    "skipped with a note recorded in the emitted C"). */
 static void note_omissions(EmitCx *cx, const char *header) {
@@ -73,7 +73,7 @@ static void note_omissions(EmitCx *cx, const char *header) {
         return;
     for (uint32_t i = 0; i < cx->sema->nmods; i++)
         if (cx->sema->mods[i]->rel &&
-            strcmp(cx->sema->mods[i]->rel, "c99.sc") == 0 &&
+            strcmp(cx->sema->mods[i]->rel, "c99.craft") == 0 &&
             cx->sema->mods[i]->provided) {
             c99 = cx->sema->mods[i];
             break;

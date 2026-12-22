@@ -72,7 +72,7 @@ typedef struct GenHost {
     bool     (*unit_is_prelude)(void *ud, Unit u);                            /* unit_is_compiler_provided */
     bool     (*unit_imports)(void *ud, Unit from, Unit to);                   /* transitive */
     Decl     (*wk)(void *ud, uint32_t prelude_req);                           /* a PreludeReq: declaration of a prelude name, NULL if absent */
-    /* A14/A17: the printable name of a unit ("std/vec", "user.sc"), for the
+    /* A14/A17: the printable name of a unit ("std/vec", "user.craft"), for the
        E506/E507 notes that name where a satisfaction was written.  NULL keeps
        diag_req.c's fallback, which describes a place by the declaration that
        defines it (correct, only less direct). */

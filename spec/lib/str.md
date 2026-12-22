@@ -19,10 +19,10 @@ Not in scope: UTF-8 checking and decoding (`std/utf8`); formatting (`std/fmt`) a
 ## Import
 
 ```
-use text = include(std/str.sc);
+use text = include(std/str.craft);
 ```
 
-The qualifier is `text` here and in the examples because `use str = include(std/str.sc);` (the pattern of `lib/README.md`) names the import `str`, which is a prelude name (`language.md` §1.4, §13.1) and shares a namespace with module qualifiers:. Names after the import: `text.String`, `text.CString`, `text.CStr`, `text.NulErr`, `text.Split`, `text.Lines`, `text.Bytes` and the free functions of the helper sections.
+The qualifier is `text` here and in the examples because `use str = include(std/str.craft);` (the pattern of `lib/README.md`) names the import `str`, which is a prelude name (`language.md` §1.4, §13.1) and shares a namespace with module qualifiers:. Names after the import: `text.String`, `text.CString`, `text.CStr`, `text.NulErr`, `text.Split`, `text.Lines`, `text.Bytes` and the free functions of the helper sections.
 
 ## Types
 
@@ -258,7 +258,7 @@ pub fn ascii_lower(s: str) -> String;    pub fn ascii_upper(s: str) -> String;
 ## Examples
 
 ```
-use text = include(std/str.sc);
+use text = include(std/str.craft);
 
 unsafe fn puts(s: ptr const c_char) -> c_int;
 

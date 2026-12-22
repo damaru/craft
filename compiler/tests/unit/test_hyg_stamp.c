@@ -46,7 +46,7 @@ int main(void) {
 
     sema_bare(&s);
 
-    f = srcmap_add(s.map, "q.sc",
+    f = srcmap_add(s.map, "q.craft",
                    "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", 62);
     qspan = (Span){ f, 4, 20 };
     cspan1 = (Span){ f, 30, 36 };

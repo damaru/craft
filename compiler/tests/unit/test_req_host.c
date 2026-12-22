@@ -26,7 +26,7 @@ static void world_open(World *w) {
 
     fx_new(f);
     f->g->tcx = &w->tcx;                  /* gen_hooks' job in the compiler */
-    w->user = fx_unit(f, "user.sc");
+    w->user = fx_unit(f, "user.craft");
     w->vec = fx_adt(f, "Vec", w->user, 1);
     w->iter = fx_adt(f, "VecIter", w->user, 1);
     w->peq = fx_decl(f, "Peq", w->user, DC_REQ, 1);
@@ -237,7 +237,7 @@ static void op_without_install(void) {
     SatId id;
 
     fx_new(&fx);                          /* fx_new does not install the host */
-    user = fx_unit(&fx, "user.sc");
+    user = fx_unit(&fx, "user.craft");
     peq = fx_decl(&fx, "Peq", user, DC_REQ, 1);
     rpeq = fx_req_decl(&fx, peq, user, 1, NULL, 0);
     fx_req_add_op(&fx, rpeq, "equals", NULL);

@@ -13,8 +13,8 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 
-SC=$(sc_safec)
-sc_need_safec
+SC=$(sc_craft)
+sc_need_craft
 D=$(sc_scratch stale-search)
 
 fail() {
@@ -43,23 +43,23 @@ B=$D/b
 APP=$D/app
 mkdir -p "$A" "$B" "$APP"
 
-printf 'include(dep.sc);\nfn main() -> i32 { return W; }\n' >"$APP/main.sc"
-printf 'include("leaf.sc");\npub const W: i32 = leafV;\n' >"$A/dep.sc"
-printf 'pub const leafV: i32 = 7;\n' >"$A/leaf.sc"
+printf 'include(dep.craft);\nfn main() -> i32 { return W; }\n' >"$APP/main.craft"
+printf 'include("leaf.craft");\npub const W: i32 = leafV;\n' >"$A/dep.craft"
+printf 'pub const leafV: i32 = 7;\n' >"$A/leaf.craft"
 
-run_ok "$SC" compile -I "$A" "$APP/main.sc"
-grep -q '(root file)' "$A/dep.sci" || fail "first run did not resolve leaf in the unit directory"
+run_ok "$SC" compile -I "$A" "$APP/main.craft"
+grep -q '(root file)' "$A/dep.crafti" || fail "first run did not resolve leaf in the unit directory"
 
-mv "$A/leaf.sc" "$B/leaf.sc"
-printf 'pub const leafV: i32 = 9;\n' >"$B/leaf.sc"
+mv "$A/leaf.craft" "$B/leaf.craft"
+printf 'pub const leafV: i32 = 9;\n' >"$B/leaf.craft"
 
-expect_no_rebuild 'include resolves differently' -- "$SC" compile -I "$B" -I "$A" "$APP/main.sc"
-grep -q '(root file)' "$A/dep.sci" || fail "the stale interface changed before a rebuild"
+expect_no_rebuild 'include resolves differently' -- "$SC" compile -I "$B" -I "$A" "$APP/main.craft"
+grep -q '(root file)' "$A/dep.crafti" || fail "the stale interface changed before a rebuild"
 
-run_ok "$SC" compile -I "$B" -I "$A" "$APP/main.sc"
-grep -q '(root include)' "$A/dep.sci" || fail "rebuilt interface still records the old root"
-[ -f "$B/leaf.sci" ] || fail "rebuilt unit did not write an interface beside the new file"
-grep -q '(init 9)' "$B/leaf.sci" || fail "rebuild used the old leaf source"
+run_ok "$SC" compile -I "$B" -I "$A" "$APP/main.craft"
+grep -q '(root include)' "$A/dep.crafti" || fail "rebuilt interface still records the old root"
+[ -f "$B/leaf.crafti" ] || fail "rebuilt unit did not write an interface beside the new file"
+grep -q '(init 9)' "$B/leaf.crafti" || fail "rebuild used the old leaf source"
 
 # --- 2. bare include: std -> shadowing -I -------------------------------
 
@@ -68,21 +68,21 @@ LD=$D/local
 APP2=$D/app2
 mkdir -p "$SD" "$LD" "$APP2"
 
-printf 'include(dep.sc);\nfn main() -> i32 { return W; }\n' >"$APP2/main.sc"
-printf 'include(leaf.sc);\npub const W: i32 = leafV;\n' >"$SD/dep.sc"
-printf 'pub const leafV: i32 = 1;\n' >"$SD/leaf.sc"
-printf 'pub const leafV: i32 = 2;\n' >"$LD/leaf.sc"
+printf 'include(dep.craft);\nfn main() -> i32 { return W; }\n' >"$APP2/main.craft"
+printf 'include(leaf.craft);\npub const W: i32 = leafV;\n' >"$SD/dep.craft"
+printf 'pub const leafV: i32 = 1;\n' >"$SD/leaf.craft"
+printf 'pub const leafV: i32 = 2;\n' >"$LD/leaf.craft"
 
-run_ok "$SC" compile --std-dir "$SD" "$APP2/main.sc"
-grep -q '(root std)' "$SD/dep.sci" || fail "first run did not resolve leaf in the std directory"
+run_ok "$SC" compile --std-dir "$SD" "$APP2/main.craft"
+grep -q '(root std)' "$SD/dep.crafti" || fail "first run did not resolve leaf in the std directory"
 
 expect_no_rebuild 'include resolves differently' -- \
-    "$SC" compile --std-dir "$SD" -I "$LD" "$APP2/main.sc"
-grep -q '(root std)' "$SD/dep.sci" || fail "the stale interface changed before a rebuild"
+    "$SC" compile --std-dir "$SD" -I "$LD" "$APP2/main.craft"
+grep -q '(root std)' "$SD/dep.crafti" || fail "the stale interface changed before a rebuild"
 
-run_ok "$SC" compile --std-dir "$SD" -I "$LD" "$APP2/main.sc"
-grep -q '(root include)' "$SD/dep.sci" || fail "rebuilt interface does not record the shadowing root"
-[ -f "$LD/leaf.sci" ] || fail "rebuilt unit did not write an interface beside the shadowing file"
-grep -q '(init 2)' "$LD/leaf.sci" || fail "rebuild used the std copy instead of the shadowing file"
+run_ok "$SC" compile --std-dir "$SD" -I "$LD" "$APP2/main.craft"
+grep -q '(root include)' "$SD/dep.crafti" || fail "rebuilt interface does not record the shadowing root"
+[ -f "$LD/leaf.crafti" ] || fail "rebuilt unit did not write an interface beside the shadowing file"
+grep -q '(init 2)' "$LD/leaf.crafti" || fail "rebuild used the std copy instead of the shadowing file"
 
 printf 'stale-search: ok\n'

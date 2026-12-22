@@ -13,7 +13,7 @@
        written `[MAX]` sees it and an enumerator becomes a `const` later.
 
    Deliberately not here: the compatible integer type of an enum
-   (cdecl_types.c), the SafeC translation of any of it (cmap_decls.c), and
+   (cdecl_types.c), the Craft translation of any of it (cmap_decls.c), and
    any diagnostic.  A member whose type did not parse keeps a CTY_ERROR type
    and is recorded as skipped; the tag stays complete, so the aggregate is
    opaque for the reason "a member did not parse" rather than silently wrong. */
@@ -173,7 +173,7 @@ static void struct_body(CParse *p, CTag *tag) {
                     m->ty = v;
                     tag->has_vector = true;
                     cskip_add(p->u, CSK_VECTOR, dr.name,
-                              "a __attribute__((vector_size)) member has no SafeC "
+                              "a __attribute__((vector_size)) member has no Craft "
                               "mapping (Q202)", dr.pos);
                 }
                 if (m->ty && m->ty->kind == CTY_ARRAY && m->ty->flex)

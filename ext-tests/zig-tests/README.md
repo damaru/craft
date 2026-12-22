@@ -1,4 +1,4 @@
-# zig-tests — zig/test behavior and safety fixtures ported to SafeC
+# zig-tests — zig/test behavior and safety fixtures ported to Craft
 
 Source: `refs/zig/test`. Directories mined:
 
@@ -11,8 +11,8 @@ Source: `refs/zig/test`. Directories mined:
   union activity.
 - `c` (11) — `std.c` wrappers; cross-checks for the libc externs.
 
-These are Zig→SafeC translations (not C→SafeC), probing language
-semantics SafeC shares.
+These are Zig→Craft translations (not C→Craft), probing language
+semantics Craft shares.
 
 ## Contract
 

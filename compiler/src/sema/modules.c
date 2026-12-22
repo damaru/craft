@@ -36,7 +36,7 @@ bool mod_path_is_toolchain(Sema *s, const char *real) {
     }
     if (!hit) {
         /* No --std-dir: recognise the source checkout by its shape
-           (…/compiler/std/x.sc or …/compiler/prelude/x.sc).  A test fixture
+           (…/compiler/std/x.craft or …/compiler/prelude/x.craft).  A test fixture
            under tests/prelude is not a toolchain unit. */
         static const char *const marks[] = {
             "/std/", "/compiler/prelude/"
@@ -97,7 +97,7 @@ static bool is_std_spelling(const char *name) {
 /* The one search-root table of §3.3 (Q2, Q157): the importing unit's own
    directory for the quoted form, then every -I directory in command-line
    order, then the std directory.  `include` and `cinclude` share it: a header
-   this compiler cannot find through a SafeC root is reported as
+   this compiler cannot find through a Craft root is reported as
    MOD_ROOT_CC (-1) and left to the C compiler (cinclude_translate).  The
    same call re-resolves a recorded root kind and relative path in stale.c,
    so a record and its check can never disagree about the order.  In the std
@@ -154,7 +154,7 @@ int modules_find(Sema *s, FileId from, const char *name, int form, bool is_c, Po
     out->ntried = ms.ntried;
     /* A toolchain unit stays compiler-provided however it was spelled.  The
        std tree imports its own files by relative path (the meta fixtures do
-       `include("../../std/meta.sc")`), and classifying by the search root
+       `include("../../std/meta.craft")`), and classifying by the search root
        made such a unit non-provided; rebuilding it from source then failed
        with E116 on every bodiless declaration.  The real path is the
        authority. */
@@ -214,7 +214,7 @@ Module *modules_load(Sema *s, const ModFind *f, Pos at) {
 
 /* Import one unit.  The interface is the only thing read here: `ensure_current`
  * rebuilds the unit (from source, through the same pipeline and cycle check)
- * when its `.sci` is missing or stale, and `exports_from_sci` turns the file
+ * when its `.crafti` is missing or stale, and `exports_from_sci` turns the file
  * into the stubs the importer resolves against.  Return codes follow
  * `build_order.c`: 0 ok, 1 a diagnostic was reported, 2 an input error. */
 int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at) {
@@ -229,7 +229,7 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
     }
 
     if (cinc) {
-        exp = m ? m->exp : NULL;                 /* a C header has no SafeC interface */
+        exp = m ? m->exp : NULL;                 /* a C header has no Craft interface */
     } else {
         char *ip;
         Sci *sci;

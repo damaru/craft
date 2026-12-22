@@ -542,7 +542,7 @@ static bool scan_splice(Scan *sc, const Node *n, ParseCat ctx, int listpos) {
  * rewritten in place to a splice of a synthesised slot for element I, which
  * bind_value turns into that element's token.  A CV_TOKEN binding
  * (`xs: token`) keeps its old reading: `$xs[0]` substitutes the token and
- * leaves the index applied to it (g_foreach.sc). */
+ * leaves the index applied to it (g_foreach.craft). */
 static bool scan_indexed_splice(Scan *sc, Node *n, ParseCat ctx) {
     Sym base = n->a->name;
     const CtVal *v = env_bind(sc, base);

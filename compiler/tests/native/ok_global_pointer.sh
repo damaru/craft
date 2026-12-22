@@ -22,10 +22,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_ptr_global)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_global_pointer: %s\n' "$1"; }
@@ -34,7 +34,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/pg.sc" <<'EOF'
+cat >"$TMP/pg.craft" <<'EOF'
 struct S { p: ptr i32, n: i32 }
 
 fn noop() -> void { }
@@ -64,13 +64,13 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/pg.sc" -o "$TMP/pg" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/pg.craft" -o "$TMP/pg" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/pg.c
 if [ -f "$C" ]; then

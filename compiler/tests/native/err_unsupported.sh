@@ -1,17 +1,17 @@
 #!/bin/sh
 # Native slice n07: an unsupported construct fails loudly.
 #
-# A closure is typed by M3 but the N0 emitter cannot lower one.  `safec build`
+# A closure is typed by M3 but the N0 emitter cannot lower one.  `craft build`
 # must exit 1 with E600-slice naming the failure, must not crash, must not
 # link a binary and must not leave an invalid C translation unit behind.
 set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_unsup)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS err_unsupported: %s\n' "$1"; }
@@ -20,7 +20,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/unsup.sc" <<'EOF'
+cat >"$TMP/unsup.craft" <<'EOF'
 fn main() -> i32 {
     const f = (x: i32) -> i32 => x + 1;
     return f(2);
@@ -28,13 +28,13 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build" "$TMP/unsup.sc" -o "$TMP/unsup" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/build" "$TMP/unsup.craft" -o "$TMP/unsup" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 
 if [ "$rc" -eq 1 ]; then
-    pass "safec build exits 1"
+    pass "craft build exits 1"
 else
-    bad "safec build exited $rc, wanted 1 (a crash or success is a bug)"
+    bad "craft build exited $rc, wanted 1 (a crash or success is a bug)"
 fi
 
 if grep -q 'E600-slice' "$TMP/build.err"; then
@@ -47,8 +47,8 @@ fi
 # number, so a construct the dispatcher does not know is identifiable from the
 # generated text alone.
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/keep" \
-    "$TMP/unsup.sc" -o "$TMP/keep/unsup" >"$TMP/keep.out" 2>"$TMP/keep.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/keep" \
+    "$TMP/unsup.craft" -o "$TMP/keep/unsup" >"$TMP/keep.out" 2>"$TMP/keep.err" || rc=$?
 if grep -q 'unsupported construct HX_CLOSURE (node kind ' "$TMP/keep/unsup.c" 2>/dev/null; then
     pass "the E600-slice comment names HX_CLOSURE and its kind"
 else

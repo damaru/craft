@@ -29,10 +29,10 @@ static void world_open(World *w) {
     Fx *f = &w->fx;
 
     fx_new(f);
-    w->user = fx_unit(f, "user.sc");
-    w->vec_unit = fx_unit(f, "std/vec.sc");
-    w->show_unit = fx_unit(f, "show.sc");
-    w->prelude2 = fx_unit(f, "prelude/ints.sc");
+    w->user = fx_unit(f, "user.craft");
+    w->vec_unit = fx_unit(f, "std/vec.craft");
+    w->show_unit = fx_unit(f, "show.craft");
+    w->prelude2 = fx_unit(f, "prelude/ints.craft");
     fx_unit_prelude(f, w->prelude2);
     w->point = fx_adt(f, "Point", w->user, 0);
     w->vec = fx_adt(f, "Vec", w->vec_unit, 1);
@@ -228,7 +228,7 @@ static void unit_only(void) {
                                         (const Type *[]){ fx_ty0(f, w.point) }, 1, NULL, 0))
           == PLACE_OK);
 
-    /* Deref(Point, i32) is Point's own business: legal in user.sc, E507 in
+    /* Deref(Point, i32) is Point's own business: legal in user.craft, E507 in
        Vec's unit.  These two are decided by place 2 alone and hold with or
        without RQ_UNIT_ONLY - the two cases below are the ones that separate
        the rule from the ordinary two-place rule (H.2/Q155). */
@@ -242,7 +242,7 @@ static void unit_only(void) {
     /* A wrapper in front of the declared type: `Deref` does not move with the
        head, so `satisfy Deref(ref(a, Point), i32)` is E507 even in Point's own
        unit.  Under the two-place rule alone the head of `ref(a, Point)` is
-       Point, which is in user.sc, and this was accepted. */
+       Point, which is in user.craft, and this was accepted. */
     {
         const Sat *wrapped = fx_sat_rec(f, fx_sat_decl(f, w.user, 0), w.rderef, w.user,
                                         (const Type *[]){ fx_ref(f, fx_ty0(f, w.point)),

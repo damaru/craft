@@ -1,0 +1,2 @@
+use d = include("dep.craft");
+fn f() -> i32 { return d.A; }

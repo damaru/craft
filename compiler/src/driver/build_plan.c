@@ -124,41 +124,40 @@ static const char *src_path_of(const Module *m) {
     return m->real ? m->real : m->path;
 }
 
-/* `foo.sc` -> `foo.sci`; any other spelling gains `.sci`. */
+/* `foo.craft` -> `foo.crafti`; any other spelling gains `.crafti`. */
 static char *to_sci_name(const char *name) {
     size_t n = strlen(name);
     char *q;
 
-    if (n >= 3 && strcmp(name + n - 3, ".sc") == 0) {
+    if (n >= 6 && strcmp(name + n - 6, ".craft") == 0) {
         q = xmalloc(n + 2);
-        memcpy(q, name, n - 3);
-        memcpy(q + n - 3, ".sci", 4);
+        memcpy(q, name, n);
+        q[n] = 'i';
         q[n + 1] = '\0';
         return q;
     }
-    q = xmalloc(n + 5);
+    q = xmalloc(n + 8);
     memcpy(q, name, n);
-    memcpy(q + n, ".sci", 4);
-    q[n + 4] = '\0';
+    memcpy(q + n, ".crafti", 7);
+    q[n + 7] = '\0';
     return q;
 }
 
-/* The source spelling that belongs to an interface path: `x.sci` -> `x.sc`. */
+/* The source spelling that belongs to an interface path: `x.crafti` -> `x.craft`. */
 static char *to_src_path(const char *ipath) {
     size_t n = strlen(ipath);
     char *q;
 
-    if (n >= 4 && strcmp(ipath + n - 4, ".sci") == 0) {
+    if (n >= 7 && strcmp(ipath + n - 7, ".crafti") == 0) {
         q = xmalloc(n);
-        memcpy(q, ipath, n - 4);
-        memcpy(q + n - 4, ".sc", 3);
+        memcpy(q, ipath, n - 1);
         q[n - 1] = '\0';
         return q;
     }
-    q = xmalloc(n + 4);
+    q = xmalloc(n + 7);
     memcpy(q, ipath, n);
-    memcpy(q + n, ".sc", 3);
-    q[n + 3] = '\0';
+    memcpy(q + n, ".craft", 6);
+    q[n + 6] = '\0';
     return q;
 }
 
@@ -218,7 +217,7 @@ static PlanNode *node_for_interface(BuildPlan *p, const ModSearch *ms, Pos pos) 
     n->src_path = dup_arena(p->arena, src);
     n->iface_path = dup_arena(p->arena, ms->path ? ms->path : key);
     if (ms->rel) {
-        rel = (strlen(ms->rel) >= 4 && strcmp(ms->rel + strlen(ms->rel) - 4, ".sci") == 0)
+        rel = (strlen(ms->rel) >= 7 && strcmp(ms->rel + strlen(ms->rel) - 7, ".crafti") == 0)
                   ? to_src_path(ms->rel) : NULL;
     } else {
         rel = NULL;
@@ -649,7 +648,7 @@ BuildPlan *build_plan_new(Sema *s, const char *main_path) {
 }
 
 /* A check-only plan over interfaces given directly to `link`: one node per
-   `.sci` path, named by its source spelling so a diagnostic names the unit. */
+   `.crafti` path, named by its source spelling so a diagnostic names the unit. */
 BuildPlan *build_plan_from_ifaces(const char *const *paths, size_t n) {
     BuildPlan *p;
     size_t i;

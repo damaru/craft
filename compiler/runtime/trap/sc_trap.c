@@ -1,5 +1,5 @@
-#include "safec_trap.h"
-#include "safec_platform.h"
+#include "craft_trap.h"
+#include "craft_platform.h"
 
 #include "trapfmt.h"
 

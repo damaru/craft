@@ -1,4 +1,4 @@
-# libsafec runtime build and binding contract
+# libcraft runtime build and binding contract
 
 Date: 2026-12-18. Status: normative for the runtime C tree under
 `compiler/runtime/` and the `mk/runtime.mk` build fragment.  The C interface
@@ -75,7 +75,7 @@ Every runtime object also sees `-Iruntime/include`.  The third argument of
 
 Headers inside one runtime directory are found relative to the source file by
 quoted include; the public headers are in `runtime/include` and each binding's
-`safec_*_conf.h` is found through its `-I` directory.
+`craft_*_conf.h` is found through its `-I` directory.
 
 Runtime unit tests use `RTFLAGS` plus
 `-fsanitize=address,undefined -fno-sanitize-recover=all` and link the
@@ -90,7 +90,7 @@ listed in `TEST_TARGETS`.
 
 ## 3. Platform hook contract
 
-The hooks are declared in `runtime/include/safec_platform.h` and specified in
+The hooks are declared in `runtime/include/craft_platform.h` and specified in
 `spec/bindings.md` §6:
 
 ```c
@@ -102,7 +102,7 @@ int  sc_platform_entropy(uint8_t *buf, size_t n);   /* optional */
 - `sc_platform_trap` receives one complete trap line as bytes (`len` includes
   the trailing `\n`; the buffer is not NUL-terminated) and writes it to the
   diagnostics channel.  It may be called from any thread, must not allocate or
-  call back into SafeC code, and must return normally.
+  call back into Craft code, and must return normally.
 - `sc_platform_abort` ends the program and never returns; the trap routines
   call it immediately after `sc_platform_trap`.  No drop or defer runs between
   the two, and the exit status is the platform's status for `abort`.
@@ -113,14 +113,14 @@ int  sc_platform_entropy(uint8_t *buf, size_t n);   /* optional */
 
 The same header declares the C `errno` shim `int sc_errno_get(void)` and
 `void sc_errno_set(int)` (`spec/language.md` §13.4, `spec/lib/error.md`):
-`errno` is a macro and cannot be named from SafeC, so `std/error` reaches it
+`errno` is a macro and cannot be named from Craft, so `std/error` reaches it
 through these two functions, implemented in `runtime/platform/` beside the
 hook objects (one function per object).
 
 The hosted defaults live in `runtime/platform/` — one object per function,
 `fwrite` of the bytes to `stderr`, then `abort()` — and are linked whenever a
 program contains a trap site.  On a freestanding target the program or board
-support package defines the hooks; libsafec supplies no diagnostics channel
+support package defines the hooks; libcraft supplies no diagnostics channel
 there and a missing hook is E406.  A user definition in an object linked before
 the archives replaces the hosted default.
 
@@ -150,28 +150,28 @@ directly (for example a child-process test of `sc_platform_trap` and
 
 ## 4. Headers and binding conf headers
 
-Public headers are `runtime/include/safec_base.h`, `safec_platform.h`,
-`safec_trap.h`, `safec_thread.h`, `safec_os.h`, `safec_gc.h` and
-`safec_math.h`.
+Public headers are `runtime/include/craft_base.h`, `craft_platform.h`,
+`craft_trap.h`, `craft_thread.h`, `craft_os.h`, `craft_gc.h` and
+`craft_math.h`.
 
 - Each public header compiles alone under `-std=c99 -pedantic -Werror` and
-  includes only `<stddef.h>`, `<stdint.h>` and other `safec_*.h` headers.  It
+  includes only `<stddef.h>`, `<stdint.h>` and other `craft_*.h` headers.  It
   never includes a platform or C-library header (`<unistd.h>`, `<pthread.h>`,
   `<stdio.h>`, `<string.h>`, `<atomic.h>`, ...).  Generated C remains C99 and
   includes only the headers its output contract names.
 - Every declared name starts with `sc_` or `SC_`.  The compiler-generated
-  names (`sc_program_init`, `sc_layout_chk_N`) are not libsafec declarations.
-- `safec_os.h` puts every prototype on one line so the `none` stub generator
+  names (`sc_program_init`, `sc_layout_chk_N`) are not libcraft declarations.
+- `craft_os.h` puts every prototype on one line so the `none` stub generator
   can read the header mechanically.  No separate per-binding OS header is
-  added; `safec_os.h` is the one OS declaration header.
+  added; `craft_os.h` is the one OS declaration header.
 - Platform-specific sizes and availability belong in the binding's conf
   header, not in the public header:
 
   | Binding directory | Conf header | Included by |
   |---|---|---|
-  | `runtime/thread/single/` | `safec_thread_conf.h` | `safec_thread.h` |
-  | `runtime/os/posix/` | `safec_os_conf.h` | `safec_os.h` |
-  | `runtime/os/stdc/` | `safec_os_conf.h` | `safec_os.h` |
+  | `runtime/thread/single/` | `craft_thread_conf.h` | `craft_thread.h` |
+  | `runtime/os/posix/` | `craft_os_conf.h` | `craft_os.h` |
+  | `runtime/os/stdc/` | `craft_os_conf.h` | `craft_os.h` |
 
   A conf header defines the storage sizes (`SC_*_SIZE`), capability macros
   (`SC_THREAD_PARALLEL`, `SC_HAS_CLOCK`, `SC_HAS_LOCK_FREE_ATOMIC64`, the
@@ -192,9 +192,9 @@ Public headers are `runtime/include/safec_base.h`, `safec_platform.h`,
 1. **Pick the archive name.** Families without a binding use
    `libsc_<family>.a`; bound families use `libsc_<family>_<binding>.a`.  The
    binding's state stays in its own directory `runtime/<area>/<binding>/`.
-2. **Write the conf header.** Add `safec_<area>_conf.h` in that directory with
+2. **Write the conf header.** Add `craft_<area>_conf.h` in that directory with
    the sizes, capability macros and ABI constants of the binding; include it
-   from the public `runtime/include/safec_<area>.h`.  Do not put platform
+   from the public `runtime/include/craft_<area>.h`.  Do not put platform
    headers in either header.
 3. **Write the sources.** One public entry point per `.c` file, one object per
    file.  Put shared non-binding helpers in explicitly named source files, not

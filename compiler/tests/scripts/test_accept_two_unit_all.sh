@@ -11,14 +11,14 @@
 #      the SW_EMBED reason;
 #   3. the rebuild succeeds and the program returns 50 + 9 = 59.
 #
-# A private copy of std/meta.sc and std/target.sc keeps their .sci files in
+# A private copy of std/meta.craft and std/target.craft keeps their .sci files in
 # this case's scratch directory instead of racing other tests.
 
 set -eu
 . "$(dirname "$0")/lib.sh"
 
-SC=$(sc_safec)
-sc_need_safec
+SC=$(sc_craft)
+sc_need_craft
 SRC=$SC_ROOT/tests/modules/g_accept_two_unit_all
 INC=$SC_ROOT/tests/cinclude/inc
 D=$(sc_scratch accept-two-unit)
@@ -36,13 +36,13 @@ run_ok() {
 APP=$D/app
 STD=$D/std
 mkdir -p "$APP" "$STD"
-cp "$SRC/dep.sc" "$SRC/main.sc" "$SRC/payload.txt" "$APP/"
-cp "$SC_ROOT/std/meta.sc" "$SC_ROOT/std/target.sc" "$STD/"
+cp "$SRC/dep.craft" "$SRC/main.craft" "$SRC/payload.txt" "$APP/"
+cp "$SC_ROOT/std/meta.craft" "$SC_ROOT/std/target.craft" "$STD/"
 
 # A private build directory: the conformance fixture builds the same unit
-# names (main.sc, dep.sc) in the runner's cwd concurrently with this case.
+# names (main.craft, dep.craft) in the runner's cwd concurrently with this case.
 run_ok "$SC" build --emit=legacy --build-dir "$D/build" -I "$STD" -I "$INC" \
-    "$APP/main.sc" -o "$APP/prog"
+    "$APP/main.craft" -o "$APP/prog"
 rc=0
 "$APP/prog" || rc=$?
 [ "$rc" = 58 ] || fail "first build returned $rc, expected 58 (50 + 8)"
@@ -51,7 +51,7 @@ rc=0
 
 printf 'payload!\n' >"$APP/payload.txt"
 if _out=$(sc_cmd "$SC_TIMEOUT" "$SC" --no-rebuild check -I "$STD" -I "$INC" \
-    "$APP/main.sc" 2>&1); then
+    "$APP/main.craft" 2>&1); then
     fail "--no-rebuild accepted an interface whose embedded file changed"
 fi
 printf '%s\n' "$_out" | grep -q 'embedded file changed' ||
@@ -60,7 +60,7 @@ printf '%s\n' "$_out" | grep -q 'embedded file changed' ||
 # --- the rebuild reads the new bytes ------------------------------------
 
 run_ok "$SC" build --emit=legacy --build-dir "$D/build" -I "$STD" -I "$INC" \
-    "$APP/main.sc" -o "$APP/prog"
+    "$APP/main.craft" -o "$APP/prog"
 rc=0
 "$APP/prog" || rc=$?
 [ "$rc" = 59 ] || fail "rebuild returned $rc, expected 59 (50 + 9)"

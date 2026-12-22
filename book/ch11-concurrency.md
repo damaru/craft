@@ -1,12 +1,12 @@
 # Chapter 11. Structured Concurrency
 
-SafeC provides lexical **structured concurrency** with zero `async`/`await` function colouring, zero detached threads, and compile-time data-race freedom (`spec/concurrency.md`).
+Craft provides lexical **structured concurrency** with zero `async`/`await` function colouring, zero detached threads, and compile-time data-race freedom (`spec/concurrency.md`).
 
 ## 11.1 `scope`, `start`, and `spawn`
 
-Every concurrent task is owned by its innermost enclosing `scope { ... }` block and is **guaranteed to exit before the scope closes** (`book/examples/ch-11/scoped_sum.sc`):
+Every concurrent task is owned by its innermost enclosing `scope { ... }` block and is **guaranteed to exit before the scope closes** (`book/examples/ch-11/scoped_sum.craft`):
 
-```safec
+```craft
 fn sum_range(xs: []i32) -> i32 {
     var acc: i32 = 0;
     for x in xs {
@@ -47,7 +47,7 @@ Both `start` and `spawn` launch a task bounded by the enclosing `scope`. They di
 | `start f(...)` | Cancels all siblings and fails the enclosing `scope` (all `start` children in one scope must share the same `Result` error type, **E317**) | All tasks are part of one atomic operation |
 | `spawn f(...)` | Does **not** cancel siblings; error is delivered only to `t.join()` | Independent tasks whose failures are handled individually |
 
-- **Portable C99 lowering:** emitted C99 never includes `<pthread.h>` or `<threads.h>` directly; it calls into `libsafec`'s selected thread binding (`--thread-binding=c11|posix|single|PATH`), falling back to `single` when no OS threads are available.
+- **Portable C99 lowering:** emitted C99 never includes `<pthread.h>` or `<threads.h>` directly; it calls into `libcraft`'s selected thread binding (`--thread-binding=c11|posix|single|PATH`), falling back to `single` when no OS threads are available.
 
 ## 11.2 `Send`, `Sync`, and Shared Globals
 
@@ -63,7 +63,7 @@ Notice that **`Copy` implies neither `Send` nor `Sync`**: `ptr(T)`, `gc(T)`, `Dy
 ### Global State
 
 - **Top-level `const`:** must satisfy `Sync`. Safe code shares mutable global state exclusively through a `const` holding a `Sync` interior-mutability type whose constructor is `const`:
-  ```safec
+  ```craft
   const HITS: atomic.Atomic(u64) = atomic.Atomic.new(0);
   const TABLE: sync.Mutex([16]u32) = sync.Mutex.new([..]);
   ```
@@ -73,11 +73,11 @@ Notice that **`Copy` implies neither `Send` nor `Sync`**: `ptr(T)`, `gc(T)`, `Dy
 
 ## 11.3 Channels, `select`, Locks, and Atomics
 
-`std/sync` provides data-owning locks, condition variables, and bounded channels; `std/atomic` (Tier 1, always available) provides atomic cells and fences and is imported separately (`book/examples/ch-11/actor_channel.sc`):
+`std/sync` provides data-owning locks, condition variables, and bounded channels; `std/atomic` (Tier 1, always available) provides atomic cells and fences and is imported separately (`book/examples/ch-11/actor_channel.craft`):
 
-```safec
-use sync = include(std/sync.sc);
-use atomic = include(std/atomic.sc);
+```craft
+use sync = include(std/sync.craft);
+use atomic = include(std/atomic.craft);
 
 enum Msg {
     Add(i32),
@@ -128,9 +128,9 @@ fn main() -> i32 {
 
 ## 11.4 Exercises
 
-1. In `scoped_sum.sc`, split `data` into three concurrent tasks (`0..2`, `2..4`, `4..6`) and sum all three results.
-2. In `actor_channel.sc`, add a `Mul(i32)` variant to `Msg` and send `Msg.Mul(2)` before `Msg.Stop`.
-3. Why does SafeC require a `cancelled` arm in a blocking `select` (**E316**)? What would happen on `scope timeout(1s)` without it?
+1. In `scoped_sum.craft`, split `data` into three concurrent tasks (`0..2`, `2..4`, `4..6`) and sum all three results.
+2. In `actor_channel.craft`, add a `Mul(i32)` variant to `Msg` and send `Msg.Mul(2)` before `Msg.Stop`.
+3. Why does Craft require a `cancelled` arm in a blocking `select` (**E316**)? What would happen on `scope timeout(1s)` without it?
 4. Try moving an `Rc(i32)` into a `start` task. Which error code is emitted, and which type should replace `Rc(i32)`?
 
 ---

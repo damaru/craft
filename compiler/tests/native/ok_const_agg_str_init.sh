@@ -26,10 +26,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_const_agg_str)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_const_agg_str_init: %s\n' "$1"; }
@@ -38,7 +38,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/agg.sc" <<'SC'
+cat >"$TMP/agg.craft" <<'SC'
 struct S { s: str }
 struct Wrap { inner: S, t: [2]str, n: i32 }
 const C: S = S { s: "hi" };
@@ -67,13 +67,13 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/agg.sc" -o "$TMP/agg" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/agg.craft" -o "$TMP/agg" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/agg.c
 if [ -f "$C" ]; then

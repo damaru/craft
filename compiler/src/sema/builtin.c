@@ -8,7 +8,7 @@
 #include "sema/prelude.h"
 
 /* M3c C11: the builtin call table and its dispatch.  A builtin is a bodiless
-   prelude `pub fn` (core.sc), so its call reaches the ordinary function path.
+   prelude `pub fn` (core.craft), so its call reaches the ordinary function path.
    This file recognises the prelude declaration by name and checks the call
    itself.  The written forms are those of language.md §13.1: the type
    parameter is never passed for the value forms (`box(x)`, `swap(^a, ^b)`),

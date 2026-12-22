@@ -14,8 +14,8 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 
-SC=$(sc_safec)
-sc_need_safec
+SC=$(sc_craft)
+sc_need_craft
 D=$(sc_scratch stale-embed)
 
 fail() {
@@ -36,31 +36,31 @@ mkdir -p "$A" "$B" "$APP"
 # shared with every other test running in parallel.
 STD=$D/std
 mkdir -p "$STD"
-cp "$SC_ROOT/std/meta.sc" "$STD/meta.sc"
+cp "$SC_ROOT/std/meta.craft" "$STD/meta.craft"
 printf 'hello\n' >"$B/data.txt"
 
-cat >"$APP/dep.sc" <<'DEP'
-use meta = include(meta.sc);
+cat >"$APP/dep.craft" <<'DEP'
+use meta = include(meta.craft);
 pub const DATA: []u8 = meta.embed("data.txt");
 DEP
-printf 'include("dep.sc");\nfn f() -> i32 { return DATA[0] as i32; }\n' >"$APP/main.sc"
+printf 'include("dep.craft");\nfn f() -> i32 { return DATA[0] as i32; }\n' >"$APP/main.craft"
 
-run_ok "$SC" compile --std-dir "$STD" -I "$A" -I "$B" "$APP/main.sc"
-grep -q '(embed "data.txt" (root 2)' "$APP/dep.sci" ||
-    fail "the second -I root is not recorded: $(grep embed "$APP/dep.sci")"
-run_ok "$SC" --std-dir "$STD" -I "$A" -I "$B" --no-rebuild check "$APP/main.sc"
+run_ok "$SC" compile --std-dir "$STD" -I "$A" -I "$B" "$APP/main.craft"
+grep -q '(embed "data.txt" (root 2)' "$APP/dep.crafti" ||
+    fail "the second -I root is not recorded: $(grep embed "$APP/dep.crafti")"
+run_ok "$SC" --std-dir "$STD" -I "$A" -I "$B" --no-rebuild check "$APP/main.craft"
 
 # --- the embedded bytes are still a dependency -------------------------
 
 printf 'hello!\n' >"$B/data.txt"
 if _out=$(sc_cmd "$SC_TIMEOUT" "$SC" --std-dir "$STD" -I "$A" -I "$B" --no-rebuild \
-    check "$APP/main.sc" 2>&1); then
+    check "$APP/main.craft" 2>&1); then
     fail "--no-rebuild accepted an interface whose embedded file changed"
 fi
 printf '%s\n' "$_out" | grep -q 'embedded file changed' ||
     fail "missing SW_EMBED reason: $_out"
 
-run_ok "$SC" --std-dir "$STD" -I "$A" -I "$B" check "$APP/main.sc"
-run_ok "$SC" --std-dir "$STD" -I "$A" -I "$B" --no-rebuild check "$APP/main.sc"
+run_ok "$SC" --std-dir "$STD" -I "$A" -I "$B" check "$APP/main.craft"
+run_ok "$SC" --std-dir "$STD" -I "$A" -I "$B" --no-rebuild check "$APP/main.craft"
 
 printf 'stale-embed: ok\n'

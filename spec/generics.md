@@ -1,4 +1,4 @@
-# SafeC Generics, Lifetimes on Structs, Operators, and Trait Objects
+# Craft Generics, Lifetimes on Structs, Operators, and Trait Objects
 
 
 Related: `spec/language.md` (§4.3a, §4.3b, §6.7, §6.8, §7.1, §7.2, §9.8), `spec/rules.md` (§B.1, §B.3, §B.5, §H.2, §H.3, §H.6), `spec/borrow-checker.md` (§10.2, §10.6), `spec/concurrency.md` (§3), `spec/dyn.md`, `spec/type-inference.md`.
@@ -9,7 +9,7 @@ Related: `spec/language.md` (§4.3a, §4.3b, §6.7, §6.8, §7.1, §7.2, §9.8),
 
 **The only generics mechanism.** Generic functions, methods, structs and enums are checked once at their definition, with each type parameter abstract: the body may use only the operations of its `where` constraints, moves, borrows and type construction (`spec/language.md` §9.8, E512). An instantiation reports only unsatisfied constraints (E505), failed semantic constraints (E500) and G.5 type comparisons; it never reports a type or borrow error in the generic body. Compile-time functions are syntax macros (`comptime fn`; the deprecated alias `fn @` is accepted during migration) and are not used for generics; templates are not part of the language.
 
-Generic structs, enums, functions, and methods reuse SafeC's existing compile-time parameter syntax (`T: type`, `a: lifetime`, and `const n: T` where `T` is an integer, `bool` or `char` type, as in `const n: u64`; `spec/language.md` §9.8) inside parentheses — no `<T>` angle brackets:
+Generic structs, enums, functions, and methods reuse Craft's existing compile-time parameter syntax (`T: type`, `a: lifetime`, and `const n: T` where `T` is an integer, `bool` or `char` type, as in `const n: u64`; `spec/language.md` §9.8) inside parentheses — no `<T>` angle brackets:
 
 - **Generic structs and enums:**
   ```
@@ -125,13 +125,13 @@ Primitive types receive compiler-provided satisfactions in the prelude only (`ru
 
 ## 5. Fat-pointer trait objects (`dyn_ref` / `dyn_mut` / `dyn_own`)
 
-For runtime polymorphism over a requirement `R(T)` without using `Dyn` (`spec/dyn.md`), SafeC provides three fat-pointer constructors. The two mechanisms coexist with different roles: `Dyn` is a dynamic data value over a fixed set of variants (scripting, JSON, `pragma(dynamic)` files), while `dyn_ref`, `dyn_mut` and `dyn_own` are statically typed trait objects whose operations are exactly those of `R`, for runtime polymorphism in static code. They follow the access modes of `ref`, `mut`, and `own` (`spec/borrow-checker.md` §10.4):
+For runtime polymorphism over a requirement `R(T)` without using `Dyn` (`spec/dyn.md`), Craft provides three fat-pointer constructors. The two mechanisms coexist with different roles: `Dyn` is a dynamic data value over a fixed set of variants (scripting, JSON, `pragma(dynamic)` files), while `dyn_ref`, `dyn_mut` and `dyn_own` are statically typed trait objects whose operations are exactly those of `R`, for runtime polymorphism in static code. They follow the access modes of `ref`, `mut`, and `own` (`spec/borrow-checker.md` §10.4):
 
 - `dyn_ref(a, R)`: shared trait object, lowering to `{ const void *data; const R_Vtable *vtable; }`. It is `Copy`, like `ref(a, T)`.
 - `dyn_mut(a, R)`: exclusive trait object, lowering to `{ void *data; const R_Vtable *vtable; }`. It is not `Copy`, like `mut(a, T)`, and holds a `Mut` loan on its source for `a`.
 - `dyn_own(R)`: owned trait object, lowering to `{ void *data; const R_Vtable *vtable; }` (vtable includes a `drop` entry that runs `T`'s `Drop` satisfaction, if any, drops `T`'s fields and frees the allocation, so scope-end drops release the underlying `own(T)`).
 - **No run-time type information (design rule 5).** A vtable is a constant table of function pointers built at compile time for one (requirement, type) pair and carries no type identity, so there is no downcast, no type test and no `any` type. Trait objects are the only indirect calls of a static file besides function values and closures (`spec/dyn.md` §5).
-- Every trait object is statically sized (two pointers). There is no unsized `dyn R` type and no `own(dyn R)`; this keeps every SafeC type sized, like `slice`, `slice_mut` and `str`.
+- Every trait object is statically sized (two pointers). There is no unsized `dyn R` type and no `own(dyn R)`; this keeps every Craft type sized, like `slice`, `slice_mut` and `str`.
 - **Object safety:** a requirement `R(T)` may be used in a trait object only if, in every operation, `T` appears only as the receiver (`self: ref(T)`, `self: mut(T)` or `self: own(T)`). No other parameter and no result may mention `T`, and the operation has no type or `const` parameters of its own and no requirement constraints of its own; lifetime parameters, and `where` clauses that relate only lifetimes, are allowed (lifetimes are erased, so one C function serves every entry, and a call through `dyn_ref(b, R)` instantiates the lifetimes at the call site; this admits `dyn_ref(_, Error)` and `dyn_mut(a, Writer)`). So `PartialEq` (`equals(a: T, b: T)`) is not object-safe; using a requirement that is not object-safe in a trait object is E505. Each call is checked against the object's mode:
   - through `dyn_ref(a, R)`, only `self: ref(T)` operations may be called;
   - through `dyn_mut(a, R)`, `self: ref(T)` and `self: mut(T)` operations;

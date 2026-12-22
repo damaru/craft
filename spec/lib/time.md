@@ -29,7 +29,7 @@ Users of the convention: `sleep`, `scope timeout`, `select timeout` (language); 
 ## 3. Import
 
 ```
-use time = include(std/time.sc);
+use time = include(std/time.craft);
 ```
 
 `time.Duration`, `time.Instant`, `time.SystemTime`, `time.DateTime`, `time.TimeErr`, `time.ZERO`, `time.UNIX_EPOCH` and the functions below are in scope under `time`. A name whose capability (`spec/bindings.md` §3: `HAS_CLOCK_MONO`, `HAS_CLOCK_WALL`, `HAS_LOCAL_TZ`) is absent is not declared; using it is E200. `Instant.now` and `SystemTime.now` are binding-backed (family `sc_time_*`): with no OS binding selected, a use is E214 at the call.
@@ -186,7 +186,7 @@ Each returns `SC_OK` or `-SC_E_UNSUPPORTED`/`-SC_E_OTHER`; the wrappers translat
 ## 10. Examples
 
 ```
-use time = include(std/time.sc);
+use time = include(std/time.craft);
 
 fn timed(work: ref(() -> void)) -> time.Duration {
     const t0 = time.Instant.now();

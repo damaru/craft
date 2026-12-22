@@ -2,10 +2,10 @@
 
 #include "harness.h"
 
-#include "safec_bounds.h"
-#include "safec_platform.h"
-#include "safec_str.h"
-#include "safec_trap.h"
+#include "craft_bounds.h"
+#include "craft_platform.h"
+#include "craft_str.h"
+#include "craft_trap.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -19,7 +19,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-/* Native stdlib ABI helpers (runtime/safec_rt.c). */
+/* Native stdlib ABI helpers (runtime/craft_rt.c). */
 void *sc_rt_alloc(size_t n, size_t elem_size);
 void *sc_rt_realloc(void *p, size_t new_n, size_t elem_size);
 void sc_rt_free(void *p);
@@ -249,8 +249,8 @@ static void test_index(void)
     CHECK_EQ_INT(traps_in_child(child_slice_zero_step, "step is zero"), 1);
 }
 
-/* The libsafec errno shim (ISS-690): C `errno` is a macro and cannot be named
-   from SafeC, so `std/error` calls these two functions. */
+/* The libcraft errno shim (ISS-690): C `errno` is a macro and cannot be named
+   from Craft, so `std/error` calls these two functions. */
 static void test_platform(void)
 {
     sc_errno_set(0);

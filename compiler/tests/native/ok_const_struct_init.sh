@@ -20,10 +20,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_const_struct_init)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_const_struct_init: %s\n' "$1"; }
@@ -32,7 +32,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/ci.sc" <<'SC'
+cat >"$TMP/ci.craft" <<'SC'
 struct P { x: i32, y: i32 }
 struct Q { p: P, n: i32 }
 
@@ -45,13 +45,13 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/ci.sc" -o "$TMP/ci" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/ci.craft" -o "$TMP/ci" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/ci.c
 if [ -f "$C" ]; then

@@ -16,8 +16,8 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 
-SC=$(sc_safec)
-sc_need_safec
+SC=$(sc_craft)
+sc_need_craft
 D=$(sc_scratch stale-cinclude)
 
 fail() {
@@ -33,40 +33,40 @@ run_ok() {
 
 SYS=$D/sys
 mkdir -p "$SYS"
-cat >"$SYS/dep.sc" <<'DEP'
+cat >"$SYS/dep.craft" <<'DEP'
 cinclude("stdio.h");
 pub fn g() -> i32 { return 1; }
 DEP
-printf 'include("dep.sc");\nfn f() -> i32 { return g(); }\n' >"$SYS/main.sc"
+printf 'include("dep.craft");\nfn f() -> i32 { return g(); }\n' >"$SYS/main.craft"
 
-run_ok "$SC" compile "$SYS/main.sc"
-grep -q '(cinclude "stdio.h" quoted (found (root cc) (rel "stdio.h"))' "$SYS/dep.sci" ||
-    fail "the system header is not recorded as a cc root: $(grep cinclude "$SYS/dep.sci")"
-run_ok "$SC" --no-rebuild check "$SYS/main.sc"
+run_ok "$SC" compile "$SYS/main.craft"
+grep -q '(cinclude "stdio.h" quoted (found (root cc) (rel "stdio.h"))' "$SYS/dep.crafti" ||
+    fail "the system header is not recorded as a cc root: $(grep cinclude "$SYS/dep.crafti")"
+run_ok "$SC" --no-rebuild check "$SYS/main.craft"
 
 # --- 2. a header in the unit's own directory ---------------------------
 
 LOC=$D/local
 mkdir -p "$LOC"
 printf 'int declared_here(int);\n' >"$LOC/stdio.h"
-cat >"$LOC/dep.sc" <<'DEP'
+cat >"$LOC/dep.craft" <<'DEP'
 cinclude("stdio.h");
 pub fn g() -> i32 { return 1; }
 DEP
-printf 'include("dep.sc");\nfn f() -> i32 { return g(); }\n' >"$LOC/main.sc"
+printf 'include("dep.craft");\nfn f() -> i32 { return g(); }\n' >"$LOC/main.craft"
 
-run_ok "$SC" compile "$LOC/main.sc"
+run_ok "$SC" compile "$LOC/main.craft"
 grep -q '(cinclude "stdio.h" quoted (found (root file) (rel "stdio.h")) (sha "[0-9a-f]' \
-    "$LOC/dep.sci" || fail "the visible header has no content hash: $(grep cinclude "$LOC/dep.sci")"
-run_ok "$SC" --no-rebuild check "$LOC/main.sc"
+    "$LOC/dep.crafti" || fail "the visible header has no content hash: $(grep cinclude "$LOC/dep.crafti")"
+run_ok "$SC" --no-rebuild check "$LOC/main.craft"
 
 printf 'int declared_here(int, int);\n' >"$LOC/stdio.h"
-if _out=$(sc_cmd "$SC_TIMEOUT" "$SC" --no-rebuild check "$LOC/main.sc" 2>&1); then
+if _out=$(sc_cmd "$SC_TIMEOUT" "$SC" --no-rebuild check "$LOC/main.craft" 2>&1); then
     fail "--no-rebuild accepted an interface whose C header changed"
 fi
 printf '%s\n' "$_out" | grep -q 'cinclude resolves differently' ||
     fail "missing SW_CINC reason: $_out"
-run_ok "$SC" check "$LOC/main.sc"
-run_ok "$SC" --no-rebuild check "$LOC/main.sc"
+run_ok "$SC" check "$LOC/main.craft"
+run_ok "$SC" --no-rebuild check "$LOC/main.craft"
 
 printf 'stale-cinclude: ok\n'

@@ -379,7 +379,7 @@ static void arity(Sema *s, Expansion *x, uint32_t got, uint32_t want, bool rest,
 /* True for a declaration in the compiler-provided std/meta unit. */
 static bool std_meta_callee(const HirDef *callee) {
     const Module *m;
-    const char *real, *rel, *tail = "/std/meta.sc";
+    const char *real, *rel, *tail = "/std/meta.craft";
     size_t tl = strlen(tail);
 
     if (!callee || !callee->unit || !(m = callee->unit->mod))
@@ -388,7 +388,7 @@ static bool std_meta_callee(const HirDef *callee) {
     rel = m->rel ? m->rel : "";
     if (strlen(real) >= tl && strcmp(real + strlen(real) - tl, tail) == 0)
         return true;
-    if (strcmp(rel, "std/meta.sc") == 0)
+    if (strcmp(rel, "std/meta.craft") == 0)
         return true;
     return strlen(rel) >= tl && strcmp(rel + strlen(rel) - tl, tail) == 0;
 }

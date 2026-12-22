@@ -19,7 +19,7 @@
    Typical use:
 
        Fx fx; fx_new(&fx);
-       FxUnit *u = fx_unit(&fx, "user.sc");
+       FxUnit *u = fx_unit(&fx, "user.craft");
        Decl vec = fx_adt(&fx, "Vec", u, 1);
        const Type *vi = fx_ty(&fx, vec, fx_prim(&fx, P_I32));
        ReqId r = fx_req(&fx, "Show", u, 1, 0);

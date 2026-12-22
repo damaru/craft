@@ -29,7 +29,7 @@ static void entries_and_drop(void) {
     Vtable *vt;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
+    u = fx_unit(&fx, "user.craft");
     i32 = fx_prim(&fx, P_I32);
     pt = fx_adt(&fx, "Point", u, 0);
     pt_ty = fx_ty0(&fx, pt);
@@ -122,7 +122,7 @@ static void empty_requirement(void) {
     Vtable *vt;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
+    u = fx_unit(&fx, "user.craft");
     pt = fx_adt(&fx, "Point", u, 0);
     pt_ty = fx_ty0(&fx, pt);
     r = fx_req(&fx, "Marker", u, 1, (ReqId)0);

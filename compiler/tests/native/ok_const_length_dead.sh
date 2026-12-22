@@ -8,7 +8,7 @@
 # the translated-test runner compiles the emitted C with -Werror, so every
 # translated test of that shape failed with
 #     error: unused variable 'l_N' [-Werror=unused-variable]
-# even though `safec check` and `safec build` both passed.  That is why the
+# even though `craft check` and `craft build` both passed.  That is why the
 # check-mode fixtures missed it: only the C compiler sees a dead declaration.
 #
 # emit_stmt.c now decides from the HIR whether an emitted expression ever
@@ -29,10 +29,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_const_length)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_const_length_dead: %s\n' "$1"; }
@@ -44,15 +44,15 @@ bad() {
 # build_one <name> <source>: $TMP/<name>.sc -> $TMP/b.<name>/<name>.c, rc 0.
 build_one() {
     bo=$1
-    cat >"$TMP/$bo.sc"
+    cat >"$TMP/$bo.craft"
     bo_rc=0
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/b.$bo" \
-        "$TMP/$bo.sc" -o "$TMP/$bo" >"$TMP/$bo.build.out" \
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/b.$bo" \
+        "$TMP/$bo.craft" -o "$TMP/$bo" >"$TMP/$bo.build.out" \
         2>"$TMP/$bo.build.err" || bo_rc=$?
     if [ "$bo_rc" -eq 0 ]; then
-        pass "$bo: safec build exits 0"
+        pass "$bo: craft build exits 0"
     else
-        bad "$bo: safec build exited $bo_rc: $(tr '\n' ' ' <"$TMP/$bo.build.err")"
+        bad "$bo: craft build exited $bo_rc: $(tr '\n' ' ' <"$TMP/$bo.build.err")"
     fi
     return 0
 }

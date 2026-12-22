@@ -17,7 +17,7 @@ static void bits_and_lifetime(void) {
     ReqId ids[2];
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
+    u = fx_unit(&fx, "user.craft");
     send = fx_prelude_req(&fx, PR_SEND, 1);
     sync = fx_prelude_req(&fx, PR_SYNC, 1);
     other = fx_req(&fx, "Other", u, 1, (ReqId)0);

@@ -6,14 +6,14 @@ Replaces: `<stdlib.h>` (`getenv`, `exit`, `abort`), `<signal.h>` (`signal`, `rai
 
 ## 2. Purpose and scope
 
-`std/os` is the process-level view of the host: command-line arguments, environment variables, the working directory, process termination, a few host queries, and signal handling. The **OS binding contract** that `std/fs`, `std/process`, `std/net` and `std/time` reuse (one C99 interface header, one status and error-kind scheme, one capability-constant scheme, one cancellation rule) is normative in `spec/bindings.md` §3; this file keeps only the SafeC API and cites it. Those modules cite `spec/bindings.md` §3 (or §9 of this file, which points there) instead of restating it.
+`std/os` is the process-level view of the host: command-line arguments, environment variables, the working directory, process termination, a few host queries, and signal handling. The **OS binding contract** that `std/fs`, `std/process`, `std/net` and `std/time` reuse (one C99 interface header, one status and error-kind scheme, one capability-constant scheme, one cancellation rule) is normative in `spec/bindings.md` §3; this file keeps only the Craft API and cites it. Those modules cite `spec/bindings.md` §3 (or §9 of this file, which points there) instead of restating it.
 
 Not in scope: file and directory operations (`std/fs`), child processes (`std/process`), clocks (`std/time`), sockets (`std/net`), terminal control, users and groups, memory-mapped files, `atexit` hooks. Argument *parsing* is `std/cli`.
 
 ## 3. Import
 
 ```
-use os = include(std/os.sc);
+use os = include(std/os.craft);
 ```
 
 After the import `os.args`, `os.env_get`, `os.cwd`, `os.exit`, `os.Signals` and the other `pub` names below are in scope under `os`. `std/os` declares no prelude name. A `pub` item whose capability constant (§9.3) is false on the target is not declared (see §9.3); using it is E200.
@@ -110,7 +110,7 @@ pub fn abort() diverges;
 
 ### 6.5 Signals: the safe design
 
-A C signal handler may do almost nothing (C99 7.14.1.1p5: assign to a `volatile sig_atomic_t`, call `signal`, `abort`, `_Exit`), and the language cannot run arbitrary SafeC code there without breaking its guarantees (a handler could interrupt an allocator or a held lock). Safe code therefore never supplies a handler. The binding installs **its own** handler, which only sets a per-signal flag (a `volatile sig_atomic_t` counter in C99, an atomic where the binding has them) and, where the platform has one, writes one byte to a self-pipe or sets an event to wake a blocked waiter. Programs observe delivery by **polling or waiting**, in ordinary task context:
+A C signal handler may do almost nothing (C99 7.14.1.1p5: assign to a `volatile sig_atomic_t`, call `signal`, `abort`, `_Exit`), and the language cannot run arbitrary Craft code there without breaking its guarantees (a handler could interrupt an allocator or a held lock). Safe code therefore never supplies a handler. The binding installs **its own** handler, which only sets a per-signal flag (a `volatile sig_atomic_t` counter in C99, an atomic where the binding has them) and, where the platform has one, writes one byte to a self-pipe or sets an event to wake a blocked waiter. Programs observe delivery by **polling or waiting**, in ordinary task context:
 
 ```
 pub fn SignalSet.empty() -> SignalSet;
@@ -180,7 +180,7 @@ Compile-time diagnostics: E214 for any item used while the OS binding is not sel
 | `env_get` | a lookup in the snapshot taken by `sc_os_init` (`getenv` in the `stdc` profile) | `HAS_ENV_READ` |
 | `exit`, `abort`, `raise` (Interrupt/Terminate) | `exit`, `abort`, `raise` | all hosted targets |
 | `Signals`, `ignore_signal`, `default_signal` for `Interrupt`/`Terminate` without waiting | `signal()` with a binding handler that increments a `volatile sig_atomic_t` | `HAS_SIGNALS` (C99-only profile: polling only; `wait` and `wait_timeout` poll in slices of `poll_interval_ms`, default 10, `spec/modules-and-tooling.md` §5) |
-| everything else | `libsafec` platform binding (`spec/bindings.md` §3, §9.2) | by capability (§9.3) |
+| everything else | `libcraft` platform binding (`spec/bindings.md` §3, §9.2) | by capability (§9.3) |
 
 ### 9.2 The OS binding contract (shared by `std/os`, `std/fs`, `std/process`, `std/net`, `std/time`)
 
@@ -202,8 +202,8 @@ With the OS binding not selected at all (`none`, freestanding), every item of th
 ## 10. Examples
 
 ```
-use os = include(std/os.sc);
-use io = include(std/io.sc);
+use os = include(std/os.craft);
+use io = include(std/io.craft);
 
 fn run(sigs: ^os.Signals) -> void or IoErr {
     const r = scope {

@@ -1,6 +1,6 @@
 # M7 Proofs & Contracts — Issues Log
 
-Branch: `m7-proofs` (worktree `/home/damaru/Projects/safec-stdlib-2`)
+Branch: `m7-proofs` (worktree `/home/damaru/Projects/craft-stdlib-2`)
 
 Tracks compiler bugs, header/API mismatches, or spec ambiguities discovered while implementing M7a–M7d.
 

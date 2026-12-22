@@ -134,7 +134,7 @@ static const char *build_cc(const Options *o) {
     const char *cc = o->cc && *o->cc ? o->cc : NULL;
 
     if (!cc || !*cc)
-        cc = getenv("SAFEC_CC");
+        cc = getenv("CRAFT_CC");
     if (!cc || !*cc)
         cc = getenv("CC");
     return cc && *cc ? cc : "cc";
@@ -191,7 +191,7 @@ static int emit_build_report(Session *s, Sema *sema, HirUnit *main_u,
     if (!o || (!o->report && !o->report_file))
         return 0;
     if (o->json && o->report && !o->report_file) {
-        fputs("safec: error: --report writes plain text to stdout and cannot "
+        fputs("craft: error: --report writes plain text to stdout and cannot "
               "be used with --json\n", stderr);
         return 2;
     }
@@ -332,7 +332,7 @@ static int emit_ffi_header(Sema *sema, HirUnit *u, const char *path) {
         nfns++;
     }
     memset(&spec, 0, sizeof spec);
-    spec.guard = "SAFEC_EXPORTS_H";
+    spec.guard = "CRAFT_EXPORTS_H";
     spec.fns = fns;
     spec.nfns = nfns;
     rc = hdr_emit_file(&spec, path);
@@ -436,7 +436,7 @@ int cmd_build(Session *s) {
     int rc;
 
     if (!o || !o->nfiles) {
-        fputs("safec: error: build: no input file\n", stderr);
+        fputs("craft: error: build: no input file\n", stderr);
         return 2;
     }
     if (use_legacy_build(o))
@@ -448,7 +448,7 @@ int cmd_build(Session *s) {
         return 2;
     }
     if (!paths_find(o->argv0, &paths)) {
-        fputs("safec: error: build: cannot locate the toolchain root\n", stderr);
+        fputs("craft: error: build: cannot locate the toolchain root\n", stderr);
         target_free(&tcfg);
         return 2;
     }
@@ -489,7 +489,7 @@ int cmd_build(Session *s) {
     diags_print(sema->diags, o->json ? stdout : stderr, o->json);
     if (rc != 0) {
         if (rc == 2)
-            fprintf(stderr, "safec: error: cannot read %s\n", o->files[0]);
+            fprintf(stderr, "craft: error: cannot read %s\n", o->files[0]);
         sema_free(sema);
         paths_free(&paths);
         target_free(&tcfg);
@@ -505,7 +505,7 @@ int cmd_build(Session *s) {
         return 1;
     }
     if (build_plan_count(plan) > 64) {
-        fprintf(stderr, "safec: error: build: more than 64 units, which is "
+        fprintf(stderr, "craft: error: build: more than 64 units, which is "
                         "the most a build supports\n");
         build_plan_free(plan);
         sema_free(sema);

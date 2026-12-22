@@ -1,6 +1,6 @@
 /* Program check 4 (spec/modules-and-tooling.md section 5, spec/rules.md
    B.9): every unit of the program was compiled against the same
-   prelude/laws.sc hash.  The hash is recorded in the unit's interface: M7's
+   prelude/laws.craft hash.  The hash is recorded in the unit's interface: M7's
    @laws record carries the unit's prelude hash, and a future writer may also
    place it in @config as a configuration key.  This check compares the
    recorded values across the units and reports E406 naming both units when
@@ -236,7 +236,7 @@ int lchk_prelude(LinkCtx *c) {
             } else if (strcmp(base_hash, hash) != 0) {
                 chk_diag(c->d, E_406,
                          "program check prelude failed: unit '%s' recorded "
-                         "prelude/laws.sc sha256 %s, but unit '%s' recorded %s",
+                         "prelude/laws.craft sha256 %s, but unit '%s' recorded %s",
                          label, hash, base_label, base_hash);
                 rc = 1;
             }
@@ -249,7 +249,7 @@ int lchk_prelude(LinkCtx *c) {
     if (rc == 0 && have_base && first_missing) {
         chk_diag(c->d, E_406,
                  "program check prelude failed: unit '%s' recorded no "
-                 "prelude/laws.sc hash, but unit '%s' recorded %s",
+                 "prelude/laws.craft hash, but unit '%s' recorded %s",
                  first_missing, base_label, base_hash);
         rc = 1;
     }

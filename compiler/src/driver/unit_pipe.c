@@ -187,16 +187,16 @@ static int write_cw(Session *s, Cw *w, const char *path) {
         return 2;
     f = fopen(path, "wb");
     if (!f) {
-        fprintf(stderr, "safec: error: cannot write %s\n", path);
+        fprintf(stderr, "craft: error: cannot write %s\n", path);
         return 2;
     }
     cw_write(w, f);
     if (fclose(f) != 0) {
-        fprintf(stderr, "safec: error: cannot write %s\n", path);
+        fprintf(stderr, "craft: error: cannot write %s\n", path);
         return 2;
     }
     if (s && s->opt && s->opt->verbose)
-        fprintf(stderr, "safec: C: %s\n", path);
+        fprintf(stderr, "craft: C: %s\n", path);
     return 0;
 }
 
@@ -204,7 +204,7 @@ static const char *cc_program_name(const Options *o) {
     const char *cc = o && o->cc && *o->cc ? o->cc : NULL;
 
     if (!cc)
-        cc = getenv("SAFEC_CC");
+        cc = getenv("CRAFT_CC");
     if (!cc || !*cc)
         cc = getenv("CC");
     return cc && *cc ? cc : "cc";
@@ -229,7 +229,7 @@ static int check_one_c(Session *s, const TargetCfg *cfg, const Cw *w,
     if (s && s->map)
         (void)srcmap_add(s->map, "<command line>", "", 0);
     if (!paths_find(o->argv0, &paths)) {
-        fprintf(stderr, "safec: error: --strict-c: cannot locate the toolchain root\n");
+        fprintf(stderr, "craft: error: --strict-c: cannot locate the toolchain root\n");
         return 2;
     }
     if (have_probed && *have_probed)
@@ -265,7 +265,7 @@ static int check_one_c(Session *s, const TargetCfg *cfg, const Cw *w,
     }
     st = cc_run(inv.argv, &r);
     if (st == -1) {
-        fprintf(stderr, "safec: error: cannot run C compiler '%s'\n",
+        fprintf(stderr, "craft: error: cannot run C compiler '%s'\n",
                 inv.argv && inv.argc ? inv.argv[0] : "cc");
         rc = 2;
     } else if (st != 0) {
@@ -485,9 +485,9 @@ int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
             const char *why = lo_out.cw ? cw_emit_err(lo_out.cw) : "";
 
             if (why && why[0])
-                fprintf(stderr, "safec: error: %s\n", why);
+                fprintf(stderr, "craft: error: %s\n", why);
             else
-                fprintf(stderr, "safec: error: E600-slice: cannot lower %s\n",
+                fprintf(stderr, "craft: error: E600-slice: cannot lower %s\n",
                         lo.display_path ? lo.display_path : "<input>");
         }
         return 1;
@@ -537,7 +537,7 @@ int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
 
         sprintf(file, "%s.c", stem);
         if (fs_mkdirs(dir) != 0) {
-            fprintf(stderr, "safec: error: cannot create %s\n", dir);
+            fprintf(stderr, "craft: error: cannot create %s\n", dir);
             free(file);
             return 2;
         }
@@ -598,7 +598,7 @@ static int apply_injects_local(Sema *sema, const Options *o, HirUnit *u) {
         char err[256];
 
         if (!inject_parse(o->inject[i], &inj[i], err, sizeof err)) {
-            fprintf(stderr, "safec: error: %s\n", err);
+            fprintf(stderr, "craft: error: %s\n", err);
             for (size_t k = 0; k < i; k++)
                 inject_free(&inj[k]);
             free(inj);
@@ -611,7 +611,7 @@ static int apply_injects_local(Sema *sema, const Options *o, HirUnit *u) {
         (void)srcmap_text(sema->map, u->file, &len);
         if (inj[i].off > len) {
             fprintf(stderr,
-                    "safec: error: --inject-diag offset %u is past the end of %s\n",
+                    "craft: error: --inject-diag offset %u is past the end of %s\n",
                     (unsigned)inj[i].off, o->files[0]);
             for (size_t k = 0; k < o->ninject; k++)
                 inject_free(&inj[k]);
@@ -705,7 +705,7 @@ int unit_compile_rel(Session *s, FileId root, const char *unit_name,
     u = sema_load_main(sema, o->files[0]);
     if (!u) {
         diags_print(sema->diags, o->json ? stdout : stderr, o->json);
-        fprintf(stderr, "safec: error: cannot read %s\n", o->files[0]);
+        fprintf(stderr, "craft: error: cannot read %s\n", o->files[0]);
         sema_free(sema);
         paths_free(&paths);
         if (have_cc) {
@@ -764,7 +764,7 @@ int unit_compile_rel(Session *s, FileId root, const char *unit_name,
         if (!ip)
             rc = 2;
         else if (iface_write_atomic(sema, u, ip) != 0) {
-            fprintf(stderr, "safec: error: cannot write %s\n", ip);
+            fprintf(stderr, "craft: error: cannot write %s\n", ip);
             rc = 2;
         }
         free(ip);

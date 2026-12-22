@@ -1,3 +1,0 @@
-// source: refs/rust/src/gcc/gcc/testsuite/gcc.dg/cpp/20000129-1.c
-// tags: portable needs-cpp
-// skip: a dg-do preprocess trigraph-warning line-number regression; "some_macro" (four "blah" lines) is defined but never used, and the body is the trigraph "??>" (cpp spells "}"), checked only for the "trigraph ..." warning. Hand-resolved trigraph aside, a lone "}" plus an unused macro leaves no translatable SafeC content.

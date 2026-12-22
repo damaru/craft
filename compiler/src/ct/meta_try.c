@@ -22,7 +22,7 @@
  * -1 for it and it propagates, so nothing but a genuine trap is recovered. */
 
 /* The Option value the declared result type names: variant 0 is None, 1 Some
- * (prelude/core.sc).  The payload of Some is a CtVal, so `Option.Some(t)` is
+ * (prelude/core.craft).  The payload of Some is a CtVal, so `Option.Some(t)` is
  * the same representation the evaluator builds for `Option.Some(1)`. */
 static void put_option(CtCtx *cx, CtVal *out, bool some, const CtVal *payload) {
     CtVal *el = NULL;

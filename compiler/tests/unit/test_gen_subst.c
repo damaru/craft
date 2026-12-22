@@ -18,7 +18,7 @@ static void bind_one_owner(void) {
     Subst sb;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     vec = fx_adt(&fx, "Vec", u, 1);
     fn = fx_decl(&fx, "f", u, DC_FN, 1);
     t0 = fx_param(&fx, fn, 0);
@@ -55,7 +55,7 @@ static void two_owners(void) {
     Subst sb;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     req = fx_decl(&fx, "Ord", u, DC_REQ, 1);
     op = fx_decl(&fx, "cmp", u, DC_FN, 1);
     rt0 = fx_param(&fx, req, 0);
@@ -89,7 +89,7 @@ static void not_re_walked(void) {
     Subst sb;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     fn = fx_decl(&fx, "f", u, DC_FN, 2);
     t0 = fx_param(&fx, fn, 0);
     t1 = fx_param(&fx, fn, 1);
@@ -120,7 +120,7 @@ static void lifetimes(void) {
     Subst sb;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     fn = fx_decl(&fx, "f", u, DC_FN, 1);
     ra = region_named(fx.tf.tc, intern(fx.tf.names, "a", 1), 0);
     rb = region_named(fx.tf.names ? fx.tf.tc : fx.tf.tc, intern(fx.tf.names, "b", 1), 1);
@@ -163,7 +163,7 @@ static void const_terms(void) {
     Subst sb;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     buf = fx_decl(&fx, "Buf", u, DC_ADT, 2);   /* Buf(T, const n) */
     t0 = fx_param(&fx, buf, 0);
 
@@ -216,7 +216,7 @@ static void nested(void) {
     Subst sb;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     vec = fx_adt(&fx, "Vec", u, 1);
     pair = fx_adt(&fx, "Pair", u, 2);
     fn = fx_decl(&fx, "f", u, DC_FN, 2);

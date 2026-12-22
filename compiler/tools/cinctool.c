@@ -21,8 +21,8 @@
    Output, one line per declaration, skip and macro:
 
      decl kind=func name=malloc c="void *(size_t)" map=type \
-          safec="(usize) -> ptr(void)" file=/usr/include/stdlib.h line=...
-     decl kind=enum name=E map=type safec="enum_E" layout=size=4,align=4,complete=yes
+          craft="(usize) -> ptr(void)" file=/usr/include/stdlib.h line=...
+     decl kind=enum name=E map=type craft="enum_E" layout=size=4,align=4,complete=yes
      decl kind=enumconst name=EOF value=-1
      skip kind=recovered name= why="a declarator did not parse" file= line=0
      macro name=EOF c="-1" map=ice value=-1
@@ -45,17 +45,17 @@
    translator, cinclude_translate (src/sema/cinclude.c), over the same header
    and prints what it produces:
 
-     xlate kind=fn name=printf safec="(fmt: ptr const c_char, ...) -> c_int" cname=printf
-     xlate kind=struct name=struct_Point safec="struct_Point" fields="x: c_int, y: c_int"
-     xlate kind=type name=struct_Opaque safec="struct_Opaque"
-     xlate kind=alias name=my_int safec="c_int"
-     xlate kind=const name=EOF safec="c_int" value=-1
+     xlate kind=fn name=printf craft="(fmt: ptr const c_char, ...) -> c_int" cname=printf
+     xlate kind=struct name=struct_Point craft="struct_Point" fields="x: c_int, y: c_int"
+     xlate kind=type name=struct_Opaque craft="struct_Opaque"
+     xlate kind=alias name=my_int craft="c_int"
+     xlate kind=const name=EOF craft="c_int" value=-1
      (a float macro const also prints value=<float>, folded via ct_fold_float)
-     prelude-skip kind=fn name=free safec="(p: ptr void) -> void"
+     prelude-skip kind=fn name=free craft="(p: ptr void) -> void"
      untranslated kind=macro name=MAX hdr=macros.h why="a function-like macro is not translated (Q67)"
 
-   `xlate` is a HirDef cinclude_translate produces (the SafeC name is `name`,
-   `safec` its signature or type, `fields` a transparent aggregate's fields);
+   `xlate` is a HirDef cinclude_translate produces (the Craft name is `name`,
+   `craft` its signature or type, `fields` a transparent aggregate's fields);
    `prelude-skip` is a declaration whose name the prelude reserves (Q86), kept
    out of the unqualified imports; `untranslated` is a declaration or macro Q67
    or Q74 refuses, with the header and the reason, and `code=402` for the E402
@@ -322,7 +322,7 @@ typedef struct Rec {
     const char *name;
     const char *c;
     const char *map;        /* type | opaque | untranslatable | ice | none */
-    const char *safec;
+    const char *craft;
     const char *why;
     bool has_layout;
     uint32_t size, align;
@@ -364,7 +364,7 @@ static void rec_print_human(FILE *out, const Rec *r) {
     kv(out, "name", r->name, false);
     kv(out, "c", r->c, true);
     kv(out, "map", r->map, false);
-    kv(out, "safec", r->safec, true);
+    kv(out, "craft", r->craft, true);
     kv(out, "why", r->why, true);
     if (r->has_layout) {
         fprintf(out, " layout=size=%u,align=%u,complete=%s", r->size, r->align,
@@ -409,7 +409,7 @@ static void rec_print_json(FILE *out, const Rec *r) {
     jfield_str(out, "name", r->name ? r->name : "");
     jfield_str(out, "c", r->c);
     jfield_str(out, "map", r->map);
-    jfield_str(out, "safec", r->safec ? r->safec : "");
+    jfield_str(out, "craft", r->craft ? r->craft : "");
     jfield_str(out, "why", r->why);
     if (r->has_layout) {
         fprintf(out, ",\"size\":%u,\"align\":%u", r->size, r->align);
@@ -522,7 +522,7 @@ static HirDef *map_decl_for(void *ctx, CType *t) {
     return d;
 }
 
-/* The SafeC spelling of a mapped HirTy: names, applications, arrays with
+/* The Craft spelling of a mapped HirTy: names, applications, arrays with
    their length, pointers, const, function types and lifetimes.  (hty_str's
    diagnostic printer writes `[<len>]` for an array; the tool prints the
    length, so the walk is repeated here and used everywhere.) */
@@ -632,7 +632,7 @@ static bool want_xname(char **names, uint32_t nnames, const char *name) {
 /* ------------------------------------------------ the translated view */
 
 typedef struct XRec {
-    const char *kind, *name, *safec, *fields, *cname, *why, *hdr;
+    const char *kind, *name, *craft, *fields, *cname, *why, *hdr;
     bool has_value, value_quote;
     long long ival;
     const char *sval;
@@ -649,7 +649,7 @@ static void xrec_emit(const char *rec, const XRec *r) {
         json_str(stdout, rec);
         jfield_str(stdout, "kind", r->kind);
         jfield_str(stdout, "name", r->name);
-        jfield_str(stdout, "safec", r->safec);
+        jfield_str(stdout, "craft", r->craft);
         jfield_str(stdout, "fields", r->fields);
         jfield_str(stdout, "cname", r->cname);
         jfield_str(stdout, "why", r->why);
@@ -674,7 +674,7 @@ static void xrec_emit(const char *rec, const XRec *r) {
     fprintf(stdout, "%s", rec);
     kv(stdout, "kind", r->kind, false);
     kv(stdout, "name", r->name, false);
-    kv(stdout, "safec", r->safec, true);
+    kv(stdout, "craft", r->craft, true);
     kv(stdout, "fields", r->fields, true);
     kv(stdout, "cname", r->cname, false);
     kv(stdout, "why", r->why, true);
@@ -767,7 +767,7 @@ static void xlate_def_emit(const char *rec, const HirDef *d, Sema *s) {
     x.kind = xlate_kind(d);
     x.name = dname(s, d);
     xlate_sig(&sig, s, d);
-    x.safec = sb_str(&sig);
+    x.craft = sb_str(&sig);
     xlate_fields(&fld, s, d);
     if (sb_len(&fld))
         x.fields = sb_str(&fld);
@@ -1174,7 +1174,7 @@ int main(int argc, char **argv) {
                 rec.map = "skipped";
                 rec.why = d->skip.reason;
             } else if (d->kind == CD_FUNC && d->ty && d->ty->kind == CTY_FUNC) {
-                /* A C function type itself has no SafeC type (cmap_types.c);
+                /* A C function type itself has no Craft type (cmap_types.c);
                    its parameter and result types are what map.  Report the
                    function as mapped when every one of them maps. */
                 CMapKind worst = CMAP_TYPE;
@@ -1213,7 +1213,7 @@ int main(int argc, char **argv) {
                 if (mr.vec)
                     vec = true;
                 rec.map = map_kind_str(worst);
-                rec.safec = sb_str(&sbuf);
+                rec.craft = sb_str(&sbuf);
                 rec.why = why;
                 rec.vec = vec;
             } else if (d->ty) {
@@ -1222,7 +1222,7 @@ int main(int argc, char **argv) {
                 if (mr.ty) {
                     sb_clear(&sbuf);
                     hty_sb(&sbuf, s, mr.ty);
-                    rec.safec = sb_str(&sbuf);
+                    rec.craft = sb_str(&sbuf);
                 }
                 rec.why = mr.why;
                 rec.vec = mr.vec;
@@ -1374,7 +1374,7 @@ int main(int argc, char **argv) {
     }
 
     /* 7. the translated view: cinclude_translate (M2f f11) over the same
-       header, the SafeC declarations and macro constants it produces, the
+       header, the Craft declarations and macro constants it produces, the
        prelude-name skips and the untranslated list with reasons. */
     {
         int trc;

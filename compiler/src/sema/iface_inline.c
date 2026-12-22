@@ -4,7 +4,7 @@
  * generic or unfold a C.5-admissible function (language §2.1, rules.md C.5).
  * The container is M2's: the section is registered with
  * `iface_register_kind` and is written/read through the s-expression machinery
- * of `sexp.c` and `sci_ty.c`.  M2's `.sci` writer has no body serialiser (its
+ * of `sexp.c` and `sci_ty.c`.  M2's `.crafti` writer has no body serialiser (its
  * `@decls` `ctfn` records carry padded source text instead), so this file
  * carries the minimal HIR body codec.  It reuses `sci_ty_to_sexp` /
  * `sci_ty_from_sexp` for types and const terms and writes only the HIR node
@@ -76,7 +76,7 @@
  *
  * Emptiness: the write callback emits nothing when no function qualifies, so
  * an interface of a unit without such bodies carries no `@inline` section and
- * existing `.sci` files are byte-identical.  Records follow `u->items` order
+ * existing `.crafti` files are byte-identical.  Records follow `u->items` order
  * (declaration order), never hash-map order.
  *
  * Read path: `sci_read` dispatches registered sections before

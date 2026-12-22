@@ -70,7 +70,7 @@ static char *exe_path(const char *argv0) {
 static char *root_near_exe(const char *argv0) {
     char *exe = exe_path(argv0), *dir, *cand = NULL;
     static const char *const rel[] = {
-        "", "..", "../lib/safec", "../share/safec", "../compiler"
+        "", "..", "../lib/craft", "../share/craft", "../compiler"
     };
     size_t i;
 
@@ -109,7 +109,7 @@ static char *root_from_cwd(void) {
 }
 
 static char *find_root(const char *argv0) {
-    const char *home = getenv("SAFEC_HOME");
+    const char *home = getenv("CRAFT_HOME");
     char *root = NULL;
 
     if (home && *home) {
@@ -139,13 +139,13 @@ static char *pick_dir(const char *root, const char *const *rels, size_t n,
 }
 
 static char *pick_rt_include(const char *root) {
-    static const char *const rels[] = { "runtime/include", "include/safec", "include" };
+    static const char *const rels[] = { "runtime/include", "include/craft", "include" };
 
     return pick_dir(root, rels, sizeof rels / sizeof rels[0], "runtime/include");
 }
 
 static char *pick_rt_lib(const char *root) {
-    static const char *const rels[] = { "build/rt", "rt", "lib/safec", "lib" };
+    static const char *const rels[] = { "build/rt", "rt", "lib/craft", "lib" };
 
     return pick_dir(root, rels, sizeof rels / sizeof rels[0], "build/rt");
 }

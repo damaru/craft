@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "safec_thread.h"
+#include "craft_thread.h"
 
 static void add_fn(void *env) {
     sc_atomic32_t *sum = (sc_atomic32_t *)env;

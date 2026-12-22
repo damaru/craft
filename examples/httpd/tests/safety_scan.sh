@@ -17,7 +17,7 @@ def strip_comments(s):
 for dirpath, dirnames, filenames in os.walk(root):
     dirnames[:] = [d for d in dirnames if d not in ('build', 'ffi', 'tests', 'repros')]
     for fn in sorted(filenames):
-        if not fn.endswith('.sc'):
+        if not fn.endswith('.craft'):
             continue
         path = os.path.join(dirpath, fn)
         rel = os.path.relpath(path, root)

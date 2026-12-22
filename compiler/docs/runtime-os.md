@@ -6,7 +6,7 @@ and `spec/bindings.md` §3. It records how the two OS bindings under
 path and string conversion, and the C99-only `stdc` profile. Where this file
 and `spec/bindings.md` differ, the spec governs.
 
-The OS bindings have one public header, `runtime/include/safec_os.h`, and one
+The OS bindings have one public header, `runtime/include/craft_os.h`, and one
 source file per public function. `mk/runtime.mk` builds:
 
 | Archive | Source directory | Flags beyond `RTFLAGS` |
@@ -23,7 +23,7 @@ a program pulls only the objects it references.
 ## 1. Status mapping
 
 Every fallible function returns `int`: `SC_OK` (0) or a negative `-SC_E_*`
-code. `SC_E_*` values live in `safec_os.h` and follow the table of
+code. `SC_E_*` values live in `craft_os.h` and follow the table of
 `spec/bindings.md` §3.2; the wrapper maps them to `IoErrKind` there.
 `sc_os_raw_error()` returns the calling thread's `errno` after a failure.
 Functions set `errno` for the platform error they report and restore it when
@@ -44,7 +44,7 @@ The POSIX binding maps `errno` to a status in `sc_errmap.c`:
 | `EINTR` | `-SC_E_INTR` | `ECANCELED` | `-SC_E_CANCELLED` |
 | `EAGAIN`, `EWOULDBLOCK`, `EINPROGRESS` | `-SC_E_AGAIN` | anything else | `-SC_E_OTHER` |
 
-`sc_os_raw_error()` still reports the original platform code, so the SafeC
+`sc_os_raw_error()` still reports the original platform code, so the Craft
 `IoErr.os` field can preserve it even when the status is only `SC_E_OTHER`.
 Input validation errors (interior NUL, invalid buffer protocol arguments,
 invalid signal ids) return `-SC_E_INVAL` and set `errno = EINVAL` where the
@@ -115,14 +115,14 @@ on non-regular files, socket operations, child wait/output, and the
 best-effort `net.resolve` helper under a parallel thread binding).
 
 Directory and child opaque storage (`sc_dir_t`, `sc_child_t`, `sc_sigset_t`)
-is statically sized through `safec_os_conf.h` (`SC_DIR_SIZE`, `SC_CHILD_SIZE`,
+is statically sized through `craft_os_conf.h` (`SC_DIR_SIZE`, `SC_CHILD_SIZE`,
 `SC_SIGSET_SIZE`) with an alignment member; all-zero bytes mean "unused". The
 POSIX internals cast the bytes to `struct sc_dir_impl` / `struct sc_child_impl`
 and compile-time checks ensure those structs fit.
 
 ## 3. Generalized WTF-8 notes
 
-The SafeC string type carries arbitrary bytes and does not require UTF-8
+The Craft string type carries arbitrary bytes and does not require UTF-8
 (`spec/language.md` §4.4). The binding contract is the generalized WTF-8 rule
 of `spec/bindings.md` §3.3:
 
@@ -155,7 +155,7 @@ of `spec/bindings.md` §3.3:
 
 The `stdc` binding is the C99-only OS profile for hosted targets whose C
 library lacks POSIX facilities. Its capability constants in
-`runtime/os/stdc/safec_os_conf.h` are:
+`runtime/os/stdc/craft_os_conf.h` are:
 
 | Capability | Value | Notes |
 |---|---|---|
@@ -218,7 +218,7 @@ Behaviour of the functions it provides:
 - **Entropy.** `sc_os_entropy` rejects NULL with a nonzero length
   (`-SC_E_INVAL`, `errno = EINVAL`), returns `SC_OK` for length zero, and
   otherwise forwards to the platform hook `sc_platform_entropy` declared in
-  `safec_platform.h` (bindings.md §6.3). The hook is supplied by the program or
+  `craft_platform.h` (bindings.md §6.3). The hook is supplied by the program or
   support package when the target selects `entropy = hook`; its negative
   status is returned unchanged.
 - **stdio lock.** `sc_stdio_lock` and `sc_stdio_unlock` are no-ops in this

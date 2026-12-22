@@ -45,7 +45,7 @@ int unit_compile_rel(Session *s, FileId root, const char *unit_name,
 
 /* Run the check and lowering stages on an already loaded unit and write the
    C outputs when an output directory or --emit-c asked for them.  Used by
-   both `safec compile` (which keeps its Sema for the interface and dumps)
+   both `craft compile` (which keeps its Sema for the interface and dumps)
    and unit_compile (the per-unit build entry). */
 int unit_pipe_lower(Session *s, Sema *sema, HirUnit *u, UnitOut *out);
 int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,

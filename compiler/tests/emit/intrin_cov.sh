@@ -1,8 +1,8 @@
 #!/bin/sh
 # intrin_cov (M6c2 i02): coverage check for run-time intrinsic emitters.
 #
-# Lists every run-time intrinsic declaration of prelude/*.sc, std/setjmp.sc and
-# the run-time parts of std/target.sc (skipping compile-time-only entries such
+# Lists every run-time intrinsic declaration of prelude/*.craft, std/setjmp.craft and
+# the run-time parts of std/target.craft (skipping compile-time-only entries such
 # as meta.* and the comptime builtins), and fails when an intrinsic has no
 # entry in intrin_find's group table or no registered emitter.
 #
@@ -30,7 +30,7 @@ fi
 
 # Enumerate run-time intrinsic declarations as:
 # <unit-basename>\t<canonical-unit>\t<name>
-decls=$(mktemp "${TMPDIR:-/tmp}/safec-intrin-decls.XXXXXX") || exit 2
+decls=$(mktemp "${TMPDIR:-/tmp}/craft-intrin-decls.XXXXXX") || exit 2
 trap 'rm -f "$decls"' EXIT HUP INT TERM
 
 awk '
@@ -82,7 +82,7 @@ function strip(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
         rel = unit
     print unit "\t" rel "\t" name
 }
-' "$PRELUDE"/*.sc "$SC_ROOT/std/setjmp.sc" "$SC_ROOT/std/target.sc" > "$decls"
+' "$PRELUDE"/*.craft "$SC_ROOT/std/setjmp.craft" "$SC_ROOT/std/target.craft" > "$decls"
 
 total=$(wc -l < "$decls" | tr -d ' ')
 
@@ -104,7 +104,7 @@ while IFS="$(printf '\t')" read -r unit rel name; do
     esac
 
     # Look for an intrin_groups/IntrinDef entry carrying this name and either
-    # the basename or canonical unit path (prelude/builtins.sc, std/setjmp.sc,
+    # the basename or canonical unit path (prelude/builtins.craft, std/setjmp.craft,
     # or a derived no-extension form).
     entry_line=$(grep -R --include='*.c' --include='*.h' -h -F "\"$name\"" "$SRC" 2>/dev/null |
         awk -v u="\"$unit\"" -v r="\"$rel\"" -v rs="\"$relstem\"" \
@@ -114,7 +114,7 @@ while IFS="$(printf '\t')" read -r unit rel name; do
 
     has_entry=0
     has_emit=0
-    if [ "$rel" = "prelude/ints.sc" ] && [ "${name#*.}" != "$name" ]; then
+    if [ "$rel" = "prelude/ints.craft" ] && [ "${name#*.}" != "$name" ]; then
         if grep -q "intrin_int_method_wrap" "$SRC/lower/intrin.c" 2>/dev/null; then
             has_entry=1
             has_emit=1

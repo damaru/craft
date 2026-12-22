@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Internal to libsafec's trap archive: compose trap report lines without
+/* Internal to libcraft's trap archive: compose trap report lines without
    allocation.  All writers return the number of bytes stored in buf. */
 
 /* "FILE:LINE:COL: trap: TEXT", followed by ": " and the escaped MSG when msg

@@ -1,4 +1,4 @@
-/* C side of the Q200 enum C-ABI boundary (tests/build/enum_cabi/enum.sc).
+/* C side of the Q200 enum C-ABI boundary (tests/build/enum_cabi/enum.craft).
    Declares the same underlying types, discriminants and payload-enum layout
    and calls across the boundary in both directions. */
 #include <stdint.h>
@@ -26,7 +26,7 @@ extern int32_t scabi_msg_pong_value(uint8_t x);
 extern int32_t scabi_msg_empty_sum(Msg m);
 extern uint32_t scabi_sizes(void);
 
-/* C -> SafeC functions called from the SafeC side through its extern "C"
+/* C -> Craft functions called from the Craft side through its extern "C"
    block; the prototypes there must match these definitions. */
 Mode cabi_mode_roundtrip(Mode m) { return m; }
 Op cabi_op_roundtrip(Op o) { return o; }
@@ -46,25 +46,25 @@ int main(void) {
         printf("FAIL C sizes\n");
         fails++;
     }
-    if (scabi_sizes() != 31) { printf("FAIL SafeC sizes: %u\n", scabi_sizes()); fails++; }
+    if (scabi_sizes() != 31) { printf("FAIL Craft sizes: %u\n", scabi_sizes()); fails++; }
     if (scabi_mode_value((Mode)3) != 3) { printf("FAIL Mode.Wake\n"); fails++; }
     if (scabi_mode((Mode)1) != 1) { printf("FAIL Mode roundtrip\n"); fails++; }
     if (scabi_op((Op)0xFF) != 0xFF || scabi_op((Op)0x11) != 0x11) { printf("FAIL Op roundtrip\n"); fails++; }
-    if (scabi_mode_value(3) != 3) { printf("FAIL C->SafeC Mode value\n"); fails++; }
+    if (scabi_mode_value(3) != 3) { printf("FAIL C->Craft Mode value\n"); fails++; }
     {
         Msg m; memset(&m, 0, sizeof m);
         m.tag = 1; m.payload.Pong = 9;
         if (scabi_msg_tag(m) != 1) { printf("FAIL Msg.Pong tag\n"); fails++; }
         m = cabi_msg_pong(m);
         if (m.tag != 1 || m.payload.Pong != 9) { printf("FAIL Msg.Pong roundtrip\n"); fails++; }
-        if (scabi_msg_pong_value(9) != 9) { printf("FAIL SafeC Msg.Pong value\n"); fails++; }
+        if (scabi_msg_pong_value(9) != 9) { printf("FAIL Craft Msg.Pong value\n"); fails++; }
     }
     if (scabi_msg_tag(cabi_msg_values()) != 2) { printf("FAIL Msg.Data tag\n"); fails++; }
     {
         Msg m; memset(&m, 0, sizeof m);
         m.tag = 0x101; m.payload.Empty.f0 = -2; m.payload.Empty.f1 = 7;
         if (scabi_msg_tag(m) != 3) { printf("FAIL Msg.Empty tag\n"); fails++; }
-        if (scabi_msg_empty_sum(m) != -193) { printf("FAIL SafeC Msg.Empty sum\n"); fails++; }
+        if (scabi_msg_empty_sum(m) != -193) { printf("FAIL Craft Msg.Empty sum\n"); fails++; }
         if (cabi_msg_empty(m) != -193) { printf("FAIL C Msg.Empty sum\n"); fails++; }
     }
     if (!cabi_check_size(5, sizeof(Msg))) { printf("FAIL Msg size callback\n"); fails++; }

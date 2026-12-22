@@ -3,5 +3,5 @@
 set -u
 . "$(dirname "$0")/lib.sh"
 STD_USE_OUT_DIR=1 std_case ok_std_io_streams \
-    "$(dirname "$0")/fixtures/ok_std_io_streams.sc" \
+    "$(dirname "$0")/fixtures/ok_std_io_streams.craft" \
     --stdin "hello" --exit 0 --out "OK!" --err "err"

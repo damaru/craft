@@ -3,8 +3,8 @@
 #
 # ISS-157 (ok_bool_stdbool) taught ctype.c to ask for the header when the
 # `bool` *type* is printed.  A literal never prints the type: `if false { }`
-# reaches the C compiler as `if (false)` with no header at all, so `safec
-# check` passed and `safec build` failed with "'false' undeclared".  Every
+# reaches the C compiler as `if (false)` with no header at all, so `craft
+# check` passed and `craft build` failed with "'false' undeclared".  Every
 # place the emitter writes the literal now asks for the header itself --
 # emit_expr.c, emit_index_expr.c and emit_struct_expr.c for HX_BOOL, and
 # emit_flow.c for the `true` condition it synthesises for `for (;;)` -- so a
@@ -22,10 +22,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_bool_literal)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_bool_literal_stdbool: %s\n' "$1"; }
@@ -37,15 +37,15 @@ bad() {
 # build_one <name> <source>: $TMP/<name>.sc -> $TMP/b.<name>/<name>.c, rc 0.
 build_one() {
     bo=$1
-    cat >"$TMP/$bo.sc"
+    cat >"$TMP/$bo.craft"
     bo_rc=0
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/b.$bo" \
-        "$TMP/$bo.sc" -o "$TMP/$bo" >"$TMP/$bo.build.out" \
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/b.$bo" \
+        "$TMP/$bo.craft" -o "$TMP/$bo" >"$TMP/$bo.build.out" \
         2>"$TMP/$bo.build.err" || bo_rc=$?
     if [ "$bo_rc" -eq 0 ]; then
-        pass "$bo: safec build exits 0"
+        pass "$bo: craft build exits 0"
     else
-        bad "$bo: safec build exited $bo_rc: $(tr '\n' ' ' <"$TMP/$bo.build.err")"
+        bad "$bo: craft build exited $bo_rc: $(tr '\n' ' ' <"$TMP/$bo.build.err")"
     fi
     return "$bo_rc"
 }

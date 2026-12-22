@@ -7,16 +7,16 @@
 #include <string.h>
 
 /* P11: the prelude is fresh.  tools/check_prelude.sh (P09) regenerates
-   prelude/ints.sc and prelude/laws.sc and diffs them, and parses every
-   prelude unit with `safec --compiler-unit --parse-only` when build/safec
+   prelude/ints.craft and prelude/laws.craft and diffs them, and parses every
+   prelude unit with `craft --compiler-unit --parse-only` when build/craft
    exists.  It skips that second half with a message and succeeds when the
    driver has not been built, which is the normal case here: `make test-unit
-   ONLY=test_prelude_fresh` builds this test, not `build/safec`.  So this test
+   ONLY=test_prelude_fresh` builds this test, not `build/craft`.  So this test
    asserts exactly what the script asserts: the generators are reproducible
    from the checkout and the committed files match them. */
 
 int main(void) {
-    const char *repo = getenv("SAFEC_REPO");
+    const char *repo = getenv("CRAFT_REPO");
     char cmd[4096];
     int rc;
 

@@ -25,10 +25,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_const_int_bound)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_const_int_bound: %s\n' "$1"; }
@@ -37,7 +37,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/mm.sc" <<'SC'
+cat >"$TMP/mm.craft" <<'SC'
 const A: u32 = u32.max_value();
 const B: i32 = i32.min_value();
 const C: u64 = u64.max_value();
@@ -68,13 +68,13 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/mm.sc" -o "$TMP/mm" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/mm.craft" -o "$TMP/mm" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/mm.c
 if [ -f "$C" ]; then
@@ -163,14 +163,14 @@ if [ "$fail" -eq 0 ]; then
 fi
 
 # An ordinary user call in a const initialiser is still refused, by name.
-cat >"$TMP/call.sc" <<'SC'
+cat >"$TMP/call.craft" <<'SC'
 fn f(x: i32) -> i32 { return x; }
 const X: i32 = f(5);
 fn main() -> i32 { return X; }
 SC
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/b_call" \
-    "$TMP/call.sc" -o "$TMP/call" >"$TMP/call.out" 2>"$TMP/call.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/b_call" \
+    "$TMP/call.craft" -o "$TMP/call" >"$TMP/call.out" 2>"$TMP/call.err" || rc=$?
 if [ "$rc" -ne 0 ] &&
     grep -qF "the call to 'f' in a file-scope initialiser is not a constant expression (C99 6.6p7)" "$TMP/call.err"; then
     pass "a user call in a const initialiser is still refused by name"

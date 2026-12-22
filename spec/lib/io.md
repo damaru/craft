@@ -13,11 +13,11 @@ Not provided: file handles, metadata, directories (`std/fs`), paths (`std/path`)
 ## 2. Import
 
 ```
-use io = include(std/io.sc);        // io.println, io.read_file, io.Reader, ...
-include(std/io.sc);                  // println, read_file, BufReader, BufWriter, ...
+use io = include(std/io.craft);        // io.println, io.read_file, io.Reader, ...
+include(std/io.craft);                  // println, read_file, BufReader, BufWriter, ...
 ```
 
-After import: the functions of §6, `Stdin`, `Stdout`, `Stderr`, `BufReader`, `BufWriter`, and the satisfactions of §4. `Reader`, `Writer`, `IoErr`, `IoErrKind`, `SliceReader` and `SliceWriter` are declared in `std/rw` and are not re-exported; a unit that names them includes `std/rw.sc` too.
+After import: the functions of §6, `Stdin`, `Stdout`, `Stderr`, `BufReader`, `BufWriter`, and the satisfactions of §4. `Reader`, `Writer`, `IoErr`, `IoErrKind`, `SliceReader` and `SliceWriter` are declared in `std/rw` and are not re-exported; a unit that names them includes `std/rw.craft` too.
 
 ## 3. Types
 
@@ -121,7 +121,7 @@ io.println();                   // just "\n"
 
 Standard output keeps the buffering of the C `stdout` object (line-buffered on a terminal, fully buffered otherwise) and is flushed at normal program exit; standard error is unbuffered. A trap does not flush `stdout` (`language.md` §14.4). Bytes are written as given, including embedded NULs; text need not be UTF-8.
 
-**Flushing at exit.** Nothing in SafeC flushes `stdout` at the end of the program: no SafeC global is dropped and there is no exit hook, so the flush is the C runtime's, at normal exit through `main` returning or `exit()`. A user `BufWriter` held in a global is never flushed at exit (its `Drop` never runs); flush it explicitly. `os.exit` must end through C `exit()` so that stdio is flushed (`os.md` §6.3).
+**Flushing at exit.** Nothing in Craft flushes `stdout` at the end of the program: no Craft global is dropped and there is no exit hook, so the flush is the C runtime's, at normal exit through `main` returning or `exit()`. A user `BufWriter` held in a global is never flushed at exit (its `Drop` never runs); flush it explicitly. `os.exit` must end through C `exit()` so that stdio is flushed (`os.md` §6.3).
 
 ### 6.2 Whole files (anchor)
 
@@ -205,14 +205,14 @@ pub fn BufWriter(W: type).into_inner(self: BufWriter(W)) -> Result(W, IoErr);
 ## 9. C lowering and platform
 
 - Standard streams are the C99 `stdin`, `stdout`, `stderr` objects (`<stdio.h>`, capability `c_stdio`); `println` lowers to `sc_stdio_lock`, one `fmt` write per argument through a private `Writer` over the C stream (`fwrite` of the formatted bytes, `fputc(' ')` between arguments), `fputc('\n')` and `sc_stdio_unlock`; whole files use `fopen(path, "rb"/"wb"/"ab")`, `fread`, `fwrite`, `fclose`. The C99 library does not make stream calls thread-safe; a thread binding (`concurrency.md` §1) over POSIX or C11 does (POSIX `flockfile` semantics), and `single` has no concurrency. Programs that print from several tasks rely on that.
-- `errno` after a failing call is mapped by `IoErr.from_errno`; `errno` is read through the libsafec shim `sc_errno_get`/`sc_errno_set` and the safe `errno()` of `std/error` (`error.md`).
+- `errno` after a failing call is mapped by `IoErr.from_errno`; `errno` is read through the libcraft shim `sc_errno_get`/`sc_errno_set` and the safe `errno()` of `std/error` (`error.md`).
 - Freestanding targets: importing the module is allowed. `read_file`, `write_file`, `append_file`, the stream handles and `print*` are binding-backed (OS family, capability `c_stdio`), so a use without them is E214 at the use (`spec/bindings.md` §1.4, §1.5). `BufReader` and `BufWriter` need only an allocator and a `Reader` or `Writer` and work everywhere.
 
 ## 10. Examples
 
 ```
-use io = include(std/io.sc);
-use rw = include(std/rw.sc);
+use io = include(std/io.craft);
+use rw = include(std/rw.craft);
 
 fn main() -> i32 {
     const raw = io.read_file("config.json") or else (e) {

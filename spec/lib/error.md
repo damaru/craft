@@ -18,10 +18,10 @@ Not in scope: `ErrObj` and the `ErrFrom(own(ErrObj), F)` satisfaction (`std/erro
 ## Import
 
 ```
-use error = include(std/error.sc);
+use error = include(std/error.craft);
 ```
 
-`error` is also the name of the compile-time function `error("msg")` (`language.md` §3.1, E601, E210), so this alias may collide in a unit that uses it; the examples use `use err = include(std/error.sc);`. After the import: `err.Error`, `err.Errno`, `err.errno`, `err.set_errno`.
+`error` is also the name of the compile-time function `error("msg")` (`language.md` §3.1, E601, E210), so this alias may collide in a unit that uses it; the examples use `use err = include(std/error.craft);`. After the import: `err.Error`, `err.Errno`, `err.errno`, `err.set_errno`.
 
 ## Types
 
@@ -57,7 +57,7 @@ pub fn Errno.current() -> Errno;
 pub fn Errno.message(a: lifetime, self: ref(a, Errno)) -> str(a);
 ```
 
-- `errno()`, `set_errno(v)`: safe SafeC wrappers, in this module's FFI-facing part (`language.md` §13.4), over the libsafec shim `int sc_errno_get(void)` and `void sc_errno_set(int)` (C `errno` is a macro, so it cannot be named from SafeC). They read and write the calling thread's `errno`: thread-local on POSIX and C11 targets, and the one thread under the `single` binding. The value is meaningful only immediately after the foreign call that set it, because any libc or binding call may clobber it. They are for the user's own `extern "C"` calls; a binding's own errors go through `sc_os_raw_error` (`os.md` §9.2). Safe; O(1). `set_errno(0)` before a C call that reports only through `errno`, then `errno()`, is the idiom. Calls into C that may set `errno` are `unsafe` and made by the caller.
+- `errno()`, `set_errno(v)`: safe Craft wrappers, in this module's FFI-facing part (`language.md` §13.4), over the libcraft shim `int sc_errno_get(void)` and `void sc_errno_set(int)` (C `errno` is a macro, so it cannot be named from Craft). They read and write the calling thread's `errno`: thread-local on POSIX and C11 targets, and the one thread under the `single` binding. The value is meaningful only immediately after the foreign call that set it, because any libc or binding call may clobber it. They are for the user's own `extern "C"` calls; a binding's own errors go through `sc_os_raw_error` (`os.md` §9.2). Safe; O(1). `set_errno(0)` before a C call that reports only through `errno`, then `errno()`, is the idiom. Calls into C that may set `errno` are `unsafe` and made by the caller.
 - `Errno.current()`: `Errno { code: errno() }`. `Errno.message`: a `str(static)`: `"no error"` for 0 and, for the three codes C99 defines, `"domain error"` (`EDOM`), `"result out of range"` (`ERANGE`), `"illegal byte sequence"` (`EILSEQ`); any other code `"system error"` (no allocation and no thread-unsafe `strerror` call; `ErrObj.from_errno` in `std/errobj` gives the full platform text).
 
 ## Errors
@@ -68,20 +68,20 @@ pub fn Errno.message(a: lifetime, self: ref(a, Errno)) -> str(a);
 
 ## Safety
 
-- No `unsafe` in the public API. Internally: the `errno` read/write through a libsafec C99 function (the `errno` macro is not translated, `language.md` §3.3).
+- No `unsafe` in the public API. Internally: the `errno` read/write through a libcraft C99 function (the `errno` macro is not translated, `language.md` §3.3).
 - Invariants: the `str(a)` of `message` is tied to the receiver, so it cannot outlive the error or outlast a mutation of it.
 
 ## C lowering and platform
 
 - `Error(T)` is a static-dispatch requirement: each `where Error(T)` instantiation binds `message` to the unique satisfaction (`rules.md` H.4). Trait-object use is allowed: `dyn_ref(a, Error)` is object-safe because lifetime parameters are exempt; nothing requires it.
 - `Errno` lowers to a struct holding one `int`.
-- `errno()` and `set_errno` lower to the libsafec C99 shim `int sc_errno_get(void)` and `void sc_errno_set(int)` wrapping the `errno` macro (the macro is an lvalue expression and may expand to a function call; it must be evaluated in C).
+- `errno()` and `set_errno` lower to the libcraft C99 shim `int sc_errno_get(void)` and `void sc_errno_set(int)` wrapping the `errno` macro (the macro is an lvalue expression and may expand to a function call; it must be evaluated in C).
 - Freestanding: the whole module is available (no allocator, no `std/str`).
 
 ## Examples
 
 ```
-use err = include(std/error.sc);
+use err = include(std/error.craft);
 
 enum ParseErr { Empty, TooLong(usize) }
 

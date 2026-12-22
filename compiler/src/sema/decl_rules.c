@@ -33,7 +33,7 @@
        receiver (E321, `deref_check_self_methods`).
 
    For a source declaration the AST is authoritative: M2's HIR does not fill
-   `HirGenerics.where` for source items (only the `.sci` reader does), and a
+   `HirGenerics.where` for source items (only the `.crafti` reader does), and a
    `satisfy` item's own parameter list is not in scope when M2 builds its
    arguments.  Imported declarations, which have no AST, are read from their
    HIR payloads. */

@@ -21,10 +21,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_const_float_init)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_const_float_init: %s\n' "$1"; }
@@ -33,7 +33,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/cf.sc" <<'SC'
+cat >"$TMP/cf.craft" <<'SC'
 const Pi: f64 = 3.5;
 const Half: f32 = 1.0 / 2.0;
 const Neg: f64 = -2.25;
@@ -47,13 +47,13 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/cf.sc" -o "$TMP/cf" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/cf.craft" -o "$TMP/cf" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/cf.c
 if [ -f "$C" ]; then
@@ -113,13 +113,13 @@ fi
 
 # A float initialising a non-float const is still compile-time code, so the
 # Q119 exception stays exactly on float-typed constants.
-cat >"$TMP/bad.sc" <<'SC'
+cat >"$TMP/bad.craft" <<'SC'
 const X: i32 = 3.5;
 fn main() -> i32 { return X; }
 SC
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/bad" \
-    "$TMP/bad.sc" -o "$TMP/bad" >"$TMP/bad.out" 2>"$TMP/bad.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/bad" \
+    "$TMP/bad.craft" -o "$TMP/bad" >"$TMP/bad.out" 2>"$TMP/bad.err" || rc=$?
 if [ "$rc" -ne 0 ] && grep -qF 'E603' "$TMP/bad.err"; then
     pass "a float initialiser for an i32 const is still E603"
 else

@@ -7,8 +7,8 @@
 #define RT_NO_TRAP_CAPTURE
 #include "rt.h"
 
-#include "safec_platform.h"
-#include "safec_trap.h"
+#include "craft_platform.h"
+#include "craft_trap.h"
 
 #include <errno.h>
 #include <signal.h>
@@ -25,7 +25,7 @@ typedef struct {
     int sig;
 } Capture;
 
-static const char g_line[] = "file.sc:1:2: trap: unreachable\n";
+static const char g_line[] = "file.craft:1:2: trap: unreachable\n";
 static const unsigned char g_binary[] = { 'a', 0x00, 'b', '\n' };
 
 static void run_child(void (*fn)(void), Capture *c)
@@ -129,7 +129,7 @@ static void child_abort_only(void)
 
 static void child_trap_routine(void)
 {
-    sc_trap("x.sc", 1, 2, SC_TRAP_UNREACHABLE);
+    sc_trap("x.craft", 1, 2, SC_TRAP_UNREACHABLE);
 }
 
 static void test_platform_trap(void)
@@ -165,7 +165,7 @@ static void test_platform_trap(void)
     CHECK(c.signaled);
     CHECK_EQ_INT(c.sig, SIGABRT);
     {
-        static const char want[] = "x.sc:1:2: trap: unreachable\n";
+        static const char want[] = "x.craft:1:2: trap: unreachable\n";
 
         CHECK_EQ_U64(c.len, sizeof want - 1u);
         CHECK_EQ_MEM(c.buf, want, sizeof want - 1u);

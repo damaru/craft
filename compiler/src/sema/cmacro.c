@@ -464,7 +464,7 @@ static HirDef *float_const(Sema *s, Sym name, const CTok *t, uint32_t n, Pos at,
         return NULL;
     }
     if (p.saw_l) {
-        *why = "a long double constant has no SafeC type (Q67)";
+        *why = "a long double constant has no Craft type (Q67)";
         return NULL;
     }
     if (!p.saw_f && !p.saw_d) {
@@ -487,7 +487,7 @@ static HirDef *float_const(Sema *s, Sym name, const CTok *t, uint32_t n, Pos at,
    the macro's own parameter list and the forwarded function's parameter and
    result types (the constants the macro inserts stay in the C expansion).
    Anything else is refused, keeping Q67's rule that a function-like macro has
-   no general SafeC translation. */
+   no general Craft translation. */
 
 static HirDef *find_foreign_fn(HirDefs *out, Sym name) {
     for (uint32_t i = 0; out && i < out->n; i++)

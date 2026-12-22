@@ -1,4 +1,4 @@
-# SafeC Type Inference
+# Craft Type Inference
 
 
 Related: `spec/language.md` (§2.2, §4.8, §6.1, §9.8), `spec/rules.md` (§D.1, §E.1, §G.5), `spec/borrow-checker.md` (§10.12).
@@ -7,7 +7,7 @@ Related: `spec/language.md` (§2.2, §4.8, §6.1, §9.8), `spec/rules.md` (§D.1
 
 ## 1. Overview and pipeline placement
 
-SafeC uses **constraint-based Hindley-Milner (HM) type inference** built on the compiler's obligation engine (`spec/rules.md` §E.1). The obligation engine runs in two distinct phases:
+Craft uses **constraint-based Hindley-Milner (HM) type inference** built on the compiler's obligation engine (`spec/rules.md` §E.1). The obligation engine runs in two distinct phases:
 
 - **Step 4 (Type obligations):** generates and solves type-equality, requirement, field, and method obligations to produce a fully typed AST.
 - **Steps 5–7 (Borrow and proof obligations):** runs borrow checking (`spec/borrow-checker.md` §10.12) and proof/contract checking (`spec/rules.md` §D.1) on the typed AST.

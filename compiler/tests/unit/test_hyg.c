@@ -25,7 +25,7 @@ int main(void) {
     OriginId org;
 
     sema_bare(&s);
-    f = srcmap_add(s.map, "u.sc", "abcdefgh", 8);
+    f = srcmap_add(s.map, "u.craft", "abcdefgh", 8);
     sp.file = f;
     sp.lo = 4;
     sp.hi = 5;

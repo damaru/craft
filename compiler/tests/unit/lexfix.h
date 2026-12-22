@@ -24,7 +24,7 @@ static void fix_open(Fix *f, const char *src) {
     f->map = srcmap_new();
     f->diags = diags_new(f->map);
     f->ast = ast_new(f->arena, f->in, f->map, f->diags);
-    f->file = srcmap_add(f->map, "t.sc", src, strlen(src));
+    f->file = srcmap_add(f->map, "t.craft", src, strlen(src));
     f->toks = lex_file(f->ast, f->file, &f->nerr);
 }
 

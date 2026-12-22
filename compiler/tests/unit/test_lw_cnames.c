@@ -165,10 +165,10 @@ static void test_mangled(Arena *a) {
     size_t i;
 
     mg_reset(m);
-    mg_unit_path(m, "main.sc");
+    mg_unit_path(m, "main.craft");
     mg_comp(m, MK_FN, "int");
     nm[0] = mg_finish(m);
-    CHECK_EQ_STR(nm[0], "sc_U4mainU2scF3int");
+    CHECK_EQ_STR(nm[0], "sc_U4mainU5craftF3int");
 
     mg_reset(m);
     mg_helper(m, "div");
@@ -188,7 +188,7 @@ static void test_mangled(Arena *a) {
     }
 
     demangle(nm[0], out, sizeof out);
-    CHECK_EQ_STR(out, "main.sc.int");
+    CHECK_EQ_STR(out, "main.craft.int");
     demangle(nm[1], out, sizeof out);
     CHECK_EQ_STR(out, "div<i32>");
 }

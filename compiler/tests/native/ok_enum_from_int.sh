@@ -24,10 +24,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_enum_from_int)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_enum_from_int: %s\n' "$1"; }
@@ -36,7 +36,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/from_int.sc" <<'SC'
+cat >"$TMP/from_int.craft" <<'SC'
 enum E: i32 { A = 1, B = 2 }
 enum N: i8 { Lo = -3, Hi = 5 }
 enum S: i32 { P = 1, Q = 9 }
@@ -123,13 +123,13 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/from_int.sc" -o "$TMP/from_int" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/from_int.craft" -o "$TMP/from_int" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/from_int.c
 if [ ! -f "$C" ]; then
@@ -149,12 +149,12 @@ else
     grep -n 'from_int' "$C" >&2 || true
 fi
 
-LIB=${SAFEC_RT_LIB:-$(dirname "$SAFEC")}
-if [ ! -f "$LIB/libsafec.a" ]; then
+LIB=${CRAFT_RT_LIB:-$(dirname "$CRAFT")}
+if [ ! -f "$LIB/libcraft.a" ]; then
     LIB=$SC_ROOT/build
 fi
-if [ ! -f "$LIB/libsafec.a" ]; then
-    bad "no libsafec.a under $LIB (run make -C compiler libsafec)"
+if [ ! -f "$LIB/libcraft.a" ]; then
+    bad "no libcraft.a under $LIB (run make -C compiler libcraft)"
     exit 1
 fi
 
@@ -171,7 +171,7 @@ else
         rc=0
         sc_cmd "$SC_TIMEOUT" "$cc" -std=c11 -Wall -Wextra -Wpedantic \
             -Wno-unknown-pragmas -Werror -I "$SC_ROOT/runtime" \
-            "$C" "$LIB/libsafec.a" -o "$TMP/prog_$cc" \
+            "$C" "$LIB/libcraft.a" -o "$TMP/prog_$cc" \
             >"$TMP/cc_$cc.out" 2>"$TMP/cc_$cc.err" || rc=$?
         if [ "$rc" -ne 0 ]; then
             bad "$cc rejected the emitted C: $(tr '\n' ' ' <"$TMP/cc_$cc.err")"
@@ -192,9 +192,9 @@ if [ "$fail" -eq 0 ]; then
     rc=0
     sc_cmd 30 "$TMP/from_int" >"$TMP/run.out" 2>"$TMP/run.err" || rc=$?
     if [ "$rc" -eq 0 ]; then
-        pass "safec-built program exits 0"
+        pass "craft-built program exits 0"
     else
-        bad "safec-built program exit $rc (stderr: $(tr '\n' ' ' <"$TMP/run.err"))"
+        bad "craft-built program exit $rc (stderr: $(tr '\n' ' ' <"$TMP/run.err"))"
     fi
 fi
 

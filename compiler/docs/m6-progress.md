@@ -11,15 +11,15 @@ described in `compiler/docs/m7-progress.md`, `m8-progress.md`,
 |---|---|---|---|
 | **M6a** | Target configuration, layout model, C compiler driver | **Complete** | `ISS-129` closed; build/hdrcheck/driver tests pass |
 | **M6b** | C writer, names, mangling, checks/helpers, emitter foundations | **Complete** | `ISS-133` closed; unit/emit foundations pass |
-| **M6r1** | `libsafec` core: headers, trap, platform, mem, minimal single binding, runtime docs/tests | **Complete** | `ISS-490..507` closed; `make`, `hdrcheck`, `test-rt-core` pass |
+| **M6r1** | `libcraft` core: headers, trap, platform, mem, minimal single binding, runtime docs/tests | **Complete** | `ISS-490..507` closed; `make`, `hdrcheck`, `test-rt-core` pass |
 | **M6r2** | POSIX and `stdc` OS bindings, wake/signals, fs/proc/net/time, runtime tests/docs, s50 review | **Complete** | `ISS-508..539` closed; build/hdrcheck + `test-rt-os`/`test-rt` pass; s50 review merged `4c0c088` |
 | **M6d1** | Driver build/link interfaces, CC invocation/diagnostics, SCI sections, build plan/run, link set/init/checks/run, report/commands/summary | **Complete** | `ISS-221..245` closed; build/hdrcheck/unit + `test-build` 17/0 pass |
-| **M6c1** | Monomorphiser, dispatch, C types, names, constants, SIR emission, compile glue, emit tests/reviews | **Complete** | `ISS-541..574`, `ISS-582` (`ok_reqdispatch.sc`), `ISS-747` (`view.h` include cleanup) closed; `emit` **33/0/0 xfail** |
+| **M6c1** | Monomorphiser, dispatch, C types, names, constants, SIR emission, compile glue, emit tests/reviews | **Complete** | `ISS-541..574`, `ISS-582` (`ok_reqdispatch.craft`), `ISS-747` (`view.h` include cleanup) closed; `emit` **33/0/0 xfail** |
 | **M6c2** | Intrinsics, drop glue, closures, trait objects, requires, foreign, main, setjmp, vec methods | **Complete** | `glue.c`, `closure_emit.c`, `vtable.c`, `requires.c`, `intrin_{asm,setjmp,vec,tab}.c`, `emit_fn.c` `argc`/`argv` main, `emit_call.c` wiring, `ISS-748`, `ISS-653` (plain/stack closures), `ISS-712` (`raw_ptr`), `ISS-713` (`goto`), `ISS-177`/`ISS-128` (layout) fixed; `test-intrin` `276 intrinsics, 0 missing` |
-| **M6d2** | Unit pipeline, FILE.sci staleness/`--force`, `@fnsum` summaries | **Complete** | `--force` flag in `options.{h,c}`/`build_plan.c`; `@fnsum` populated from `Summary` in `unit_pipe.c`; `tests/build/m6d2_two_unit/run.sh` PASS (`build`: 23/0) |
+| **M6d2** | Unit pipeline, FILE.crafti staleness/`--force`, `@fnsum` summaries | **Complete** | `--force` flag in `options.{h,c}`/`build_plan.c`; `@fnsum` populated from `Summary` in `unit_pipe.c`; `tests/build/m6d2_two_unit/run.sh` PASS (`build`: 23/0) |
 | **M6e** | Conformance matrix, `--restrict=off`, Q rows, docs | **Complete** | Full matrix PASS (`test-unit`, `test-rt`, `test-cli`, `test-intrin`, `hdrcheck`, `qcheck` 166/205, `tests/build/run.sh` 23/0, `tests/run.sh emit` 33/0/0, full conformance 1509/0/0) |
 | **Tier-3 M6** | restrict aliasing contract (708), setjmp auto-volatile/E407 (709), shared goto cleanup ladders (710) | **Complete (`923b0aa`)** | `test_lw_restrict`, `test_lw_defer_ladder`, `unsafe/` 63/0, `spec/memory.md` §3 & `spec/errors.md` §5 updated |
-| **ISS-749** | Wire `safec build` through SIR lowering + M6r1 runtime instead of legacy `emit_unit`/`libsafec.a` | **Complete, merged `c44ad62`** | Rebased onto master `87d7743`, build/hdrcheck/unit/qcheck/CLI/build pass; c50-c54 + `ok_held` pass; `ISS-749`, `ISS-575..579`, `ISS-588` closed |
+| **ISS-749** | Wire `craft build` through SIR lowering + M6r1 runtime instead of legacy `emit_unit`/`libcraft.a` | **Complete, merged `c44ad62`** | Rebased onto master `87d7743`, build/hdrcheck/unit/qcheck/CLI/build pass; c50-c54 + `ok_held` pass; `ISS-749`, `ISS-575..579`, `ISS-588` closed |
 
 Latest verified master state (2026-12-20): `check_prelude.sh`,
 `book/verify.sh` (41/41), `make -C compiler -j8 build rt-archives judge
@@ -41,14 +41,14 @@ and `consts.c` non-scalar `hir_static_init` fallback are also complete.
 - C writer, mangling, reserved names, layout checks and helper emission
   (`cwriter.*`, `mangle.*`, `cnames.*`, `cconst.*`, `chelp*.*`).
 - The native slice foundations remain in `emit_expr.c`, `emit_type.c`,
-  `emit_item.c` etc.; `safec build` now routes through the M6c1 SIR lowering
+  `emit_item.c` etc.; `craft build` now routes through the M6c1 SIR lowering
   (`ISS-749`), with the legacy path retained only in `cmd_build_legacy.c`.
 
-### M6r1 — libsafec core (`ISS-490..507` closed)
+### M6r1 — libcraft core (`ISS-490..507` closed)
 
-- Public/internal runtime headers: `runtime/include/safec_os.h`,
-  `safec_thread.h`, `safec_base.h`, `safec_trap.h`, config headers
-  `runtime/os/{posix,stdc}/safec_os_conf.h`.
+- Public/internal runtime headers: `runtime/include/craft_os.h`,
+  `craft_thread.h`, `craft_base.h`, `craft_trap.h`, config headers
+  `runtime/os/{posix,stdc}/craft_os_conf.h`.
 - Trap/abort/platform/mem/single sources under `runtime/trap/`,
   `runtime/platform/`, `runtime/mem/`, `runtime/thread/single/`, plus
   `runtime/rtt*.c`/`runtime/trap/trapfmt.c`; `docs/runtime.md`; r40 review
@@ -82,7 +82,7 @@ and `consts.c` non-scalar `hir_static_init` fallback are also complete.
   `docs/build.md`, driver unit tests (`test_drv_opts`, `ccinv`, `ccerr`,
   `sci`, `plan`, `linkset`, `init`).
 - `ISS-749` replaced the legacy `emit_unit`/`emit_unit_c` + monolithic
-  `libsafec.a` path in `cmd_build.c` with `build_plan` / `build_run_plan` /
+  `libcraft.a` path in `cmd_build.c` with `build_plan` / `build_run_plan` /
   `unit_compile` + M6r1 `libsc_*` archives; legacy code is now in
   `cmd_build_legacy.c`.
 
@@ -94,7 +94,7 @@ Code tasks (`ISS-541..574` closed; merged `74f7753`, `618ad5a`, `953be12`,
 - **Scaffold c01–c04**: `src/lower/view.h` (566 lines, 243 `lv_*` inline
   accessors), `mono.h`, `ctype.h`, `names.h`, `emit.h` (EmitCx native slice
   + opaque `Emit` SIR interface), `intrin.h`, `lower.h`, `restrict.h`;
-  `tests/emit/mode`, `tests/emit/lib/out.sc`, `tests/build/mode`.
+  `tests/emit/mode`, `tests/emit/lib/out.craft`, `tests/build/mode`.
 - **c10–c16**: `mono.c`, `mono_subst.c`, `mono_int.h`,
   `ctype.c`/`ctype_agg.c`/`ctype_order.c`/`ctype_int.h`, `names.c`/
   `names_int.h`, `consts.c`/`consts.h`; `test_lw_sir_c10`, `test_lw_sir_c15`.
@@ -123,13 +123,13 @@ Tests/reviews merged:
 
 - **t60 — c60–c64** (`ad29399` → rebased `897f261`; final `f5c0c7c`; merged
   `17eaab3`):
-  - c60 `ok_restrict.sc` PASS (`// q: Q201`)
-  - c61 `ok_vec_ops.sc` XFAIL (`q: Q202`; vec methods/`i31` pending; pure
+  - c60 `ok_restrict.craft` PASS (`// q: Q201`)
+  - c61 `ok_vec_ops.craft` XFAIL (`q: Q202`; vec methods/`i31` pending; pure
     lane-wise operators lower/compile in SIR in both `portable` and
     `simd=vector_size`)
-  - c62 `ok_attrs.sc` PASS (`q: Q204`; `test_lw_attrs.c` extended with
+  - c62 `ok_attrs.craft` PASS (`q: Q204`; `test_lw_attrs.c` extended with
     GNU/MSVC/clang family table)
-  - c63 `ok_held.sc` PASS after ISS-749 (`q: Q205`; was xfail under native
+  - c63 `ok_held.craft` PASS after ISS-749 (`q: Q205`; was xfail under native
     emitter, now SIR build omits Held correctly; `ISS-588` closed)
   - c64 `tests/build/fp_relax/*` PASS 9/9; wired into `tests/build/run.sh`
     (`q: Q203`; contract/reassoc/strict flags, report, strict C file, SCI
@@ -137,13 +137,13 @@ Tests/reviews merged:
   - Closed `ISS-585/587/589`; `ISS-588` closed after ISS-749; only
     `ISS-586` (ok_vec_ops) remains xfail from t60.
 - **t55 — c55–c59** (`deba281` → rebased `a1f4fe1`; merged `ed64b0b`):
-  - c55 `ok_enum_match.sc`, `ok_tuple.sc` PASS (`q: Q50`)
-  - c56 `ok_const_static.sc`, `ok_float_const.sc` PASS (`q: Q155 Q161`)
-  - c57 `ok_names.sc`, `ok_foreign.sc` PASS; `ok_main_forms.sc` XFAIL
+  - c55 `ok_enum_match.craft`, `ok_tuple.craft` PASS (`q: Q50`)
+  - c56 `ok_const_static.craft`, `ok_float_const.craft` PASS (`q: Q155 Q161`)
+  - c57 `ok_names.craft`, `ok_foreign.craft` PASS; `ok_main_forms.craft` XFAIL
     (`q: Q70 Q148`; SIR emit_main pending in M6c2)
-  - c58 `ok_reqdispatch.sc` XFAIL (check passes; SIR generic/where/Iterator
+  - c58 `ok_reqdispatch.craft` XFAIL (check passes; SIR generic/where/Iterator
     lowering pending) (`q: Q71`)
-  - c59 `ok_enum_repr.sc` + `tests/build/enum_cabi` PASS (`q: Q200`; C ABI
+  - c59 `ok_enum_repr.craft` + `tests/build/enum_cabi` PASS (`q: Q200`; C ABI
     cross-check); also fixed `NF_EXPORT` → `DF_EXPORT_C` exact C names in
     `sema/hir_build_fn.c` and `lower/emit_expr.c`
   - Closed `ISS-580/581/584`; `ISS-582/583` remain open xfail carries.
@@ -153,22 +153,22 @@ Tests/reviews merged:
     accessor gaps. Follow-up filed as **ISS-747**.
 - **t50 — c50–c54** (`8ccb457`, rebased `26914d6`; merged via ISS-749
   `c44ad62`):
-  - Fixtures `ok_int_wrap.sc/.out`, `ok_div_shift_cast.sc`, `trap_div0.sc`,
-    `trap_div_min.sc`, `trap_shift.sc`, `trap_f2i.sc`, `trap_char_cast.sc`,
-    `ok_struct_array.sc`, `ok_zero_len.sc`, `ok_slice_str.sc`,
-    `trap_bounds.sc`, `trap_bounds_neg.sc`, plus `tests/lib/mode.sh` real
-    compile/run modes (`safec compile --out-dir --strict-c`; `safec build
+  - Fixtures `ok_int_wrap.craft/.out`, `ok_div_shift_cast.craft`, `trap_div0.craft`,
+    `trap_div_min.craft`, `trap_shift.craft`, `trap_f2i.craft`, `trap_char_cast.craft`,
+    `ok_struct_array.craft`, `ok_zero_len.craft`, `ok_slice_str.craft`,
+    `trap_bounds.craft`, `trap_bounds_neg.craft`, plus `tests/lib/mode.sh` real
+    compile/run modes (`craft compile --out-dir --strict-c`; `craft build
     --out-dir -o --strict-c`).
   - With ISS-749, all 12 fixtures pass: strict-C compile, `.out` output,
     and exact Q160 trap messages via the M6r1 runtime; `ISS-575..579`
     closed.
-- **ISS-749** (`fbda4bb` → rebased `34b619a`; merged `c44ad62`): `safec
+- **ISS-749** (`fbda4bb` → rebased `34b619a`; merged `c44ad62`): `craft
   build` now routes through `build_plan`/`build_run_plan`/`unit_compile` and
   links M6r1 `libsc_*` archives in the required order, selecting posix/stdc
   bindings; legacy build retained in `cmd_build_legacy.c`. Supporting fixes
   in `build_plan.c`, `build_run.c`, `unit_pipe.c`, `link_run.c`, SIR
   lowering (`consts.c`, `ctype.c`, `ctype_agg.c`, `emit_*`), `sir/build_operand.c`,
-  checker/sema modules, and runtime `safec_base.h`. `ISS-749` closed.
+  checker/sema modules, and runtime `craft_base.h`. `ISS-749` closed.
 
 Pending M6c1 follow-ups:
 
@@ -211,23 +211,23 @@ Merged (`ISS-592` umbrella):
     `IN_SWAP`/`REPLACE`/`TAKE`, `IN_VOLATILE_*`, `IN_GET_UNCHECKED*`,
     `IN_SETJMP`/`LONGJMP`, `IN_ASM`, and `IN_VEC_*` intrinsics.
 - **Tests (`fe57167`)**:
-  - Un-xfailed `tests/emit/ok_main_forms.sc` and `tests/emit/ok_vec_ops.sc`
+  - Un-xfailed `tests/emit/ok_main_forms.craft` and `tests/emit/ok_vec_ops.craft`
     (verified in both portable and `simd=vector_size` modes).
-  - Added `tests/emit/ok_vec_methods.sc`, `tests/emit/ok_mem_ops.sc`, and
-    `tests/emit/ok_box_free.sc`.
+  - Added `tests/emit/ok_vec_methods.craft`, `tests/emit/ok_mem_ops.craft`, and
+    `tests/emit/ok_box_free.craft`.
   - Verification: `test-intrin` (`276 intrinsics, 0 missing`), `hdrcheck`,
     `qcheck`, and `tests/run.sh emit` (27 pass, 0 fail, 1 xfail).
 
-### M6d2 — unit pipeline, `--force`, `@fnsum` in `.sci` (Complete — `5e32f28`)
+### M6d2 — unit pipeline, `--force`, `@fnsum` in `.crafti` (Complete — `5e32f28`)
 
 - Added `--force` CLI flag (`src/driver/options.{h,c}`, `src/sema/sema.h`,
   `src/driver/cmd_build.c`, `src/driver/build_plan.c`) to force rebuild of
-  all source units regardless of `.sci` freshness.
+  all source units regardless of `.crafti` freshness.
 - Wired lowered `Summary` records into `sci_fnsum_add` before
-  `iface_write_atomic` in `src/driver/unit_pipe.c` so emitted `.sci`
+  `iface_write_atomic` in `src/driver/unit_pipe.c` so emitted `.crafti`
   interfaces carry `@fnsum` sections.
 - Added `tests/build/m6d2_two_unit/run.sh` covering two-unit `--strict-c`
-  builds, `@fnsum` presence in `util.sci`, `--force` rebuilds, and
+  builds, `@fnsum` presence in `util.crafti`, `--force` rebuilds, and
   `--restrict=off` builds (`tests/build/run.sh`: 18 passed, 0 failed).
 
 ### M6e & Tier-3
@@ -242,11 +242,11 @@ Merged (`ISS-592` umbrella):
   ladders for defer.
 - **ext-tests / stdlib-v2 carries**: `ISS-711..746`.
 
-## Completed branch: ISS-749 (`safec build` runtime/SIR path)
+## Completed branch: ISS-749 (`craft build` runtime/SIR path)
 
 Merged as master `c44ad62` (branch commit `34b619a`, rebased onto master
 `87d7743`; includes t50 commit `26914d6`). Worktree
-`safec-wt-m6-749` and the rewritten `safec-m6-t50` branch were removed.
+`craft-wt-m6-749` and the rewritten `craft-m6-t50` branch were removed.
 
 Key changes:
 
@@ -261,7 +261,7 @@ Key changes:
   `emit_int.h`, `emit_operand.c`, `emit_place.c`, `emit_sir_stmt.c`,
   `emit_term.c`, `emit_type.c`, `emit_unit.c`, `sir/build_operand.c`,
   `check/check.h`, `check/check_fn.c`, `sema/modules.c/.h`, `sema/sema.c`,
-  runtime `safec_base.h` additions.
+  runtime `craft_base.h` additions.
 - Validation: build, hdrcheck, full unit (198), `qcheck`, CLI (93 + 18 build),
   `tests/build/run.sh` 17/0, emit 22 pass / 3 known xfail; c50-c54 + `ok_held`
   pass with exact Q160 trap messages and strict-C compile.
@@ -297,7 +297,7 @@ M7/M8/M9/M10 have their own status in `compiler/docs/m{7,8,9,10}-progress.md`.
   GCC/Clang `-O2 -Werror` audit fixed & verified; `ISS-747` `view.h` include
   cleanup done; `ISS-575..589` closed).
 - **M6c2**: **Complete** (`fe57167`; `ISS-592..619`, `ISS-748` resolved).
-- **M6d2**: **Complete** (`5e32f28`; `--force`, `@fnsum` in `.sci`,
+- **M6d2**: **Complete** (`5e32f28`; `--force`, `@fnsum` in `.crafti`,
   two-unit/restrict build test).
 - **M6e**: **Complete** (`5e32f28`; full matrix verified).
 - **Tier-3 & Wave 1–3 fixes**: `ISS-708..710` (restrict, setjmp auto-volatile,

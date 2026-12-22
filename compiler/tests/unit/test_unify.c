@@ -22,7 +22,7 @@ typedef struct Fix {
 
 static void fix_open(Fix *f) {
     f->m = srcmap_new();
-    srcmap_add(f->m, "t.sc", "", 0);
+    srcmap_add(f->m, "t.craft", "", 0);
     f->a = arena_new();
     f->names = intern_new();
     f->tc = tyctx_new(f->a, f->names);

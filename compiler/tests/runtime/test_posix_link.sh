@@ -39,12 +39,12 @@ if [ ! -f "$ARCHIVE" ]; then
     exit 2
 fi
 
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/safec-posix-link.XXXXXX") || exit 2
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/craft-posix-link.XXXXXX") || exit 2
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 cat >"$TMP/main.c" <<'EOF'
 #include <stdint.h>
-#include "safec_os.h"
+#include "craft_os.h"
 
 int main(void)
 {

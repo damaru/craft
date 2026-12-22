@@ -3,7 +3,7 @@
    (spec/bindings.md §2.2-2.4, §2.6). */
 
 #include "rt.h"
-#include "safec_thread.h"
+#include "craft_thread.h"
 
 static int hook_calls;
 

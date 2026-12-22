@@ -28,7 +28,7 @@ struct Wide {                          /* a member of unmapped type: opaque */
     long double ld;
 };
 
-typedef long double ld_t;              /* long double has no SafeC type */
+typedef long double ld_t;              /* long double has no Craft type */
 
 struct VecBox {                        /* Q202: E402, not translated */
     float lanes __attribute__((vector_size(16)));

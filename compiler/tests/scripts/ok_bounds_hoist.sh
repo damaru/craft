@@ -9,10 +9,10 @@
 set -u
 . "$(dirname "$0")/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch bounds)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 fail=0
 
 bad() {
@@ -25,8 +25,8 @@ emit_only() { # emit_only DIR NAME [FLAGS...]
     _n=$2
     shift 2
     _rc=0
-    ( cd "$_d" && sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit-only \
-        --build-dir "$_d/build" "$@" "$_n.sc" ) >"$_d/out" 2>"$_d/err" || _rc=$?
+    ( cd "$_d" && sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit-only \
+        --build-dir "$_d/build" "$@" "$_n.craft" ) >"$_d/out" 2>"$_d/err" || _rc=$?
     if [ "$_rc" -ne 0 ]; then
         bad "$_n: build --emit-only exited $_rc: $(tr '\n' ' ' <"$_d/err")"
         return 1
@@ -34,12 +34,12 @@ emit_only() { # emit_only DIR NAME [FLAGS...]
     return 0
 }
 
-build_run() { # build_run DIR NAME: build NAME.sc to DIR/NAME, capture err/rc
+build_run() { # build_run DIR NAME: build NAME.craft to DIR/NAME, capture err/rc
     _d=$1
     _n=$2
     _rc=0
-    ( cd "$_d" && sc_cmd "$SC_TIMEOUT" "$SAFEC" build --build-dir "$_d/build" \
-        -o "$_d/$_n" "$_n.sc" ) >"$_d/build.out" 2>"$_d/build.err" || _rc=$?
+    ( cd "$_d" && sc_cmd "$SC_TIMEOUT" "$CRAFT" build --build-dir "$_d/build" \
+        -o "$_d/$_n" "$_n.craft" ) >"$_d/build.out" 2>"$_d/build.err" || _rc=$?
     [ "$_rc" -eq 0 ] || { bad "$_n: build exited $_rc"; return 1; }
     _rc=0
     "$_d/$_n" >"$_d/run.out" 2>"$_d/run.err" || _rc=$?
@@ -51,7 +51,7 @@ build_run() { # build_run DIR NAME: build NAME.sc to DIR/NAME, capture err/rc
 
 d=$TMP/proven
 mkdir "$d"
-cat >"$d/proven.sc" <<'SRC'
+cat >"$d/proven.craft" <<'SRC'
 pub fn total(s: []u32) -> u32 {
     var acc: u32 = 0;
     for i in 0..s.len {
@@ -75,7 +75,7 @@ fi
 
 d=$TMP/guarded
 mkdir "$d"
-cat >"$d/guarded.sc" <<'SRC'
+cat >"$d/guarded.craft" <<'SRC'
 pub fn rows(a: []u32, base: usize, n: usize) -> u32 {
     var acc: u32 = 0;
     var i: usize = 0;
@@ -111,7 +111,7 @@ fi
 
 d=$TMP/disabled
 mkdir "$d"
-cat >"$d/disabled.sc" <<'SRC'
+cat >"$d/disabled.craft" <<'SRC'
 pub fn rows(a: []u32, base: usize, n: usize) -> u32 {
     var acc: u32 = 0;
     var i: usize = 0;
@@ -134,7 +134,7 @@ fi
 
 d=$TMP/trap_count
 mkdir "$d"
-cat >"$d/trap_count.sc" <<'SRC'
+cat >"$d/trap_count.craft" <<'SRC'
 fn main() -> i32 {
     var a: [4]u32 = [1, 2, 3, 4];
     const s: []u32 = a[..];
@@ -153,13 +153,13 @@ if [ "$(cat "$d/run.rc")" != "134" ]; then
     bad "trap_count: exit $(cat "$d/run.rc"), want 134"
 else
     got=$(sed -n '1p' "$d/run.err")
-    want='trap_count.sc:7:13: trap: index 4 out of range for length 4'
+    want='trap_count.craft:7:13: trap: index 4 out of range for length 4'
     [ "$got" = "$want" ] || bad "trap_count: got '$got', want '$want'"
 fi
 
 d=$TMP/trap_base
 mkdir "$d"
-cat >"$d/trap_base.sc" <<'SRC'
+cat >"$d/trap_base.craft" <<'SRC'
 fn main() -> i32 {
     var a: [4]u32 = [1, 2, 3, 4];
     const s: []u32 = a[..];
@@ -179,13 +179,13 @@ if [ "$(cat "$d/run.rc")" != "134" ]; then
     bad "trap_base: exit $(cat "$d/run.rc"), want 134"
 else
     got=$(sed -n '1p' "$d/run.err")
-    want='trap_base.sc:8:13: trap: index 6 out of range for length 4'
+    want='trap_base.craft:8:13: trap: index 6 out of range for length 4'
     [ "$got" = "$want" ] || bad "trap_base: got '$got', want '$want'"
 fi
 
 d=$TMP/trap_extent
 mkdir "$d"
-cat >"$d/trap_extent.sc" <<'SRC'
+cat >"$d/trap_extent.craft" <<'SRC'
 fn main() -> i32 {
     var a: [4]u32 = [1, 2, 3, 4];
     const s: []u32 = a[..];
@@ -205,7 +205,7 @@ if [ "$(cat "$d/run.rc")" != "134" ]; then
     bad "trap_extent: exit $(cat "$d/run.rc"), want 134"
 else
     got=$(sed -n '1p' "$d/run.err")
-    want='trap_extent.sc:8:13: trap: index 4 out of range for length 4'
+    want='trap_extent.craft:8:13: trap: index 4 out of range for length 4'
     [ "$got" = "$want" ] || bad "trap_extent: got '$got', want '$want'"
 fi
 
@@ -213,7 +213,7 @@ fi
 
 d=$TMP/empty
 mkdir "$d"
-cat >"$d/empty.sc" <<'SRC'
+cat >"$d/empty.craft" <<'SRC'
 fn main() -> i32 {
     var a: [4]u32 = [1, 2, 3, 4];
     const s: []u32 = a[..];

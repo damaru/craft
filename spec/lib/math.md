@@ -6,7 +6,7 @@ Replaces: `<math.h>`, `<float.h>`, `<fenv.h>` (as unused: no environment access)
 
 ## Purpose and scope
 
-`std/math` gives SafeC programs the C99 mathematical functions with the language's own float rules: IEEE 754 binary32 and binary64, round to nearest ties to even, no floating-point environment, no exception flags, no traps, and no `errno`. A domain or range error is an ordinary IEEE result (NaN, an infinity, a zero or a subnormal), exactly as `spec/language.md` §4.1 already makes `1.0 / 0.0` an infinity.
+`std/math` gives Craft programs the C99 mathematical functions with the language's own float rules: IEEE 754 binary32 and binary64, round to nearest ties to even, no floating-point environment, no exception flags, no traps, and no `errno`. A domain or range error is an ordinary IEEE result (NaN, an infinity, a zero or a subnormal), exactly as `spec/language.md` §4.1 already makes `1.0 / 0.0` an infinity.
 
 The module also provides the generic ordered `min`, `max` and `clamp`, and float classification and bit access.
 
@@ -15,10 +15,10 @@ Not here: integer arithmetic with overflow control, `abs_diff`, `isqrt`, `gcd`, 
 ## Import
 
 ```
-use math = include(std/math.sc);
+use math = include(std/math.craft);
 ```
 
-Names are reached qualified: `math.sqrt(x)`, `math.PI`. `f32` versions carry the suffix `f` in the C tradition (`math.sqrtf`), because SafeC has no overloading and a primitive type takes methods only in the prelude (`spec/language.md` §6.7). The module never declares `trap`, `unreachable` or any prelude name.
+Names are reached qualified: `math.sqrt(x)`, `math.PI`. `f32` versions carry the suffix `f` in the C tradition (`math.sqrtf`), because Craft has no overloading and a primitive type takes methods only in the prelude (`spec/language.md` §6.7). The module never declares `trap`, `unreachable` or any prelude name.
 
 ## Types
 
@@ -115,7 +115,7 @@ pub fn frexp(x: f64) -> (f64, i32)
 ```
 
 - `fmod(x, y)`: the exact remainder of `x / y` truncated toward zero, with the sign of `x`; `fmod(±inf, y)`, `fmod(x, ±0)` and any NaN operand give NaN; `fmod(x, ±inf)` is `x`. Exact (no rounding error).
-- `fma(x, y, z)`: `x * y + z` with a single rounding (the one rounding of §4.1, not two). Required to be correctly rounded; an implementation whose C library `fma` is not (some soft-float targets) must use the libsafec portable one (C lowering).
+- `fma(x, y, z)`: `x * y + z` with a single rounding (the one rounding of §4.1, not two). Required to be correctly rounded; an implementation whose C library `fma` is not (some soft-float targets) must use the libcraft portable one (C lowering).
 - `ldexp(x, e)`: `x * 2^e` with one rounding (exact unless the result is subnormal or overflows to infinity).
 - `frexp(x)`: `(m, e)` with `x == m * 2^e` and `0.5 <= |m| < 1` for finite non-zero `x`; for zero, infinities and NaN, `(x, 0)` (the C99 exponent is unspecified there; this module fixes it to 0).
 
@@ -184,29 +184,29 @@ The order of evaluation is part of the specification (`spec/language.md` §4.1).
 
 - **Exact or correctly rounded** (same bits on every conforming target): the classification and bit functions, `abs`, `copysign`, `signum`, `fmin`, `fmax`, `fclamp`, all rounding functions, `fmod`, `fma`, `ldexp`, `frexp`, `modf`, `sqrt`, `to_radians`, `to_degrees` and the constants.
 - **Accuracy of the transcendental functions**: `cbrt`, `hypot`, `pow`, `exp*`, `log*`, and all trigonometric and hyperbolic functions return a value within a few units in the last place of the exact result. With the default **`core-math` math binding** (`--math-binding=core-math`, `spec/bindings.md` §5) the results are those of the bundled CORE-MATH C99 code, which are correctly rounded (in `f32` as well as `f64`) and identical on every target, so they are reproducible; with `--math-binding=system` they are the platform libm's, may differ between targets and library versions, and are outside the cross-target reproducibility of design rule 5. The binding is part of the configuration hash and the build report names it.
-- **Caveats.** (1) Reproducibility of the CORE-MATH results relies on the float policy of `spec/language.md` §4.1: `FP_CONTRACT OFF`, `FLT_EVAL_METHOD == 0` and the driver flags of `spec/modules-and-tooling.md` §5, which are already pinned; a build that cannot meet them is not reproducible and says so in the report. (2) Laws never depend on reproducibility: floats are excluded from `by test` and from proofs (`spec/rules.md`), so no law or proof mentions the value of a transcendental function. (3) The exact operations (`sqrt`, `fabs`/`abs`, `floor`, `ceil`, `trunc`, `fmin`/`fmax`, `copysign`, classification, `fma`, `round_even`) are the same under both bindings; only the transcendental group differs. (4) Math is never E214: the `core-math` binding is plain C99 inside libsafec and needs no target capability.
+- **Caveats.** (1) Reproducibility of the CORE-MATH results relies on the float policy of `spec/language.md` §4.1: `FP_CONTRACT OFF`, `FLT_EVAL_METHOD == 0` and the driver flags of `spec/modules-and-tooling.md` §5, which are already pinned; a build that cannot meet them is not reproducible and says so in the report. (2) Laws never depend on reproducibility: floats are excluded from `by test` and from proofs (`spec/rules.md`), so no law or proof mentions the value of a transcendental function. (3) The exact operations (`sqrt`, `fabs`/`abs`, `floor`, `ceil`, `trunc`, `fmin`/`fmax`, `copysign`, classification, `fma`, `round_even`) are the same under both bindings; only the transcendental group differs. (4) Math is never E214: the `core-math` binding is plain C99 inside libcraft and needs no target capability.
 - Evaluation is as `spec/language.md` §4.1: each call is one IEEE operation in its operand type, with `FP_CONTRACT` off and `FLT_EVAL_METHOD` 0; the `f32` functions compute in `f32`, not in `f64` followed by a rounding.
 
 ## Errors
 
-None: no `Result`, no error type, no `errno` (SafeC does not expose `errno` at all; `std/error` maps C `errno` only at foreign boundaries). Contract traps: `fclamp` and `clamp` when the bounds are reversed (or, for `fclamp`, a NaN). Diagnostics raised by misuse: E505 (a float, or any type without `Ord`, passed to `min`/`max`/`clamp`), E603 (a float constant used where compile-time evaluation is required), E513 (a function of this module used in a contract), E300 (an `f32` where `f64` is expected: there is no implicit conversion; write `x as f64` or the `f` twin).
+None: no `Result`, no error type, no `errno` (Craft does not expose `errno` at all; `std/error` maps C `errno` only at foreign boundaries). Contract traps: `fclamp` and `clamp` when the bounds are reversed (or, for `fclamp`, a NaN). Diagnostics raised by misuse: E505 (a float, or any type without `Ord`, passed to `min`/`max`/`clamp`), E603 (a float constant used where compile-time evaluation is required), E513 (a function of this module used in a contract), E300 (an `f32` where `f64` is expected: there is no implicit conversion; write `x as f64` or the `f` twin).
 
 ## Safety
 
-All functions are safe. Internally: `to_bits`/`from_bits` read an untagged `union` field in `unsafe` (every bit pattern of the integer is a valid float and the reverse, `spec/language.md` §14.2 invariant-values row); calls to libm are `unsafe` foreign calls on pure functions. The module relies on SafeC code never changing the floating-point environment (§4.1): a foreign function that left a non-default rounding mode would make results undefined (unsafe code's obligation). No `unsafe satisfy`.
+All functions are safe. Internally: `to_bits`/`from_bits` read an untagged `union` field in `unsafe` (every bit pattern of the integer is a valid float and the reverse, `spec/language.md` §14.2 invariant-values row); calls to libm are `unsafe` foreign calls on pure functions. The module relies on Craft code never changing the floating-point environment (§4.1): a foreign function that left a non-default rounding mode would make results undefined (unsafe code's obligation). No `unsafe satisfy`.
 
 ## C lowering and platform
 
-- Exact operations: portable C99 in libsafec (`sc_math_*`) built from integer bit manipulation and `<float.h>`-free algorithms where C99 does not guarantee the property (`fma` and `round_even` are not taken from a library that may implement them inexactly; `floor`/`ceil`/`trunc` have exact C library implementations that may be used when the build asserts it).
-- Transcendental functions and `cbrt`, `hypot`, `pow`: lowered to calls of the `sc_math_*` functions (`sc_math_sin`, `sc_math_sinf`,...) of the **math binding** selected by `--math-binding=core-math|system` (default `core-math`; `spec/bindings.md` §5). `core-math` is libsafec's bundled, plain C99 CORE-MATH code (one function per object file, so only the used ones are linked); under `system` each `sc_math_*` is a thin forwarder to the platform's `<math.h>` function of the same name (`sin`, `sinf`,...), so the generated code is the same under both. The compiler builds with `errno` ignored; whether the C library also sets `errno` is not observable from SafeC. `math_errhandling` and `FENV_ACCESS` are not used.
+- Exact operations: portable C99 in libcraft (`sc_math_*`) built from integer bit manipulation and `<float.h>`-free algorithms where C99 does not guarantee the property (`fma` and `round_even` are not taken from a library that may implement them inexactly; `floor`/`ceil`/`trunc` have exact C library implementations that may be used when the build asserts it).
+- Transcendental functions and `cbrt`, `hypot`, `pow`: lowered to calls of the `sc_math_*` functions (`sc_math_sin`, `sc_math_sinf`,...) of the **math binding** selected by `--math-binding=core-math|system` (default `core-math`; `spec/bindings.md` §5). `core-math` is libcraft's bundled, plain C99 CORE-MATH code (one function per object file, so only the used ones are linked); under `system` each `sc_math_*` is a thin forwarder to the platform's `<math.h>` function of the same name (`sin`, `sinf`,...), so the generated code is the same under both. The compiler builds with `errno` ignored; whether the C library also sets `errno` is not observable from Craft. `math_errhandling` and `FENV_ACCESS` are not used.
 - Freestanding targets: with the default `core-math` binding every function works and needs no libm. With `--math-binding=system` on a toolchain without a libm, each transcendental function reports a link error (E406, an undefined `sin`).
 - Constants lower to C `double`/`float` constants written as exact hexadecimal float literals (C99 `0x1.921fb54442d18p+1`), so the C compiler's decimal parsing cannot change them.
 
 ## Examples
 
 ```
-use math = include(std/math.sc);
-use num  = include(std/num.sc);
+use math = include(std/math.craft);
+use num  = include(std/num.craft);
 
 fn hypot_unit(x: f64) -> f64 {
     const angle = math.to_radians(x);

@@ -1,5 +1,5 @@
 #!/bin/sh
-# check.sh — structural checks for the SafeC specification.
+# check.sh — structural checks for the Craft specification.
 #
 #   sh spec/check.sh
 #
@@ -17,7 +17,7 @@ fail=0
 
 files=$(find "$ROOT" -maxdepth 1 -name '*.md' -type f | sort; find "$ROOT/lib" -maxdepth 1 -name '*.md' -type f | sort)
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/safec-spec-check.XXXXXX") || exit 2
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/craft-spec-check.XXXXXX") || exit 2
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
 # 1. Relative Markdown links.

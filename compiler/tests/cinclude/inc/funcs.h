@@ -9,7 +9,7 @@
 #ifndef SC_CINC_FUNCS_H
 #define SC_CINC_FUNCS_H
 
-typedef unsigned long size_t;          /* a SafeC primitive of its own: usize */
+typedef unsigned long size_t;          /* a Craft primitive of its own: usize */
 typedef long my_ptrdiff;               /* a plain typedef */
 typedef const int cint_t;              /* a qualified typedef */
 

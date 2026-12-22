@@ -6,7 +6,7 @@
 #include "base/srcmap.h"
 #include "sema/sema.h"
 
-/* prelude/c99.sc carries the header of every declaration as a trailing
+/* prelude/c99.craft carries the header of every declaration as a trailing
    `// header: <file>` comment (see the plan's requirement 5b/5d).  The
    whitelist is that comment set, so adding a declaration or a macro-only
    header to the table is enough to admit the header; emit_cinclude holds no
@@ -98,7 +98,7 @@ static void parse(Sema *s, const HirUnit *u, CincHeaderSet *set) {
 
 static Module *c99_module(Sema *s) {
     for (uint32_t i = 0; i < s->nmods; i++)
-        if (s->mods[i]->rel && strcmp(s->mods[i]->rel, "c99.sc") == 0 &&
+        if (s->mods[i]->rel && strcmp(s->mods[i]->rel, "c99.craft") == 0 &&
             s->mods[i]->provided)
             return s->mods[i];
     return NULL;

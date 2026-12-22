@@ -2,17 +2,17 @@
 
 Status: **Adopted and implemented** in `std/meta`, `compiler/src/ct/` and `std/io` (see `spec/lib/meta.md` §5.9).
 Amends/relates: `spec/language.md` §5.6–§5.11 (compile-time functions, `quote`, splices, hygiene), `spec/lib/meta.md`, Q152, Q167, Q168.  
-Motivation: `compiler/std/io.sc` (`println` / `print_args`), loop-based variadic & reflection code generation without recursive macro helpers or hygiene-erasing `meta.parse`.
+Motivation: `compiler/std/io.craft` (`println` / `print_args`), loop-based variadic & reflection code generation without recursive macro helpers or hygiene-erasing `meta.parse`.
 
 ---
 
 ## 1. Problem
 
-SafeC's compile-time metaprogramming supports `quote { ... }`, `$` splices, variadic rest parameters (`xs: ...expr`), `for` loops, and `std/meta` reflection (`fields_of`, `variants_of`, `params_of`). However, generating a variable-length sequence of syntax fragments in a loop is currently awkward or unsound:
+Craft's compile-time metaprogramming supports `quote { ... }`, `$` splices, variadic rest parameters (`xs: ...expr`), `for` loops, and `std/meta` reflection (`fields_of`, `variants_of`, `params_of`). However, generating a variable-length sequence of syntax fragments in a loop is currently awkward or unsound:
 
 1. **`meta.concat` + `meta.parse` erases hygiene and caller provenance.**  
    Per `spec/language.md` §5.11 and `spec/lib/meta.md`, `meta.parse(text, cat)` lexes and parses raw text with a fresh hygiene origin where free names resolve at the **macro's definition site**, not the caller's scope. Re-emitting a caller expression via `meta.text_of(arg)` fails:
-   ```safec
+   ```craft
    comptime fn p1(arg: expr) -> stmt {
        const txt: str(static) = meta.text_of(arg);
        return meta.parse(meta.concat("show(", txt, ");"), meta.Cat.Stmt);
@@ -25,7 +25,7 @@ SafeC's compile-time metaprogramming supports `quote { ... }`, `$` splices, vari
    String construction also strips caller safety context (`unsafe` provenance) and source spans.
 
 2. **Recursive macro helpers are required for variadic emission.**  
-   To preserve caller hygiene, `std/io.sc` currently splits `println(xs: ...expr)` into a recursive helper `print_args(pn: token, first: expr, rest: ...expr) -> stmt` that peels off one argument per expansion step. This works, but:
+   To preserve caller hygiene, `std/io.craft` currently splits `println(xs: ...expr)` into a recursive helper `print_args(pn: token, first: expr, rest: ...expr) -> stmt` that peels off one argument per expansion step. This works, but:
    - Requires a separate helper function per expansion shape (or extra boilerplate flags).
    - Cannot easily express filtering (`if`), multi-accumulator generation (e.g., building both declarations and match arms in one pass over `meta.fields_of(T)`), or non-rest loops.
    - Consumes expansion depth proportional to argument count.
@@ -37,11 +37,11 @@ Meanwhile, the compiler's sequence splicer (`compiler/src/ct/splice_seq.c`) **al
 
 ---
 
-## 2. Proposed API (`std/meta.sc`)
+## 2. Proposed API (`std/meta.craft`)
 
 Add a compile-time-only opaque type `Tokens` and a `block` helper to `std/meta`:
 
-```safec
+```craft
 // Compile-time-only growable sequence of hygiene-preserving syntax fragments.
 pub struct Tokens;
 
@@ -75,7 +75,7 @@ pub comptime fn block(body: token) -> stmt;
 
 ### 3.1 Eager Splice Capture Inside Loops
 When a `quote { ... }` expression is evaluated inside a loop body:
-```safec
+```craft
 var calls = meta.Tokens.new();
 for x in xs {
     calls.push(quote { $pn.arg(&($x)); });
@@ -106,8 +106,8 @@ When `$calls` is spliced into an outer `quote`:
 
 ## 4. Examples
 
-### 4.1 `std/io.sc` `println` / `eprintln` / `print` (No Recursion, No Double Braces)
-```safec
+### 4.1 `std/io.craft` `println` / `eprintln` / `print` (No Recursion, No Double Braces)
+```craft
 comptime fn emit_print(is_err: bool, newline: bool, xs: ...expr) -> block {
     const pn: token = quote { io_p };
     var calls = meta.Tokens.new();
@@ -131,7 +131,7 @@ pub comptime fn println(xs: ...expr) -> stmt {
 - Preserves caller hygiene for arbitrary expressions (`println("x =", x + 1)`).
 
 ### 4.2 Reflection-Driven Code Generation (`meta.fields_of`)
-```safec
+```craft
 comptime fn derive_debug_fields(T: type, self_tok: ident, f_tok: ident) -> block {
     var stmts = meta.Tokens.new();
     for fld in meta.fields_of(T) {
@@ -153,7 +153,7 @@ comptime fn derive_debug_fields(T: type, self_tok: ident, f_tok: ident) -> block
 
 ## 5. Compiler Implementation Sketch
 
-1. **`compiler/std/meta.sc`**: Declare `pub struct Tokens;` (marked `CT_ONLY` in `sema/prelude.c`) and the 6 intrinsic methods (`Tokens.new`, `push`, `extend`, `len`, `is_empty`, `as_slice`).
+1. **`compiler/std/meta.craft`**: Declare `pub struct Tokens;` (marked `CT_ONLY` in `sema/prelude.c`) and the 6 intrinsic methods (`Tokens.new`, `push`, `extend`, `len`, `is_empty`, `as_slice`).
 2. **`compiler/src/ct/value.h`**: Add `CV_TOKBUF` (or mutable arena-backed `CtTokBuf { const CtVal **v; size_t n, cap; }`) to `CtKind` / `CtVal`.
 3. **`compiler/src/ct/meta_tok.c`**: Register `std/meta` intrinsics for `Tokens.{new, push, extend, len, is_empty, as_slice}`, charging fuel and `--ct-nodes` on `push`/`extend`.
 4. **`compiler/src/ct/interp_expr.c`**: Ensure `quote { ... }` inside a loop eagerly binds `$` splices from the active `CtEnv` into the resulting `CV_TOKEN` (including stamped `Node *`).
@@ -172,4 +172,4 @@ comptime fn derive_debug_fields(T: type, self_tok: ident, f_tok: ident) -> block
    - *Pros:* Compact for simple 1-to-1 mappings.  
    - *Cons:* Requires new parser/AST/quote-template grammar; awkward for conditional filtering, nested loops, or accumulating multiple token streams in a single pass. Can still be added later as sugar over `meta.Tokens`.
 3. **Extending `meta.parse` with a caller-scope mode**  
-   - *Rejected:* Breaks SafeC's hygiene guarantee (Q152) by allowing arbitrary text strings to capture caller locals and bypass `unsafe` provenance.
+   - *Rejected:* Breaks Craft's hygiene guarantee (Q152) by allowing arbitrary text strings to capture caller locals and bypass `unsafe` provenance.

@@ -17,10 +17,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_for_range)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_for_range: %s\n' "$1"; }
@@ -29,7 +29,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/range.sc" <<'EOF'
+cat >"$TMP/range.craft" <<'EOF'
 use io = cinclude("stdio.h");
 
 var calls: i32 = 0;
@@ -88,8 +88,8 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/range.sc" -o "$TMP/range" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/range.craft" -o "$TMP/range" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "range loops build"
 else

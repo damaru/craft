@@ -56,7 +56,7 @@ const char *const_float_lit(Cw *w, double v, bool is_f32) {
 
     if (!w)
         return "0.0";
-    cw_include(w, "safec_base.h", true);
+    cw_include(w, "craft_base.h", true);
     if (isnan(v)) {
         return is_f32 ? "SC_NAN_F32" : "SC_NAN_F64";
     }

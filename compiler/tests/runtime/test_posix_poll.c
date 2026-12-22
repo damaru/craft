@@ -4,9 +4,9 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "rt.h"
-#include "safec_os.h"
-#include "safec_poll.h"
-#include "safec_thread.h"
+#include "craft_os.h"
+#include "craft_poll.h"
+#include "craft_thread.h"
 #include "single.h"
 
 #include <pthread.h>

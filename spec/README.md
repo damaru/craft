@@ -1,6 +1,6 @@
-# SafeC Specification
+# Craft Specification
 
-This directory is the normative specification of SafeC, current as of 2026-12-21. It is a decided snapshot: it contains no historical appendices, no decision log, and no open items. History is in git.
+This directory is the normative specification of Craft, current as of 2026-12-21. It is a decided snapshot: it contains no historical appendices, no decision log, and no open items. History is in git.
 
 ## Normative map
 
@@ -17,8 +17,8 @@ This directory is the normative specification of SafeC, current as of 2026-12-21
 | [memory.md](memory.md) | Arenas, reference counting, containers, interior mutability, layout and UTF-8. |
 | [concurrency.md](concurrency.md) | Structured concurrency, `Send`/`Sync`, cancellation, synchronisation primitives and `select`. |
 | [dyn.md](dyn.md) | The `Dyn` type, dynamic files and the C host API. |
-| [modules-and-tooling.md](modules-and-tooling.md) | File-based modules, `libsafec` overview, diagnostics, `--json`, `#line` and building/linking. |
-| [bindings.md](bindings.md) | C contracts of the libsafec bindings: thread, OS, GC, math and platform hooks. |
+| [modules-and-tooling.md](modules-and-tooling.md) | File-based modules, `libcraft` overview, diagnostics, `--json`, `#line` and building/linking. |
+| [bindings.md](bindings.md) | C contracts of the libcraft bindings: thread, OS, GC, math and platform hooks. |
 | [requirements.md](requirements.md) | Design rules, requirements, functional requirements and acceptance criteria. |
 | [stdlib.md](stdlib.md) | Standard library catalogue: tiers, modules and exclusions. |
 | [lib/README.md](lib/README.md) | Conventions for the per-module standard library specifications in `lib/`. |

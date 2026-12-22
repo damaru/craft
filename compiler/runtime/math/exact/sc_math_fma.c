@@ -1,4 +1,4 @@
-#include "safec_math.h"
+#include "craft_math.h"
 #include "exact_priv.h"
 
 /* Exact IEEE 754 binary64 fused multiply-add (x * y + z), portable C99.

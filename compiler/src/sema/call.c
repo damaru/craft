@@ -173,7 +173,7 @@ static void check_arg(Tc *tc, HirExpr *arg, const Type *want, bool foreign) {
     /* A `str` passed to a foreign `ptr (const) c_char` parameter is the
        argument half of n24's boundary: the lowering emits sc_cstr there, so
        the checker only has to admit the pair.  It is deliberately restricted
-       to a foreign declaration (no ordinary SafeC parameter takes it). */
+       to a foreign declaration (no ordinary Craft parameter takes it). */
     if (foreign && is_c_char_ptr(want)) {
         if (!arg->ty)
             (void)check_expr(tc, arg, NULL);
@@ -369,7 +369,7 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
 
     /* M4d D05: a qualified requirement operation call `R.op(args)` whose
        receiver is not an abstract parameter (`Hash.hash(SipHash13, &k, ^h)`,
-       spec/examples/map.sc).  M4 resolves the requirement through the
+       spec/examples/map.craft).  M4 resolves the requirement through the
        satisfaction table; NULL falls through to M3's ordinary rules. */
     if (e->a->kind == HX_MEMBER && e->a->a && e->a->a->def &&
         e->a->a->def->kind == DK_REQ && tc->gen && tc->gen->req_op) {

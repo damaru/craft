@@ -15,10 +15,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_compound_assign)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_compound_assign: %s\n' "$1"; }
@@ -30,7 +30,7 @@ bad() {
 # The wrapped values are the ones the language defines (integer arithmetic
 # wraps modulo 2^n, §4.1); the C must not be left with a signed overflow to
 # reach them, which is what the helper call in the emitted C proves.
-cat >"$TMP/wrap.sc" <<'EOF'
+cat >"$TMP/wrap.craft" <<'EOF'
 use io = cinclude("stdio.h");
 
 fn main() -> i32 {
@@ -54,8 +54,8 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/wrap.sc" -o "$TMP/wrap" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/wrap.craft" -o "$TMP/wrap" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "compound assignments build"
 else
@@ -96,7 +96,7 @@ fi
 
 # The two operators that are undefined at a boundary in C must trap, exactly
 # as their binary spellings do: MIN / -1 and a shift count >= the width.
-cat >"$TMP/div.sc" <<'EOF'
+cat >"$TMP/div.craft" <<'EOF'
 fn main() -> i32 {
     var x: i32 = -2147483648;
     var y: i32 = -1;
@@ -104,7 +104,7 @@ fn main() -> i32 {
     return x;
 }
 EOF
-cat >"$TMP/shift.sc" <<'EOF'
+cat >"$TMP/shift.craft" <<'EOF'
 fn main() -> i32 {
     var x: i32 = 1;
     var n: i32 = 40;
@@ -115,15 +115,15 @@ EOF
 
 for t in div shift; do
     rc=0
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build-$t" \
-        "$TMP/$t.sc" -o "$TMP/$t" >"$TMP/$t.out" 2>"$TMP/$t.err" || rc=$?
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/build-$t" \
+        "$TMP/$t.craft" -o "$TMP/$t" >"$TMP/$t.out" 2>"$TMP/$t.err" || rc=$?
     if [ "$rc" -ne 0 ]; then
-        bad "$t.sc did not build: $(tr '\n' ' ' <"$TMP/$t.err")"
+        bad "$t.craft did not build: $(tr '\n' ' ' <"$TMP/$t.err")"
         continue
     fi
     rc=0
     sc_cmd 30 "$TMP/$t" >"$TMP/$t.run.out" 2>"$TMP/$t.run.err" || rc=$?
-    if [ "$rc" -ne 0 ] && grep -q 'safec trap' "$TMP/$t.run.err"; then
+    if [ "$rc" -ne 0 ] && grep -q 'craft trap' "$TMP/$t.run.err"; then
         pass "$t trap fires"
     else
         bad "$t exit $rc, stderr '$(tr '\n' ' ' <"$TMP/$t.run.err")', wanted a trap"

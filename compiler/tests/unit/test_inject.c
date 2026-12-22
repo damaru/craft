@@ -50,7 +50,7 @@ int main(void) {
     CHECK(!inject_parse("lint:nope:0:x", &in, err, sizeof err));
 
     m = srcmap_new();
-    f = srcmap_add(m, "a.sc", "ab\ncd\n", 6);
+    f = srcmap_add(m, "a.craft", "ab\ncd\n", 6);
     d = diags_new(m);
     CHECK(inject_parse("error:E105:3:boom", &in, err, sizeof err));
     inject_apply(d, f, &in);
@@ -58,7 +58,7 @@ int main(void) {
     mem = open_memstream(&buf, &len);
     diags_print(d, mem, false);
     fclose(mem);
-    CHECK_EQ_STR(buf, "a.sc:2:1: error: E105: boom\n");
+    CHECK_EQ_STR(buf, "a.craft:2:1: error: E105: boom\n");
     free(buf);
     inject_free(&in);
 

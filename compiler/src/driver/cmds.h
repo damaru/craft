@@ -8,7 +8,7 @@ typedef struct { const char *name; CmdFn run; const char *help; } Cmd;
 
 const Cmd *cmd_find(const char *name);              /* NULL if unknown */
 const Cmd *cmd_next(const Cmd *prev);               /* iteration; NULL at the end */
-int cmd_unimplemented(Session *s);                  /* "safec: error: NAME: not implemented", exit 2 */
+int cmd_unimplemented(Session *s);                  /* "craft: error: NAME: not implemented", exit 2 */
 int cmd_pipeline(Session *s);                       /* load files, run the Stage table, print; = pipeline_run */
 /* The target configuration a command hands to `SemaOpts.tcfg`, built here and
    nowhere else: `tcfg_text` is hashed into every interface (SW_CFG), so a

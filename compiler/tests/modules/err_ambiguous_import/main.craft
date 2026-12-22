@@ -1,0 +1,8 @@
+// expect: E203 line 7
+// q: Q2
+include("a.craft");
+include("b.craft");
+
+fn main() -> i32 {
+    return dup();
+}

@@ -13,8 +13,8 @@ Not here: standard streams, whole-file helpers and buffering (`std/io`, Tier 2: 
 ## Import
 
 ```
-use rw = include(std/rw.sc);        // rw.Reader, rw.Writer, rw.IoErr, ...
-include(std/rw.sc);                  // Reader, Writer, IoErr, SliceReader, SliceWriter, ...
+use rw = include(std/rw.craft);        // rw.Reader, rw.Writer, rw.IoErr, ...
+include(std/rw.craft);                  // Reader, Writer, IoErr, SliceReader, SliceWriter, ...
 ```
 
 After import: the types and requirements of §Types and §Requirements, the functions of §Functions and methods, and the satisfactions below. `std/io` does not re-export these names; a unit that uses `IoErr` and `Reader`/`Writer` with `std/io` includes both.
@@ -96,7 +96,7 @@ pub fn IoErr.from_status(status: c_int, raw: c_int) -> IoErr;
 - `copy_all` reads with an internal stack buffer (no allocation) and writes until end of stream; returns the byte count.
 - These helpers are as cancellable as the `Reader`/`Writer` they call: they propagate `Err(Cancelled)` from it. `read_to_end` (which grows a `Vec(u8)`) and the buffered adapters are in `std/io`.
 - `IoErr.from_errno` is the `std/error` errno mapping applied to I/O kinds (`ENOENT` to `NotFound`, `ENOTEMPTY` to `DirectoryNotEmpty`, `ETIMEDOUT` to `TimedOut`, `ENOMEM` to `OutOfMemory`, `EADDRINUSE` to `AddrInUse`, `ECONNREFUSED` to `ConnectionRefused`, `ECONNRESET` to `ConnectionReset`, and so on); C99 defines only `EDOM`, `ERANGE`, `EILSEQ`, so every other value is platform-defined and unknown values map to `Other`. `os` is `e` as an `i32`.
-- `IoErr.from_status(status, raw)` is the pure-data mapping of the OS binding's portable status codes (`spec/bindings.md` §3.2, which keeps the C names and the numbering and refers here for the SafeC side) to kinds, with `os = raw`: `SC_E_NOTFOUND` to `NotFound`, `SC_E_PERMISSION` to `PermissionDenied`, `SC_E_EXISTS` to `AlreadyExists`, `SC_E_NOTDIR` to `NotDirectory`, `SC_E_ISDIR` to `IsDirectory`, `SC_E_NOTEMPTY` to `DirectoryNotEmpty`, `SC_E_INVAL` to `InvalidInput`, `SC_E_INTR` to `Interrupted`, `SC_E_AGAIN` to `WouldBlock`, `SC_E_TIMEDOUT` to `TimedOut`, `SC_E_PIPE` to `BrokenPipe`, `SC_E_CONNREFUSED` to `ConnectionRefused`, `SC_E_CONNRESET` to `ConnectionReset`, `SC_E_ADDRINUSE` to `AddrInUse`, `SC_E_ADDRNOTAVAIL` to `AddrNotAvailable`, `SC_E_UNSUPPORTED` to `Unsupported`, `SC_E_NOMEM` to `OutOfMemory`, `SC_E_CANCELLED` to `Cancelled`, `SC_E_OTHER` and any unknown value to `Other`. `status` is the absolute value of the (negative) status the binding returned. The function lowers to a C `switch` over the `SC_E_*` macros of `safec_os.h`, which are constants only: it calls no libsafec function, so using it is not binding-backed and links nothing (the capability rule of `spec/bindings.md` §1.4). The hosted modules call it; no module maps an unclassified error to `Other` for want of a kind.
+- `IoErr.from_status(status, raw)` is the pure-data mapping of the OS binding's portable status codes (`spec/bindings.md` §3.2, which keeps the C names and the numbering and refers here for the Craft side) to kinds, with `os = raw`: `SC_E_NOTFOUND` to `NotFound`, `SC_E_PERMISSION` to `PermissionDenied`, `SC_E_EXISTS` to `AlreadyExists`, `SC_E_NOTDIR` to `NotDirectory`, `SC_E_ISDIR` to `IsDirectory`, `SC_E_NOTEMPTY` to `DirectoryNotEmpty`, `SC_E_INVAL` to `InvalidInput`, `SC_E_INTR` to `Interrupted`, `SC_E_AGAIN` to `WouldBlock`, `SC_E_TIMEDOUT` to `TimedOut`, `SC_E_PIPE` to `BrokenPipe`, `SC_E_CONNREFUSED` to `ConnectionRefused`, `SC_E_CONNRESET` to `ConnectionReset`, `SC_E_ADDRINUSE` to `AddrInUse`, `SC_E_ADDRNOTAVAIL` to `AddrNotAvailable`, `SC_E_UNSUPPORTED` to `Unsupported`, `SC_E_NOMEM` to `OutOfMemory`, `SC_E_CANCELLED` to `Cancelled`, `SC_E_OTHER` and any unknown value to `Other`. `status` is the absolute value of the (negative) status the binding returned. The function lowers to a C `switch` over the `SC_E_*` macros of `craft_os.h`, which are constants only: it calls no libcraft function, so using it is not binding-backed and links nothing (the capability rule of `spec/bindings.md` §1.4). The hosted modules call it; no module maps an unclassified error to `Other` for want of a kind.
 
 **Library policy (append-only).** Kinds may be added, at the end; they are never renamed, removed or renumbered, because numbering is part of the contract (`E.from_int`/`as`, `language.md` §4.3b). The same policy holds for every library kind enum marked `pragma(non_exhaustive)` (`FmtErr`, `Utf8ErrKind`, `log.Level`) and is stated in `lib/README.md` Conventions. The listing of `IoErrKind` above is the numbering (`NotFound` is 0), and `Other` is a name, not a sentinel, so a later kind is declared after it.
 
@@ -118,7 +118,7 @@ The module has a small `unsafe` surface, internal only: copying between slices w
 ## Examples
 
 ```
-include(std/rw.sc);
+include(std/rw.craft);
 
 fn copy_into(src: []u8, dst: slice_mut(_, u8)) -> Result(usize, IoErr) {
     var r = SliceReader.new(src);

@@ -1,4 +1,4 @@
-# Rules, Laws, and Proofs in SafeC
+# Rules, Laws, and Proofs in Craft
 
 This document specifies rules, laws, contracts, satisfactions, proofs, the checker, dispatch and coherence. Parts A, B, C (including C.3a), D, G, H and I are normative, with the same standing as `spec/borrow-checker.md`: `spec/language.md` §9.9 lists the forms and defers to this document for their rules. Where this document and `spec/language.md` disagree, the more specific rule here governs laws, contracts, satisfactions, proofs and the checker, and `spec/language.md` governs everything else; a disagreement is a defect to fix in both.
 
@@ -8,9 +8,9 @@ Related: `spec/language.md` (§3, §4.2, §4.3b, §4.8, §6.7, §7.1, §8.4, §9
 
 ## A. Scope and principles
 
-Rules, laws and proofs are written in SafeC. There is no separate proof language and no external prover (Z3, Viper, CBMC, Lean). Proofs go through SafeC's parser, type checker and interpreter.
+Rules, laws and proofs are written in Craft. There is no separate proof language and no external prover (Z3, Viper, CBMC, Lean). Proofs go through Craft's parser, type checker and interpreter.
 
-- D1. Rules, laws and proofs are written in SafeC.
+- D1. Rules, laws and proofs are written in Craft.
 - D2. A compile-time function is defined `comptime fn name(...)` and called `name(...)` (§3.1, §3.5).
 - D3. A constraint is not limited to types; it may state a semantic property such as ordering, purity or idempotence (§9.8, FR-22.3).
 - D4. A semantic constraint is proved by the checker or assumed by the programmer, and the source says which (§9.8, FR-22.7, design rule 2).
@@ -24,7 +24,7 @@ The scope of the minimum is indexing (`directory["John"]`), generic bounds (`whe
 
 ## B. Language of rules
 
-Five forms. All are SafeC items or clauses. None of them is lowered to C, except the run-time check of a `requires` clause (B.4).
+Five forms. All are Craft items or clauses. None of them is lowered to C, except the run-time check of a `requires` clause (B.4).
 
 | Form | States | Written |
 |---|---|---|
@@ -87,7 +87,7 @@ Domains for `by test`: `all()` (every value of the parameter types, in ascending
 
 A theorem with `by proof` and no def is **open**. An open theorem (or the deprecated `law` spelling) fails the gate, as in Bend; the report says `open`.
 
-**Unit placement.** A `law` and its proof def are items of one unit (one file, language §2.1). Every function the law's proposition unfolds must be declared in that unit, or be a `pub` function of an imported unit whose checked body that unit's interface exports (every `pub` function that passes C.5 is exported). Unfolding any other function of another unit is an error naming both units. The interface records the hash of each exported body, so a law's status names the exact bodies it relied on, and a change to an imported body invalidates the law's recorded status. `prelude/laws.sc` (B.9) is checked when the prelude unit is built. (Satisfactions follow the placement rule of H.3: the requirement's unit or the unit of the first argument's head type.)
+**Unit placement.** A `law` and its proof def are items of one unit (one file, language §2.1). Every function the law's proposition unfolds must be declared in that unit, or be a `pub` function of an imported unit whose checked body that unit's interface exports (every `pub` function that passes C.5 is exported). Unfolding any other function of another unit is an error naming both units. The interface records the hash of each exported body, so a law's status names the exact bodies it relied on, and a change to an imported body invalidates the law's recorded status. `prelude/laws.craft` (B.9) is checked when the prelude unit is built. (Satisfactions follow the placement rule of H.3: the requirement's unit or the unit of the first argument's head type.)
 
 **Hypothesis parameters** (language §9.9). A theorem and its proof def may list, after their value parameters, parameters whose type is a proposition: `theorem name(x: T, h: P) -> Q`. Multiple hypothesis parameters desugar right-associatively: `theorem name(x: T, h1: P1, h2: P2) -> Q` states the same proposition as `theorem name(x: T) -> (P1) -> ((P2) -> Q)`, and the proof def may use either signature. Rules:
 - A hypothesis type may mention only the value parameters listed before it (not earlier hypothesis parameters).
@@ -184,7 +184,7 @@ The built-in compile-time types for checkers (`G.4.4`, read-only compile-time va
 - **`diag`**: `{ span: Span, message: str }`.
 
 The checker returns one of three things:
-1. `Proof(tok)` (a proof body token): the core checks it against the obligation's elaborated proposition (part C) and emits the verified core proof term for `safec --judge`. The law gets the status of a `by proof` law (C.6). A checker that returns proofs (a tactic or decision procedure) is **untrusted**, because its output is checked by the kernel and `judge` with zero TCB growth;
+1. `Proof(tok)` (a proof body token): the core checks it against the obligation's elaborated proposition (part C) and emits the verified core proof term for `craft --judge`. The law gets the status of a `by proof` law (C.6). A checker that returns proofs (a tactic or decision procedure) is **untrusted**, because its output is checked by the kernel and `judge` with zero TCB growth;
 2. `Pass` or `Fail(diags)`: on `Pass` the law is `checked by name`, and that checker is listed as trusted for it; on `Fail` the diagnostics are reported and the law fails;
 3. a compile-time error: the law fails.
 
@@ -246,8 +246,8 @@ law sort_sorted(xs: [N]i32) -> holds(is_sorted(sort(xs)[0..N])) by test(sample(1
 Report (text form):
 
 ```
-sort.ensures       tested over sample(10000) of [8]i32   sort.sc:9
-sort_sorted        tested over sample(10000) of [8]i32   sort.sc:10
+sort.ensures       tested over sample(10000) of [8]i32   sort.craft:9
+sort_sorted        tested over sample(10000) of [8]i32   sort.craft:10
 ```
 
 - `is_sorted` is written recursively so that a proof can use induction.
@@ -258,12 +258,12 @@ sort_sorted        tested over sample(10000) of [8]i32   sort.sc:10
 ### B.9 The prelude: the trusted list of assumptions
 
 **Prelude assumptions.**
-- The prelude's laws and the `theorem` lines of its satisfactions are one fixed list in one file, `prelude/laws.sc` (the file name is unchanged; its law lines are written `theorem`). No other file of the prelude, and no compiler table, may state a law. A user program cannot add to the list; it states its own assumptions with `by assume` in its own files.
+- The prelude's laws and the `theorem` lines of its satisfactions are one fixed list in one file, `prelude/laws.craft` (the file name is unchanged; its law lines are written `theorem`). No other file of the prelude, and no compiler table, may state a law. A user program cannot add to the list; it states its own assumptions with `by assume` in its own files.
 - Each entry carries its reason: `theorem add_zero_u32(x: u32) -> eq(u32, x + 0, x) by assume("§4.1: wrap-around addition of 0");`. A reason cites the spec section that makes the law true.
 - An entry whose domain is at most 2^20 values (one 8-bit or 16-bit parameter, or two 8-bit ones) uses `by test(all())` instead of `by assume`. A law still has one mode: the 8-bit and 16-bit versions are separate entries from the 32-bit and 64-bit ones.
-- The prelude is real, parsed SafeC (`prelude/ints.sc`, `prelude/laws.sc`, `prelude/c99.sc`), a set of compiler-provided units (language §3.1). Its bodiless builtins (`include`, `error`, `eval`, `box`, `drop`, `swap`,...) are intrinsic declarations (`fn name(...) -> R;`), legal only in these units (E116 elsewhere); the compiler binds each by unit and name, and the declared signature is normative.
+- The prelude is real, parsed Craft (`prelude/ints.craft`, `prelude/laws.craft`, `prelude/c99.craft`), a set of compiler-provided units (language §3.1). Its bodiless builtins (`include`, `error`, `eval`, `box`, `drop`, `swap`,...) are intrinsic declarations (`fn name(...) -> R;`), legal only in these units (E116 elsewhere); the compiler binds each by unit and name, and the declared signature is normative.
 - The tool reports the total (`prelude: 41 entries, 29 assumed, 12 tested over all()`), the SHA-256 of the file, and, for each law, the entries it uses (C.6). The core file (D.3) records the same hash, so `judge` checks against the same list.
-- Adding, removing or changing an entry is a change to the trusted base. It needs review, and the change log of `prelude/laws.sc` records who reviewed it.
+- Adding, removing or changing an entry is a change to the trusted base. It needs review, and the change log of `prelude/laws.craft` records who reviewed it.
 
 **What the core proves without the prelude.** An integer identity needs no entry when both sides reduce to the same term under the normaliser of C.3, which applies the wrap-around semantics of §4.1 and §7.1. That happens in two cases:
 1. both sides are closed: `eq(u8, 255 + 1, 0)` and `eq(i8, -128 - 1, 127)` are proved by `refl()`;
@@ -277,7 +277,7 @@ An identity that needs an algebraic step on a neutral term, such as `x + 0 == x`
 
 ### C.1 What a proof is
 
-A proof of `P` is a SafeC value of type `P` (Bend's model: a proposition is a type, and a proof is a def of that type, with no tactics). A proof of the law `name` is a compile-time function with the same name and the same signature:
+A proof of `P` is a Craft value of type `P` (Bend's model: a proposition is a type, and a proof is a def of that type, with no tactics). A proof of the law `name` is a compile-time function with the same name and the same signature:
 
 ```
 law name(x: T) -> P by proof;
@@ -286,13 +286,13 @@ comptime fn name(x: T) -> P { ... }
 
 `theorem name(x: T) -> P { ... }` is the surface form that writes both lines at once: it desugars to that pair.
 
-- Bend keeps claims and proofs in two files (`LAWS.bend` written by a human, `PROOF.bend` written by a tool). In SafeC a law and its proof def are in one file, because each file is its own unit (language §2.1) and a proof def must be in its law's unit (B.2); a split into two files is not possible. A `comptime fn name` proof def with no matching `law name` (or `theorem name`) in its unit is an error.
+- Bend keeps claims and proofs in two files (`LAWS.bend` written by a human, `PROOF.bend` written by a tool). In Craft a law and its proof def are in one file, because each file is its own unit (language §2.1) and a proof def must be in its law's unit (B.2); a split into two files is not possible. A `comptime fn name` proof def with no matching `law name` (or `theorem name`) in its unit is an error.
 - A proof def is checked, never run, and never lowered. Its name follows §3.1: a law and a runtime function cannot share a name. A law and its proof def are one entity, so they may share theirs.
 - A proof def's body uses only the forms of C.2 and `return`. Loops, `var`, assignment and `defer` are errors in a proof def.
 
 ### C.2 Proof terms
 
-These are the only terms with proof meaning. Everything else is ordinary SafeC, checked by the ordinary type checker.
+These are the only terms with proof meaning. Everything else is ordinary Craft, checked by the ordinary type checker.
 
 | Term | Checks against | Rule |
 |---|---|---|
@@ -507,9 +507,9 @@ A mismatch, from a proof of `count_down_plus_one` (C.4) written as `return refl(
 
 ```
 error[E500]: proof of law count_down_plus_one does not check
-  law:        count_down_plus_one                  laws.sc:3
+  law:        count_down_plus_one                  laws.craft:3
   step:       count_down_plus_one > return refl()
-  span:       proof.sc:12:12
+  span:       proof.craft:12:12
   expected:   eq(u32, count_down(n) + 1, 1)
   observed:   refl() needs equal normal forms; left is count_down(n) + 1 (stuck at match n), right is 1
   facts:      none
@@ -522,7 +522,7 @@ A termination failure, from `default => { return count_down_zero(n); }`, gives t
 ```
 error[E504]: recursive call in proof of count_down_zero is not smaller
   step:       count_down_zero > match n > default > return
-  span:       proof.sc:7:29
+  span:       proof.craft:7:29
   call:       count_down_zero(n)   argument 1: n, not smaller than n
   facts:      (n == 0, false)
   note:       n - 1 would be smaller under this fact (C.4)
@@ -534,12 +534,12 @@ A test failure gives the counterexample in place of `step`, `expected` and `obse
 
 **Trusted when only the main checker runs:** the parser, the elaborator, the interpreter (normaliser) and the proof checker of D.1; the borrow rules; the ordinary-code `requires` judgment of C.3a (target: under 100 lines of C99). Before discharge certificates are checked, `judge` does not re-check C.3a, and the `--judge` output says `requires discharges: main checker only` with their count; once they are checked, `judge` re-checks every static discharge through its discharge certificate (C.3a), C.3a leaves the trusted base, and the output gives the number of discharges confirmed; the user checkers named in `checked by` results. The prelude entries (B.9) and every other assumption are not trusted silently: they appear in the assumption set of each law that uses them (C.6).
 
-**Second check (`safec --judge`).** A separate program, `judge`, reads only the core file. The core file holds, for each law: the elaborated proposition; the fully explicit proof term (every `refl` annotated with its equation, every `rewrite` with its motive lowered from surface `rewrite`, every proof application desugared to unary `app(p, h)`, every `match` and `if` with its facts); the bodies of the functions the proposition unfolds (complete by construction because B.2 requires every unfolded function to be in the law's unit or exported with its body by an imported unit's interface), in a small first-order core (integers of a stated width, `bool`, enum variants, fixed arrays and slices as values, `if`, `match` on literals, local `var` bindings and assignment to locals, `while` loops each carrying its `decreases` measure (a C-style `for` is desugared to `while` in the core), `break` and `continue` of an enclosing loop, range `for`, calls; no `mut` parameters, borrows of locals, heap or globals, which C.5 already excludes); the law's assumption set; the hash of `prelude/laws.sc` (B.9); the Π introduction and elimination of `forall` (C.2), which are core rules `judge` implements itself; and, for the file as a whole, the test seed, `Lmax` and the target integer widths used by `by test` (B.2), so a separate tool can rerun the tests. `judge` has its own reader, its own evaluator (§4.1 and §7.1 semantics written again, independently), its own conversion check and its own termination check (including the C.4 call-graph components and the `decreases` patterns), and it recomputes each assumption set. A function that a `by proof` law unfolds and that uses a form outside the core is a C.5 error at the law, so every unfolded body is in the core. It shares no source code with the compiler. Target size: under 2000 lines of C99.
+**Second check (`craft --judge`).** A separate program, `judge`, reads only the core file. The core file holds, for each law: the elaborated proposition; the fully explicit proof term (every `refl` annotated with its equation, every `rewrite` with its motive lowered from surface `rewrite`, every proof application desugared to unary `app(p, h)`, every `match` and `if` with its facts); the bodies of the functions the proposition unfolds (complete by construction because B.2 requires every unfolded function to be in the law's unit or exported with its body by an imported unit's interface), in a small first-order core (integers of a stated width, `bool`, enum variants, fixed arrays and slices as values, `if`, `match` on literals, local `var` bindings and assignment to locals, `while` loops each carrying its `decreases` measure (a C-style `for` is desugared to `while` in the core), `break` and `continue` of an enclosing loop, range `for`, calls; no `mut` parameters, borrows of locals, heap or globals, which C.5 already excludes); the law's assumption set; the hash of `prelude/laws.craft` (B.9); the Π introduction and elimination of `forall` (C.2), which are core rules `judge` implements itself; and, for the file as a whole, the test seed, `Lmax` and the target integer widths used by `by test` (B.2), so a separate tool can rerun the tests. `judge` has its own reader, its own evaluator (§4.1 and §7.1 semantics written again, independently), its own conversion check and its own termination check (including the C.4 call-graph components and the `decreases` patterns), and it recomputes each assumption set. A function that a `by proof` law unfolds and that uses a form outside the core is a C.5 error at the law, so every unfolded body is in the core. It shares no source code with the compiler. Target size: under 2000 lines of C99.
 - It prints `ALL PROOFS CHECK` when every `by proof` law is accepted by both checkers and both compute the same assumption sets, and every borrow certificate and every discharge certificate is accepted. The line after it gives the number of laws that are `proved assuming`, and the union of their assumptions. `ALL PROOFS CHECK` says that the proofs check, not that nothing was assumed.
 - Otherwise it prints `SOME PROOFS FAIL` and names each law that fails or is open.
 - With `--judge`, a law is reported `proved` or `proved assuming` only when both checkers accept it. Without it, the status carries `(main checker only)` (C.6).
 
-**Known gap, stated as Bend states its own:** the translation from SafeC to the core file is not checked. A wrong translation can prove a different statement. The core file is plain text, and the report prints each law's core statement, so a reader can confirm that it says what the law says. Because the two evaluators are independent, a difference in integer semantics between them shows up as a disagreement.
+**Known gap, stated as Bend states its own:** the translation from Craft to the core file is not checked. A wrong translation can prove a different statement. The core file is plain text, and the report prints each law's core statement, so a reader can confirm that it says what the law says. Because the two evaluators are independent, a difference in integer semantics between them shows up as a disagreement.
 
 ---
 
@@ -570,7 +570,7 @@ Induction principles are library functions, and each is proved with the recursiv
 
 ## G.4 Requirements and definitions
 
-**G.4.0 Coherence and visibility of satisfactions** (rules H.2, H.3). A satisfaction is visible wherever both its requirement and its first argument's type are visible. Prelude requirements are satisfied for primitive types only in the prelude; a user requirement may be satisfied for primitive types in the unit that declares the requirement. Foreign (C) types need a struct wrapper in SafeC before they can be satisfied. The placement rule is the orphan rule of H.3.
+**G.4.0 Coherence and visibility of satisfactions** (rules H.2, H.3). A satisfaction is visible wherever both its requirement and its first argument's type are visible. Prelude requirements are satisfied for primitive types only in the prelude; a user requirement may be satisfied for primitive types in the unit that declares the requirement. Foreign (C) types need a struct wrapper in Craft before they can be satisfied. The placement rule is the orphan rule of H.3.
 
 **Copy(T).** `Copy` is a prelude requirement with no operations. The compiler satisfies it for exactly the types listed in language §9.8: primitives, `ptr(T)`, `gc(T)`, shared views (`ref(a, T)`, `[]T`, `str(a)`, `dyn_ref`), capture-free function values, shared and GC closures, and arrays, tuples, structs and enums whose parts are all copyable; `own`, exclusive views (`mut`, `slice_mut`, `dyn_mut`), mutating and owned closures, `dyn_own`, and any type that needs a drop (`Drop`, language §9.8) are not copyable. User code may not write `satisfy Copy`, so the prelude is the only satisfier (H.2, H.3). The same definition serves E512 on copying an abstract `T` (language §9.8), `old(x)` (G.4.6) and match payloads.
 
@@ -595,7 +595,7 @@ Induction principles are library functions, and each is proved with the recursiv
 **G.4.3 Borrow certificates.** The borrow checker emits a certificate per function, and `judge` re-checks it.
 - A certificate lists each borrow obligation (section 10) with the rule applied and its premises.
 - It goes into the core file (D.3). `judge` re-checks it with its own rules.
-- The core file also holds, for every function with a borrow certificate, its body in the core language (not only the functions a law unfolds). `judge` rebuilds the CFG from that body with its own lowering and rejects a certificate that does not map onto it, so CFG construction is not in the trusted base (language §10.12, borrow-checker.md §10.12). The SafeC-to-core translation remains the known gap of D.3.
+- The core file also holds, for every function with a borrow certificate, its body in the core language (not only the functions a law unfolds). `judge` rebuilds the CFG from that body with its own lowering and rejects a certificate that does not map onto it, so CFG construction is not in the trusted base (language §10.12, borrow-checker.md §10.12). The Craft-to-core translation remains the known gap of D.3.
 - The borrow rules stay trusted until borrow certificates are checked (D.3).
 - Static `requires` discharges (C.3a) get their own *discharge certificates*, keyed to the borrow certificate's CFG. `judge` re-checks each one; until then they are reported as `main checker only` (C.3a, D.3).
 
@@ -604,7 +604,7 @@ Induction principles are library functions, and each is proved with the recursiv
 - Built in: `verdict` and `diag` (B.6, D.2, FR-21.3). A checker only returns them.
 - Built in: `lint` for whole-declaration checkers (B.6). It returns only `verdict` and `diag`.
 - Not built in: `gen`. A checker may not emit code (FR-20.5). Generation stays with `quote` and `$` (section 3.2).
-- Naming: the separate verification program is `judge` (D.3, `safec --judge`). `verdict` is only the result type, so the two words do not clash.
+- Naming: the separate verification program is `judge` (D.3, `craft --judge`). `verdict` is only the result type, so the two words do not clash.
 - The deprecated alias `fn @name` of `comptime fn name` is accepted during migration; the checker domain is named `lint`; FR-20.5 forbids `gen` for checkers.
 
 **G.4.5 Gate strictness.** `--require=LEVEL` fails the build when any obligation is below LEVEL. Levels, strongest first: `proved`, `tested` (and `runtime`, ranked at the same gate tier), `assumed`. The default is `tested`.
@@ -665,9 +665,9 @@ Anywhere else it is E507. Consequences and limits:
 - A user requirement may be satisfied for primitives, `str`, slices, arrays and library types in the requirement's own unit (place 1). A prelude requirement is still satisfied for primitives only in the prelude, because the prelude declares both (G.4.0).
 - `Drop` (language §9.8), `unsafe satisfy Send/Sync` (language) and methods (language §6.7) are not moved by this rule: they are written only in the unit that declares the type, because they describe the type's own representation. Their first argument must be the declared type itself, never a wrapper: `satisfy Drop(ref(a, Vec(T)))` and `unsafe satisfy Send(own(Vec(T)))` are E507 everywhere.
 - Overlap through wrappers: a generic `satisfy(a: lifetime, T: type) R(ref(a, T))` has no head (its first peel reaches a parameter), so it lies in `R`'s unit only; a head unit that imports `R` sees it and a satisfaction of `R(ref(a, Vec(i32)))` there is E506, as in the existing "one has no head" case. A wrapped form and the unwrapped form never unify (different outer constructors), so `R(Vec(T))` and `R(ref(a, Vec(T)))` do not overlap.
-- A C aggregate read by `cinclude` still needs a SafeC wrapper before it can be satisfied or given methods (language §13.3), in either place.
+- A C aggregate read by `cinclude` still needs a Craft wrapper before it can be satisfied or given methods (language §13.3), in either place.
 - **Why C1 still holds per unit.** For one satisfaction head `R(T1,...)`, the two legal places are the unit of `R` and the unit of `T1`'s head (found by peeling transparent wrappers, so `ref(a, Vec(T))` has the head of `Vec`). To write the satisfaction, a unit must name both, so the other unit must be imported. Import cycles are an error (language §2.1, `spec/modules-and-tooling.md` §1), so at most one of the two units can see the other, and a second satisfaction in the other place cannot be written. When both are the same unit, C1 is checked there. The same argument covers overlap: two overlapping satisfactions either share the head of their first argument, so each lies in `R`'s unit or that head's unit, or one of them has no head and lies in `R`'s unit. In every case the unit compiled later imports the other's interface and sees the earlier satisfaction. C1, including the overlap check, is therefore checked when each unit is compiled.
-- **Link-time check.** Each unit's interface lists every satisfaction it writes, with its requirement, its full argument tuple and its parameters (language §2.1), so the link step can test overlap by unification, not only by heads. The final link step (`safec link`, or the build driver) checks C1 again across all units of the program and reports E506 with both units. This catches stale or hand-assembled builds; it never accepts a program that the per-unit check rejected.
+- **Link-time check.** Each unit's interface lists every satisfaction it writes, with its requirement, its full argument tuple and its parameters (language §2.1), so the link step can test overlap by unification, not only by heads. The final link step (`craft link`, or the build driver) checks C1 again across all units of the program and reports E506 with both units. This catches stale or hand-assembled builds; it never accepts a program that the per-unit check rejected.
 
 **H.4 Dispatch (rule D1).** A call to an operation of a requirement is resolved at compile time, at each instantiation (language 9.8), by:
 1. substituting the concrete type arguments into the call's requirement;
@@ -683,7 +683,7 @@ Every instantiation H.4 resolves is well-formed: a type `S(A1,..., An)` in it ha
 
 **H.7 Proof report.** A failure of C1 or of D1 is reported with the two satisfactions (or the missing one), their units, and the requirement's arguments. A method-call failure reports `C.m`, its declaring unit, and the receiver mode. The proof report lists every satisfaction the proof used, so a reader sees which implementation a guarantee depends on.
 
-**H.8 Worked example.** `requirement Ord(T) where PartialOrd(T) {... laws }` (B.3). In the prelude unit `prelude/ints.sc` (a compiler-provided unit, language §3.1): `satisfy Ord(i8) {... }` (primitive types are satisfied only in the prelude, G.4.0). In unit `user.sc`: `satisfy Ord(i8) {... }` is an error under H.3 (neither `Ord` nor `i8` is declared in `user.sc`), and a second satisfaction in `prelude/ints.sc` is an error under C1. A call `max(a, b)` with `a: i8` resolves at the instantiation to the satisfaction in `prelude/ints.sc` (H.4). In unit `show.sc`, which declares `requirement Show(T: type) { fn show(x: T) -> str(static); }`, `satisfy Show(i32) {... }` is legal (place 1 of H.3); the same line in any other unit is E507. In unit `std/vec`, `satisfy(a: lifetime, T: type) IntoIter(ref(a, Vec(T)), VecIter(a, T)) {... }` is legal (place 2: peeling `ref` reaches `Vec`); the same line in a user unit is E507. The prelude must not add a blanket `satisfy(I: type, T: type) IntoIter(I, I) where Iterator(I, T)`: "already an iterator" stays a step of the `for` loop rule (language §8.5), because such a blanket would overlap every other `IntoIter` satisfaction (H.2).
+**H.8 Worked example.** `requirement Ord(T) where PartialOrd(T) {... laws }` (B.3). In the prelude unit `prelude/ints.craft` (a compiler-provided unit, language §3.1): `satisfy Ord(i8) {... }` (primitive types are satisfied only in the prelude, G.4.0). In unit `user.craft`: `satisfy Ord(i8) {... }` is an error under H.3 (neither `Ord` nor `i8` is declared in `user.craft`), and a second satisfaction in `prelude/ints.craft` is an error under C1. A call `max(a, b)` with `a: i8` resolves at the instantiation to the satisfaction in `prelude/ints.craft` (H.4). In unit `show.craft`, which declares `requirement Show(T: type) { fn show(x: T) -> str(static); }`, `satisfy Show(i32) {... }` is legal (place 1 of H.3); the same line in any other unit is E507. In unit `std/vec`, `satisfy(a: lifetime, T: type) IntoIter(ref(a, Vec(T)), VecIter(a, T)) {... }` is legal (place 2: peeling `ref` reaches `Vec`); the same line in a user unit is E507. The prelude must not add a blanket `satisfy(I: type, T: type) IntoIter(I, I) where Iterator(I, T)`: "already an iterator" stays a step of the `for` loop rule (language §8.5), because such a blanket would overlap every other `IntoIter` satisfaction (H.2).
 
 **Placement rules under H:**
 - H.a: a satisfaction may live in the unit that declares the requirement or in the unit that declares the head type of its first argument, found by peeling transparent wrappers (H.3, language). `Drop` (including `unsafe satisfy Drop` with `pragma(may_dangle)`), `unsafe satisfy Send/Sync` and methods stay in the type's unit.
@@ -691,11 +691,11 @@ Every instantiation H.4 resolves is well-formed: a type `S(A1,..., An)` in it ha
 
 ## I. Library rule patterns
 
-Common rule patterns are written once as library functions in SafeC, and user proofs include them. A pattern is a `comptime fn` proof def or a law, so it has the same checking as any user proof.
+Common rule patterns are written once as library functions in Craft, and user proofs include them. A pattern is a `comptime fn` proof def or a law, so it has the same checking as any user proof.
 
 **I.1 What a library pattern is.** A pattern is a proof def that takes a motive (a proposition-valued function), the parameters it needs, and returns a proof of a general proposition. Induction principles (G.3) are the first patterns. Others, to be written as needed: congruence over a constructor, case analysis on a `match`, and the reflexive and symmetric closure of `eq`.
 
-**I.2 Inclusion.** A user proof includes a library pattern with the same `include` call as any other library code (`include(std/induct.sc)`). `include` is a compile-time function, `comptime fn include`, and its calls carry no `@` (§1.5). Inclusion imports the pattern's unit (language §2.1): its `pub` laws and proof defs become usable through the unit's interface, with their statuses; it does not copy text, and the pattern is not re-checked in the importing unit (I.3).
+**I.2 Inclusion.** A user proof includes a library pattern with the same `include` call as any other library code (`include(std/induct.craft)`). `include` is a compile-time function, `comptime fn include`, and its calls carry no `@` (§1.5). Inclusion imports the pattern's unit (language §2.1): its `pub` laws and proof defs become usable through the unit's interface, with their statuses; it does not copy text, and the pattern is not re-checked in the importing unit (I.3).
 
 **I.3 Checking.** A pattern's own proof is checked once, when its library is compiled, by the checker of section D. A user proof that applies a pattern checks only the application: the motive, the arguments, and the result type. The pattern's proof obligations appear in the proof report as the pattern's name and its unit.
 

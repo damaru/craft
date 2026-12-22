@@ -1,3 +1,0 @@
-// source: refs/rust/src/gcc/gcc/testsuite/gcc.dg/cpp/embed-4.c
-// tags: portable needs-cpp
-// skip: a dg-do preprocess test (-traditional-cpp) whose whole content is "#if __has_embed(__FILE__ limit(6)) / #endif" plus two bare "#embed __FILE__ ..." lines (with prefix/suffix and the FOO/BAR macro definitions), checked only for the traditional-cpp dg-errors "'__has_embed' not supported in traditional C", "missing binary operator before token '('" and "'#embed' not supported in traditional C"; SafeC has no preprocessor, no __has_embed and no #embed, and there are no declarations, statements or output, so no translatable content remains.

@@ -53,7 +53,7 @@ static void test_sci_laws_roundtrip(void) {
 
     sm = srcmap_new();
     d = diags_new(sm);
-    fid = srcmap_add(sm, "test.sci", sb_str(&sb), sb.n);
+    fid = srcmap_add(sm, "test.crafti", sb_str(&sb), sb.n);
     doc = sexp_doc_new_in(a);
     assert(sexp_read(doc, d, fid, sb_str(&sb), sb.n) != NULL);
     assert(doc->root && doc->root->kids);
@@ -85,8 +85,8 @@ static void test_lchk_proofdeps_and_gate(void) {
     LinkCtx lc;
     unsigned pid = (unsigned)getpid();
 
-    snprintf(p1, sizeof p1, "/tmp/sc_m7_u1_%u.sci", pid);
-    snprintf(p2, sizeof p2, "/tmp/sc_m7_u2_%u.sci", pid);
+    snprintf(p1, sizeof p1, "/tmp/sc_m7_u1_%u.crafti", pid);
+    snprintf(p2, sizeof p2, "/tmp/sc_m7_u2_%u.crafti", pid);
     paths[0] = p1;
     paths[1] = p2;
 
@@ -153,12 +153,12 @@ static void test_lchk_prelude_hash(void) {
     LinkCtx lc;
     unsigned pid = (unsigned)getpid();
 
-    snprintf(p1, sizeof p1, "/tmp/sc_pre_u1_%u.sci", pid);
-    snprintf(p2, sizeof p2, "/tmp/sc_pre_u2_%u.sci", pid);
+    snprintf(p1, sizeof p1, "/tmp/sc_pre_u1_%u.crafti", pid);
+    snprintf(p2, sizeof p2, "/tmp/sc_pre_u2_%u.crafti", pid);
     paths[0] = p1;
     paths[1] = p2;
 
-    /* Both units record the same prelude/laws.sc digest. */
+    /* Both units record the same prelude/laws.craft digest. */
     write_file_str(p1,
         "(sci 1)\n"
         "(@laws (prelude-sha256 \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"))\n");
@@ -179,7 +179,7 @@ static void test_lchk_prelude_hash(void) {
     build_plan_free(plan);
 
     /* One unit with no @laws prelude hash cannot mix with a hashed unit. */
-    write_file_str(p2, "(sci 1)\n(@unit (unit \"u2.sc\"))\n");
+    write_file_str(p2, "(sci 1)\n(@unit (unit \"u2.craft\"))\n");
     plan = build_plan_from_ifaces(paths, 2);
     assert(plan != NULL);
     sm = srcmap_new();

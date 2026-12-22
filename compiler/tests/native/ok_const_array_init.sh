@@ -1,7 +1,7 @@
 #!/bin/sh
 # ISS-186: an item-level `const` array with a literal initialiser.
 #
-# `const A: [3]i32 = [1, 2, 3];` passed `safec check` and then stopped in
+# `const A: [3]i32 = [1, 2, 3];` passed `craft check` and then stopped in
 # lowering with "E600-slice: unsupported construct HX_ARRAY", while the same
 # initialiser as a `var` lowered.  The CT stage had folded the literal and
 # stored the value on the constant; item_ty.c's const_ty then types the
@@ -20,10 +20,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_const_array_init)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_const_array_init: %s\n' "$1"; }
@@ -32,7 +32,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/ca.sc" <<'SC'
+cat >"$TMP/ca.craft" <<'SC'
 const A: [3]i32 = [1, 2, 3];
 const Z: [4]i32 = [0, ..];
 const M: [2][2]i32 = [[4, 5], [6, 7]];
@@ -45,13 +45,13 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/ca.sc" -o "$TMP/ca" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/ca.craft" -o "$TMP/ca" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/ca.c
 if [ -f "$C" ]; then

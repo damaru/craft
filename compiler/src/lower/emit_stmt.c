@@ -110,7 +110,7 @@ const char *emit_hoist_value(EmitCx *cx, const HirExpr *e) {
    spells the number and nothing reads the local.  Before this scan the
    emitter wrote the declaration anyway, and `-Werror=unused-variable` --
    which the translated-test runner passes to the C compiler -- rejected
-   `const N: usize = 16; var b: [N]i32;`, a program `safec build` accepts.
+   `const N: usize = 16; var b: [N]i32;`, a program `craft build` accepts.
    The question is the emitter's own: does the C it writes ever name the
    variable?  Only a name expression (HX_LOCAL/HX_DEF) for the def is such a
    read, and a type is not part of this tree, so an extent never counts.
@@ -428,7 +428,7 @@ static bool emit_let(EmitCx *cx, const HirStmt *s) {
        compile-time name only (typically an array length, ISS-167), so its C
        variable is dead, and gcc's and clang's -Wunused-variable -- which the
        translated-test runner turns into an error -- rejected a program
-       `safec build` had already accepted.  Omit the declaration when nothing
+       `craft build` had already accepted.  Omit the declaration when nothing
        is lost; otherwise keep the initialiser's effects as a discarded-value
        statement.  An aggregate literal has no expression form, so it is
        discarded as a compound literal: `(void)((T){ ... });`, whose element

@@ -40,7 +40,7 @@ static void run_case(TyFix *f, Arena *a, int fp_mode, char **main_out,
     CheckCx cx;
 
     memset(&mod, 0, sizeof mod);
-    mod.rel = "t.sc";
+    mod.rel = "t.craft";
     memset(&hu, 0, sizeof hu);
     hu.mod = &mod;
     hu.fp_mode = fp_mode;
@@ -75,7 +75,7 @@ static void run_case(TyFix *f, Arena *a, int fp_mode, char **main_out,
     o.cfg = &cfg;
     o.line_directives = false;
     o.bounds_checks = true;
-    o.display_path = "t.sc";
+    o.display_path = "t.craft";
     o.chk = &cx;
     memset(lo_out, 0, sizeof *lo_out);
     CHECK(emit_unit_lower(&o, &su, a, f->diags, lo_out) == 0);
@@ -97,9 +97,9 @@ int main(void) {
     CHECK(s1 == NULL);
     CHECK(lo1.strict_cw == NULL);
     CHECK(strncmp(m1, "#pragma STDC FP_CONTRACT OFF\n", strlen("#pragma STDC FP_CONTRACT OFF\n")) == 0);
-    CHECK(strstr(m1, "sc_U1tU2scF1f") != NULL);
+    CHECK(strstr(m1, "sc_U1tU5craftF1f") != NULL);
     CHECK(lo1.nexports == 1);
-    CHECK(lo1.exports != NULL && strcmp(lo1.exports[0].name, "sc_U1tU2scF1f") == 0);
+    CHECK(lo1.exports != NULL && strcmp(lo1.exports[0].name, "sc_U1tU5craftF1f") == 0);
     CHECK(lo1.exports != NULL && lo1.exports[0].pub);
 
     run_case(&f, a, FPM_CONTRACT, &m2, &s2, &lo2);

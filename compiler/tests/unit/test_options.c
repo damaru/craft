@@ -9,7 +9,7 @@ static int parse(Options *o, const char *a1, const char *a2, const char *a3) {
     int rc;
 
     options_free(o);
-    argv[argc++] = "safec";
+    argv[argc++] = "craft";
     if (a1) argv[argc++] = (char *)a1;
     if (a2) argv[argc++] = (char *)a2;
     if (a3) argv[argc++] = (char *)a3;
@@ -31,17 +31,17 @@ int main(void) {
     {
         Options o = { 0 };
 
-        CHECK_EQ_INT(parse(&o, "--json", "check", "a.sc"), 0);
+        CHECK_EQ_INT(parse(&o, "--json", "check", "a.craft"), 0);
         CHECK(o.json);
         CHECK_EQ_STR(o.cmd, "check");
         CHECK_EQ_INT(o.nfiles, 1);
-        CHECK_EQ_STR(o.files[0], "a.sc");
+        CHECK_EQ_STR(o.files[0], "a.craft");
         options_free(&o);
     }
     {
         Options o = { 0 };
 
-        CHECK_EQ_INT(parse(&o, "compile", "--parse-only", "a.sc"), 0);
+        CHECK_EQ_INT(parse(&o, "compile", "--parse-only", "a.craft"), 0);
         CHECK_EQ_STR(o.cmd, "compile");
         CHECK(o.parse_only);
         options_free(&o);
@@ -49,7 +49,7 @@ int main(void) {
     {
         Options o = { 0 };
 
-        CHECK_EQ_INT(parse(&o, "--nope", "a.sc", NULL), 2);
+        CHECK_EQ_INT(parse(&o, "--nope", "a.craft", NULL), 2);
         CHECK_EQ_INT(parse(&o, "--lint", "nope=deny", NULL), 2);
         CHECK_EQ_INT(parse(&o, "--lint", "implicit_drop=loud", NULL), 2);
         CHECK_EQ_INT(parse(&o, "--lint", NULL, NULL), 2);

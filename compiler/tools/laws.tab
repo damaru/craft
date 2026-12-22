@@ -1,12 +1,12 @@
 # tools/laws.tab - the trusted list of prelude assumptions (rules.md B.9).
 #
 # Every prelude item that states a law is generated from this table into
-# prelude/laws.sc by tools/gen_laws.sh; no other prelude file states a law, and
+# prelude/laws.craft by tools/gen_laws.sh; no other prelude file states a law, and
 # no compiler table does (decision R3-3).  M7 changes a mode or a proof only by
-# editing this table and regenerating: never edit prelude/laws.sc.
+# editing this table and regenerating: never edit prelude/laws.craft.
 #
-#     sh tools/gen_laws.sh > prelude/laws.sc
-#     sh tools/gen_laws.sh | diff - prelude/laws.sc
+#     sh tools/gen_laws.sh > prelude/laws.craft
+#     sh tools/gen_laws.sh | diff - prelude/laws.craft
 #
 # Adding, removing or changing an entry is a change to the trusted base: it
 # needs review (rules.md B.9).
@@ -63,9 +63,9 @@ reqlaw	Ord	lt_equals	a: ref(T), b: ref(T)	eq(bool, equals(a, b), !lt(a, b) && !l
 # and no Ord (language §7.1, Q191, decision R3-5).  Eq and Ord have no operations
 # of their own, only laws, so these satisfactions bind nothing and only line the
 # laws; the equals/lt/le bodies they would use are the T_equals, T_lt and T_le
-# intrinsics of prelude/ints.sc.  The float types are absent: Eq's reflexive law
+# intrinsics of prelude/ints.craft.  The float types are absent: Eq's reflexive law
 # fails for NaN, so f32 and f64 satisfy only the partial requirements
-# (prelude/floats.sc, generics.md §4).
+# (prelude/floats.craft, generics.md §4).
 
 # i8
 satdecl	Eq	-	Eq(i8)	-	-	-
@@ -330,7 +330,7 @@ satlaw	Eq(bool)	transitive	-	-	assume("§7.1: == on bool is transitive")
 # ---- the generic Eq and Ord satisfactions (generics.md §4, "Content
 # equality and order for builtin types") ----
 #
-# These mirror the PartialEq/PartialOrd satisfactions of prelude/cmp.sc and use
+# These mirror the PartialEq/PartialOrd satisfactions of prelude/cmp.craft and use
 # the same bound functions.  A compound requirement needs the elementwise one in
 # its where clause, because a compound PartialOrd is
 # where PartialEq(T), PartialOrd(T).  A generic law is never by test: an

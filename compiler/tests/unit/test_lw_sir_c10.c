@@ -136,8 +136,8 @@ static void test_ctype_basics(void) {
     tcfg_host(&tc);
     layout_model_from(&tc, &lm);
     tyfix_new(&f);
-    w = cw_new(a, NULL, "t.sc", false);
-    ctype_bind(w, f.tc, "t.sc");
+    w = cw_new(a, NULL, "t.craft", false);
+    ctype_bind(w, f.tc, "t.craft");
     cw_set_model(w, &lm);
 
     CHECK_EQ_STR(cty_name(w, f.prim[P_I32]), "int32_t");
@@ -180,9 +180,9 @@ static void test_ctype_basics(void) {
     has(out, "sc_str f1;");
     free(out);
 
-    CHECK_EQ_STR(cty_name(w, f.point), "sc_U1tU2scT5Point");
+    CHECK_EQ_STR(cty_name(w, f.point), "sc_U1tU5craftT5Point");
     out = render(w);
-    has(out, "struct sc_U1tU2scT5Point {");
+    has(out, "struct sc_U1tU5craftT5Point {");
     has(out, "int32_t x;");
     has(out, "int32_t y;");
     has(out, "};");
@@ -196,7 +196,7 @@ static void test_ctype_basics(void) {
     out = render(w);
     free(out);
     n = cty_name(w, pt);
-    CHECK_EQ_STR(n, "sc_U1tU2scT2Kw");
+    CHECK_EQ_STR(n, "sc_U1tU5craftT2Kw");
     out = render(w);
     has(out, "int32_t sc_Xint;");
     has(out, "int32_t count;");
@@ -221,8 +221,8 @@ static void test_ctype_agg(void) {
     tcfg_host(&tc);
     layout_model_from(&tc, &lm);
     tyfix_new(&f);
-    w = cw_new(a, NULL, "t.sc", false);
-    ctype_bind(w, f.tc, "t.sc");
+    w = cw_new(a, NULL, "t.craft", false);
+    ctype_bind(w, f.tc, "t.craft");
     cw_set_model(w, &lm);
 
     /* Q205: Held fields have no storage; layout checks agree. */
@@ -234,7 +234,7 @@ static void test_ctype_agg(void) {
     s_ty = tyfix_adt(&f, s_d, NULL, 0);
     n = cty_name(w, s_ty);
     out = render(w);
-    has(out, "struct sc_U1tU2scT1S {");
+    has(out, "struct sc_U1tU5craftT1S {");
     has(out, "int32_t x;");
     CHECK(strstr(out, " h;") == NULL);
     free(out);
@@ -273,7 +273,7 @@ static void test_ctype_agg(void) {
         e_ty = tyfix_adt(&f, e_d, NULL, 0);
         n = cty_name(w, e_ty);
         out = render(w);
-        has(out, "typedef uint8_t sc_U1tU2scT4Mode;");
+        has(out, "typedef uint8_t sc_U1tU5craftT4Mode;");
         free(out);
     }
 
@@ -287,7 +287,7 @@ static void test_ctype_agg(void) {
     pe_ty = tyfix_adt(&f, pe_d, NULL, 0);
     n = cty_name(w, pe_ty);
     out = render(w);
-    has(out, "struct sc_U1tU2scT5Shape {");
+    has(out, "struct sc_U1tU5craftT5Shape {");
     has(out, "uint16_t tag;");
     has(out, "union {");
     has(out, "} payload;");
@@ -303,8 +303,8 @@ static void test_ctype_agg(void) {
     node_d->fields[0] = ty_ptr(f.tc, node_ty);
     n = cty_name(w, node_ty);
     out = render(w);
-    has(out, "typedef struct sc_U1tU2scT4Node sc_U1tU2scT4Node;");
-    has(out, "sc_U1tU2scT4Node *next;");
+    has(out, "typedef struct sc_U1tU5craftT4Node sc_U1tU5craftT4Node;");
+    has(out, "sc_U1tU5craftT4Node *next;");
     CHECK(strstr(out, "recursive aggregate") == NULL);
     free(out);
 

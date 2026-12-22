@@ -63,8 +63,8 @@ Reading implemented: M0 ships the first three in `base/lint.h`; the
 Status: open
 
 Spec: `spec/language.md` §14.4 shows
-`cat.sc:41:20: trap: index out of bounds` (Q172) and, a few lines later,
-`cat.sc:41:20: trap: index 7 out of range for length 4` (Q160). Both are
+`cat.craft:41:20: trap: index out of bounds` (Q172) and, a few lines later,
+`cat.craft:41:20: trap: index 7 out of range for length 4` (Q160). Both are
 examples.
 
 Reading implemented: the trap line is `FILE:LINE:COL: trap: KIND...`; the
@@ -72,7 +72,7 @@ conformance runner matches `KIND` as a prefix, and takes "the exit status of
 `abort`" as 134 under `sh` on Linux. Tests do not pin `LINE`/`COL`.
 
 Reading implemented (p22, ISS-697): the native runtime actually prints
-`safec trap: <message> at <file>:<line>:<col>` (runtime/safec_rt.c); a trap
+`craft trap: <message> at <file>:<line>:<col>` (runtime/craft_rt.c); a trap
 written in a macro's quote reports the outermost call site in run-time code
 (`trap_loc` via `node_call_pos`), so `std/assert`'s expansion names the
 caller's line, as L-assert-2 requires.
@@ -117,7 +117,7 @@ Status: decided 2026-12-07
 
 Spec: not specified.
 
-Reading implemented: `safec 0.1.0`, one line, exit 0.
+Reading implemented: `craft 0.1.0`, one line, exit 0.
 
 ## SI-009. Annex A numbering
 
@@ -238,7 +238,7 @@ definition site" and is silent on privacy.
 Reading implemented: any item of the defining unit is reachable. A private
 one becomes a hidden export: `sci_write_ct.c:sci_hidden_export_record` writes
 `(hidden-export NAME KIND SIG (cname "…"))` with an unnameable mangled C name
-(`__safec_ct_<hash>_<name>`) in `@decls`, and `exports.c` binds it only in the
+(`__craft_ct_<hash>_<name>`) in `@decls`, and `exports.c` binds it only in the
 definition-site scope of the imported macro. Importers still cannot name it
 (E204). M6 gives hidden exports external linkage.
 
@@ -317,7 +317,7 @@ Spec: `spec/modules-and-tooling.md` §5 lists the compiler identity and the
 macro hash for a C header but not the header contents.
 
 Reading implemented: `CincRec.sha` records the header file's SHA-256 (when
-it is found through a SafeC search root) and `stale.c:cinсs_stale` compares
+it is found through a Craft search root) and `stale.c:cinсs_stale` compares
 root, relative path and hash (SW_CINC). Headers that the header itself
 includes are not hashed or checked.
 
@@ -331,7 +331,7 @@ Spec: `spec/language.md` Q67/Q74 name none of these mappings.
 
 Reading implemented (`src/sema/cmacro.c`, `cmap_types.c`, `cmap_decls.c`):
 naming a macro the translator refused is a codeless error naming the macro,
-its header and the libsafec wrapper; a function marked `noreturn` is a plain
+its header and the libcraft wrapper; a function marked `noreturn` is a plain
 function; a `static inline` body is skipped and the function is declared; a
 `long double` makes the declaration opaque and unusable; `_Bool` maps to
 `bool`.
@@ -359,7 +359,7 @@ Spec: `spec/modules-and-tooling.md` §5 says a test item is compiled only in
 test mode and never appears in an interface.
 
 Reading implemented: `HirUnit.test_mode` (from `--test-mode`), `DK_TEST`
-defs are recorded in the unit's HIR and dropped from `.sci` by
+defs are recorded in the unit's HIR and dropped from `.crafti` by
 `sci_write.c`'s declaration filter; `--test-mode` is a key of the
 configuration hash (`@config` "(test yes|no)").
 
@@ -427,9 +427,9 @@ Status: resolved by the reconcile
 Spec: `spec/language.md` §13.1 lists the prelude names but no ownership of
 the prelude files by milestone.
 
-Reading implemented: M2 writes the declaration skeletons `prelude/core.sc`
-and `std/meta.sc`, `std/target.sc` (and the other prelude files `prelude_load`
-in `src/sema/prelude.c` already lists); M4 edits `core.sc` and writes the
+Reading implemented: M2 writes the declaration skeletons `prelude/core.craft`
+and `std/meta.craft`, `std/target.craft` (and the other prelude files `prelude_load`
+in `src/sema/prelude.c` already lists); M4 edits `core.craft` and writes the
 remaining prelude units.
 
 ## SI-029. Derived contracts in the interface
@@ -441,7 +441,7 @@ signatures; propositions are M7 (`spec/rules.md`).
 
 Reading implemented: contracts are kept on the AST (`NK_FN`'s `list2`) and
 requirement operations keep them as opaque HIR (`src/sema/reqs.h`); the M2
-`.sci` records signatures (params and result) only and do not yet write a
+`.crafti` records signatures (params and result) only and do not yet write a
 `(contracts …)` field.
 
 Open: the record shape for contracts and whether M2 or M7 writes it.
@@ -470,7 +470,7 @@ Open: whether `file()` must return `m->rel` instead of the SrcMap path.
 
 Status: open
 
-Spec: `spec/modules-and-tooling.md` §5 calls `FILE.sci` conventional but a
+Spec: `spec/modules-and-tooling.md` §5 calls `FILE.crafti` conventional but a
 read-only toolchain `std` directory cannot hold them.
 
 Reading implemented: `--sci-dir` writes every interface below one directory
@@ -490,7 +490,7 @@ note stays attached to its error when diagnostics are sorted.
 Reading implemented: M0b's `diag_note(d, id, pos, fmt, ...)` attaches each
 note to its error's `DiagId`, so sorting never detaches it.
 
-## SI-033. Unknown `.sci` version
+## SI-033. Unknown `.crafti` version
 
 Status: decided 2026-12-15 (user, review R2-4)
 
@@ -525,14 +525,14 @@ Reading implemented: M2 owns both: `src/ct/fold_float.c:ct_fold_float` (not
 the interpreter) for Q119, and `src/ct/interp_expr.c`'s `T.min_value()` /
 `T.max_value()` fold (for `i*`, `u*`, `isize`, `usize`) for Q179.
 
-## SI-036. `std/setjmp.sc`
+## SI-036. `std/setjmp.craft`
 
 Status: decided 2026-12-15 (user, review R2-10)
 
 Spec: `spec/modules-and-tooling.md` §5 names `std/setjmp` a compiler-provided
 unit but no milestone owns writing it.
 
-Reading implemented: M6 writes and lowers `std/setjmp.sc`; M2 only treats it
+Reading implemented: M6 writes and lowers `std/setjmp.craft`; M2 only treats it
 as compiler-provided (`unit_is_compiler_provided`), and the file does not
 exist yet.
 
@@ -577,7 +577,7 @@ runnable standard-library cases live.
 Reading implemented: a new `compiler/tests/stdlib/` area in script mode,
 modeled on `tests/native/`: each `*.sh` case calls `std_case` from
 `tests/stdlib/lib.sh`, which builds a fixture under `tests/stdlib/fixtures/`
-with `safec build` (no `-I`), runs it and compares stdout, stderr and
+with `craft build` (no `-I`), runs it and compares stdout, stderr and
 exit/trap status. `tests/run.sh` discovers it, `make test-conf`/`test` runs
 it, `ci.sh` runs it in the release pass, and fixtures carry `// q:` tags.
 
@@ -590,9 +590,9 @@ Spec: `spec/lib/error.md` names `sc_errno_get`/`sc_errno_set` and the C99
 `c_errno` capability and C `<errno.h>` is not one of the translated headers.
 
 Reading implemented: the two shim functions live in
-`compiler/runtime/safec_platform.{c,h}` (not a binding header: no capability
-macro, always available), are built into `libsafec.a` by the runtime glob and
-tested in `tests/unit/test_rt.c`. `std/error.sc` writes the Linux/macOS/BSD
+`compiler/runtime/craft_platform.{c,h}` (not a binding header: no capability
+macro, always available), are built into `libcraft.a` by the runtime glob and
+tested in `tests/unit/test_rt.c`. `std/error.craft` writes the Linux/macOS/BSD
 errno values (33, 34, 84) as private constants and uses no `strerror` or
 allocation; a target with different values needs a `c_errno` target field or
 shim accessors.
@@ -686,7 +686,7 @@ Reading implemented: the CT arg boundary has two explicit tables next to the
 existing syntax table in `ct/expand_call.c`: `ct_intrinsic_syntax_arg` (the
 parameters a macro/intrinsic reads as syntax) and `ct_intrinsic_value_arg`
 (`to_text`/`to_hex`/`from_bytes`/`embed`/`embed_str` and every `concat`
-part, which the intrinsic evaluates as values). `std/meta.sc` declares the
+part, which the intrinsic evaluates as values). `std/meta.craft` declares the
 signatures of meta.md (including `static_assert(cond: expr, ...)` and
 `embed(path: expr) -> expr`); `offset_of(T, field: ident)` takes its field as
 an `ident` syntax token and reads the layout model through `hir_offset_of`,
@@ -705,11 +705,11 @@ is materialised as a static aggregate (the H1/M5 gap recorded in
 
 `spec/proposals/generic-union-definition-site-checking.md` asks for the
 `Plain(T)` prelude requirement to be declared "alongside `Copy`/`Zeroable`/
-`Send`/`Sync`" in `prelude/reqs.sc`/`laws.sc`.  In the current tree the
+`Send`/`Sync`" in `prelude/reqs.craft`/`laws.craft`.  In the current tree the
 operation-free marker requirements (`Copy`, `Zeroable`, `Integer`, `Send`,
-`Sync`, `AtomicValue`) are declared in `compiler/prelude/core.sc`; `reqs.sc`
+`Sync`, `AtomicValue`) are declared in `compiler/prelude/core.craft`; `reqs.craft`
 holds only the requirements with operations.  `Plain` is therefore declared
-in `prelude/core.sc` as `pub requirement Plain(T: type) where Copy(T) { }`
+in `prelude/core.craft` as `pub requirement Plain(T: type) where Copy(T) { }`
 with `RQ_COMPILER_ONLY` (compiler-owned domain: user `satisfy Plain` is
 E506, unlike `Send`/`Sync`, which admit `unsafe satisfy`), and answered by
 `req_builtin`/`req_builtin_domain` through `wf_union_field_violation` (the
@@ -775,7 +775,7 @@ arguments empty and `dyn_ref(a, R(P))` stores `[P]` from the written
 requirement application, checks `P` as a written type with
 `wf_note(..., WF_DYN)` (Requirement 15, Q156), and the type is still erased
 for dispatch (coercion and `dyn_vtable` use the payload from the coercion
-source).  `tests/generics/err_e505_wf_dyn_payload_wf.sc` writes the payload
+source).  `tests/generics/err_e505_wf_dyn_payload_wf.craft` writes the payload
 this way (`Talk(Cell(own(i32)))`) so that the payload's `where` clause is
 observable.
 
@@ -834,12 +834,12 @@ not in the arguments; E308 for an explicit lifetime argument at a call
 
 ## SI-052. Prelude units as one unit and where laws live (ISS-323, M4d D16; R3-3)
 
-All `prelude/*.sc` units count as one unit for H.3 place 1 and for G.4.0, and
+All `prelude/*.craft` units count as one unit for H.3 place 1 and for G.4.0, and
 each imports the earlier ones so C1 sees every satisfaction.  The unit list of
-modules-and-tooling.md §5 is extended accordingly (`c99.sc` stays M2/M6's).
+modules-and-tooling.md §5 is extended accordingly (`c99.craft` stays M2/M6's).
 B.9 is read literally: every prelude item that states a law (`Eq`/`Ord`
 requirements, satisfactions with law lines, the B.9 entries) lives in
-`prelude/laws.sc`, generated from `tools/laws.tab`; `reqs.sc` and the other
+`prelude/laws.craft`, generated from `tools/laws.tab`; `reqs.craft` and the other
 files state none.
 
 ## SI-053. Implied bounds for a wrapped first argument (ISS-323, M4d D16; Q156)
@@ -868,12 +868,12 @@ versus a requirement operation).  M4 stores both and checks nothing; M7 must
 decide whether to normalise requirement operations to the satisfaction's bound
 functions.
 
-## SI-056. `spec/examples/map.sc` was corrected (ISS-323, M4d D16; R3-1)
+## SI-056. `spec/examples/map.craft` was corrected (ISS-323, M4d D16; R3-1)
 
-`spec/examples/map.sc` did not type-check as first written.  Decision R3-1: the
+`spec/examples/map.craft` did not type-check as first written.  Decision R3-1: the
 spec file is corrected (`PartialEq`/`Eq` for `Key` with the three `Eq` laws,
 the `equals` binding and the `consistent` law line).  D05 checks the corrected
-file; `tests/generics/err_map_missing_eq.sc` keeps an E505 test for a missing
+file; `tests/generics/err_map_missing_eq.craft` keeps an E505 test for a missing
 prerequisite.
 
 ## SI-057. Trait objects over requirements with several parameters (ISS-323, M4d D16)
@@ -885,8 +885,8 @@ one `T`.  Reading: only a single-type-parameter requirement is allowed in
 ## SI-058. Tuple arity of prelude satisfactions (ISS-323, M4d D16)
 
 generics.md §4 says "tuples per arity" with no bound.  Reading: arities 2–8 in
-`prelude/cmp.sc` and `laws.sc`; a larger tuple has no satisfaction.  (M4d's
-unblocked `cmp.sc` provides PartialEq/PartialOrd for 2..8.)
+`prelude/cmp.craft` and `laws.craft`; a larger tuple has no satisfaction.  (M4d's
+unblocked `cmp.craft` provides PartialEq/PartialOrd for 2..8.)
 
 ## SI-059. Unqualified requirement operations from two constraints (ISS-323, M4d D16)
 
@@ -917,7 +917,7 @@ coercions are recorded as `DynOutlives` for M5.  M4 checks no region itself.
 ## SI-063. Forwarding satisfaction body (ISS-323, M4d D16)
 
 `Iterator(mut(a, I), T)`'s bound function calls `next` through `mut(mut(a, I))`;
-it must type-check in the prelude (`prelude/reqs.sc`) but its implicit reborrow
+it must type-check in the prelude (`prelude/reqs.craft`) but its implicit reborrow
 (language §9.8 Copy bullet) is a borrow-checker rule.  The prelude declares it
 as an intrinsic (`fn iter_mut_next(I, T, it) -> Option(T) where Iterator(I, T);`)
 and the satisfaction binds it; its body belongs to the library plan.
@@ -1022,7 +1022,7 @@ implementation, and what M4 does now versus what M5 must do:
   parametricity assumption); a sound future extension could carry a
   per-function `uses_unsafe` summary.  These are conservative gaps, not
   unsoundness.
-- **Bitmask shape and `.sci`.**  Bit `i` is parameter `i` of the
+- **Bitmask shape and `.crafti`.**  Bit `i` is parameter `i` of the
   satisfaction's written `(generics ...)` list (all kinds, so a lifetime
   parameter before `T` shifts `T`'s bit).  The mask is written as
   `(may-dangle N)` in the `@decls` `(satisfy ...)` record (computed from the
@@ -1035,7 +1035,7 @@ implementation, and what M4 does now versus what M5 must do:
 - **What M4 implements now.**  Parsing and validation of the pragma; the
   explicit and automatic masks on `HirDef.as.sat.may_dangle` and `Sat.may_dangle`;
   `unsafe satisfy` allowed for `Drop` beside `Send`/`Sync` (`check_sat.c`);
-  serialization and reading of the mask in `.sci`; documentation and
+  serialization and reading of the mask in `.crafti`; documentation and
   fixtures.  No borrow checker exists yet, so no drop-liveness enforcement.
 - **What M5 (`sir-borrowck`) must do.**  (1) Implement the Drop-Check Rule
   in Q192: at every drop point, compute the lifetimes a drop uses from the
@@ -1118,14 +1118,14 @@ the resolution of carries MC-3, MC-4 and MC-5 of `docs/reviews/m4c-dyn.md`.
   non-generic body records its `DynOutlives` under the function M3 is checking
   (`Tc.fn`) when no generic `Env` is installed, instead of the NULL key.
 
-## SI-069. Type-application receivers, stub/source declaration identity, and the Eq/Ord law lines in `map.sc` (ISS-704 MD-1; Q99, Q97, Q156, Q175)
+## SI-069. Type-application receivers, stub/source declaration identity, and the Eq/Ord law lines in `map.craft` (ISS-704 MD-1; Q99, Q97, Q156, Q175)
 
 Status: decided 2026-12-17 (ISS-704 MD-1)
 
 Spec: `spec/language.md` §6.7 ("methods on generic types", lookup through a
 type alias Q175), §6.2/§1.4 (prelude names Q86), §9.9 and `spec/rules.md` B.1,
 B.2, B.5; `spec/generics.md` §1, §3, §4; `spec/lib/vec.md` §3; `spec/lib/hash.md`
-§Requirements; `spec/examples/map.sc`; `docs/reviews/m4d-final.md` MD-1.
+§Requirements; `spec/examples/map.craft`; `docs/reviews/m4d-final.md` MD-1.
 
 Reading implemented:
 
@@ -1158,14 +1158,14 @@ Reading implemented:
   key by name to the environment's `(owner, index)` key, so a structural
   `Copy(Entry(K, V))` consults `where Copy(K), Copy(V)`.
 - **`Hash` is not a prelude name.**  `spec/language.md` Q156 puts `Hash` in
-  `std/hash`; the leftover M2 skeleton declaration in `prelude/core.sc` was
+  `std/hash`; the leftover M2 skeleton declaration in `prelude/core.craft` was
   removed (and `WK_HASH` with it), and the two Q156 fixtures that named `Hash`
   without an import declare a local stand-in requirement.  `SipHash13`'s
   `keyed`/`write`/`finish` are `pub` in the D04 stub, as `spec/lib/hash.md`
   writes them.
 - **Eq/Ord law names.**  `spec/generics.md` §4 declares `Eq` with `reflexive`,
   `symmetric` and `transitive`, and `Ord` with `irreflexive`, `transitive`,
-  `le_total` and `lt_equals`; `spec/examples/map.sc` lines all four of Eq's
+  `le_total` and `lt_equals`; `spec/examples/map.craft` lines all four of Eq's
   (three) and the code of `satisfy Eq(Key)`.  The law table had the
   implications commented out as blocked because `spec/grammar.md` §2.9 makes
   `prop_expr = expr` while rules.md B.1 spells implication `(P) -> Q` as a
@@ -1173,7 +1173,7 @@ Reading implemented:
   `theorem symmetric(a: ref(T), b: ref(T), h: holds(equals(a, b))) -> holds(equals(b, a))`
   state the same proposition.  The Eq/Ord law entries and their prelude
   satisfaction lines in `tools/laws.tab` now use that spelling (the remaining
-  generic-satisfaction blocks are M2-satgen's, not these); `prelude/laws.sc`
+  generic-satisfaction blocks are M2-satgen's, not these); `prelude/laws.craft`
   is regenerated and `ok_reqs_dump.reqs` updated.  The grammar's missing
   expression form for `(P) -> Q` remains a front-end item for M7.
 - **D03 stub field name.**  `spec/lib/vec.md` §3 names a private field `len`
@@ -1183,9 +1183,9 @@ Reading implemented:
   named `n` (its public API unchanged).  The library spec should not give the
   struct literal field the same name as its `len` method.
 
-Also recorded: fixtures for the `map.sc` check (D05) and the transparent
+Also recorded: fixtures for the `map.craft` check (D05) and the transparent
 alias test (D13) are in `tests/scripts/ok_map_check.sh` and
-`tests/generics/ok_alias_hashmap.sc`.
+`tests/generics/ok_alias_hashmap.craft`.
 
 ## SI-070. Defer-copy expression origins lacked the exit-edge kind (ISS-406; Q79)
 
@@ -1230,9 +1230,9 @@ a guard (and before the arm body is lowered), the guard blocks are scanned
 for moves, `free`, `drop`, `consume` and exclusive borrows (`SB_MUT` /
 `SB_MUT_2PHASE`) of the guard binding locals or the scrutinee root, emitting
 **E002** for move/free/drop/consume and **E001** for `^`. The fixtures
-`tests/ownership/err_guard_move_binding.sc` and
-`err_guard_excl_scrutinee.sc` assert the exact codes and lines;
-`ok_match_guard.sc` covers the accepted guard shapes (including the
+`tests/ownership/err_guard_move_binding.craft` and
+`err_guard_excl_scrutinee.craft` assert the exact codes and lines;
+`ok_match_guard.craft` covers the accepted guard shapes (including the
 short-circuit guard fixed in SI-072).
 
 Open: `^v` on an immutable pattern binding is rejected by M3 as **E003**
@@ -1261,10 +1261,10 @@ root cause of the E399 builder-verification failures for short-circuit
 conditions in guards (e.g. `Option.Some(v) if c && v.x > 0` and the same in
 struct-pattern guards). b50 pushes a `BS_COND_TEMP` scope around the right
 operand and pops it before the `GOTO` to the join, so its temporaries are
-live and dead on that branch only. No golden changed; `ok_match_guard.sc`
+live and dead on that branch only. No golden changed; `ok_match_guard.craft`
 now exercises this shape and builds/verifies.
 
-## SI-073. E012 cannot be reached from a `.sc` fixture (ISS-406; §10.3)
+## SI-073. E012 cannot be reached from a `.craft` fixture (ISS-406; §10.3)
 
 Status: open (M3/M5 boundary)
 
@@ -1275,7 +1275,7 @@ Spec: `spec/borrow-checker.md` §10.3: `free` of a non-`own` value is
 Reading implemented: M3's builtin typing of `free` rejects a non-`own`
 argument with **E300** ("builtin 'free' expects an own(T) pointer") before
 the borrow pass runs, so a conformance fixture cannot observe E012 through
-`safec --check`. E012 is covered by the ownership unit tests
+`craft --check`. E012 is covered by the ownership unit tests
 (`test_moves_impl.c`, `test_chk_moves.c`, hand SIR with `ST_FREE`/`IN_FREE`
 on a `gc` or non-own local). Conformance fixtures cover the reachable
 `free`/`drop` cases: move-after-free, double free, drop-after-move, and the
@@ -1300,7 +1300,7 @@ match &x or ^x". Consequently the b39 SI-066 conformance fixtures use
 `pragma(no_copy)` struct fields (which are move-only but not `TY_OWN`) for
 the accepted whole-struct destructure and for the Drop-type E002; a struct
 whose fields are directly `own(T)` cannot be destructured by value through
-`.sc`. The builder and ownership pass do implement the SI-066 part moves
+`.craft`. The builder and ownership pass do implement the SI-066 part moves
 (`SOF_DESTRUCT`, `ST_CONSUME`, `DROP_UNBOUND`) and are exercised by the
 `pragma(no_copy)` fixtures and hand SIR unit tests.
 
@@ -1578,8 +1578,8 @@ slots, result ambiguity E010). The primary path through real M4 `Req`/
 declared bounds, `ast_self_index` — has no unit or conformance test yet.
 e22/e60 (or a real requirement-operation fixture) should add one before
 relying on Q154 E300 in `unit_checks`. e60 update: the conformance fixtures
-`tests/borrow/ok_requirement_lifetime_sig.sc` and
-`err_requirement_lifetime_sig.sc` now exercise the real M4 requirement
+`tests/borrow/ok_requirement_lifetime_sig.craft` and
+`err_requirement_lifetime_sig.craft` now exercise the real M4 requirement
 operation path, and the unit fallback remains as recorded (SI-100).
 
 ## SI-083. Drop-Check profile: fixed-point cap and coverage (ISS-430; §10.4, Q192/Q207, SI-067)
@@ -1618,7 +1618,7 @@ Gaps:
   with more than 32 generics treats higher type parameters as not
   may-dangle.
 - No test covers `gc(T)` on drop, a satisfaction with const arguments, or
-  mutual recursion through two drop-bearing types; there are no `.sc`
+  mutual recursion through two drop-bearing types; there are no `.craft`
   conformance fixtures for `drop_slots` yet (the e4x ownership suites use
   hand SIR/mock types).
 
@@ -1669,7 +1669,7 @@ Invariants verified by reading and the unit suites:
   `test_chk_elide`, `test_chk_regsolve`, `test_chk_liveness`,
   `test_chk_loanscope`, `test_chk_sigcmp`, `test_chk_region_core`).
 
-Commands run at review time (branch `safec-m5-c50`, base `118bea7`):
+Commands run at review time (branch `craft-m5-c50`, base `118bea7`):
 
 - `make -C compiler -j8 build` — pass.
 - `make -C compiler hdrcheck` — pass.
@@ -1686,7 +1686,7 @@ Commands run at review time (branch `safec-m5-c50`, base `118bea7`):
 
 Remaining M5c gaps (to be closed by e12/e13/e15/e21/e22/e33):
 
-- `regions_run`/`conflict_run` are still stubs; no end-to-end `.sc`
+- `regions_run`/`conflict_run` are still stubs; no end-to-end `.craft`
   borrower diagnostics exist yet.
 - No constraint generation consumes `sig_instantiate` / `CallInst` yet; no
   `IN_SCOPE_ENTER` scope-point fill; no loan-region constraint
@@ -1737,21 +1737,21 @@ Stage exit criteria status:
 - **Every function of every `tests/sir` case lowers, verifies and dumps to
   its golden** — satisfied: `sh compiler/tests/run.sh sir` reports 32
   passed, 0 failed (the a52-a58 suites cover straight/control/exits/defer/
-  calls/assign/diverge/generic/global, and every `.sc` has its `.sir`
+  calls/assign/diverge/generic/global, and every `.craft` has its `.sir`
   golden).
 - **The passes after the build are stubs** — true when a58 landed; at this
   review (base `118bea7`) M5b's diverge/moves/elab/explain and M5d's
   unsafe/goto/facts have replaced their stubs, M5c's `regions_run` and
   `conflict_run` and M5d's `sendsync_run`/`gcroots_run`/`unit_checks`/
   `ssapi` stubs remain as the plan's staged boundary requires.
-- **`safec --check --dump-sir` works on the grammar-valid subset M3 types**
+- **`craft --check --dump-sir` works on the grammar-valid subset M3 types**
   — satisfied for the typed subset exercised by `tests/sir` (mode
-  `borrowck`; runner uses `safec --check --dump-sir` and compares the
+  `borrowck`; runner uses `craft --check --dump-sir` and compares the
   golden).
 - **No `docs/plans` references in `compiler/src/` or `compiler/tests/`** —
   verified with a grep over both trees (no matches).
 
-Tests run at review time (branch `safec-m5-c50`, base `118bea7`):
+Tests run at review time (branch `craft-m5-c50`, base `118bea7`):
 
 - `make -C compiler -j8 build` — pass.
 - `make -C compiler hdrcheck` — pass.
@@ -1786,9 +1786,9 @@ no body are emitted; the function's remaining statements continue as if
 the loop were not written.
 
 Observed with a small probe (a `for x in it` over a `struct It` with an
-`Iterator(It, i32)` satisfaction): `safec --check --dump-sir` exited 0 and
+`Iterator(It, i32)` satisfaction): `craft --check --dump-sir` exited 0 and
 `main`'s SIR contained no loop, no `next` call and no body. The existing
-`tests/generics/ok_for_*.sc` fixtures are check-only and do not dump SIR,
+`tests/generics/ok_for_*.craft` fixtures are check-only and do not dump SIR,
 so this silent omission is not caught by them. Implementing the protocol
 loop is not a small fix; it belongs with the protocol lowering (M4/M5e or
 a follow-up SIR task). Until then, a user `for` loop has no SIR semantics.
@@ -1924,7 +1924,7 @@ Reading implemented: the full conformance run
 39 failed, 0 skipped, 0 xfail** in the final run (per-area: `sir` 32/32,
 `ownership` 44/44, `borrow` 14/14, `unsafe` 28/28; the remaining failures
 are outside those areas). An earlier full run reported 1252 passed, 40
-failed: the only difference was `native/ok_bounds` (`safec build` script),
+failed: the only difference was `native/ok_bounds` (`craft build` script),
 which passed on the rerun and in the isolated `native` area (58/58); it is
 a parallel-run timing/build flake, not a semantic failure.
 
@@ -2019,7 +2019,7 @@ Implementation covered by the review:
   the E304/scope cases with `// skip: needs M9`. New `tests/sir` closure
   goldens cover `ref`, `mut`, `own`, `gc` and a multi-entry capture list.
 
-Commands run at review time (branch `safec-m5-d40`, base `4444bf8` plus the
+Commands run at review time (branch `craft-m5-d40`, base `4444bf8` plus the
 task changes):
 
 - `make -C compiler -j8` — pass (`-std=c11 -Wall -Wextra -Wpedantic -Werror`
@@ -2033,7 +2033,7 @@ task changes):
 - `sh compiler/tests/run.sh --selftest` — all nine runner selftests ok.
 - `make -C compiler qcheck` — exit 0, no unknown rows (rows: 205 total,
   125 covered, 80 untested; the pre-existing `// q: Q143 Q401` typo in
-  `tests/sir/ok_global_var.sc` was corrected to Q53 with the same header
+  `tests/sir/ok_global_var.craft` was corrected to Q53 with the same header
   length so the SIR golden offsets stay unchanged).
 - `sh compiler/tests/run.sh -j 8` — **1315 passed, 18 failed, 0 skipped,
   0 xfail**. The 18 residual failures are all pre-existing and outside M5d
@@ -2044,7 +2044,7 @@ task changes):
     `generics/ok_out_two_improve`, `generics/ok_qualified_op`,
     `generics/ok_qualified_op_user_requirement`,
     `generics/ok_unqualified_req_op`, and `scripts/ok_map_check`
-    (`spec/examples/map.sc` `slot_of`/`hash_key`).
+    (`spec/examples/map.craft` `slot_of`/`hash_key`).
   - E002 ownership false positives on generic bodies (M5b/M3 boundary):
     `generics/ok_add_constraint`, `generics/ok_generic_construct`,
     `generics/ok_index_generic_types`,
@@ -2090,7 +2090,7 @@ Spec: `spec/modules-and-tooling.md` §5, `spec/lib/setjmp.md`,
 
 Reading implemented: `exports_from_sci` builds `HirDef` stubs in a fresh
 `HirUnit` but never copied `mod->provided` to `e.unit->provided`. A unit
-imported from its `.sci` therefore had `unit->provided == false` even when
+imported from its `.crafti` therefore had `unit->provided == false` even when
 `modules_load` had read `(provided yes)`. `build_call.c:def_intrin` tests
 `d->unit && d->unit->provided || d->flags & DF_INTRINSIC`; a bodiless
 `pub unsafe fn setjmp` has `DF_UNSAFE` but not `DF_INTRINSIC`, so the call
@@ -2100,12 +2100,12 @@ IN_SETJMP`. E407 checks never ran and the call carried the wrong lowering.
 
 Notes:
 
-- `std/setjmp.sc` itself is M6's unit (SI-036); M5d's E407 conformance
-  fixtures use a test-local stub at `compiler/tests/lib/std/setjmp.sc`
+- `std/setjmp.craft` itself is M6's unit (SI-036); M5d's E407 conformance
+  fixtures use a test-local stub at `compiler/tests/lib/std/setjmp.craft`
   reached with `-I tests/lib -I compiler/tests/lib`. The current
   `mod_path_is_toolchain` heuristic classifies any path whose directory
   ends in `/std` or `/prelude` as provided; the stub relies on that
-  heuristic. When M6 adds the real `compiler/std/setjmp.sc`, the fixtures
+  heuristic. When M6 adds the real `compiler/std/setjmp.craft`, the fixtures
   can drop the test-local stub and flags.
 - The same flag gap would affect any other intrinsic declaration imported
   from a compiler-provided unit through its interface; the one-line fix is
@@ -2121,24 +2121,24 @@ Spec: `spec/language.md` §11.4, `spec/memory.md` §1,
 Reading implemented and test coverage:
 
 - `gc(own(i32))` and `gc(Holder)` with an owner field are E013 at the
-  type use; `tests/borrow/err_gc_owner_payload.sc` asserts both. A
+  type use; `tests/borrow/err_gc_owner_payload.craft` asserts both. A
   drop-free `gc(i32)` shared borrow/read is accepted
-  (`ok_gc_no_owner.sc`).
+  (`ok_gc_no_owner.craft`).
 - M3 has no Q166 associated-function resolution for the builtin type
   constructor `gc` (`src/sema/builtin_ty.c` says `gc.new(x)` stops at E200
   before a builtin rule). Consequently the M5d conformance tests cannot
   construct a `gc(T)` value with `gc.new`/`gc.zeroed`/`gc.try_new`, and
-  `gc.from_box` is likewise unreachable from `.sc`. The d48 tests use `gc`
+  `gc.from_box` is likewise unreachable from `.craft`. The d48 tests use `gc`
   only as parameter/local types and for E013/E320 type-level checks; the
   value-level GC rules remain unit-tested (`test_chk_gcroots.c`).
 - E012 (`free` applied to a `gc` value) still cannot be observed from a
-  `.sc` fixture because M3 types `free` as taking `own(T)` and reports
+  `.craft` fixture because M3 types `free` as taking `own(T)` and reports
   E300 first (the same boundary recorded for M5b in SI-073). The
   d48 E012 expectation is therefore covered by `test_chk_gcroots.c`, not
   by a conformance `err_e012_*` fixture.
-- `std/arena.sc` is the real library unit's job (M8, currently blocked in
+- `std/arena.craft` is the real library unit's job (M8, currently blocked in
   `compiler/docs/stdlib.md`). The d48 arena fixtures use the test-local
-  stub `compiler/tests/lib/std/arena.sc` with `-I tests/lib -I
+  stub `compiler/tests/lib/std/arena.craft` with `-I tests/lib -I
   compiler/tests/lib`; `gcroots.c` recognizes `Arena.alloc`/`alloc_slice`
   by the qualified name and accepts the stub because its path contains
   `std/arena`. `alloc` E320 (`own(i32)`) and E013 (`gc(i32)`) are asserted,
@@ -2211,8 +2211,8 @@ Reading implemented:
   non-transparent `unsafe` block are E407; transparent `unsafe { setjmp }`
   forms are accepted (`err_e407_setjmp_*`, `ok_setjmp_*`). The fixture
   stub is described in SI-095.
-- **asm variant.** `asm(...)` parses (`grammar/ok_stmts.sc`) but lowering
-  is M6 (E499 in `grammar/unsup_asm.sc`); the E400 asm row is covered by
+- **asm variant.** `asm(...)` parses (`grammar/ok_stmts.craft`) but lowering
+  is M6 (E499 in `grammar/unsup_asm.craft`); the E400 asm row is covered by
   hand-built SIR in `test_chk_unsafe.c` only.
 
 Remaining gaps (not closed by M5d tests):
@@ -2248,14 +2248,14 @@ Gaps:
 
 - **Top-level `const` must be `Sync` (E304)** is a unit-level declaration
   obligation assigned to `unit_checks` (e22); at the M5d review `stub_unit.c`
-  was still a no-op, so no `.sc` fixture could assert it yet. e22 implemented
-  `unit_checks` and `tests/borrow/err_global_const_not_sync.sc` now asserts
+  was still a no-op, so no `.craft` fixture could assert it yet. e22 implemented
+  `unit_checks` and `tests/borrow/err_global_const_not_sync.craft` now asserts
   E304 (SI-100). The `sendsync_run` body check intentionally does not report
   it per referencing function.
 - **Task surface is M9's.** M9 lowers `scope`/`start`/`spawn` to
   `IN_SCOPE_*`/`IN_TASK_START`; the E304 conformance cases are parked as
   `tests/borrow/*.pending` with `// skip: needs M9` (and are not enumerated
-  by the runner until renamed to `.sc` by M9's G18). Until then E304 is
+  by the runner until renamed to `.craft` by M9's G18). Until then E304 is
   covered by hand-built SIR in `test_chk_sendsync.c`.
 - **GC binding Send/Sync override.** `tab/sendsync.def` has the
   `SS_F_GC_BINDING` flag, but no thread-aware binding override is modelled
@@ -2282,7 +2282,7 @@ their open items remain as recorded there and are summarised here:
 
 - M5b/M5c/M5d open boundary items still tracked: SI-071 (guard by-value
   binding typed by M3 as a value; the Q124 rule is enforced by the builder
-  scan), SI-073/SI-096 (E012 is unreachable from a `.sc` fixture; GC/arena
+  scan), SI-073/SI-096 (E012 is unreachable from a `.craft` fixture; GC/arena
   value-level forms are unit-tested), SI-074 (M3 rejects by-value binding of
   `own` fields), SI-076/SI-078 (loan-region assumption, entry-only loan
   bitsets), SI-079 (greedy `region_explain`), SI-080/SI-097 (facts replay is
@@ -2293,16 +2293,16 @@ their open items remain as recorded there and are summarised here:
   unresolved `goto` labels; `longjmp` position), SI-099 (GC binding Send/Sync
   override and nested task capture flattening).
 - SI-082's requirement-operation elision primary path is now exercised end
-  to end by `tests/borrow/ok_requirement_lifetime_sig.sc` and
-  `tests/borrow/err_requirement_lifetime_sig.sc` (E300 at the binding), in
+  to end by `tests/borrow/ok_requirement_lifetime_sig.craft` and
+  `tests/borrow/err_requirement_lifetime_sig.craft` (E300 at the binding), in
   addition to the hand-built fallback unit test.
 - SI-099's top-level `const` `Sync` obligation is implemented by e22's
-  `unit_checks` and asserted by `tests/borrow/err_global_const_not_sync.sc`
+  `unit_checks` and asserted by `tests/borrow/err_global_const_not_sync.craft`
   (E304).
 - SI-087 (user `Iterator`/`IntoIter` `for` silently lowers no body) remains
   open; see SI-102.
 
-Commands run at this review (branch `safec-m5-e60`, base `2fba330` plus the
+Commands run at this review (branch `craft-m5-e60`, base `2fba330` plus the
 e60 changes):
 
 - `make -C compiler -j8 build` — pass (strict C11 `-Werror`, ASan/UBSan).
@@ -2365,9 +2365,9 @@ lifetime `a` cannot be used where `static` is required"), and suppresses the
 end-marker diagnostics for that universal (whose value was inflated by the
 `static` propagation). A flow with no universal ancestor is a local loan and
 is left to the existing **E017** loan-escape diagnosis, so existing E017
-cases are unchanged. Added `tests/borrow/err_static_variance.sc` (ref,
+cases are unchanged. Added `tests/borrow/err_static_variance.craft` (ref,
 single-lifetime struct, aggregate argument) and
-`tests/borrow/ok_static_variance.sc` (static accepted where a shorter
+`tests/borrow/ok_static_variance.craft` (static accepted where a shorter
 lifetime is expected). No existing fixture changed; borrow area 111/111 and
 unit tests 177/177 pass.
 
@@ -2428,7 +2428,7 @@ The language grammar and prelude reservations take precedence over draft stdlib 
 - `std/log`: `log.err` (replaces `log.error`, which conflicts with prelude name `error`).
 - `std/dyn`: `Dyn.nil` (replaces `Dyn.null`, which conflicts with reserved keyword `null`).
 
-All four `spec/lib/*.md` specs and `compiler/std/*.sc` modules are aligned to these names.
+All four `spec/lib/*.md` specs and `compiler/std/*.craft` modules are aligned to these names.
 
 
 ## SI-105. Const-generic stress gaps (E4/Q205) and unit `()` value
@@ -2475,9 +2475,9 @@ Reading implemented:
   `Result((), ())` is `Result(void, void)`); `return ();` is allowed in a
   `void` function, and a `void` payload variant accepts `Ok(())` as the
   canonical empty form while any other value remains E319.
-- **Tests:** `tests/generics/ok_const_param_range_run.sc`,
-  `ok_const_param_args_run.sc`, `ok_const_param_arith_run.sc`,
-  `ok_unit_ok_run.sc`.
+- **Tests:** `tests/generics/ok_const_param_range_run.craft`,
+  `ok_const_param_args_run.craft`, `ok_const_param_arith_run.craft`,
+  `ok_unit_ok_run.craft`.
 
 Open: `spec/language.md` §4.3d still says `()` is not a type and there is no
 unit tuple; Q205's stress example uses `()`/`Ok(())`.  The implementation
@@ -2536,9 +2536,9 @@ Status: recorded 2026-12-22
 
 Spec: `spec/language.md` §4.4 says `str(a)` lowers to
 `{ const uint8_t *ptr; size_t len; }`, while the native runtime header
-`compiler/runtime/include/safec_str.h` declares `sc_str.ptr` as
+`compiler/runtime/include/craft_str.h` declares `sc_str.ptr` as
 `const char *` (and the compatibility wrapper keeps the same layout).  The
 field is only read through the runtime helpers or cast at the boundary, so the
-ABI is unchanged; the C spelling differs.  `safec_str.h` should either gain a
+ABI is unchanged; the C spelling differs.  `craft_str.h` should either gain a
 `uint8_t`-typed accessor or switch the member spelling together with the
 generated casts when touching the runtime header next.

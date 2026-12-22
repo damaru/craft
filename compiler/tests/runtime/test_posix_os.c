@@ -6,7 +6,7 @@
 
 #include "rt.h"
 
-#include "safec_os.h"
+#include "craft_os.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -89,9 +89,9 @@ static void check_buf_protocol(const char *label, rt_buf_fn fn,
     free(buf);
 }
 
-static const char env_a_name[] = "SAFEC_RT_POSIX_ENV_A";
-static const char env_empty_name[] = "SAFEC_RT_POSIX_ENV_EMPTY";
-static const char env_absent_name[] = "SAFEC_RT_POSIX_ENV_ABSENT";
+static const char env_a_name[] = "CRAFT_RT_POSIX_ENV_A";
+static const char env_empty_name[] = "CRAFT_RT_POSIX_ENV_EMPTY";
+static const char env_absent_name[] = "CRAFT_RT_POSIX_ENV_ABSENT";
 
 struct env_scan {
     int calls;
@@ -191,9 +191,9 @@ static void test_args_storage(int argc, char **argv)
 
 static void test_env_snapshot(void)
 {
-    static const uint8_t a_key[] = "SAFEC_RT_POSIX_ENV_A";
-    static const uint8_t e_key[] = "SAFEC_RT_POSIX_ENV_EMPTY";
-    static const uint8_t x_key[] = "SAFEC_RT_POSIX_ENV_ABSENT";
+    static const uint8_t a_key[] = "CRAFT_RT_POSIX_ENV_A";
+    static const uint8_t e_key[] = "CRAFT_RT_POSIX_ENV_EMPTY";
+    static const uint8_t x_key[] = "CRAFT_RT_POSIX_ENV_ABSENT";
     const uint8_t *v;
     const uint8_t *v_again;
     size_t vn;
@@ -324,8 +324,8 @@ static void test_cwd_chdir(void)
 {
     char saved[4096];
     char cur[4096];
-    char d1s[] = "/tmp/safec-posix-os-1-XXXXXX";
-    char d2s[] = "/tmp/safec-posix-os-2-XXXXXX";
+    char d1s[] = "/tmp/craft-posix-os-1-XXXXXX";
+    char d2s[] = "/tmp/craft-posix-os-2-XXXXXX";
     char path[4096];
     char *d1;
     char *d2;

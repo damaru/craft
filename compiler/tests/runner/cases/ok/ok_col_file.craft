@@ -1,0 +1,2 @@
+// warn: E303 line 4 col 9 file util.craft
+// fake-diag: {"code":"E303","severity":"warning","message":"m","span":{"file":"util.craft","line":4,"col":9},"notes":[],"fix":null}

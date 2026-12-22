@@ -1,0 +1,5 @@
+// source: refs/zig/test/errors/duplicate_enum_field
+// tags: portable zig
+// skip: duplicate enum member name is a Zig compile-time error with no Craft runtime behaviour to translate
+fn entry() -> void {
+}

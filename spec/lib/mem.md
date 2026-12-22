@@ -16,10 +16,10 @@ It deliberately does not contain `Arena` (`std/arena`), `Rc`/`Arc`/`Weak`/`ArcWe
 ## Import
 
 ```
-use mem = include(std/mem.sc);
+use mem = include(std/mem.craft);
 ```
 
-After the import the qualifier `mem` gives `mem.AllocErr`, `mem.copy`, `mem.copy_within`, `mem.fill`, `mem.zero`. `include(std/mem.sc);` brings the same names in unqualified.
+After the import the qualifier `mem` gives `mem.AllocErr`, `mem.copy`, `mem.copy_within`, `mem.fill`, `mem.zero`. `include(std/mem.craft);` brings the same names in unqualified.
 
 ## Types
 
@@ -78,7 +78,7 @@ pub fn zero(T: type, dst: ^[]T) where Copy(T), Zeroable(T);
 ## Examples
 
 ```
-use mem = include(std/mem.sc);
+use mem = include(std/mem.craft);
 
 fn zero_tail(buf: ^[]u8) {
     mem.zero(u8, ^buf[8..]);               // exclusive range slice of the tail

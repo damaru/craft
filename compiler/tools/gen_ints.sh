@@ -1,10 +1,10 @@
 #!/bin/sh
-# gen_ints.sh - generate prelude/ints.sc.
+# gen_ints.sh - generate prelude/ints.craft.
 #
-#   sh tools/gen_ints.sh > prelude/ints.sc
-#   sh tools/gen_ints.sh | diff - prelude/ints.sc
+#   sh tools/gen_ints.sh > prelude/ints.craft
+#   sh tools/gen_ints.sh | diff - prelude/ints.craft
 #
-# The file is generated and committed: do not edit prelude/ints.sc, edit this
+# The file is generated and committed: do not edit prelude/ints.craft, edit this
 # script and regenerate.  tools/check_prelude.sh (M4p P09) regenerates and
 # diffs it, and tests/unit/test_prelude_fresh.c runs that script.
 #
@@ -25,12 +25,12 @@
 #
 # char is not an integer type: §13.1 restricts the method table to the integer
 # types and Integer(T) excludes char, so char gets the two comparison
-# satisfactions here and Eq/Ord in prelude/laws.sc (generics.md §4).  The floats
-# are in prelude/floats.sc; they never satisfy Eq or Ord (NaN).
+# satisfactions here and Eq/Ord in prelude/laws.craft (generics.md §4).  The floats
+# are in prelude/floats.craft; they never satisfy Eq or Ord (NaN).
 #
 # The Eq and Ord satisfactions of these types state laws, so they live in
-# prelude/laws.sc, generated from tools/laws.tab (rules.md B.9, decision R3-3);
-# laws.sc binds the same T_equals, T_lt and T_le functions declared here.
+# prelude/laws.craft, generated from tools/laws.tab (rules.md B.9, decision R3-3);
+# laws.craft binds the same T_equals, T_lt and T_le functions declared here.
 
 set -eu
 
@@ -46,7 +46,7 @@ set -eu
 # name may be declared for more than one type.
 #
 # The default is read here and the environment may override it, so the flip is
-# `TABLE=live sh tools/gen_ints.sh > prelude/ints.sc` without editing the file.
+# `TABLE=live sh tools/gen_ints.sh > prelude/ints.craft` without editing the file.
 TABLE=${TABLE:-live}
 
 # The integer types of language §13.2 and Q179: T, the unsigned type of the
@@ -181,7 +181,7 @@ emit_methods() {
 # operators lower to Add/Sub/Mul/Div/Rem with shared-borrow operands (Q140),
 # and the bound functions are intrinsic.  Every integer type of §13.2 has all
 # five; `%` is not defined for floats (language §7.1), so floats satisfy only
-# Add..Div in prelude/floats.sc.
+# Add..Div in prelude/floats.craft.
 emit_arith() {
     T=$1
 
@@ -198,7 +198,7 @@ emit_arith() {
 }
 
 # The primitive comparison satisfactions of one type.  `equals`, `lt` and `le`
-# are the requirement operations of prelude/reqs.sc; the bound functions take
+# are the requirement operations of prelude/reqs.craft; the bound functions take
 # their operands as shared borrows with the lifetimes elided independently
 # (Q140), which is the operation signature after elision on both sides (B.3,
 # B.5, Q154).
@@ -217,13 +217,13 @@ emit_cmp() {
 }
 
 cat <<'EOF'
-// SafeC prelude, unit 4 of 9: the integer types (language §13.1, §13.2, Q179)
+// Craft prelude, unit 4 of 9: the integer types (language §13.1, §13.2, Q179)
 // and their equalities and orders (generics.md §4, Q140).
 //
 // GENERATED FILE - do not edit.  It is written by tools/gen_ints.sh and
 // committed; tools/check_prelude.sh regenerates it and diffs:
 //
-//     sh tools/gen_ints.sh | diff - prelude/ints.sc
+//     sh tools/gen_ints.sh | diff - prelude/ints.craft
 //
 // T is the receiver's type, U the unsigned type of the same width, and every
 // shift amount is a u32.  The methods never allocate and are pure; they are
@@ -239,8 +239,8 @@ cat <<'EOF'
 // takes none either (Q179, §4.1).  Both take the comparison satisfactions at
 // the end of the file.
 //
-// Eq and Ord for these types state laws, so they are in prelude/laws.sc
-// (rules.md B.9); laws.sc binds the same T_equals, T_lt and T_le functions.
+// Eq and Ord for these types state laws, so they are in prelude/laws.craft
+// (rules.md B.9); laws.craft binds the same T_equals, T_lt and T_le functions.
 EOF
 
 if [ "$TABLE" = live ]; then
@@ -274,7 +274,7 @@ printf '%s\n' '// operands (language §7.1, Q140); the bound functions are intri
 printf '%s\n' '// primitive operand lowers inline to the C == and < operators.  bool has'
 printf '%s\n' '// PartialEq only: it has no ordering and no PartialOrd/Ord satisfaction'
 printf '%s\n' '// (Q191, decision R3-5).  char has both, and every type here also has Eq'
-printf '%s\n' '// and Ord in laws.sc.  The floats are in prelude/floats.sc and satisfy only'
+printf '%s\n' '// and Ord in laws.craft.  The floats are in prelude/floats.craft and satisfy only'
 printf '%s\n' '// the partial requirements (NaN, generics.md §4); ptr(T) and function'
 printf '%s\n' '// values have the built-in == and no satisfaction at all (Q136).'
 
@@ -293,7 +293,7 @@ printf '%s\n' '// (language §7.1, Q140); the bound functions are intrinsic, and
 printf '%s\n' '// operand lowers inline to the C operator.  Every integer type here has all'
 printf '%s\n' '// five, as language §13.2/§7.1 says for the c_* types too; bool, char and'
 printf '%s\n' '// the floats have no Rem (language §7.1), and the floats satisfy Add..Div'
-printf '%s\n' '// in prelude/floats.sc.'
+printf '%s\n' '// in prelude/floats.craft.'
 
 echo "$TYPES" | while read -r T U K; do
     [ -n "${T:-}" ] || continue

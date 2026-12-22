@@ -111,7 +111,7 @@ int main(void) {
     tc = tc_for_sema(s);
     CHECK(tc != NULL);
     a = arena_new();
-    w = cw_new(a, s->map, "str_boundary.sc", true);
+    w = cw_new(a, s->map, "str_boundary.craft", true);
     CHECK(emit_unit(w, tc, u, NULL));
     out = render(w);
 

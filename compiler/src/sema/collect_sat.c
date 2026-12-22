@@ -13,7 +13,7 @@
    declaration and its argument list (`as.sat.gen`, `as.sat.req`,
    `as.sat.args`; the argument list is built with the parameters in scope so
    `satisfy(T: type) Has(Vec(T))` resolves `T`).  `as.sat.ops` is filled by
-   the `.sci` reader, which does not even build `satisfy` records --
+   the `.crafti` reader, which does not even build `satisfy` records --
    imported satisfactions come from B11's `@sats` section.  For the unit
    being compiled the AST (`NK_SATISFY`) is authoritative:
 

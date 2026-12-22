@@ -128,7 +128,7 @@ static void test_array_declarators(Cw *w, TyFix *f) {
     eqd(w, arr_fn, "a", "int32_t (*a[2])(int32_t, double)");
 
     arr_struct = ty_array(f->tc, f->point, cterm_val(f->tc, 3));
-    eqd(w, arr_struct, "a", "sc_U1tU2scT5Point a[3]");
+    eqd(w, arr_struct, "a", "sc_U1tU5craftT5Point a[3]");
 
     arr_tuple = ty_array(f->tc, f->tuple_i32_str, cterm_val(f->tc, 2));
     eqd(w, arr_tuple, "a", "struct { int32_t f0; sc_str f1; } a[2]");
@@ -187,7 +187,7 @@ static void test_slice_nested(Cw *w, TyFix *f) {
     s_adt = ty_slice(f->tc, region_elided(f->tc), f->point, false);
     CHECK_EQ_STR(ctype_of(w, s_arr), "sc_slice_arr4_i32");
     CHECK_EQ_STR(ctype_of(w, s_ptr), "sc_slice_ptr_i32");
-    CHECK_EQ_STR(ctype_of(w, s_adt), "sc_slice_sc_U1tU2scT5Point");
+    CHECK_EQ_STR(ctype_of(w, s_adt), "sc_slice_sc_U1tU5craftT5Point");
     (void)ctype_of(w, s_arr);
     out = render(w);
     CHECK_EQ_INT(count(out,
@@ -213,7 +213,7 @@ static void test_tuple_typedef(Cw *w, TyFix *f) {
 }
 
 static void test_aggregate(Cw *w, TyFix *f) {
-    eq(w, f->point, "sc_U1tU2scT5Point");
+    eq(w, f->point, "sc_U1tU5craftT5Point");
 }
 
 static void test_slice_dedupe(Cw *w, TyFix *f) {
@@ -235,7 +235,7 @@ static void test_layout_checks(Cw *w, TyFix *f) {
     size_t n = 0, i;
     int size = 0, align = 0, off = 0;
 
-    ctype_layout_checks(w, f->point, "sc_U1tU2scT5Point");
+    ctype_layout_checks(w, f->point, "sc_U1tU5craftT5Point");
     chks = cw_checks(w, &n);
     CHECK(n >= 4);
     for (i = 0; i < n; i++) {
@@ -253,11 +253,11 @@ static void test_layout_checks(Cw *w, TyFix *f) {
 
     for (i = 0; i < n; i++) {
         if (chks[i].kind == LC_SIZE)
-            CHECK(strstr(chks[i].c_expr, "sizeof(sc_U1tU2scT5Point)") != NULL);
+            CHECK(strstr(chks[i].c_expr, "sizeof(sc_U1tU5craftT5Point)") != NULL);
         if (chks[i].kind == LC_ALIGN)
-            CHECK(strstr(chks[i].c_expr, "SC_ALIGNOF(sc_U1tU2scT5Point)") != NULL);
+            CHECK(strstr(chks[i].c_expr, "SC_ALIGNOF(sc_U1tU5craftT5Point)") != NULL);
         if (chks[i].kind == LC_OFFSET)
-            CHECK(strstr(chks[i].c_expr, "offsetof(sc_U1tU2scT5Point, ") != NULL);
+            CHECK(strstr(chks[i].c_expr, "offsetof(sc_U1tU5craftT5Point, ") != NULL);
     }
 }
 
@@ -271,8 +271,8 @@ int main(void) {
     tcfg_host(&t);
     layout_model_from(&t, &m);
     tyfix_new(&f);
-    w = cw_new(a, NULL, "t.sc", false);
-    ctype_bind(w, f.tc, "t.sc");
+    w = cw_new(a, NULL, "t.craft", false);
+    ctype_bind(w, f.tc, "t.craft");
     cw_set_model(w, &m);
 
     test_primitives(w, &f);

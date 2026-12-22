@@ -1,5 +1,5 @@
 #!/bin/sh
-# Native slice n07: a type error stops `safec build`.
+# Native slice n07: a type error stops `craft build`.
 #
 # A program that returns a `str` from an `i32` function is rejected by the
 # typer before emission: build exits 1, an error diagnostic is printed, no
@@ -8,10 +8,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_tycheck)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS err_typecheck: %s\n' "$1"; }
@@ -20,18 +20,18 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/bad.sc" <<'EOF'
+cat >"$TMP/bad.craft" <<'EOF'
 fn main() -> i32 { return "not an int"; }
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build" "$TMP/bad.sc" -o "$TMP/bad" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/build" "$TMP/bad.craft" -o "$TMP/bad" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 
 if [ "$rc" -eq 1 ]; then
-    pass "safec build exits 1"
+    pass "craft build exits 1"
 else
-    bad "safec build exited $rc, wanted 1"
+    bad "craft build exited $rc, wanted 1"
 fi
 
 if grep -q 'error: E[0-9]' "$TMP/build.err"; then

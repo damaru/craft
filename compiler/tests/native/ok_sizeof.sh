@@ -23,10 +23,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_sizeof)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_sizeof: %s\n' "$1"; }
@@ -35,7 +35,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/sz.sc" <<'SC'
+cat >"$TMP/sz.craft" <<'SC'
 struct P { x: i32, y: i64 }
 
 const SZ: usize = sizeof(P);
@@ -57,13 +57,13 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/sz.sc" -o "$TMP/sz" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/sz.craft" -o "$TMP/sz" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/sz.c
 if [ -f "$C" ]; then
@@ -142,15 +142,15 @@ fi
 
 # (a) The diagnostic names the failing operand, not the enclosing operator:
 # a duration literal inside a binary has no lowering of its own.
-cat >"$TMP/diag.sc" <<'SC'
+cat >"$TMP/diag.craft" <<'SC'
 fn main() -> i32 {
     var n: u64 = 5ms + 1ms;
     return 0;
 }
 SC
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/b_diag" \
-    "$TMP/diag.sc" -o "$TMP/diag" >"$TMP/diag.out" 2>"$TMP/diag.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/b_diag" \
+    "$TMP/diag.craft" -o "$TMP/diag" >"$TMP/diag.out" 2>"$TMP/diag.err" || rc=$?
 if [ "$rc" -ne 0 ] && grep -qF 'unsupported construct HX_DURATION' "$TMP/diag.err"; then
     pass "an unsupported binary operand is named (HX_DURATION)"
 else
@@ -163,15 +163,15 @@ else
 fi
 
 # The array-literal path (sub_binary) obeys the same rule.
-cat >"$TMP/diag2.sc" <<'SC'
+cat >"$TMP/diag2.craft" <<'SC'
 fn main() -> i32 {
     var b: [2]u64 = [5ms + 1ms, 0];
     return 0;
 }
 SC
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/b_diag2" \
-    "$TMP/diag2.sc" -o "$TMP/diag2" >"$TMP/diag2.out" 2>"$TMP/diag2.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/b_diag2" \
+    "$TMP/diag2.craft" -o "$TMP/diag2" >"$TMP/diag2.out" 2>"$TMP/diag2.err" || rc=$?
 if [ "$rc" -ne 0 ] && grep -qF 'unsupported construct HX_DURATION' "$TMP/diag2.err"; then
     pass "sub_binary names the failing operand too"
 else

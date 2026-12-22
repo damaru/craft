@@ -15,7 +15,7 @@
 #include <string.h>
 
 static HirUnit *load(Sema *s, const char *src) {
-    FileId f = srcmap_add(s->map, "u.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "u.craft", src, strlen(src));
     ParseOpts po;
     HirUnit *u = arena_alloc(s->arena, sizeof *u);
 
@@ -32,7 +32,7 @@ static HirDef *def(Sema *s, HirUnit *u, const char *name) {
 }
 
 static CtRestArg arg(Sema *s, const char *src, uint32_t *off) {
-    FileId f = srcmap_add(s->map, "a.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "a.craft", src, strlen(src));
     unsigned nerr = 0;
     TokVec tv = lex_file(s->ast, f, &nerr);
     CtRestArg a;

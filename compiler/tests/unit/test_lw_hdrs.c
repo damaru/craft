@@ -32,7 +32,7 @@ int main(void) {
     tyfix_new(&f);
     tcfg_host(&cfg);
     layout_model_from(&cfg, &model);
-    w = cw_new(f.arena, f.map, "t.sc", false);
+    w = cw_new(f.arena, f.map, "t.craft", false);
     memset(&e, 0, sizeof e);
     e.a = f.arena;
     e.cw = w;
@@ -44,7 +44,7 @@ int main(void) {
     out = render(w);
     CHECK(strstr(out, "#include <stddef.h>") != NULL);
     CHECK(strstr(out, "#include <stdint.h>") != NULL);
-    CHECK(strstr(out, "#include \"safec_base.h\"") != NULL);
+    CHECK(strstr(out, "#include \"craft_base.h\"") != NULL);
     CHECK(strstr(out, "sizeof(void *) * 8") != NULL);
     CHECK(strstr(out, "sizeof(size_t) * 8") != NULL);
     CHECK(strstr(out, "SC_ALIGNOF(sc_max_align_t)") != NULL);

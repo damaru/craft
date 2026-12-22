@@ -6,7 +6,7 @@
 # against what the C compiler measures for the emitted struct.  A pragma
 # changes that layout, so both sides have to see it.
 #
-# This is also the regression test for a SEGV: `safec build` crashed with
+# This is also the regression test for a SEGV: `craft build` crashed with
 #
 #   SEGV src/lower/view.h lv_ty_kind <- scan_type emit_foreign.c:130
 #        <- scan_fn:286 <- emit_foreign_includes:300
@@ -36,10 +36,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_pragma_layout)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_pragma_layout: %s\n' "$1"; }
@@ -48,7 +48,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/pragma.sc" <<'EOF'
+cat >"$TMP/pragma.craft" <<'EOF'
 pragma(packed)
 struct P { a: u8, b: i32, c: u8 }
 
@@ -99,12 +99,12 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/pragma.sc" -o "$TMP/pragma" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/pragma.craft" -o "$TMP/pragma" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
-    pass "safec build exits 0 for pragma(packed) and pragma(align(32))"
+    pass "craft build exits 0 for pragma(packed) and pragma(align(32))"
 else
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
 fi
 
 if [ -f "$TMP/build/pragma.c" ]; then

@@ -40,7 +40,7 @@ typedef struct ProofOpts {
     const char *core_path;
     const char *judge_path;
     const char *cache_dir; /* --proof-cache=DIR */
-    char prelude_sha256[65]; /* prelude/laws.sc digest, recorded per unit */
+    char prelude_sha256[65]; /* prelude/laws.craft digest, recorded per unit */
 } ProofOpts;
 
 typedef struct Fuel {

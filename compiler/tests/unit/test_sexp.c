@@ -10,7 +10,7 @@ static SexpNode *read_src(SexpDoc **docp, Diags **dp, SrcMap **mp,
                           const char *src) {
     size_t len = strlen(src);
     SrcMap *m = srcmap_new();
-    FileId f = srcmap_add(m, "t.sci", src, len);
+    FileId f = srcmap_add(m, "t.crafti", src, len);
     Diags *d = diags_new(m);
     SexpDoc *doc = sexp_doc_new();
     SexpNode *root = sexp_read(doc, d, f, src, len);
@@ -80,7 +80,7 @@ static char *render_diags(Diags *d) {
 static void expect_err(const char *src, const char *want) {
     size_t len = strlen(src);
     SrcMap *m = srcmap_new();
-    FileId f = srcmap_add(m, "t.sci", src, len);
+    FileId f = srcmap_add(m, "t.crafti", src, len);
     Diags *d = diags_new(m);
     SexpDoc *doc = sexp_doc_new();
     SexpNode *root = sexp_read(doc, d, f, src, len);
@@ -221,20 +221,20 @@ static void test_utf8(void) {
 }
 
 static void test_errors(void) {
-    expect_err(")", "t.sci:1:1: error: E114: unexpected ')'\n");
-    expect_err("(a))", "t.sci:1:4: error: E114: unexpected ')'\n");
-    expect_err("(a", "t.sci:1:1: error: E114: unterminated list\n");
-    expect_err("(", "t.sci:1:1: error: E114: unterminated list\n");
-    expect_err("\"abc", "t.sci:1:1: error: E114: unterminated string\n");
-    expect_err("\"a\nb\"", "t.sci:1:1: error: E114: unterminated string\n");
+    expect_err(")", "t.crafti:1:1: error: E114: unexpected ')'\n");
+    expect_err("(a))", "t.crafti:1:4: error: E114: unexpected ')'\n");
+    expect_err("(a", "t.crafti:1:1: error: E114: unterminated list\n");
+    expect_err("(", "t.crafti:1:1: error: E114: unterminated list\n");
+    expect_err("\"abc", "t.crafti:1:1: error: E114: unterminated string\n");
+    expect_err("\"a\nb\"", "t.crafti:1:1: error: E114: unterminated string\n");
     expect_err("\"a\\q\"",
-               "t.sci:1:3: error: E114: invalid escape '\\q' in string\n");
+               "t.crafti:1:3: error: E114: invalid escape '\\q' in string\n");
     expect_err("\"\\xzz\"",
-               "t.sci:1:2: error: E114: invalid \\x escape in string\n");
+               "t.crafti:1:2: error: E114: invalid \\x escape in string\n");
     expect_err("\"\\x4\"",
-               "t.sci:1:2: error: E114: invalid \\x escape in string\n");
+               "t.crafti:1:2: error: E114: invalid \\x escape in string\n");
     expect_err("\"\\x0\"",
-               "t.sci:1:2: error: E114: invalid \\x escape in string\n");
+               "t.crafti:1:2: error: E114: invalid \\x escape in string\n");
 }
 
 static void test_depth(void) {
@@ -250,7 +250,7 @@ static void test_depth(void) {
         deep[i] = '(';
     deep[300] = '\0';
     expect_err(deep,
-               "t.sci:1:257: error: E114: s-expression nested too deeply\n");
+               "t.crafti:1:257: error: E114: s-expression nested too deeply\n");
 
     for (i = 0; i < 256; i++)
         ok[i] = '(';
@@ -521,7 +521,7 @@ static void test_doc_arena(void) {
     SexpNode *root;
     unsigned char *p;
 
-    f = srcmap_add(m, "t.sci", "(x)", 3);
+    f = srcmap_add(m, "t.crafti", "(x)", 3);
     d = diags_new(m);
     root = sexp_read(doc, d, f, "(x)", 3);
     CHECK(root != NULL);

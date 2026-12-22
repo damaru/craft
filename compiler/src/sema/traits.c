@@ -150,7 +150,7 @@ static bool enum_disc_used(const TyHost *h, const Type *t, uint32_t nv) {
 
 /* A field of a cinclude'd C struct may be a C function-pointer callback: an
    all-zero (null) callback table is a valid C value, so such fields are
-   Zeroable even though a SafeC function value is not (Q52). */
+   Zeroable even though a Craft function value is not (Q52). */
 static bool cinc_field_zeroable(TyCtx *tc, const Type *ft) {
     ft = ty_prune(ft);
     if (!ft)

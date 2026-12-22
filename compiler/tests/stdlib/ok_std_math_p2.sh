@@ -2,10 +2,10 @@
 # Runtime test for the P2 std/math surface (out-dir build, exact stdout).
 set -u
 . "$(dirname "$0")/lib.sh"
-FIX="$(dirname "$0")/fixtures/ok_std_math_p2.sc"
+FIX="$(dirname "$0")/fixtures/ok_std_math_p2.craft"
 SCRATCH=$(sc_scratch ok_std_math_p2)
 sc_trap_rm "$SCRATCH"
-out=$("$(sc_safec)" build --out-dir "$SCRATCH/build" "$FIX" -o "$SCRATCH/prog" 2>&1)
+out=$("$(sc_craft)" build --out-dir "$SCRATCH/build" "$FIX" -o "$SCRATCH/prog" 2>&1)
 rc=$?
 if [ "$rc" -ne 0 ]; then
     printf 'FAIL ok_std_math_p2: build failed:\n%s\n' "$out" >&2

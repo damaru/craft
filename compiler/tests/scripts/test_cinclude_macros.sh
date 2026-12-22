@@ -6,7 +6,7 @@
 # reader's macro record and the translator's verdict:
 #   CINC_INT, CINC_NEG, CINC_HEX, CINC_SUM, CINC_CAST   integer constant
 #       expressions, with the C type of the expression (c_int, c_ulong,
-#       c_uint) as the SafeC constant's type;
+#       c_uint) as the Craft constant's type;
 #   CINC_CHAR       a character constant becomes an integer constant;
 #   CINC_ENUM       an enumeration constant becomes an integer constant;
 #   CINC_MACRO_OF_MACRO   a macro whose expansion uses another macro;

@@ -13,10 +13,10 @@ It deliberately does not contain `Rc`/`Arc` (`std/rc`), the slice helpers `copy`
 ## Import
 
 ```
-use arena = include(std/arena.sc);
+use arena = include(std/arena.craft);
 ```
 
-After the import the qualifier `arena` gives `arena.Arena`. `include(std/arena.sc);` brings `Arena` in unqualified.
+After the import the qualifier `arena` gives `arena.Arena`. `include(std/arena.craft);` brings `Arena` in unqualified.
 
 ## Types
 
@@ -62,7 +62,7 @@ pub fn Arena.reset(self: ^Arena);
 - **Element restrictions, checked at the call.** `alloc` and `alloc_slice` reject:
  - a `T` that needs a drop (`own(T)` or a `Drop` type at any depth) with **E320**. This is the §9.8 *needs a drop* predicate; no `NoDrop` requirement exists. Note that `Zeroable(T)` does not exclude it: `Option(own(U))` is `Zeroable` and needs a drop. In a generic body an abstract `T` counts as needing a drop, so a generic caller needs `where Copy(T)` for `alloc` and `where Copy(T), Zeroable(T)` for `alloc_slice`;
   - a `T` that contains `gc(U)` (including `Dyn`) with **E013**: the arena buffer is not traced by the collector (`language.md` §11.4).
-- **Alignment.** Each allocation is aligned for `T`; the bump pointer is rounded up using `alignof(T)` and the allocation size is `sizeof(T)` (language forms, `language.md` §7.1; in the generic body of `alloc` they are run-time uses, lowered per instantiation to C `sizeof` and to the libsafec macro `SC_ALIGNOF(T)`, which is the C99 idiom `offsetof(struct { char c; T t; }, t)` since C99 has no `alignof`). A `T` whose alignment exceeds the chunk alignment (the largest standard alignment, `memory.md` §3) is rejected at compile time.
+- **Alignment.** Each allocation is aligned for `T`; the bump pointer is rounded up using `alignof(T)` and the allocation size is `sizeof(T)` (language forms, `language.md` §7.1; in the generic body of `alloc` they are run-time uses, lowered per instantiation to C `sizeof` and to the libcraft macro `SC_ALIGNOF(T)`, which is the C99 idiom `offsetof(struct { char c; T t; }, t)` since C99 has no `alignof`). A `T` whose alignment exceeds the chunk alignment (the largest standard alignment, `memory.md` §3) is rejected at compile time.
 - **Drop of `Arena`.** Dropping an `Arena` at scope exit frees all chunks; it requires that no arena borrow is live. A borrow used after the arena is destroyed is E011 (`language.md` §11.3); where the arena is dropped or moved while a borrow still has a later use, the checker may equivalently report E017.
 - An object cannot be freed on its own inside an arena (`language.md` §11.3): `free(p)` on a `mut(a, T)` is an error (E012).
 - `Arena` is on the closed interior-mutability list (`language.md` §7.2): the arena cursor is written through `self: ref`, so an `Arena` place is never a C `const`-defined object, and `used()`/`capacity()` may not appear in `requires`/`ensures` (E513).
@@ -92,13 +92,13 @@ pub fn Arena.capacity(self: &Arena) -> usize;   // total bytes of all chunks
 
 ## C lowering and platform
 
-- `Arena` lowers to a struct holding a pointer to a chunk list, a bump pointer, and the used/capacity counters; chunks come from C99 `calloc`/`free` (`language.md` §11.2). The arena runtime is C99 code in `libsafec`; only programs that name it link it (`language.md` §11.3).
+- `Arena` lowers to a struct holding a pointer to a chunk list, a bump pointer, and the used/capacity counters; chunks come from C99 `calloc`/`free` (`language.md` §11.2). The arena runtime is C99 code in `libcraft`; only programs that name it link it (`language.md` §11.3).
 - Freestanding targets (no heap): `Arena` needs an allocator and is unavailable.
 
 ## Examples
 
 ```
-use arena = include(std/arena.sc);
+use arena = include(std/arena.craft);
 
 struct Node { val: i32, next: ptr(Node) }
 

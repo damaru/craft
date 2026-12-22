@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "safec_gc.h"
+#include "craft_gc.h"
 
 static void *worker(void *arg) {
     int *out = (int *)arg;

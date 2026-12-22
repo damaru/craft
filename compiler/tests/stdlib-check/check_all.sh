@@ -1,60 +1,60 @@
 #!/bin/sh
-# Verify all compiler/std/*.sc modules with `safec check` (direct check on
+# Verify all compiler/std/*.craft modules with `craft check` (direct check on
 # each unit) and validate the early-draft + REVISIT-M7-RULES headers.
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-SAFEC="$ROOT/compiler/build/safec"
+CRAFT="$ROOT/compiler/build/craft"
 STD_DIR="$ROOT/compiler/std"
 
 # V1 modules that predate std-prototype-v2 (exempt from EARLY DRAFT check)
-V1_MODS=" error.sc encoding.sc meta.sc target.sc "
+V1_MODS=" error.craft encoding.craft meta.craft target.craft "
 
 
 MODS="
-error.sc
-encoding.sc
-meta.sc
-target.sc
-mem.sc
-rw.sc
-fmt.sc
-assert.sc
-utf8.sc
-cell.sc
-slice.sc
-hash.sc
-num.sc
-rand.sc
-vec.sc
-str.sc
-map.sc
-arena.sc
-errobj.sc
-path.sc
-atomic.sc
-rc.sc
-sync.sc
-setjmp.sc
-math.sc
-time.sc
-io.sc
-os.sc
-fs.sc
-process.sc
-net.sc
-cli.sc
-log.sc
-test.sc
-dyn.sc
-json.sc
-poll.sc
-proof.sc
+error.craft
+encoding.craft
+meta.craft
+target.craft
+mem.craft
+rw.craft
+fmt.craft
+assert.craft
+utf8.craft
+cell.craft
+slice.craft
+hash.craft
+num.craft
+rand.craft
+vec.craft
+str.craft
+map.craft
+arena.craft
+errobj.craft
+path.craft
+atomic.craft
+rc.craft
+sync.craft
+setjmp.craft
+math.craft
+time.craft
+io.craft
+os.craft
+fs.craft
+process.craft
+net.craft
+cli.craft
+log.craft
+test.craft
+dyn.craft
+json.craft
+poll.craft
+proof.craft
 "
 
 checked=0
 failed=0
-tmp_out="/tmp/safec_std_out.$$"
+tmp_out="/tmp/craft_std_out.$$"
 trap 'rm -f "$tmp_out"' EXIT
 
 for m in $MODS; do
@@ -81,7 +81,7 @@ for m in $MODS; do
 
     target="$f"
 
-    if ! "$SAFEC" check "$target" > "$tmp_out" 2>&1; then
+    if ! "$CRAFT" check "$target" > "$tmp_out" 2>&1; then
         echo "FAIL [check]: $m" >&2
         cat "$tmp_out" >&2
         failed=$((failed + 1))

@@ -215,7 +215,7 @@ static const char *range_helper(Emit *e) {
     name = mg_finish(m);
     if (cw_once(e->cw, name)) {
         cw_include(e->cw, "stddef.h", true);
-        cw_include(e->cw, "safec_trap.h", true);
+        cw_include(e->cw, "craft_trap.h", true);
         cw_printf(e->cw, CW_HELPERS,
                   "static inline size_t %s(size_t lo, size_t hi, size_t len, "
                   "const char *file, unsigned line, unsigned col)\n"

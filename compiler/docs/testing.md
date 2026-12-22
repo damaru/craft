@@ -1,6 +1,6 @@
 # Conformance runner conventions
 
-This document is normative. It defines how every conformance test of the SafeC
+This document is normative. It defines how every conformance test of the Craft
 compiler is laid out, invoked, judged and traced back to the spec. Tasks a03
 through a09 implement the runner from these rules; every rule here is stated
 precisely so the scripts can be built without re-deciding anything. Spec
@@ -16,7 +16,7 @@ else. The runner, its libraries and its self-test are fixed after M0; later
 milestones extend only the test tree (`tests/<area>/...`), the mode table in
 `tests/lib/mode.sh` at their one designated task, and the Q-row due map
 (§14). A conformance test is any `ok_*`/`g_*`, `err_*` or `trap_*` entry in
-an area (§3), judged against `safec --json` output only (§5).
+an area (§3), judged against `craft --json` output only (§5).
 
 The runner is driven from the Makefile: `make test-conf` runs the self-test
 (§12) and then the full suite.
@@ -28,7 +28,7 @@ sh tests/run.sh [-v] [-j N] [--root DIR] [--update] [--selftest] [AREA[/TEST]...
 ```
 
 - `-v` — verbose. After each failing test's result line, print the test's
-  captured output (safec stdout/stderr and program stdout/stderr). Captured
+  captured output (craft stdout/stderr and program stdout/stderr). Captured
   output is buffered per test exactly like result lines, so `-v` output keeps
   the same order as the result lines and parallel runs stay deterministic.
 - `-j N` — run up to `N` tests in parallel. The output with
@@ -40,11 +40,11 @@ sh tests/run.sh [-v] [-j N] [--root DIR] [--update] [--selftest] [AREA[/TEST]...
   file `NAME.KIND` from the actual output instead of comparing. Tests without
   a `// dump:` directive are unaffected.
 - `--selftest` — run the runner over `tests/runner/cases/` with the stub
-  compiler `tests/runner/fake_safec` and compare result lines to each area's
-  `expected.txt` (§12). No real `safec` is needed or used.
+  compiler `tests/runner/fake_craft` and compare result lines to each area's
+  `expected.txt` (§12). No real `craft` is needed or used.
 - `AREA[/TEST]...` — positional selectors. An argument `area` runs every test
   in that area; `area/test` runs that one test, where `test` is the test's
-  base name (`ok_foo`, not `ok_foo.sc`). With no positional arguments, every
+  base name (`ok_foo`, not `ok_foo.craft`). With no positional arguments, every
   area in the root runs. Selectors run tests they name even if the area also
   holds non-area entries; an argument naming a reserved name (§3) or a
   nonexistent area/test is an error.
@@ -61,11 +61,11 @@ holds the runner libraries, `tests/runner/` holds the self-test (§12), and
 
 A **test** is one of:
 
-- `ok_NAME.sc` (or `g_NAME.sc`), `err_NAME.sc` or `trap_NAME.sc` — a single
+- `ok_NAME.craft` (or `g_NAME.craft`), `err_NAME.craft` or `trap_NAME.craft` — a single
   source file; `g_` is an alias of `ok_` used by the M2/M3 plan rows;
 - a directory `ok_NAME/` (or `g_NAME/`), `err_NAME/` or `trap_NAME/` whose
-  entry point is `main.sc` — a multi-unit test. The directory is passed to
-  safec as `-I`, so the units may `use` each other by bare name.
+  entry point is `main.craft` — a multi-unit test. The directory is passed to
+  craft as `-I`, so the units may `use` each other by bare name.
 
 The **test directory** of a file test is the directory containing the file;
 of a directory test, the directory itself. `// files:` paths (§7) always
@@ -111,12 +111,12 @@ conformance: P passed, F failed, S skipped, X xfail
 is 0 if and only if `F = 0`.
 
 With no areas in the root, the runner prints only
-`conformance: 0 passed, 0 failed, 0 skipped, 0 xfail` and exits 0; no `safec`
+`conformance: 0 passed, 0 failed, 0 skipped, 0 xfail` and exits 0; no `craft`
 binary is needed for that run.
 
 ## 5. Diagnostic matching
 
-The runner reads **only** the NDJSON that `safec --json` writes to stdout, in
+The runner reads **only** the NDJSON that `craft --json` writes to stdout, in
 the record shape fixed by `spec/modules-and-tooling.md` §3. It never parses
 the human-form diagnostics, and it never treats non-empty stderr as a failure
 by itself (§10).
@@ -148,21 +148,21 @@ themselves are checked only when a test lists them with `// note:` (§6).
 The `ok_`/`g_`, `err_` and `trap_` prefixes fix the judgment (`g_` is the
 `ok_` alias introduced for the M2/M3 plan rows):
 
-- **`ok_NAME`** — safec exits 0. There must be no `error`-severity
+- **`ok_NAME`** — craft exits 0. There must be no `error`-severity
   diagnostic, and no `warning`-severity diagnostic other than those listed
   with `// warn:` (the actual warnings must equal the `// warn:` lines as a
   multiset). Notes are checked only when the test lists `// note:` lines,
   and then they must equal those lines. Then the mode's own checks apply
   (§9): for `run`-like modes, the exit status, stdout and stdin checks.
-- **`err_NAME`** — safec exits 1. The multiset of `error`-severity
+- **`err_NAME`** — craft exits 1. The multiset of `error`-severity
   diagnostics must equal the `// expect:` lines exactly: same count, same
   ids, same files, same lines (and columns where given). Warnings and notes
   are ignored unless the test lists them with `// warn:` / `// note:`.
   Several `// expect:` lines make a multi-error test; one `// expect:` line
   is a single-error test. An `err_` test with no `// expect:` line can only
-  pass if safec reports no errors, which contradicts exit 1, so it always
+  pass if craft reports no errors, which contradicts exit 1, so it always
   fails — the runner reports the reason.
-- **`trap_NAME`** — the build is clean (safec exits 0 with no error or
+- **`trap_NAME`** — the build is clean (craft exits 0 with no error or
   warning diagnostic), the program is built and run, and it ends with status
   134 (SIGABRT as seen by `sh`, the exit status of `abort` on the target,
   `spec/language.md` §14.4). Its first stderr line must match
@@ -194,14 +194,14 @@ syntax:
 
 ```
 // expect: E105 line 7                      error, code at line (repeatable)
-// expect: E001 line 3 col 5 file util.sc   optional col and file (default file: the test entry)
+// expect: E001 line 3 col 5 file util.craft   optional col and file (default file: the test entry)
 // expect: lint:implicit_drop line 9        denied lint
 // warn: E303 line 4                        warning (or `note:` for a note), code or lint:NAME
 // note: E303 line 4                        expected note (same id/line/col/file form as warn:)
 // run: hello                               one expected stdout line (repeatable; bare `// run:` = empty line)
 // args: a b      // stdin: line (repeatable)     // exit: 3
 // trap: index                              (trap_ tests)
-// flags: --lint implicit_drop=warn         extra safec flags
+// flags: --lint implicit_drop=warn         extra craft flags
 // mode: check                              override the area mode
 // dump: ast                                golden compare with NAME.ast
 // skip: reason                             not run, counted as skipped
@@ -230,7 +230,7 @@ Semantics, precisely:
 - `// exit:` is the expected program exit status; default 0.
 - `// trap:` gives the expected trap kind for a `trap_` test (§6); it is
   matched as a prefix of the reported kind.
-- `// flags:` adds extra flags to the safec invocation (split on
+- `// flags:` adds extra flags to the craft invocation (split on
   whitespace), after the mode's own flags.
 - `// mode:` overrides the area's mode for this test (§9).
 - `// dump:` names a golden dump kind (§13).
@@ -244,7 +244,7 @@ Semantics, precisely:
 - `// files:` lists paths copied from the test directory into the run
   directory before the test runs (subdirectory paths are kept).
 - `// bindings:` lists one or more thread-binding values. The test runs once
-  per value, each run passing `--thread-binding=VALUE` to safec; each run
+  per value, each run passing `--thread-binding=VALUE` to craft; each run
   produces its own result line. A run's line is named `area/name@VALUE`, so
   the sorted-output rule of §4 still holds.
 - `// timeout:` overrides `TIMEOUT` for this test, in seconds.
@@ -276,32 +276,32 @@ entry file (`lib/hdr.awk`, §11):
 
 ## 9. Modes
 
-The mode fixes the safec command line and what `ok_` means. An area's mode is
+The mode fixes the craft command line and what `ok_` means. An area's mode is
 the one-word file `tests/<area>/mode` (default `check`); a test overrides it
 with `// mode:`. **Only `tests/lib/mode.sh` knows the command lines**; the
 other scripts pass the mode name through.
 
 ```
-mode    safec invocation for FILE                                ok_ means
-parse   safec --json --parse-only FILE                           exit 0, no error/warning beyond // warn:
-check   safec --json check FILE                                  same
-typeck  safec --json check FILE (no --stop-after, so M3 runs)    same
-borrowck safec --json check FILE (through M5's borrowck row)     same
-compile safec --json build FILE --emit-only --emit-c             same, and the generated C
+mode    craft invocation for FILE                                ok_ means
+parse   craft --json --parse-only FILE                           exit 0, no error/warning beyond // warn:
+check   craft --json check FILE                                  same
+typeck  craft --json check FILE (no --stop-after, so M3 runs)    same
+borrowck craft --json check FILE (through M5's borrowck row)     same
+compile craft --json build FILE --emit-only --emit-c             same, and the generated C
         --build-dir TMP/c                                       compiles with $CC -std=c11
                                                                 -Wall -Wextra -pedantic
                                                                 -Wno-unknown-pragmas -Werror
                                                                 -I RUNTIME -c
-run     safec --json build FILE -o PROG, then PROG ARGS < STDIN  build clean; exit = // exit: (default 0); stdout = // run: lines
+run     craft --json build FILE -o PROG, then PROG ARGS < STDIN  build clean; exit = // exit: (default 0); stdout = // run: lines
 ```
 
 - The `parse`, `check`, `typeck` and `borrowck` spellings come from
   M1/M2/M3/M5; `typeck` is `check` without `--stop-after`, and `borrowck` is
-  the same `safec --check` invocation run through every Stage row (including
+  the same `craft --check` invocation run through every Stage row (including
   M5's `borrowck` row after M4's `generics`). Keeping them as separate names
   lets a test say which stage it is about.
-- `compile` asks `build` for the C, not `compile`: `safec compile` writes the
-  unit's `.sci` interface for other units (`cmd_compile.c`) and never emits C,
+- `compile` asks `build` for the C, not `compile`: `craft compile` writes the
+  unit's `.crafti` interface for other units (`cmd_compile.c`) and never emits C,
   so the older `compile FILE -o OUT` spelling produced no file and the C
   compiler was handed a missing input. `build --emit-only --emit-c` writes one
   C file per unit into `--build-dir` and prints each path on stdout; `c.out`
@@ -311,16 +311,16 @@ run     safec --json build FILE -o PROG, then PROG ARGS < STDIN  build clean; ex
   `-std=c11` (the emitted C spells `_Alignof` and repeats a typedef, which
   `-std=c99 -pedantic` rejects) and `-Wno-unknown-pragmas` (the file's leading
   `#pragma STDC FP_CONTRACT ON`); `RUNTIME` is the compiler's `runtime/`
-  directory, which holds `safec_trap.h` and `safec_str.h`.
-- Sanitizer flags reach the C compiler through `SAFEC_CFLAGS` (§10); the
+  directory, which holds `craft_trap.h` and `craft_str.h`.
+- Sanitizer flags reach the C compiler through `CRAFT_CFLAGS` (§10); the
   runner never adds sanitizer flags itself.
 - `// dump: KIND` (§13) changes the invocation: the runner runs
-  `safec --dump-KIND FILE` (no `--json`) and compares stdout to the golden
+  `craft --dump-KIND FILE` (no `--json`) and compares stdout to the golden
   (§13). `mode_exec` writes the dump text to `TMP/c.out` in place of NDJSON.
   M5's dumps are checker dumps and run the `check` command explicitly:
-  `dump: sir` -> `safec check --dump-sir FILE`, `dump: drops` ->
-  `safec check --explain-drops FILE`, `dump: facts` ->
-  `safec check --dump-facts FILE`; `dump: hir` uses `check --dump-hir -`.
+  `dump: sir` -> `craft check --dump-sir FILE`, `dump: drops` ->
+  `craft check --explain-drops FILE`, `dump: facts` ->
+  `craft check --dump-facts FILE`; `dump: hir` uses `check --dump-hir -`.
 
 **Mode-specific keys.** A mode may read extra keys from the same test header
 — `mode.sh` receives the parsed header (§11). The task that adds a mode
@@ -340,14 +340,14 @@ are not edited after M0.
 
 The runner and its scripts use:
 
-- `SAFEC` — the safec binary; default `build/safec` (relative to the
+- `CRAFT` — the craft binary; default `build/craft` (relative to the
   compiler root, the directory holding the Makefile). `make test-conf` runs
   the runner from there.
 - `CC` — the C compiler for `compile` mode; default `cc`.
 - `TIMEOUT` — per-test time limit in seconds; default 20 (§6).
-- `SAFEC_CFLAGS` — extra flags passed through to the C compiler for
+- `CRAFT_CFLAGS` — extra flags passed through to the C compiler for
   `compile` mode (M6); the runner passes them through unchanged.
-- `SAFEC_REPO` — the repository root. Exported by the make targets; the
+- `CRAFT_REPO` — the repository root. Exported by the make targets; the
   scripts default it to the repo root derived from their own path
   (`compiler/tests/run.sh` → repo root is `../..`).
 - `ASAN_OPTIONS=detect_leaks=1` and `UBSAN_OPTIONS=halt_on_error=1` —
@@ -374,7 +374,7 @@ Each script has one job and a fixed interface:
   `area/name@VALUE` line per value (§7). It exits 0 unless the script itself
   is broken (exit 2); a failing test is still exit 0 — the verdict is the
   line.
-- **`tests/lib/hdr.awk`** — reads one `.sc` file, stops at the first
+- **`tests/lib/hdr.awk`** — reads one `.craft` file, stops at the first
   non-`//` line, prints `KEY<TAB>VALUE` per directive (§8).
 - **`tests/lib/diags.awk`** — reads NDJSON (stdin), prints
   `SEVERITY<TAB>ID<TAB>FILE<TAB>LINE<TAB>COL` per top-level object, where ID
@@ -389,7 +389,7 @@ Each script has one job and a fixed interface:
   `TMP/hdr`) for dump/run/mode-specific keys. It writes `TMP/c.out` (NDJSON,
   or the dump text when the header has `// dump:`), `TMP/c.err`, `TMP/c.rc`,
   and for `run` also `TMP/p.out`, `TMP/p.err`, `TMP/p.rc`. It is the only
-  place the safec command lines live (§9).
+  place the craft command lines live (§9).
 - **`tests/lib/check.sh`** — defines `check_ok`, `check_err`, `check_trap`,
   each taking the test's `TMP` directory and the header file. Each prints
   nothing on success; on failure it prints one reason line and returns 1.
@@ -397,7 +397,7 @@ Each script has one job and a fixed interface:
 ## 12. Self-test
 
 `--selftest` runs the runner over `tests/runner/cases/` with the stub
-compiler `tests/runner/fake_safec` (no real `safec`), and compares the result
+compiler `tests/runner/fake_craft` (no real `craft`), and compares the result
 lines to each area's `expected.txt`. The fixtures include, for every
 directive, positive cases that must come out `PASS` and negative cases that
 must come out `FAIL`: wrong line, missing diagnostic, extra error, wrong
@@ -406,7 +406,7 @@ every area's result lines equal its `expected.txt`.
 
 Every `expected.txt` ends with the area's summary line (§4).
 
-The stub `tests/runner/fake_safec` reads the source file named on its command
+The stub `tests/runner/fake_craft` reads the source file named on its command
 line and acts on marker lines found in it:
 
 ```
@@ -427,7 +427,7 @@ runs it writes the `fake-diag` NDJSON records to stdout and exits with
 ## 13. Golden files
 
 A test with `// dump: KIND` compares the stdout of the dump invocation of
-§9 (by default `safec --dump-KIND FILE`, no `--json`) to the golden file
+§9 (by default `craft --dump-KIND FILE`, no `--json`) to the golden file
 `NAME.KIND` next to the test (for a directory test, `main.KIND` inside the
 test directory). The checker dumps of §9 use their own flags (`sir` ->
 `--dump-sir`, `drops` -> `--explain-drops`, `facts` -> `--dump-facts`, and

@@ -6,7 +6,7 @@ Replaces: `<stdlib.h>` (`atoi`, `atol`, `strtol`, `strtoul`, `strtod`, `strtof`,
 
 ## 1. Purpose and scope
 
-SafeC integer arithmetic wraps (`language.md` §4.1) and `as` between integer types wraps modulo 2ⁿ (§4.8), so a program that must detect overflow, saturate, or read a number from text needs library operations. This file specifies three things:
+Craft integer arithmetic wraps (`language.md` §4.1) and `as` between integer types wraps modulo 2ⁿ (§4.8), so a program that must detect overflow, saturate, or read a number from text needs library operations. This file specifies three things:
 
 - the **integer methods** of the prelude (6.1): checked, saturating and wrapping arithmetic, absolute difference, square root, power, bit counting, rotation and byte order, `gcd`, the limits `min_value()` and `max_value()`, and the checked conversion `checked_from`; they are prelude methods on the primitive integer types (`language.md` §6.7, §13.1), not functions of this module, and are documented here because they are the library half of the same facility;
 - **number parsing** (6.2, 6.3): `parse_int`, `parse_int_radix`, `parse_f64`, `parse_f32` and `ParseErr`, the shared home of what `atoi`/`strtol`/`strtod` do in C and of what `std/cli`'s argument parser needs;
@@ -17,7 +17,7 @@ Not here: number *formatting* (`std/fmt`); arbitrary-precision integers, rationa
 ## 2. Import
 
 ```
-use num = include(std/num.sc);
+use num = include(std/num.craft);
 ```
 
 After the import: `num.parse_int`, `num.parse_int_radix`, `num.parse_i32`, `num.parse_i64`, `num.parse_u32`, `num.parse_u64`, `num.parse_usize`, `num.parse_f64`, `num.parse_f32`, `num.try_float_to_int`, `num.sat_float_to_int`, `num.ParseErr`, `num.ParseErrKind`. The integer methods of 6.1 need no import: they are prelude methods.
@@ -104,7 +104,7 @@ pub fn parse_i32(s: str) -> Result(i32, ParseErr);       // also parse_i64, pars
 - **Grammar** (v1, normative): an optional sign, then one or more digits, then the end of the text. The sign `+` is accepted for every type; `-` is accepted only for a signed type (for an unsigned type it is `InvalidDigit` at offset 0, including `-0`). The digits are `0-9` for `parse_int` (radix 10) and `0-9`, `a-z`, `A-Z` below the radix for `parse_int_radix` (letters of either case). **No** whitespace (leading, trailing or inside), **no** `_` separators, **no** `0x`/`0o`/`0b` prefix, **no** locale: a caller that wants prefixes strips them and passes the radix (`std/cli` does this). An empty text, or a sign with no digit, is `Empty`.
 - **Range.** The value must fit `T`: above `T.max_value()` is `Overflow`, below `T.min_value()` is `Underflow` (so `parse_int(i8, "-129")` is `Underflow` and `parse_int(u8, "256")` is `Overflow`); leading zeros are allowed and do not count. The whole text is checked: the error offset is where the value left the range (6.1 `at`), never a partial result.
 - `parse_int_radix` with a `radix` outside 2 to 36 traps (a contract, checked at run time, `language.md` §9.9). `parse_i32` and the four like it are `parse_int` at one fixed type.
-- Total: no trap on any bytes of `s` (a non-UTF-8 `str` is `InvalidDigit` at the first byte above 0x7F). Pure, O(len), does not allocate. The implementation accumulates in the unsigned type of the same width with checked multiply-add, and is the one place `Integer(T)` is more than a marker: `std/num` is a compiler-provided unit, and `parse_int` is an intrinsic bound to libsafec C per width (`sc_num_parse_*`, 9).
+- Total: no trap on any bytes of `s` (a non-UTF-8 `str` is `InvalidDigit` at the first byte above 0x7F). Pure, O(len), does not allocate. The implementation accumulates in the unsigned type of the same width with checked multiply-add, and is the one place `Integer(T)` is more than a marker: `std/num` is a compiler-provided unit, and `parse_int` is an intrinsic bound to libcraft C per width (`sc_num_parse_*`, 9).
 
 ### 6.3 Float parsing
 
@@ -116,7 +116,7 @@ pub fn parse_f32(s: str) -> Result(f32, ParseErr);
 - **Grammar:** an optional sign (`+` or `-`), then either (a) the decimal form: digits with an optional `.` (at least one digit in the integer or the fraction part, so `1.`, `.5` and `5` are valid and `.` is not), then an optional exponent, `e` or `E`, an optional sign and one or more digits; or (b) `inf`, `infinity` or `nan` in any case (`Inf`, `NAN`, `-Infinity`). Nothing else: no hexadecimal floats, no `_`, no whitespace, no locale (the decimal separator is always `.`). A NaN has the sign bit of its sign and an unspecified payload (`language.md` §4.1).
 - **Correct rounding.** The result is the exact decimal value rounded to the nearest representable value of the target type, ties to even, independent of the platform, the C locale and the floating-point environment: a text that is exactly halfway between two neighbours rounds to the one with the even significand. `parse_f32` rounds once from the decimal text, not through `f64` (no double rounding). The algorithm is Eisel-Lemire for the fast path with a **bounded** big-decimal fallback for the cases it cannot decide; the fallback uses a fixed work area on the stack (a decimal significand truncated to the 800 significant digits that suffice to decide any `f64` rounding, with a sticky flag for any further non-zero digit), so there is **no allocation**, and the work is O(len) for the scan plus a bounded constant.
 - **Range.** Overflow returns the infinity of the sign: a value too large for the type (that is, one that rounds to beyond the largest finite value) is `+inf` or `-inf`. Underflow is gradual: a value below the normal range is correctly rounded to a subnormal, or to a zero of its sign when it is below half the smallest subnormal, as IEEE 754 prescribes (round to nearest, ties to even, from the exact decimal value). The zero text keeps its sign: `-0` and `-0.0` parse to `-0.0`, `0` to `+0.0`. Neither overflow nor underflow is an error, so `Overflow` and `Underflow` are never returned for a float. Only `Empty` (no digits and no `inf`/`nan` word) and `InvalidDigit` (at the offending byte) occur. A very long digit string or exponent is handled (the exponent saturates, the digits beyond the work area set the sticky flag).
-- **Round trip (cross-module property).** `std/fmt` prints floats as the shortest digit string that reads back to the same value (`fmt.md`, Display and Debug), so for every non-NaN `x`, `parse_f64(format(x)) == Ok(x)` (bitwise, `-0.0` included), and the same for `f32`. It is checked by the conformance tests of `libsafec` over all the interesting bit patterns and a random sample (the same checker as the `sample(n)` generator, `rules.md` B.2); it is not a SafeC `law`, because a law may not mention a float (`rules.md` C.5; floats are excluded from `by test`, B6/). The B16 round-trip "law" `parse_f64(format(x)) == x` is therefore not a law: it is a documented guarantee checked by the conformance suite.
+- **Round trip (cross-module property).** `std/fmt` prints floats as the shortest digit string that reads back to the same value (`fmt.md`, Display and Debug), so for every non-NaN `x`, `parse_f64(format(x)) == Ok(x)` (bitwise, `-0.0` included), and the same for `f32`. It is checked by the conformance tests of `libcraft` over all the interesting bit patterns and a random sample (the same checker as the `sample(n)` generator, `rules.md` B.2); it is not a Craft `law`, because a law may not mention a float (`rules.md` C.5; floats are excluded from `by test`, B6/). The B16 round-trip "law" `parse_f64(format(x)) == x` is therefore not a law: it is a documented guarantee checked by the conformance suite.
 
 ### 6.4 Float to integer
 
@@ -133,18 +133,18 @@ pub fn sat_float_to_int(T: type, x: f64) -> T where Integer(T);
 
 ## 8. Safety
 
-All functions are safe; there is no `unsafe` surface and no `unsafe satisfy`. The intrinsics are implemented by the compiler or libsafec C that uses the unsigned arithmetic of C99 (so signed overflow is never undefined behaviour, `language.md` §14.2). No `law` is stated; the facts of 6.1 and 6.3 are checked by the library's conformance tests, and the folded `min_value()`/`max_value()` take part in proofs as constants (`rules.md` C.3).
+All functions are safe; there is no `unsafe` surface and no `unsafe satisfy`. The intrinsics are implemented by the compiler or libcraft C that uses the unsigned arithmetic of C99 (so signed overflow is never undefined behaviour, `language.md` §14.2). No `law` is stated; the facts of 6.1 and 6.3 are checked by the library's conformance tests, and the folded `min_value()`/`max_value()` take part in proofs as constants (`rules.md` C.3).
 
 ## 9. C lowering and platform
 
-- The checked and saturating methods lower to inline C99 over the unsigned counterparts (or to `__builtin_*_overflow` where the toolchain has it, with the same results); `wrapping_*` to the unsigned C operation and a cast; `count_ones`, `leading_zeros`, `trailing_zeros` and `swap_bytes` to the toolchain builtins when available and to portable C99 loops or shifts otherwise; `isqrt`, `pow`, `gcd` to small libsafec routines (`sc_num_*`). `min_value()` and `max_value()` fold to the C limit constants (`INT32_MAX` and so on, never a computed value) and so are usable in `static const` initialisers, array lengths and `switch` labels of the generated C.
+- The checked and saturating methods lower to inline C99 over the unsigned counterparts (or to `__builtin_*_overflow` where the toolchain has it, with the same results); `wrapping_*` to the unsigned C operation and a cast; `count_ones`, `leading_zeros`, `trailing_zeros` and `swap_bytes` to the toolchain builtins when available and to portable C99 loops or shifts otherwise; `isqrt`, `pow`, `gcd` to small libcraft routines (`sc_num_*`). `min_value()` and `max_value()` fold to the C limit constants (`INT32_MAX` and so on, never a computed value) and so are usable in `static const` initialisers, array lengths and `switch` labels of the generated C.
 - Parsing: `parse_int` instantiated at `T` calls `sc_num_parse_<T>` (one per width and signedness); `parse_f64` and `parse_f32` call `sc_num_parse_f64`/`sc_num_parse_f32`, portable C99 with no `strtod` and no locale: the result does not depend on the C library, which is what makes it identical on every target and keeps the module Tier 1. The routines use no global state and no `errno`.
 - Freestanding: everything works; there is no allocation and no OS call.
 
 ## 10. Examples
 
 ```
-use num = include(std/num.sc);
+use num = include(std/num.craft);
 
 const MAX_PORT: u32 = u16.max_value() as u32;          // folded intrinsic in a top-level const
 var table: [u8.max_value() as usize + 1]u32;           // array length

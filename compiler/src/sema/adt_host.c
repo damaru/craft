@@ -42,7 +42,7 @@ static bool mod_is_dyn(const HirUnit *u) {
         return false;
     base = strrchr(rel, '/');
     base = base ? base + 1 : rel;
-    return strcmp(base, "dyn.sc") == 0;
+    return strcmp(base, "dyn.craft") == 0;
 }
 
 static bool is_gc_carrying(const AdtSelf *s, const HirDef *d) {

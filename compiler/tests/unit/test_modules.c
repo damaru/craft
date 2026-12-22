@@ -10,7 +10,7 @@
 #include <string.h>
 
 int main(void) {
-    char dir[] = "/tmp/safec-mod-XXXXXX";
+    char dir[] = "/tmp/craft-mod-XXXXXX";
     char *inc;
     char *path;
     SemaOpts o;
@@ -23,7 +23,7 @@ int main(void) {
     CHECK(mkdtemp(dir) != NULL);
     inc = fs_join(dir, "inc");
     CHECK(fs_mkdirs(inc) == 0);
-    path = fs_join(inc, "a.sc");
+    path = fs_join(inc, "a.craft");
     {
         FILE *fp = fopen(path, "wb");
 
@@ -36,11 +36,11 @@ int main(void) {
     o.incdirs = (const char **)&inc;
     o.nincdirs = 1;
     s = sema_new(&o);
-    mainf = srcmap_add(s->map, "/tmp/main.sc", "include(\"a.sc\");\n",
-                       strlen("include(\"a.sc\");\n"));
+    mainf = srcmap_add(s->map, "/tmp/main.craft", "include(\"a.craft\");\n",
+                       strlen("include(\"a.craft\");\n"));
 
     /* bare form skips the including file's directory and searches -I */
-    CHECK_EQ_INT(modules_find(s, mainf, "a.sc", 0, false, at, &f), 0);
+    CHECK_EQ_INT(modules_find(s, mainf, "a.craft", 0, false, at, &f), 0);
     CHECK(strcmp(f.root, "include") == 0);
     m = modules_load(s, &f, at);
     CHECK(m != NULL);
@@ -60,7 +60,7 @@ int main(void) {
     }
 
     /* a missing module reports E200 with the directories tried */
-    CHECK_EQ_INT(modules_find(s, mainf, "nope.sc", 0, false, at, &f), -1);
+    CHECK_EQ_INT(modules_find(s, mainf, "nope.craft", 0, false, at, &f), -1);
     CHECK_EQ_INT((int)diags_count(s->diags, SEV_ERROR), 1);
 
     free(inc);

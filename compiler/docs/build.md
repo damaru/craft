@@ -6,8 +6,8 @@ program checks run before an executable is produced.  Normative language and
 tooling rules are in `spec/modules-and-tooling.md` §5 and `spec/language.md`
 §2.1 and §2.4.
 
-The driver turns each SafeC source file (a unit) into a C99 translation and an
-interface file (`.sci`).  Interfaces are the only thing an importer reads to
+The driver turns each Craft source file (a unit) into a C99 translation and an
+interface file (`.crafti`).  Interfaces are the only thing an importer reads to
 type-check against another unit; staleness of an interface is decided from its
 recorded source, import, configuration and embed hashes.  A program is the
 import closure of the unit that defines `main`.
@@ -16,19 +16,19 @@ import closure of the unit that defines `main`.
 
 | Command | Inputs | Behaviour |
 |---|---|---|
-| `safec compile [OPTIONS] FILE.sc...` | SafeC sources | Checks the first unit and writes its interface (`FILE.sci`, or under `--sci-dir`), bringing imported units current first.  With `--dump-sci` the interface is written to stdout instead.  The unit's C translation is emitted by `build` (`--emit-c`/`--emit-only`). |
-| `safec check [OPTIONS] FILE.sc` | SafeC source | Parses, resolves and checks a unit without writing an executable.  Checker dumps (`--dump-consts`, `--dump-expanded`, `--dump-hir`, `--dump-sir`, ...) are options of this command. |
-| `safec build [OPTIONS] FILE.sc [ARGS...]` | SafeC main unit | Checks the program, emits C for the main unit and every reachable user unit, invokes the configured C compiler and links the executable against the runtime archive.  Trailing positional arguments are passed to the program when `--run` is used. |
-| `safec link [OPTIONS] INPUT...` | `.sc`, `.sci`, `.c`, `.o`, archives | Links already-compiled units: a `.sc` main gives a build plan (its units' objects must exist or be compilable from the out-dir C), `.sci` interfaces contribute summaries and checks, and other files are passed to the linker.  Runs the program checks and generates `sc_program_init` before linking. |
-| `safec demangle [NAME...]` | names or stdin | Reverses SafeC C-name mangling. |
-| `safec test` | — | Not implemented in this driver revision (exits 2). |
+| `craft compile [OPTIONS] FILE.craft...` | Craft sources | Checks the first unit and writes its interface (`FILE.crafti`, or under `--sci-dir`), bringing imported units current first.  With `--dump-sci` the interface is written to stdout instead.  The unit's C translation is emitted by `build` (`--emit-c`/`--emit-only`). |
+| `craft check [OPTIONS] FILE.craft` | Craft source | Parses, resolves and checks a unit without writing an executable.  Checker dumps (`--dump-consts`, `--dump-expanded`, `--dump-hir`, `--dump-sir`, ...) are options of this command. |
+| `craft build [OPTIONS] FILE.craft [ARGS...]` | Craft main unit | Checks the program, emits C for the main unit and every reachable user unit, invokes the configured C compiler and links the executable against the runtime archive.  Trailing positional arguments are passed to the program when `--run` is used. |
+| `craft link [OPTIONS] INPUT...` | `.craft`, `.crafti`, `.c`, `.o`, archives | Links already-compiled units: a `.craft` main gives a build plan (its units' objects must exist or be compilable from the out-dir C), `.crafti` interfaces contribute summaries and checks, and other files are passed to the linker.  Runs the program checks and generates `sc_program_init` before linking. |
+| `craft demangle [NAME...]` | names or stdin | Reverses Craft C-name mangling. |
+| `craft test` | — | Not implemented in this driver revision (exits 2). |
 
 With no command name, `-o FILE` selects `build`; a checker dump option selects
 `check`; otherwise the default command is `compile`.
 
 ### Building
 
-`safec build MAIN.sc` emits C for the main unit and every reachable non-prelude
+`craft build MAIN.craft` emits C for the main unit and every reachable non-prelude
 user unit, sharing one generated header (`<main>.h`) between a multi-unit
 build, compiles each unit to an object and links the program.  `-o FILE` names
 the executable; without `-o` the executable is named after the main unit's
@@ -42,17 +42,17 @@ and do not invoke the C compiler.  `--keep-c` keeps generated C.
 
 ### Linking
 
-`safec link` accepts any mix of:
+`craft link` accepts any mix of:
 
-- a `.sc` main file: the build plan is its import closure.  Unit objects are
+- a `.craft` main file: the build plan is its import closure.  Unit objects are
   looked up in the output directory (`<unit>.o`); if an object is missing but
   `<unit>.c` exists it is compiled with the configured C compiler first.  A
   missing object for a planned unit is E406 and no executable is written.
-- `.sci` interfaces: their `@fnsum` and `@cexports` sections feed the linked
+- `.crafti` interfaces: their `@fnsum` and `@cexports` sections feed the linked
   set and program checks.  If `<name>.o` exists beside `<name>.sci` it is
   added to the link inputs.
 - hand-written C files, object files and archives: passed through to the C
-  compiler/linker, so a C host or C unit can be linked with SafeC interfaces.
+  compiler/linker, so a C host or C unit can be linked with Craft interfaces.
 
 After the inputs are collected, the program checks of §5 run.  Then the link
 step computes the linked binding set, generates `sc_program_init` (§6), and
@@ -73,10 +73,10 @@ when given, otherwise the last planned unit name, otherwise `a.out`.
 | `--test-mode` | Compile in test mode; recorded in the configuration hash. |
 | `--no-rebuild` | Refuse stale interfaces with E404 instead of rebuilding them. |
 | `--gc-binding NAME\|none`, `--thread-binding NAME\|none`, `--os-binding NAME\|none`, `--math-binding NAME\|none` | Select the runtime binding for that family. |
-| `--cc PATH` | C compiler to probe and invoke (`CC` is the fallback; `build` also honours `SAFEC_CC`). |
+| `--cc PATH` | C compiler to probe and invoke (`CC` is the fallback; `build` also honours `CRAFT_CC`). |
 | `--cc-flag FLAG` | Append one C compiler option; repeatable. |
 | `--ld-flag FLAG` | Append one linker option/object; repeatable. |
-| `--rt-lib DIR` | Directory containing `libsafec.a` (overrides the archive found relative to the toolchain). |
+| `--rt-lib DIR` | Directory containing `libcraft.a` (overrides the archive found relative to the toolchain). |
 | `-I DIR` | Add a module search directory; also passed to the C compiler for `cinclude` headers. |
 
 ### Code generation and output
@@ -102,14 +102,14 @@ when given, otherwise the last planned unit name, otherwise `a.out`.
 | `--lint NAME=LEVEL` | Set a lint level (`allow`, `warn`, `deny`); repeatable. |
 
 C flags are composed from `--cc-flag`, then the whitespace-separated
-`SAFEC_CFLAGS` environment variable, then the target file's `cflags`.  All
+`CRAFT_CFLAGS` environment variable, then the target file's `cflags`.  All
 three sources are checked against the refused floating-point options below.
 `--json` makes stdout a single NDJSON stream, so plain-text reports and dumps
 that would write to stdout are refused with exit 2.
 
-Environment variables read by the driver: `CC` (C compiler), `SAFEC_CC`
-(preferred by `build`), `SAFEC_CFLAGS`, `SAFEC_HOME` (toolchain root),
-`SAFEC_RT_LIB` (archive directory) and `TMPDIR` where a temporary
+Environment variables read by the driver: `CC` (C compiler), `CRAFT_CC`
+(preferred by `build`), `CRAFT_CFLAGS`, `CRAFT_HOME` (toolchain root),
+`CRAFT_RT_LIB` (archive directory) and `TMPDIR` where a temporary
 directory is needed.
 
 ## 3. Output directory layout
@@ -158,7 +158,7 @@ milestones fill the stub rows.
 | Order | Row | Spec check | What is checked | Failure diagnostic | Status |
 |---|---|---|---|---|---|
 | 1 | `cnames` | 2 | No two units emit an external definition of the same C name, read from each unit's `@cexports` section. | E406 naming the C name and both units (or a repeated name within one unit). | Implemented (`src/driver/lchk_cnames.c`). |
-| 2 | `prelude` | 4 | Every unit was compiled against the same `prelude/laws.sc` SHA-256, read from `@laws`/`@config` records. | E406 naming the units and the differing hashes; a unit with no recorded hash disagrees with one that records it. | Implemented (`src/driver/lchk_prelude.c`). |
+| 2 | `prelude` | 4 | Every unit was compiled against the same `prelude/laws.craft` SHA-256, read from `@laws`/`@config` records. | E406 naming the units and the differing hashes; a unit with no recorded hash disagrees with one that records it. | Implemented (`src/driver/lchk_prelude.c`). |
 | 3 | `coherence` | 1 | Satisfaction coherence across units: uniqueness/non-overlap for each requirement and argument tuple, including functional-dependency `out` parameters. | E406. | Stub returning pass (`src/driver/lchk_coh.c`), filled by the coherence milestone. |
 | 4 | `proofdeps` | 3 | For every law whose proof unfolds a `pub` function of another unit, the recorded body hash matches that unit's current interface. | E406. | Stub returning pass (`src/driver/lchk_proofdeps.c`). |
 | 5 | `gate` | 5 | Law/proof obligation statuses recorded in the interfaces meet the requested gate level. | E406. | Stub returning pass (`src/driver/lchk_gate.c`). |

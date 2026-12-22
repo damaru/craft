@@ -20,7 +20,7 @@ static void by_position(void) {
     Subst out;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     req = fx_decl(&fx, "Hash", u, DC_REQ, 1);
     op = fx_decl(&fx, "hash", u, DC_REQ, 1);
     fn = fx_decl(&fx, "hash_key", u, DC_FN, 1);
@@ -52,7 +52,7 @@ static void vec_equals(void) {
     Subst out;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     req = fx_decl(&fx, "PartialEq", u, DC_REQ, 1);
     vec = fx_adt(&fx, "Vec", u, 1);
     fn = fx_decl(&fx, "vec_equals", u, DC_FN, 1);
@@ -111,7 +111,7 @@ static void regions_ignored(void) {
     Subst out;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     req = fx_decl(&fx, "Deref", u, DC_REQ, 1);
     fn = fx_decl(&fx, "deref_impl", u, DC_FN, 1);
     t = fx_param(&fx, req, 0);

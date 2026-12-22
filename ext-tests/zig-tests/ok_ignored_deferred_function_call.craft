@@ -1,0 +1,5 @@
+// source: refs/zig/test/errors/ignored_deferred_function_call
+// tags: portable zig
+// skip: ignored deferred error values are Zig compile-time errors with no Craft runtime behaviour to translate
+fn entry() -> void {
+}

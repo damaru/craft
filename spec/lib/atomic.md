@@ -1,6 +1,6 @@
 # std/atomic: `Atomic(T)`, `Ordering`, `fence` and `is_lock_free`
 
-- **Tier:** 1 (no OS, no allocator: the thread binding's atomics are plain libsafec C, and a binding without native atomics implements `sc_atomicN_*` with a lock, `concurrency.md` §7.6; under `single` they are plain loads and stores).
+- **Tier:** 1 (no OS, no allocator: the thread binding's atomics are plain libcraft C, and a binding without native atomics implements `sc_atomicN_*` with a lock, `concurrency.md` §7.6; under `single` they are plain loads and stores).
 - **Depends on:** nothing (the prelude `Send`, `Sync`, `AtomicValue`). Using it links the thread binding; `single` is always available.
 - **Replaces:** `<stdatomic.h>` (`atomic_load`, `atomic_exchange`, `atomic_compare_exchange_strong`, `atomic_fetch_*`, `atomic_is_lock_free`, `atomic_thread_fence`, `memory_order`).
 
@@ -13,8 +13,8 @@ Also provided: the thread fence `fence(ord)` and the integer operations `fetch_m
 ## 2. Import
 
 ```
-use atomic = include(std/atomic.sc);
-include(std/atomic.sc);            // Atomic, Ordering, fence
+use atomic = include(std/atomic.craft);
+include(std/atomic.craft);            // Atomic, Ordering, fence
 ```
 
 After the import: `atomic.Atomic`, `atomic.Ordering`, `atomic.fence`. `std/sync` imports this module but does not re-export it, so a unit that names `Atomic` imports `std/atomic` itself.
@@ -41,7 +41,7 @@ pub enum Ordering { Relaxed, Acquire, Release, AcqRel, SeqCst }
 ## 4. Requirements and satisfactions
 
 - `std/atomic` declares no requirement.
-- `Atomic(T)` is allowed only for `T` with a satisfaction of the prelude requirement `AtomicValue(T)`, which only libsafec satisfies: `bool`, `i8`..`i64`, `u8`..`u64`, `usize`, `isize` and the integer `c_*` types (`concurrency.md` §5.3). Any other `T` is E505.
+- `Atomic(T)` is allowed only for `T` with a satisfaction of the prelude requirement `AtomicValue(T)`, which only libcraft satisfies: `bool`, `i8`..`i64`, `u8`..`u64`, `usize`, `isize` and the integer `c_*` types (`concurrency.md` §5.3). Any other `T` is E505.
 - `unsafe satisfy(T: type) Send(Atomic(T)) where AtomicValue(T) { }` and the same for `Sync` (`concurrency.md` §3 "Who may satisfy them").
 - `Atomic.new` is a **constant constructor** known to the compiler by name, with this unit as its home (`concurrency.md` §5.6): `Atomic.new(c)` is a compile-time constant expression when `c` is one, so it can initialise a top-level `const`.
 
@@ -108,7 +108,7 @@ The lowering is a C99 static initializer through the binding's `SC_ATOMIC<N>_INI
 
 ## 9. C lowering and platform
 
-- `Atomic(T)` embeds the binding's opaque storage `sc_atomic8_t`, `sc_atomic16_t`, `sc_atomic32_t` or `sc_atomic64_t` by the width of `T` (`concurrency.md` §7.2). Generated code never includes `<stdatomic.h>`; every operation is a call of `safec_thread.h` (`sc_atomicN_load`, `_store`, `_swap`, `_cas`, `_fetch_*`, `_is_lock_free`, and `sc_atomic_fence`), whose ABI is checked at link time (`sc_thread_abi_1`, E406).
+- `Atomic(T)` embeds the binding's opaque storage `sc_atomic8_t`, `sc_atomic16_t`, `sc_atomic32_t` or `sc_atomic64_t` by the width of `T` (`concurrency.md` §7.2). Generated code never includes `<stdatomic.h>`; every operation is a call of `craft_thread.h` (`sc_atomicN_load`, `_store`, `_swap`, `_cas`, `_fetch_*`, `_is_lock_free`, and `sc_atomic_fence`), whose ABI is checked at link time (`sc_thread_abi_1`, E406).
 - Bindings: `c11`, `posix`, `single` (`--thread-binding=`, `concurrency.md` §7.6). `c11` uses `<stdatomic.h>` inside the binding; `posix` uses the platform's atomic instructions where it has them and a lock otherwise (`is_lock_free` returns 0); `single` uses plain loads and stores (lock-free). A binding without native atomics implements `sc_atomicN_*` with a lock, so the module is always available.
 - An implementation option may emit C11 atomics inline instead of binding calls; that output is C11, outside design rule 5, and the build report says so (`concurrency.md` §1).
 - Interpreter (dynamic files): the cooperative scheduler keeps the semantics (`concurrency.md` §7.5).
@@ -117,7 +117,7 @@ The lowering is a C99 static initializer through the binding's `SC_ATOMIC<N>_INI
 ## 10. Examples
 
 ```
-include(std/atomic.sc);
+include(std/atomic.craft);
 
 const HITS: Atomic(u64) = Atomic.new(0);
 

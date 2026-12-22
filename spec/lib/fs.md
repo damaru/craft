@@ -13,7 +13,7 @@ Out of scope: whole-file helpers (`read_file`, `write_file` stay in `std/io`, `s
 ## 3. Import
 
 ```
-use fs = include(std/fs.sc);
+use fs = include(std/fs.craft);
 ```
 
 `fs.File`, `fs.OpenOptions`, `fs.Metadata`, `fs.FileKind`, `fs.ReadDir`, `fs.DirEntry`, `fs.TempDir`, `fs.SeekFrom`, `fs.Permissions` and the free functions below are in scope under `fs`. A `pub` item whose capability is absent on the target is not declared (`std/os` §9.3); using it is E200.
@@ -197,7 +197,7 @@ Compile-time diagnostics: E200 for a name whose capability is absent (§9); E300
 
 ## 9. C lowering and platform
 
-**What is C99.** With the `stdc` binding (`std/os` §9.2, `HAS_FS_STDC`), a `File` wraps a `FILE *` and only these operations exist: `File.open`/`create`/`open_with`, `read`, `write`, `flush` (`fflush`), `seek`/`len` (`fseek`, `ftell`, via `SEEK_END` once), `close`/`Drop` (`fclose`), `remove_file` (`remove`), `rename`, The `OpenOptions` map to `fopen` modes `"rb"`, `"wb"`, `"ab"`, `"r+b"`, `"w+b"`, `"a+b"`; a combination with no mode (`create_new`, `create` without `truncate` on an existing file, `write` without `create` or `truncate`) is `Err(Unsupported)` at run time because it depends on option *values*. In this profile `read_at`, `write_at`, `try_clone`, `sync_*`, `set_len`, `metadata`, `exists`, directories, links, `copy`, `canonicalize`, `TempDir` are not declared (E200). The stream is opened in binary mode, unbuffered at the SafeC level (the C stream buffer is flushed by `flush` and `close`; a `read` after a `write` without an intervening `seek` is undefined by C99 7.19.5.3 and the binding inserts `fflush`/`fseek` itself).
+**What is C99.** With the `stdc` binding (`std/os` §9.2, `HAS_FS_STDC`), a `File` wraps a `FILE *` and only these operations exist: `File.open`/`create`/`open_with`, `read`, `write`, `flush` (`fflush`), `seek`/`len` (`fseek`, `ftell`, via `SEEK_END` once), `close`/`Drop` (`fclose`), `remove_file` (`remove`), `rename`, The `OpenOptions` map to `fopen` modes `"rb"`, `"wb"`, `"ab"`, `"r+b"`, `"w+b"`, `"a+b"`; a combination with no mode (`create_new`, `create` without `truncate` on an existing file, `write` without `create` or `truncate`) is `Err(Unsupported)` at run time because it depends on option *values*. In this profile `read_at`, `write_at`, `try_clone`, `sync_*`, `set_len`, `metadata`, `exists`, directories, links, `copy`, `canonicalize`, `TempDir` are not declared (E200). The stream is opened in binary mode, unbuffered at the Craft level (the C stream buffer is flushed by `flush` and `close`; a `read` after a `write` without an intervening `seek` is undefined by C99 7.19.5.3 and the binding inserts `fflush`/`fseek` itself).
 
 **What needs a binding.** The full `HAS_FS` capability is the `posix` or `windows` binding of `spec/bindings.md` §3 (`sc_fs_*` functions). A target with neither (freestanding, some WASM) has neither capability: the module still imports, and every use of an item is E214 at the call (the binding is not selected; the link step adds the `none` stub, which checked code can never reach). With a binding selected that lacks one capability (`HAS_SYMLINK` false, the `stdc` profile), the item is not declared and its use is E200 (`spec/bindings.md` §3.6). `HAS_SYMLINK` additionally gates `symlink`, `read_link`, `hard_link`.
 
@@ -214,9 +214,9 @@ Compile-time diagnostics: E200 for a name whose capability is absent (§9); E300
 ## 10. Examples
 
 ```
-use fs = include(std/fs.sc);
-use rw = include(std/rw.sc);
-use path = include(std/path.sc);
+use fs = include(std/fs.craft);
+use rw = include(std/rw.craft);
+use path = include(std/path.craft);
 
 fn copy_log(dir: str, name: str) -> u64 or rw.IoErr {
     fs.mkdir_all(dir)?;

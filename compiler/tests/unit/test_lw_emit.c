@@ -43,7 +43,7 @@ static HirUnit *load(Sema *s) {
         "    const m: i32 = match n { 0 => 1, _ => 2 };\n"
         "    return m;\n"
         "}\n";
-    FileId f = srcmap_add(s->map, "emit.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "emit.craft", src, strlen(src));
     ParseOpts po;
     HirUnit *u = arena_alloc(s->arena, sizeof *u);
 
@@ -141,8 +141,8 @@ int main(void) {
     tcfg_host(&cfg);
     layout_model_from(&cfg, &mmod);
     a = arena_new();
-    w = cw_new(a, s->map, "emit.sc", false);
-    ctype_bind(w, tctx, "emit.sc");
+    w = cw_new(a, s->map, "emit.craft", false);
+    ctype_bind(w, tctx, "emit.craft");
     cw_set_model(w, &mmod);
 
     memset(&cx, 0, sizeof cx);
@@ -179,9 +179,9 @@ int main(void) {
     m = first_match(lv_fn_body(h));
     CHECK(m != NULL);
     {
-        Cw *w3 = cw_new(a, s->map, "emit2.sc", false);
+        Cw *w3 = cw_new(a, s->map, "emit2.craft", false);
 
-        ctype_bind(w3, tctx, "emit2.sc");
+        ctype_bind(w3, tctx, "emit2.craft");
         cw_set_model(w3, &mmod);
         memset(&cx2, 0, sizeof cx2);
         cx2.w = w3;

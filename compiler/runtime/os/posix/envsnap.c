@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "safec_trap.h"
+#include "craft_trap.h"
 
 #include "internal.h"
 

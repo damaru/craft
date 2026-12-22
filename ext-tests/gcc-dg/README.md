@@ -1,4 +1,4 @@
-# gcc-dg — selected gcc.dg cases ported to SafeC
+# gcc-dg — selected gcc.dg cases ported to Craft
 
 Source: `refs/rust/src/gcc/gcc/testsuite/gcc.dg` (20049 C files total).
 This area takes the diagnostic-flavoured sub-directories:
@@ -14,7 +14,7 @@ Skipped: `vect`, `vmx`, `altivec`, `tree-ssa`, `ipa`, `lto`, `graphite`,
 
 ## Contract
 
-Same as `../c-tests`: C-equivalent SafeC subset, `mode` = check,
+Same as `../c-tests`: C-equivalent Craft subset, `mode` = check,
 `ok_`/`err_`/`trap_` test files with `// source:`, `// tags:`,
 `// run:`/`// expect:`/`// warn:` headers and `// c-note:` commentary.
 GCC's `{ dg-do run }` / `{ dg-error ... }` directives map onto the
@@ -35,7 +35,7 @@ c23-trigraphs-2) — 78 translated (PASS), 51 skip-only (pure
 preprocessor-error/warning/diagnostic tests), 1 xfail (20000209-2:
 item-level `const` arrays hit E601 HX_ARRAY — the ct interpreter does
 not evaluate array literals yet). `__LINE__`/`__COUNTER__` cases pin
-the hand-resolved value with a `c-note:`; neither has a SafeC token.
+the hand-resolved value with a `c-note:`; neither has a Craft token.
 Next: the rest of `cpp`, then `format`.
 
 ## Running

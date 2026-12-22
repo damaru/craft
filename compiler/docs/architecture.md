@@ -1,6 +1,6 @@
 # Compiler architecture
 
-The SafeC compiler reads `.sc` sources and produces C99. This document fixes
+The Craft compiler reads `.craft` sources and produces C99. This document fixes
 the pipeline, the directory ownership and the rules a later milestone follows
 when it adds a stage, a flag, a lint or a test area.
 
@@ -71,11 +71,11 @@ may be included bare from anywhere. The only include flags are
 ## Decisions
 
 **D1. Containers.** `vec.h` is header-only (token and node lists). `map.c`
-keeps insertion order because `.sci` files, mangled names and diagnostics
+keeps insertion order because `.crafti` files, mangled names and diagnostics
 must be deterministic. `hash.c` carries the 64-bit hash and SHA-256 (embed
-records, interface and source hashes). `json.c` is a writer only; `.sci` and
+records, interface and source hashes). `json.c` is a writer only; `.crafti` and
 target files are text, so no reader is provided until one is needed.
-`strbuf.c` serves compile-time strings, `.sci` writing and C emission.
+`strbuf.c` serves compile-time strings, `.crafti` writing and C emission.
 
 **D2. One archive per tree.** `libbase.a` from `src/base/*.c`, `libcomp.a`
 from the rest of `src/*/*.c` except `src/driver/main.c`, both by wildcard.

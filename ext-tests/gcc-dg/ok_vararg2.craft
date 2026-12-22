@@ -1,0 +1,3 @@
+// source: refs/rust/src/gcc/gcc/testsuite/gcc.dg/cpp/vararg2.c
+// tags: portable needs-cpp c99
+// skip: a dg-do preprocess test (-std=gnu99) whose whole content is the GNU and C99 varargs macro machinery (dup3, gnu_count/gnu_tail/gnu_repeat/gnu_take/gnu_drop/gnu_index and their c99_* twins, with ## pasting and __VA_ARGS__) plus six #if/#error guards on the expanded results (counts 0,0,1,2,10; repeat empty/'x'; index 'e'/'b'/'a'/empty); Craft has no preprocessor, macros or ## pasting, and hand-expansion leaves only bare tokens guarded by #errors that stay silent, so no translatable Craft content remains.

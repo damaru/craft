@@ -58,18 +58,18 @@ static const HirDef *bare_generic(const HirTy *ht) {
 
 /* The std/meta declaration of NAME, for the result structure's `def` (member
  * access) and for TypeKind/ParamKind values.  NULL when the front end could
- * not declare it (see the header comment of std/meta.sc). */
+ * not declare it (see the header comment of std/meta.craft). */
 static bool is_meta_unit(const char *rel) {
     const char *p;
 
     if (!rel)
         return false;
-    if (strcmp(rel, "meta.sc") == 0)
+    if (strcmp(rel, "meta.craft") == 0)
         return true;
-    p = strstr(rel, "std/meta.sc");
-    /* `include("../../std/meta.sc")` keeps the written path as the module's
+    p = strstr(rel, "std/meta.craft");
+    /* `include("../../std/meta.craft")` keeps the written path as the module's
        rel, so compare the tail, not just the canonical spelling. */
-    return p && (p == rel || p[-1] == '/') && p[11] == 0;
+    return p && (p == rel || p[-1] == '/') && p[14] == 0;
 }
 
 HirDef *ct_meta_decl(Sema *s, const char *name) {

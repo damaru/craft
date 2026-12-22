@@ -11,11 +11,11 @@ JSON text (RFC 8259) to `Dyn` and back, plus a compile-time literal form for sta
 ## 2. Import
 
 ```
-use json = include(std/json.sc);        // json.parse, json.stringify, json.lit(...) ; json_rpc.sc style
-include(std/json.sc);                    // parse, stringify, JsonErr, ...
+use json = include(std/json.craft);        // json.parse, json.stringify, json.lit(...) ; json_rpc.craft style
+include(std/json.craft);                    // parse, stringify, JsonErr, ...
 ```
 
-A plain include puts the unqualified names `parse` and `stringify` in scope; most programs use the `use json = ...` form of `examples/json_rpc/json_rpc.sc`.
+A plain include puts the unqualified names `parse` and `stringify` in scope; most programs use the `use json = ...` form of `examples/json_rpc/json_rpc.craft`.
 
 ## 3. Types
 
@@ -96,7 +96,7 @@ pub fn write_into(d: Dyn, out: mut(String)) -> Result(void, JsonErr);           
 - Strings: `"` and `\` escaped; U+0008, U+000C, `\n`, `\r`, `\t` as `\b \f \n \r \t`; other bytes below 0x20 as `\u00XX`; `/` is not escaped; non-ASCII bytes are written as is. A `Str` whose bytes are not valid UTF-8 is written with each invalid sequence replaced by `\ufffd` (the rule of `utf8.chars`, `spec/memory.md` §4), so the output is always valid JSON text.
 - Object members are written in the `DynMap` order (insertion order), so `stringify(parse(t))` is stable for the same `t`. Cycle detection keeps the set of lists/maps on the current path: O(depth) extra space.
 - Allocation: the result `String` grows geometrically (`std/str`); traps on allocation failure. Time O(size of the value).
-- The returned `String` is an owner (`std/str`); callers pass `s.as_bytes()` to `io.write_file` (`examples/json_rpc/json_rpc.sc`).
+- The returned `String` is an owner (`std/str`); callers pass `s.as_bytes()` to `io.write_file` (`examples/json_rpc/json_rpc.craft`).
 
 ### 6.3 Compile-time literal `json.lit`
 
@@ -107,7 +107,7 @@ pub comptime fn lit(text: str) -> expr; // the declaration form is `comptime fn 
 `lit` takes a compile-time constant string (`eval`, `language.md` §3.5), most conveniently a raw string (`json.lit(r#"{ "a": [1, 2] }"#)`, `language.md` §5), and parses the JSON text itself (`spec/dyn.md` §5), so it works in static files that have no `list`/`map` literals. An argument that is not a compile-time `str` is an error at the call. It expands, at the call site, to a block expression that builds the value with `Dyn.map()`, `Dyn.list()`, `Dyn.from(...)` and `Dyn.str_copy(...)` calls, in source order:
 
 - an object becomes `Dyn.map()` followed by one `set` per member; an array `Dyn.list()` followed by one `push` per element;
-- `null` is `Dyn.null()`, `true`/`false` and numbers use `Dyn.from(...)` (an integer literal that fits `i64` is `Int`, otherwise `Float`; the literal grammar is §6.1's). Compile-time code has no floats (`language.md`), so a number that is not an `i64` integer is not converted by `lit`: the expansion passes its source text to the run-time constructor `Dyn.float_text(text)`, which converts it as `json.parse` does. `lit` is an ordinary `comptime fn` with a body written in SafeC, not an intrinsic, strings use `Dyn.str_copy` (a literal is not `str(static)` here because the expansion is one expression);
+- `null` is `Dyn.null()`, `true`/`false` and numbers use `Dyn.from(...)` (an integer literal that fits `i64` is `Int`, otherwise `Float`; the literal grammar is §6.1's). Compile-time code has no floats (`language.md`), so a number that is not an `i64` integer is not converted by `lit`: the expansion passes its source text to the run-time constructor `Dyn.float_text(text)`, which converts it as `json.parse` does. `lit` is an ordinary `comptime fn` with a body written in Craft, not an intrinsic, strings use `Dyn.str_copy` (a literal is not `str(static)` here because the expansion is one expression);
 - the literal must be valid JSON (§6.1's grammar, no comments, no trailing commas); an error stops compilation at the offending token with E601 (`language.md` §15.2, "another compile-time call failed"), naming the position. Fuel and depth: E600 if the literal exhausts the compile-time fuel budget.
 - The expansion contains no splice of caller names. A value that is only known at run time is assigned after construction: `var d = json.lit(r#"{ "n": 0 }"#); d["n"] = Dyn.from(n);`.
 
@@ -136,18 +136,18 @@ No `unsafe` in the public API. Internally the printer reads `Dyn` containers thr
 
 ## 9. C lowering and platform
 
-- Plain C99 functions in libsafec over the `ScDyn` representation. No `<stdio.h>`, no `strtod`/`snprintf` dependence on the current locale: SafeC programs run in the C locale unless foreign code calls `setlocale`, and the implementation must not read `LC_NUMERIC`; a conforming implementation may ship its own float scanner and printer.
+- Plain C99 functions in libcraft over the `ScDyn` representation. No `<stdio.h>`, no `strtod`/`snprintf` dependence on the current locale: Craft programs run in the C locale unless foreign code calls `setlocale`, and the implementation must not read `LC_NUMERIC`; a conforming implementation may ship its own float scanner and printer.
 - Needs the GC binding (results are GC-allocated). The `json.lit` expansion exists only at compile time and emits ordinary `Dyn` calls.
 - Freestanding: needs allocator and GC (tier 2); no OS access.
 
 ## 10. Examples
 
 ```
-use io   = include(std/io.sc);
-use rw   = include(std/rw.sc);
-use json = include(std/json.sc);
-use text = include(std/str.sc);
-include(std/dyn.sc);                               // Dyn unqualified, as used below
+use io   = include(std/io.craft);
+use rw   = include(std/rw.craft);
+use json = include(std/json.craft);
+use text = include(std/str.craft);
+include(std/dyn.craft);                               // Dyn unqualified, as used below
 
 enum AppErr { Io(rw.IoErr), Json(json.JsonErr), Missing }
 satisfy ErrFrom(AppErr, rw.IoErr)     { const from_err = (e: rw.IoErr) -> AppErr => AppErr.Io(e); }

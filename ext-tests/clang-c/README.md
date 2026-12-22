@@ -1,4 +1,4 @@
-# clang-c — clang/test C conformance picks ported to SafeC
+# clang-c — clang/test C conformance picks ported to Craft
 
 Source: `refs/rust/src/llvm-project/clang/test`. Directories mined:
 
@@ -8,12 +8,12 @@ Source: `refs/rust/src/llvm-project/clang/test`. Directories mined:
 - `Parser` (114) — parse-level diagnostics.
 - `Sema` (1163) — type/semantic diagnostics.
 
-Deferred: `CodeGen` (5770, LLVM IR expectations) until `safec build`
+Deferred: `CodeGen` (5770, LLVM IR expectations) until `craft build`
 and IR-level checking land.
 
 ## Contract
 
-Same as `../c-tests`: C-equivalent SafeC subset, `mode` = check. Clang's
+Same as `../c-tests`: C-equivalent Craft subset, `mode` = check. Clang's
 `expected-error {{...}}` / `expected-warning {{...}}` comments map onto
 `// expect:` / `// warn:` header directives (diagnostic id plus optional
 `line`/`col`); RUN lines with `-std=c99|c11|c23` become `// tags:`

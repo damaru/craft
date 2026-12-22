@@ -18,7 +18,7 @@
 /* n25: every header the C99 table names resolves through `cinclude`, and the
    supported set is derived from that table's `// header:` comments rather
    than from a second list.  The expectations here are parsed from the same
-   c99.sc the compiler loaded, so a new table entry is covered automatically. */
+   c99.craft the compiler loaded, so a new table entry is covered automatically. */
 
 #define MAXH 32
 
@@ -175,7 +175,7 @@ int main(void) {
         return 0;                    /* no source tree: nothing to test */
     }
     for (uint32_t i = 0; i < s->nmods; i++)
-        if (s->mods[i]->rel && strcmp(s->mods[i]->rel, "c99.sc") == 0 &&
+        if (s->mods[i]->rel && strcmp(s->mods[i]->rel, "c99.craft") == 0 &&
             s->mods[i]->provided)
             c99 = s->mods[i];
     CHECK(c99 != NULL);

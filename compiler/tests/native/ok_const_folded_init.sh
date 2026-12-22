@@ -26,10 +26,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_const_folded_init)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_const_folded_init: %s\n' "$1"; }
@@ -38,7 +38,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/csc.sc" <<'SC'
+cat >"$TMP/csc.craft" <<'SC'
 const X: i32 = 10 / 2;
 const Y: i32 = 1 << 3;
 const Z: u8 = 200;
@@ -51,13 +51,13 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/csc.sc" -o "$TMP/csc" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/csc.craft" -o "$TMP/csc" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/csc.c
 if [ -f "$C" ]; then
@@ -122,14 +122,14 @@ if [ "$fail" -eq 0 ]; then
 fi
 
 # A user function call is still refused by the C99 6.6p7 rule, by name.
-cat >"$TMP/call.sc" <<'SC'
+cat >"$TMP/call.craft" <<'SC'
 fn f(x: i32) -> i32 { return x; }
 const X: i32 = f(5);
 fn main() -> i32 { return X; }
 SC
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/b_call" \
-    "$TMP/call.sc" -o "$TMP/call" >"$TMP/call.out" 2>"$TMP/call.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/b_call" \
+    "$TMP/call.craft" -o "$TMP/call" >"$TMP/call.out" 2>"$TMP/call.err" || rc=$?
 if [ "$rc" -ne 0 ] &&
     grep -qF "the call to 'f' in a file-scope initialiser is not a constant expression (C99 6.6p7)" "$TMP/call.err"; then
     pass "a user call in a const initialiser is refused by name"
@@ -138,13 +138,13 @@ else
 fi
 
 # A trapping subexpression is a compile-time error, not a lowered trap call.
-cat >"$TMP/div0.sc" <<'SC'
+cat >"$TMP/div0.craft" <<'SC'
 const X: i32 = 1 / 0;
 fn main() -> i32 { return X; }
 SC
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/b_div0" \
-    "$TMP/div0.sc" -o "$TMP/div0" >"$TMP/div0.out" 2>"$TMP/div0.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/b_div0" \
+    "$TMP/div0.craft" -o "$TMP/div0" >"$TMP/div0.out" 2>"$TMP/div0.err" || rc=$?
 if [ "$rc" -ne 0 ] && grep -qF 'E601' "$TMP/div0.err"; then
     pass "a division by zero in a const initialiser is E601"
 else

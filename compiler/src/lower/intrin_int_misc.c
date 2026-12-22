@@ -23,7 +23,7 @@ void intrin_int_pow(Emit *e, const SirCall *c, const char *dst) {
     ct=cty(e,int_ty(e,c)); a=emit_operand_text(e,lv_call_arg(c,0)); b=emit_operand_text(e,lv_call_arg(c,1));
     if(!ct||!a||!b){mfail(e);return;}
     n=e->ntmp++;
-    cw_include(e->cw,"safec_trap.h",false);
+    cw_include(e->cw,"craft_trap.h",false);
     em_line_col(e,&line,&col);
     em_printf(e, "{ %s sc_r%u = 1, sc_b%u = %s; unsigned sc_e%u = (unsigned)%s, sc_i%u; int sc_ok%u = 1;", ct,n,n,a,n,b,n,n);
     em_printf(e, "  for (sc_i%u = 0; sc_i%u < sc_e%u; sc_i%u++) {", n,n,n,n);
@@ -57,7 +57,7 @@ void intrin_int_isqrt(Emit *e, const SirCall *c, const char *dst) {
     t=int_ty(e,c); ct=cty(e,t); a=emit_operand_text(e,lv_call_arg(c,0));
     if(!ct||!a){mfail(e);return;}
     if (ty_is_signed(t)) {
-        cw_include(e->cw,"safec_trap.h",false);
+        cw_include(e->cw,"craft_trap.h",false);
         em_line_col(e,&line,&col);
         em_printf(e, "if (%s < 0) sc_trap(%s, %uu, %uu, SC_TRAP_OVERFLOW);", a, em_file(e), line, col);
     }

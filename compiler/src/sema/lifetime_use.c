@@ -92,7 +92,7 @@ static const HirDefs *gen_params(const HirDef *it) {
    Task(s, R);`, Q157) whose representation and satisfactions belong to the
    compiler, so the source has no field list to inspect.  Without this the
    diagnostic fired on the prelude while elaborating any `Held(a, T)` field
-   (E332 at core.sc:54) and on any mention of `Task`. */
+   (E332 at core.craft:54) and on any mention of `Task`. */
 static bool fields_opaque(const Tc *tc, const HirItem *it) {
     const Module *m = it && it->unit ? it->unit->mod : NULL;
     const char *root = m ? m->root : NULL;

@@ -16,7 +16,7 @@
 
 /* M6's CLI surface: every option row added for M6 parses into its field,
    the repeatable rows keep order, invalid values are usage errors, and
-   SAFEC_CFLAGS reaches the C compiler option list.  Refused IEEE options
+   CRAFT_CFLAGS reaches the C compiler option list.  Refused IEEE options
    are E409 through the same parsed Options. */
 
 static FILE *errsink(void) {
@@ -32,7 +32,7 @@ static int parse(Options *o, int n, const char *const *args) {
     int i;
 
     options_free(o);
-    argv[0] = (char *)"safec";
+    argv[0] = (char *)"craft";
     for (i = 0; i < n && i < 22; i++)
         argv[i + 1] = (char *)args[i];
     argv[n + 1] = NULL;
@@ -42,7 +42,7 @@ static int parse(Options *o, int n, const char *const *args) {
 static SrcMap *test_map(void) {
     SrcMap *m = srcmap_new();
 
-    srcmap_add(m, "test.sc", "", 0);
+    srcmap_add(m, "test.craft", "", 0);
     return m;
 }
 
@@ -60,9 +60,9 @@ static void option_rows(void) {
     Options o = { 0 };
 
     {
-        const char *a[] = { "--target", "lin.sc", "--cc", "gcc-13" };
+        const char *a[] = { "--target", "lin.craft", "--cc", "gcc-13" };
         CHECK_EQ_INT(parse(&o, 4, a), 0);
-        CHECK_EQ_STR(o.target, "lin.sc");
+        CHECK_EQ_STR(o.target, "lin.craft");
         CHECK_EQ_STR(o.cc, "gcc-13");
     }
     {
@@ -154,12 +154,12 @@ static void option_rows(void) {
         CHECK(o.keep_c);
     }
     {
-        const char *a[] = { "--report", "main.sc" };
+        const char *a[] = { "--report", "main.craft" };
         CHECK_EQ_INT(parse(&o, 2, a), 0);
         CHECK(o.report);
         CHECK(o.report_file == NULL);
         CHECK_EQ_INT(o.nfiles, 1);
-        CHECK_EQ_STR(o.files[0], "main.sc");
+        CHECK_EQ_STR(o.files[0], "main.craft");
     }
     {
         const char *a[] = { "--report=build.txt" };
@@ -246,7 +246,7 @@ static void check_cc_options_values(void) {
     };
     size_t i;
 
-    /* SAFEC_CFLAGS is split on whitespace and follows --cc-flag. */
+    /* CRAFT_CFLAGS is split on whitespace and follows --cc-flag. */
     {
         Options o = { 0 };
         TargetCfg t;
@@ -256,7 +256,7 @@ static void check_cc_options_values(void) {
         char **v = NULL;
         size_t n = 0;
 
-        setenv("SAFEC_CFLAGS", "-g\t-DFOO=1  -Wall", 1);
+        setenv("CRAFT_CFLAGS", "-g\t-DFOO=1  -Wall", 1);
         CHECK_EQ_INT(parse(&o, 2, a), 0);
         tcfg_host(&t);
         CHECK(cc_options(&t, &o, &v, &n, d));
@@ -275,7 +275,7 @@ static void check_cc_options_values(void) {
         diags_free(d);
         srcmap_free(m);
         options_free(&o);
-        unsetenv("SAFEC_CFLAGS");
+        unsetenv("CRAFT_CFLAGS");
     }
 
     /* --release defaults the C compile to -O2; an explicit -O wins because
@@ -330,7 +330,7 @@ static void check_cc_options_values(void) {
         options_free(&o);
     }
 
-    /* All three sources in order: --cc-flag, SAFEC_CFLAGS, target cflags. */
+    /* All three sources in order: --cc-flag, CRAFT_CFLAGS, target cflags. */
     {
         Options o = { 0 };
         TargetCfg t;
@@ -340,7 +340,7 @@ static void check_cc_options_values(void) {
         char **v = NULL;
         size_t n = 0;
 
-        setenv("SAFEC_CFLAGS", "-DENV", 1);
+        setenv("CRAFT_CFLAGS", "-DENV", 1);
         CHECK_EQ_INT(parse(&o, 2, a), 0);
         tcfg_host(&t);
         CHECK_EQ_INT(tcfg_set(&t, "cflags", "-fno-strict-aliasing -g1"), 0);
@@ -361,10 +361,10 @@ static void check_cc_options_values(void) {
         diags_free(d);
         srcmap_free(m);
         options_free(&o);
-        unsetenv("SAFEC_CFLAGS");
+        unsetenv("CRAFT_CFLAGS");
     }
 
-    /* Every refused option from --cc-flag, SAFEC_CFLAGS and target cflags is
+    /* Every refused option from --cc-flag, CRAFT_CFLAGS and target cflags is
        E409 and names its source. */
     for (i = 0; i < sizeof bad / sizeof bad[0]; i++) {
         {
@@ -402,7 +402,7 @@ static void check_cc_options_values(void) {
             size_t n = 0;
             char *s;
 
-            setenv("SAFEC_CFLAGS", bad[i], 1);
+            setenv("CRAFT_CFLAGS", bad[i], 1);
             CHECK_EQ_INT(parse(&o, 0, NULL), 0);
             tcfg_host(&t);
             CHECK(!cc_options(&t, &o, &v, &n, d));
@@ -412,13 +412,13 @@ static void check_cc_options_values(void) {
             s = render(d);
             CHECK(strstr(s, "E409") != NULL);
             CHECK(strstr(s, bad[i]) != NULL);
-            CHECK(strstr(s, "SAFEC_CFLAGS") != NULL);
+            CHECK(strstr(s, "CRAFT_CFLAGS") != NULL);
             free(s);
             target_free(&t);
             diags_free(d);
             srcmap_free(m);
             options_free(&o);
-            unsetenv("SAFEC_CFLAGS");
+            unsetenv("CRAFT_CFLAGS");
         }
         {
             Options o = { 0 };
@@ -450,14 +450,14 @@ static void check_cc_options_values(void) {
 }
 
 int main(void) {
-    char *old_cf = getenv("SAFEC_CFLAGS") ? strdup(getenv("SAFEC_CFLAGS")) : NULL;
+    char *old_cf = getenv("CRAFT_CFLAGS") ? strdup(getenv("CRAFT_CFLAGS")) : NULL;
 
-    unsetenv("SAFEC_CFLAGS");
+    unsetenv("CRAFT_CFLAGS");
     option_rows();
     option_errors();
     check_cc_options_values();
     if (old_cf) {
-        setenv("SAFEC_CFLAGS", old_cf, 1);
+        setenv("CRAFT_CFLAGS", old_cf, 1);
         free(old_cf);
     }
     TEST_MAIN_END()

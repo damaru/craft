@@ -1,22 +1,22 @@
-# c-tests — the c-testsuite ported to SafeC
+# c-tests — the c-testsuite ported to Craft
 
 `refs/c-testsuite` is a database of small C programs with a plain runner.
-This area holds the SafeC translation of every program in its
-`tests/single-exec` suite (220 of them), one `ok_NNNNN.sc` per `NNNNN.c`, and
+This area holds the Craft translation of every program in its
+`tests/single-exec` suite (220 of them), one `ok_NNNNN.craft` per `NNNNN.c`, and
 drives them through the repository's conformance runner.
 
-The point is to exercise the front end and, once `safec build` lands, the C
+The point is to exercise the front end and, once `craft build` lands, the C
 back end, with C-level programs: arithmetic, control flow, structs, unions,
 enums, arrays, casts, globals and raw pointers. Translations stay inside the
-C-equivalent subset of SafeC — no borrow checker, no generics, no requirements,
+C-equivalent subset of Craft — no borrow checker, no generics, no requirements,
 no `own`/`gc`, no `Option`/`Result`. `../TRANSLATION.md` is the normative
-contract for how each C form maps to SafeC and which directives a file may
+contract for how each C form maps to Craft and which directives a file may
 carry.
 
 ## Layout
 
 ```
-mode                area mode (check; becomes run when safec build covers the area)
+mode                area mode (check; becomes run when craft build covers the area)
 run.sh              driver: compiler/tests/run.sh over this area
 TRANSLATION.md      contract: ../TRANSLATION.md
 ```
@@ -36,7 +36,7 @@ Result lines are `PASS|FAIL|SKIP|XFAIL|XPASS c-tests/ok_NNNNN`, then the
 ## Status
 
 `check` mode is the only stage that runs today, so a test passes when
-`safec check` reports no errors for the translation. Failures are recorded in
+`craft check` reports no errors for the translation. Failures are recorded in
 the files themselves:
 
 * `// xfail:` — translated, but the compiler cannot accept it yet. Both gap
@@ -44,8 +44,8 @@ the files themselves:
   (`unsafe` blocks, `goto`) and emitter-level (pointer dereference,
   `sizeof`, `bool` locals, `char` casts, and the rest). Program output checks
   (`// run:`) are inert until the area's mode is `run`.
-* `// skip:` — the C program has no SafeC equivalent: it leans on C undefined
-  behaviour that SafeC traps on, or on a preprocessor construct with no
+* `// skip:` — the C program has no Craft equivalent: it leans on C undefined
+  behaviour that Craft traps on, or on a preprocessor construct with no
   counterpart.
 
 Drop an `xfail:` as soon as its gap closes; the runner turns such a test into

@@ -38,7 +38,7 @@ static void ef_init(Ef *e) {
     e->a = arena_new();
     e->in = intern_new();
     e->sm = srcmap_new();
-    e->fa = srcmap_add(e->sm, "a.sc", txt, strlen(txt));
+    e->fa = srcmap_add(e->sm, "a.craft", txt, strlen(txt));
     e->sema.arena = e->a;
     e->sema.in = e->in;
     e->d = diags_new(e->sm);

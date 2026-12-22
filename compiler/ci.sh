@@ -9,24 +9,24 @@
 # on the first failing configuration; prints one ok/FAIL line per one.
 #
 # Every configuration tests its own artifacts.  The suite finds the compiler
-# through $SAFEC (tests/lib/mode.sh and tests/scripts/lib.sh) and the native
-# and stdlib areas need the matching libsafec.a, so the binary and archive
+# through $CRAFT (tests/lib/mode.sh and tests/scripts/lib.sh) and the native
+# and stdlib areas need the matching libcraft.a, so the binary and archive
 # under $(B) are built first and the environment names them:
-# SAFEC=$(B)/safec, SAFEC_RT_LIB=$(B), SAFEC_CC=$cc.  Without this the suite
-# would silently run a stale compiler/build/safec built by an earlier `make`.
+# CRAFT=$(B)/craft, CRAFT_RT_LIB=$(B), CRAFT_CC=$cc.  Without this the suite
+# would silently run a stale compiler/build/craft built by an earlier `make`.
 #
-# The native and stdlib areas shell out to `safec build`, which itself runs
-# the C compiler.  SAFEC_CC makes that the configuration's compiler instead of
+# The native and stdlib areas shell out to `craft build`, which itself runs
+# the C compiler.  CRAFT_CC makes that the configuration's compiler instead of
 # whichever `cc` happens to be first on PATH; target and binding selection
 # stay inside the driver (it resolves target constants itself and only hands
 # the C compiler -std, warnings, the runtime include directory and the
 # archive), so there are no extra target flags to forward.
 #
 # The optimised {$cc}-opt configuration additionally runs the native and
-# stdlib areas once with `safec build --release`: no sanitizers (-O2), NDEBUG still not
-# defined for libsafec.a, and the bounds checks in safec_bounds.c are
+# stdlib areas once with `craft build --release`: no sanitizers (-O2), NDEBUG still not
+# defined for libcraft.a, and the bounds checks in craft_bounds.c are
 # unconditional, so a trapping program must still trap.  A wrapper inserts
-# --release for every safec invocation in that pass.
+# --release for every craft invocation in that pass.
 
 set -u
 
@@ -103,20 +103,20 @@ for cc in $compilers; do
         log=$ROOT/.ci-$cc-$cfg.log
         # Build the configuration's compiler and runtime archive before the
         # suite, so the script-mode areas (including the native and stdlib
-        # areas) never fall back to a stale compiler/build/safec.
+        # areas) never fall back to a stale compiler/build/craft.
         # shellcheck disable=SC2086
-        if ! make -C "$ROOT" B="$b" CC="$cc" OPT="$opt" SAN="$san" $jobs all libsafec \
+        if ! make -C "$ROOT" B="$b" CC="$cc" OPT="$opt" SAN="$san" $jobs all libcraft \
             >"$log" 2>&1; then
             cfg_ok=0
         fi
 
-        # SAFEC/SAFEC_RT_LIB/SAFEC_CC reach tests/lib/mode.sh, the script-mode
+        # CRAFT/CRAFT_RT_LIB/CRAFT_CC reach tests/lib/mode.sh, the script-mode
         # helpers and tests/cli; CC is exported to recipes as a command-line
         # variable, so the generated-C checks use the same compiler.
         if [ "$cfg_ok" -eq 1 ]; then
             # shellcheck disable=SC2086
-            if ! SAFEC="$ROOT/$b/safec" SAFEC_HOME="$ROOT" SAFEC_RT_LIB="$ROOT/$b" \
-                SAFEC_CC="$cc" SAFEC_REPO="$REPO" \
+            if ! CRAFT="$ROOT/$b/craft" CRAFT_HOME="$ROOT" CRAFT_RT_LIB="$ROOT/$b" \
+                CRAFT_CC="$cc" CRAFT_REPO="$REPO" \
                 make -C "$ROOT" B="$b" CC="$cc" OPT="$opt" SAN="$san" $jobs test \
                 >>"$log" 2>&1; then
                 cfg_ok=0
@@ -127,16 +127,16 @@ for cc in $compilers; do
         # areas once more with --release.  The bounds checks are runtime calls, not
         # NDEBUG assertions, so the trapping cases must still trap.
         if [ "$cfg_ok" -eq 1 ] && [ "$cfg" = opt ]; then
-            rel=$ROOT/$b/safec-release
+            rel=$ROOT/$b/craft-release
             # The wrapper is a shell script, so the compiler's path goes in as
             # one single-quoted word: a path with a space, a '$', a backtick,
             # a '"' or a quote of its own then reaches exec unchanged instead
             # of being re-split or re-expanded by /bin/sh.
-            q=$(printf '%s' "$ROOT/$b/safec" | sed "s/'/'\\\\''/g")
+            q=$(printf '%s' "$ROOT/$b/craft" | sed "s/'/'\\\\''/g")
             printf "#!/bin/sh\nexec '%s' --release \"\$@\"\n" "$q" >"$rel"
             chmod +x "$rel"
-            if ! SAFEC="$rel" SAFEC_HOME="$ROOT" SAFEC_RT_LIB="$ROOT/$b" \
-                SAFEC_CC="$cc" SAFEC_REPO="$REPO" sh "$ROOT/tests/run.sh" native stdlib \
+            if ! CRAFT="$rel" CRAFT_HOME="$ROOT" CRAFT_RT_LIB="$ROOT/$b" \
+                CRAFT_CC="$cc" CRAFT_REPO="$REPO" sh "$ROOT/tests/run.sh" native stdlib \
                 >"$ROOT/.ci-$cc-$cfg-release.log" 2>&1; then
                 cfg_ok=0
             fi

@@ -1,7 +1,7 @@
 #!/bin/sh
 # ISS-196: two emitter paths left a C variable that nothing read, so the
-# emitted C failed gcc's and clang's -Werror even though `safec check` and
-# `safec build` had passed.
+# emitted C failed gcc's and clang's -Werror even though `craft check` and
+# `craft build` had passed.
 #
 #  1. A match whose arms never read the scrutinee temporary -- a wildcard-only
 #     `match t { _ => ... }`, or a `_` arm with a guard -- still declared
@@ -13,7 +13,7 @@
 #     It is now discarded as a compound literal cast to void:
 #     `(void)((T){ ... });`, whose elements are still evaluated.
 #
-# Every program is built by `safec build`, the emitted C is compiled by gcc
+# Every program is built by `craft build`, the emitted C is compiled by gcc
 # and clang under -std=c11 -Wall -Wextra -Wpedantic -Werror, and the program
 # runs and must exit with the expected status -- the failure was a C-level
 # warning, so only the C compiler sees it, and the run proves the discarded
@@ -22,10 +22,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_emit_unused_scrutinee)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_emit_unused_scrutinee: %s\n' "$1"; }
@@ -36,15 +36,15 @@ bad() {
 
 build_one() {
     bo=$1
-    cat >"$TMP/$bo.sc"
+    cat >"$TMP/$bo.craft"
     bo_rc=0
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/b.$bo" \
-        "$TMP/$bo.sc" -o "$TMP/$bo" >"$TMP/$bo.build.out" \
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/b.$bo" \
+        "$TMP/$bo.craft" -o "$TMP/$bo" >"$TMP/$bo.build.out" \
         2>"$TMP/$bo.build.err" || bo_rc=$?
     if [ "$bo_rc" -eq 0 ]; then
-        pass "$bo: safec build exits 0"
+        pass "$bo: craft build exits 0"
     else
-        bad "$bo: safec build exited $bo_rc: $(tr '\n' ' ' <"$TMP/$bo.build.err")"
+        bad "$bo: craft build exited $bo_rc: $(tr '\n' ' ' <"$TMP/$bo.build.err")"
     fi
     return 0
 }

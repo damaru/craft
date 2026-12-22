@@ -173,7 +173,7 @@ void intrin_mem_volatile_read(Emit *e, const SirCall *c, const char *dst) {
         mem_fail(e);
         return;
     }
-    cw_include(e->cw, "safec_base.h", false);
+    cw_include(e->cw, "craft_base.h", false);
     em_printf(e, "%s = *((volatile %s *)%s);", dst, ct, pp);
 }
 
@@ -197,7 +197,7 @@ void intrin_mem_volatile_write(Emit *e, const SirCall *c, const char *dst) {
         mem_fail(e);
         return;
     }
-    cw_include(e->cw, "safec_base.h", false);
+    cw_include(e->cw, "craft_base.h", false);
     em_printf(e, "*((volatile %s *)%s) = %s;", ct, pp, vp);
 }
 

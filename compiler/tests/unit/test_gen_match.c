@@ -15,7 +15,7 @@ static void binds_once(void) {
     Subst out;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     pair = fx_adt(&fx, "Pair", u, 2);
     sat = fx_sat_decl(&fx, u, 1);
     t = fx_param(&fx, sat, 0);
@@ -43,7 +43,7 @@ static void rigid_parameters(void) {
     Subst out;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     vec = fx_adt(&fx, "Vec", u, 1);
     other = fx_decl(&fx, "g", u, DC_FN, 1);
     sat = fx_sat_decl(&fx, u, 0);
@@ -77,7 +77,7 @@ static void wrappers(void) {
     Subst out;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     vec = fx_adt(&fx, "Vec", u, 1);
     sat = fx_sat_decl(&fx, u, 1);
     t = fx_param(&fx, sat, 0);
@@ -123,7 +123,7 @@ static void arrays(void) {
     Subst out;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     sat = fx_sat_decl(&fx, u, 2);
     t = fx_param(&fx, sat, 0);
     n = cterm_param(fx.tf.tc, sat, 1);
@@ -163,7 +163,7 @@ static void inference_variable(void) {
     Subst out;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     sat = fx_sat_decl(&fx, u, 1);
     t = fx_param(&fx, sat, 0);
     v = ty_var(fx.tf.tc, VK_GENERAL, fx.tf.at, false);

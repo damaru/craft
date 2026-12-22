@@ -14,7 +14,7 @@
    non-empty, one `(bind FN OP)` per bound operation, one `(law NAME MODE)`
    per law, one `(clause OP requires|ensures MODE)` per contract, and the
    trailing atom `unsafe` when the satisfaction is `unsafe`.  A unit with no
-   satisfactions writes nothing at all, so every existing `.sci` keeps its
+   satisfactions writes nothing at all, so every existing `.crafti` keeps its
    exact bytes.
 
    Reading follows the same trick as `@inline`: the registry calls the reader

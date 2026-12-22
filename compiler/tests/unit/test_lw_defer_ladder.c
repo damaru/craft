@@ -86,7 +86,7 @@ int main(void) {
     i32 = f.prim[P_I32];
 
     memset(&mod, 0, sizeof mod);
-    mod.rel = "ladder.sc";
+    mod.rel = "ladder.craft";
     memset(&hu, 0, sizeof hu);
     hu.mod = &mod;
     memset(&fn, 0, sizeof fn);
@@ -155,7 +155,7 @@ int main(void) {
     o.cfg = &cfg;
     o.line_directives = false;
     o.bounds_checks = true;
-    o.display_path = "ladder.sc";
+    o.display_path = "ladder.craft";
     o.chk = &cx;
     memset(&lo_out, 0, sizeof lo_out);
 

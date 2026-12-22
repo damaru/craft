@@ -17,10 +17,10 @@ It deliberately does not contain the ownership builtins `swap`, `replace`, `take
 ## Import
 
 ```
-use rc = include(std/rc.sc);
+use rc = include(std/rc.craft);
 ```
 
-After the import the qualifier `rc` gives `rc.Rc`, `rc.Arc`, `rc.Weak`, `rc.ArcWeak`. `include(std/rc.sc);` brings the same names in unqualified.
+After the import the qualifier `rc` gives `rc.Rc`, `rc.Arc`, `rc.Weak`, `rc.ArcWeak`. `include(std/rc.craft);` brings the same names in unqualified.
 
 ## Types
 
@@ -154,7 +154,7 @@ All are associated functions mirroring `Rc`; the `Arc` forms mirror `Rc` with at
 ## Examples
 
 ```
-use rc = include(std/rc.sc);
+use rc = include(std/rc.craft);
 
 fn share() {
     const r: rc.Rc(i32) = rc.Rc(i32).new(5);

@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "safec_math.h"
+#include "craft_math.h"
 
 static uint64_t f64_bits(double x) {
     uint64_t u;

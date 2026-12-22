@@ -6,15 +6,15 @@
 
 ## 1. Purpose and scope
 
-`Dyn` is dynamic *data*: a `Copy` tagged value over null, bool, integer, float, string, list, map, function and host object, with explicit conversions in static SafeC and implicit ones in dynamic files (`pragma(dynamic);`, `spec/dyn.md` §3). It is not a trait object (`generics.md` §5). This module specifies the library half (Layer 1, `dyn.md` §2); the dynamic-file desugaring (Layer 2) is the compiler's, and the helper functions it lowers to are listed in §6.8.
+`Dyn` is dynamic *data*: a `Copy` tagged value over null, bool, integer, float, string, list, map, function and host object, with explicit conversions in static Craft and implicit ones in dynamic files (`pragma(dynamic);`, `spec/dyn.md` §3). It is not a trait object (`generics.md` §5). This module specifies the library half (Layer 1, `dyn.md` §2); the dynamic-file desugaring (Layer 2) is the compiler's, and the helper functions it lowers to are listed in §6.8.
 
 Not provided: a garbage-collector API (the GC binding, `language.md` §11.4), a script interpreter, a regular-expression or date type, and `Dyn` values that cross threads (`Dyn` is neither `Send` nor `Sync` without a thread-aware GC binding).
 
 ## 2. Import
 
 ```
-use dyn = include(std/dyn.sc);     // dyn.Dyn, dyn.DynTag, ...
-include(std/dyn.sc);               // Dyn, DynTag, IntoDyn, FromDyn, DynErr, DynErrKind, DynList, DynMap, DynFn, HostObj, DynIter, HostVtable
+use dyn = include(std/dyn.craft);     // dyn.Dyn, dyn.DynTag, ...
+include(std/dyn.craft);               // Dyn, DynTag, IntoDyn, FromDyn, DynErr, DynErrKind, DynList, DynMap, DynFn, HostObj, DynIter, HostVtable
 ```
 
 A dynamic file (`pragma(dynamic);`) imports it like any file; `list` and `map` are then reserved words, but no name of this module is.
@@ -188,7 +188,7 @@ pub fn Dyn.call(self: Dyn, args: []Dyn) -> Dyn;                    // Fn only; t
 pub fn Dyn.invoke(self: Dyn, name: str, args: []Dyn) -> Dyn;       // Host: forwards to the host vtable; others: the built-in methods of §6.3
 ```
 
-`Dyn.call` runs the `DynFn`; the callee checks its own arity and argument tags and traps on mismatch. `invoke` on a `Host` calls `vtable.invoke(ptr, name, args, argc)`; on a built-in tag it resolves `name` among the §6.3 method names (an unknown name traps `no method`). The C host API of `dyn.md` §4 (`sc_vm_new`, `sc_vm_free`, `sc_dyn_int`, `sc_dyn_float`, `sc_dyn_str`, `sc_dyn_map`, `sc_dyn_list`, `sc_dyn_host`, `sc_vm_call`, header `<safec_dyn.h>`) is the C-side counterpart; `HostVtable` is the `extern "C"` struct `{ invoke: ..., finalize: ... }` of `ScHostVtable`. `Dyn.host` is `unsafe` because the caller asserts that `p` and the vtable outlive every `Dyn` that can reach them; a host finalizer is host code run at an unspecified time after collection and drops no SafeC value (`language.md` §11.4).
+`Dyn.call` runs the `DynFn`; the callee checks its own arity and argument tags and traps on mismatch. `invoke` on a `Host` calls `vtable.invoke(ptr, name, args, argc)`; on a built-in tag it resolves `name` among the §6.3 method names (an unknown name traps `no method`). The C host API of `dyn.md` §4 (`sc_vm_new`, `sc_vm_free`, `sc_dyn_int`, `sc_dyn_float`, `sc_dyn_str`, `sc_dyn_map`, `sc_dyn_list`, `sc_dyn_host`, `sc_vm_call`, header `<craft_dyn.h>`) is the C-side counterpart; `HostVtable` is the `extern "C"` struct `{ invoke: ..., finalize: ... }` of `ScHostVtable`. `Dyn.host` is `unsafe` because the caller asserts that `p` and the vtable outlive every `Dyn` that can reach them; a host finalizer is host code run at an unspecified time after collection and drops no Craft value (`language.md` §11.4).
 
 ### 6.8 Dynamic-file helpers (names fixed by `dyn.md` §3 rule 3, signatures new)
 
@@ -220,7 +220,7 @@ pub fn dyn_get_prop(d: Dyn, name: str) -> Dyn;               // "len" and the ot
 
 ## 9. C lowering and platform
 
-- `Dyn` lowers to `ScDyn` (16-byte tagged union, or NaN-boxed `uint64_t`; implementation choice); the C host API is `<safec_dyn.h>` (`dyn.md` §4). Helpers (`dyn_add`,...) are C99 functions in libsafec.
+- `Dyn` lowers to `ScDyn` (16-byte tagged union, or NaN-boxed `uint64_t`; implementation choice); the C host API is `<craft_dyn.h>` (`dyn.md` §4). Helpers (`dyn_add`,...) are C99 functions in libcraft.
 - GC: collected allocation through the GC binding (first binding: Boehm-Demers-Weiser libgc). A program that uses `Dyn` links it. Threads: the GC binding registers task threads; `Dyn` stays confined to one thread (`language.md` §11.4).
 - A static file's output carries no RTTI or name lookup (design rule 5); `Dyn` use links the GC binding (linked = selected ∩ used), and a dynamic unit emits the public-function name table for `sc_vm_call` (`dyn.md` §5).
 - Freestanding: unavailable without a GC binding.
@@ -228,7 +228,7 @@ pub fn dyn_get_prop(d: Dyn, name: str) -> Dyn;               // "len" and the ot
 ## 10. Examples
 
 ```
-include(std/dyn.sc);                               // Dyn unqualified, as used below
+include(std/dyn.craft);                               // Dyn unqualified, as used below
 
 fn demo() -> i64 {
     var cfg = Dyn.map();

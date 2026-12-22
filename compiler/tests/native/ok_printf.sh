@@ -11,10 +11,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_printf)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_printf: %s\n' "$1"; }
@@ -23,7 +23,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/printf_demo.sc" <<'EOF'
+cat >"$TMP/printf_demo.craft" <<'EOF'
 use io = cinclude("stdio.h");
 
 fn fib(n: i32) -> i32 {
@@ -32,7 +32,7 @@ fn fib(n: i32) -> i32 {
 }
 
 fn main() -> i32 {
-    const who: str = "safec";
+    const who: str = "craft";
     io.printf("hello, %s!\n", who);
 
     const a: i32 = 3;
@@ -64,7 +64,7 @@ fn main() -> i32 {
 EOF
 
 cat >"$TMP/expect.out" <<'EOF'
-hello, safec!
+hello, craft!
 i32 : 3 + 4 = 7
 u8  : 200 + 100 = 44 (wraps at 256)
 f64 : 3.50 * 2 = 7.00
@@ -85,12 +85,12 @@ run_fixture() {
     mkdir -p "$rf_dir"
 
     rc=0
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$rf_dir/build" "$@" "$TMP/printf_demo.sc" \
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$rf_dir/build" "$@" "$TMP/printf_demo.craft" \
         -o "$rf_dir/demo" >"$rf_dir/build.out" 2>"$rf_dir/build.err" || rc=$?
     if [ "$rc" -eq 0 ]; then
-        pass "$rf_label: safec build exits 0"
+        pass "$rf_label: craft build exits 0"
     else
-        bad "$rf_label: safec build exited $rc: $(tr '\n' ' ' <"$rf_dir/build.err")"
+        bad "$rf_label: craft build exited $rc: $(tr '\n' ' ' <"$rf_dir/build.err")"
         return
     fi
 
@@ -138,7 +138,7 @@ for c in "$(command -v cc || true)" "$(command -v gcc || true)" \
 done
 
 # Negative: an i32 where the format wants `ptr const c_char` is a type error.
-cat >"$TMP/bad_fmt.sc" <<'EOF'
+cat >"$TMP/bad_fmt.craft" <<'EOF'
 use io = cinclude("stdio.h");
 
 fn main() -> i32 {
@@ -149,7 +149,7 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/badfmt/build" "$TMP/bad_fmt.sc" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/badfmt/build" "$TMP/bad_fmt.craft" \
     -o "$TMP/badfmt/demo" >"$TMP/badfmt.out" 2>"$TMP/badfmt.err" || rc=$?
 if [ "$rc" -eq 1 ]; then
     pass "i32 format argument: build exits 1"
@@ -169,14 +169,14 @@ fi
 
 # A POSIX header named directly by cinclude is included as written (Q65,
 # ISS-664): the build must accept it and produce the binary.
-cat >"$TMP/posix_inc.sc" <<'EOF'
+cat >"$TMP/posix_inc.craft" <<'EOF'
 use u = cinclude("unistd.h");
 
 fn main() -> i32 { return 0; }
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/posix/build" "$TMP/posix_inc.sc" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/posix/build" "$TMP/posix_inc.craft" \
     -o "$TMP/posix/demo" >"$TMP/posix.out" 2>"$TMP/posix.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "cinclude(unistd.h): build exits 0"

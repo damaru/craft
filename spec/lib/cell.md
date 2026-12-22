@@ -16,7 +16,7 @@ Not in scope: thread-safe sharing (`Mutex(T)`, `RwLock(T)`, `Atomic(T)` in `std/
 ## Import
 
 ```
-use cell = include(std/cell.sc);
+use cell = include(std/cell.craft);
 ```
 
 After the import: `cell.Cell`, `cell.RefCell`, `cell.Ref`, `cell.RefMut`, `cell.BorrowErr`. The guards are normally obtained from `RefCell` methods and named only in type annotations.
@@ -136,7 +136,7 @@ pub fn RefCell(T: type).replace(self: &RefCell(T), v: T) -> T;
 ## Examples
 
 ```
-use cell = include(std/cell.sc);
+use cell = include(std/cell.craft);
 
 struct Counter { hits: cell.Cell(u32) }
 

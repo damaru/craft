@@ -23,7 +23,7 @@ typedef enum Mode {
     MD_PROOF = 0,
     MD_TEST,
     MD_ASSUME,
-    MD_AXIOM, /* prelude/laws.sc only (E116 elsewhere) */
+    MD_AXIOM, /* prelude/laws.craft only (E116 elsewhere) */
     MD_CHECK,
     MD_STATIC,
     MD_RUNTIME,
@@ -32,11 +32,11 @@ typedef enum Mode {
 
 typedef enum Status {
     ST_PROVED = 0,
-    ST_PROVED_PRELUDE,  /* proved using only prelude/laws.sc `by axiom` entries */
+    ST_PROVED_PRELUDE,  /* proved using only prelude/laws.craft `by axiom` entries */
     ST_PROVED_ASSUMING,
     ST_TESTED,
     ST_ASSUMED,
-    ST_AXIOM,           /* prelude/laws.sc `by axiom` */
+    ST_AXIOM,           /* prelude/laws.craft `by axiom` */
     ST_CHECKED_BY,
     ST_RUNTIME,
     ST_OPEN,

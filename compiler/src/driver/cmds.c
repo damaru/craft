@@ -16,7 +16,7 @@ int cmd_pipeline(Session *s);
 int cmd_unimplemented(Session *s) {
     const char *name = s->opt->cmd ? s->opt->cmd : "?";
 
-    fprintf(stderr, "safec: error: %s: not implemented\n", name);
+    fprintf(stderr, "craft: error: %s: not implemented\n", name);
     return 2;
 }
 
@@ -61,7 +61,7 @@ static int target_cfg_set(TargetCfg *tcfg, const char *key, const char *val) {
     if (!val)
         return 0;
     if (tcfg_set(tcfg, key, val) != 0) {
-        fprintf(stderr, "safec: error: invalid %s '%s'\n", key, val);
+        fprintf(stderr, "craft: error: invalid %s '%s'\n", key, val);
         target_free(tcfg);
         return 2;
     }
@@ -96,7 +96,7 @@ int cmd_target_cfg(const Options *o, TargetCfg *tcfg) {
         int rc;
 
         if (!arg || !eq || eq == arg) {
-            fputs("safec: error: --target-key needs K=V\n", stderr);
+            fputs("craft: error: --target-key needs K=V\n", stderr);
             target_free(tcfg);
             return 2;
         }
@@ -106,7 +106,7 @@ int cmd_target_cfg(const Options *o, TargetCfg *tcfg) {
         key[klen] = '\0';
         rc = tcfg_set(tcfg, key, eq + 1);
         if (rc != 0) {
-            fprintf(stderr, "safec: error: invalid --target-key value '%s'\n",
+            fprintf(stderr, "craft: error: invalid --target-key value '%s'\n",
                     eq + 1);
             free(key);
             target_free(tcfg);
@@ -116,7 +116,7 @@ int cmd_target_cfg(const Options *o, TargetCfg *tcfg) {
     }
     if (o->ptr_bits) {
         if (tcfg_set(tcfg, "ptr-bits", o->ptr_bits) != 0) {
-            fputs("safec: error: --ptr-bits needs 32 or 64\n", stderr);
+            fputs("craft: error: --ptr-bits needs 32 or 64\n", stderr);
             target_free(tcfg);
             return 2;
         }
@@ -128,7 +128,7 @@ int cmd_target_cfg(const Options *o, TargetCfg *tcfg) {
            32-bit usize (D-M4).  Driver-owned derivation, sema/tcfg.c keeps
            the setters. */
         if (tcfg_set(tcfg, "usize-bits", o->ptr_bits) != 0) {
-            fputs("safec: error: --ptr-bits needs 32 or 64\n", stderr);
+            fputs("craft: error: --ptr-bits needs 32 or 64\n", stderr);
             target_free(tcfg);
             return 2;
         }
@@ -139,7 +139,7 @@ int cmd_target_cfg(const Options *o, TargetCfg *tcfg) {
 /* The C-compiler options the language must refuse (ccflags.c's bad_flag:
    -ffast-math, -Ofast and the rest of the set - Q172).  Every command that
    accepts --cc-flag goes through cc_options, which is the one place that
-   knows all three sources of a C flag (--cc-flag, SAFEC_CFLAGS, the target
+   knows all three sources of a C flag (--cc-flag, CRAFT_CFLAGS, the target
    file's cflags) and names the offending one in the E409 diagnostic.
    Returns 0, or 2 after printing it. */
 int cmd_cc_flags_check(Session *s, const TargetCfg *tcfg) {
@@ -171,7 +171,7 @@ static const Cmd cmd_table[] = {
     { "build", cmd_build, "build an executable" },
     { "link", cmd_link, "link compiled units into a program" },
     { "test", cmd_test, "run the program's tests" },
-    { "demangle", cmd_demangle, "demangle SafeC C names" },
+    { "demangle", cmd_demangle, "demangle Craft C names" },
     { "api", cmd_api, "inspect public signatures, laws, and capabilities" },
     { NULL, NULL, NULL },
 };

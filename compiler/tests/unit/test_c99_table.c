@@ -7,8 +7,8 @@
 #include <string.h>
 
 /* The C99 library table is a compiler-provided unit (Q73).  Load the prelude
-   the way prelude_load does, find prelude/c99.sc, and check that a chosen set
-   of entries carries the §13.2 SafeC types.  It must not push any name into
+   the way prelude_load does, find prelude/c99.craft, and check that a chosen set
+   of entries carries the §13.2 Craft types.  It must not push any name into
    the prelude scope: the table only checks declarations and selects headers. */
 
 static HirDef *tbl_item(Sema *s, Module *m, const char *name) {
@@ -81,7 +81,7 @@ int main(void) {
         TEST_MAIN_END()
     }
     for (uint32_t i = 0; i < s->nmods; i++)
-        if (s->mods[i]->rel && strcmp(s->mods[i]->rel, "c99.sc") == 0)
+        if (s->mods[i]->rel && strcmp(s->mods[i]->rel, "c99.craft") == 0)
             m = s->mods[i];
     CHECK(m != NULL);
     if (!m) {
@@ -100,7 +100,7 @@ int main(void) {
             continue;
         CHECK(d->code != 116);
         CHECK(d->code != 209);
-        CHECK(0 && "c99.sc must check without errors");
+        CHECK(0 && "c99.craft must check without errors");
     }
 
     /* <stdio.h>: printf's result and first parameter, FILE as opaque type. */

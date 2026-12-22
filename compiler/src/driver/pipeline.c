@@ -41,7 +41,7 @@ int pipeline_run(Session *s) {
     int status = 0;
 
     if (o->nfiles == 0) {
-        fprintf(stderr, "safec: error: no input file\n");
+        fprintf(stderr, "craft: error: no input file\n");
         return 2;
     }
 
@@ -50,7 +50,7 @@ int pipeline_run(Session *s) {
         for (size_t i = 0; i < o->ninject; i++) {
             char err[256];
             if (!inject_parse(o->inject[i], &inj[i], err, sizeof err)) {
-                fprintf(stderr, "safec: error: %s\n", err);
+                fprintf(stderr, "craft: error: %s\n", err);
                 free_injects(inj, i);
                 return 2;
             }
@@ -70,7 +70,7 @@ int pipeline_run(Session *s) {
         size_t len = 0;
         (void)srcmap_text(s->map, roots[0], &len);
         if (inj[i].off > len) {
-            fprintf(stderr, "safec: error: --inject-diag offset %u is past the end of %s\n",
+            fprintf(stderr, "craft: error: --inject-diag offset %u is past the end of %s\n",
                     (unsigned)inj[i].off, o->files[0]);
             free(roots);
             free_injects(inj, o->ninject);

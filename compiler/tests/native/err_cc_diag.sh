@@ -1,20 +1,20 @@
 #!/bin/sh
 # Native slice n3c: a C-level failure is reported against the .sc source.
 #
-# SafeC accepts the program, but the C compiler rejects the emitted C: an
+# Craft accepts the program, but the C compiler rejects the emitted C: an
 # unused function parameter is a -Wunused-parameter warning and -Werror on
 # the cc command line turns it into an error.  Because every emitted function
-# is preceded by `#line N "unit.sc"`, the compiler's diagnostic must name the
+# is preceded by `#line N "unit.craft"`, the compiler's diagnostic must name the
 # .sc file and line, never the generated .c file.  The same build with
 # --keep-c proves the mapping is present in the C that was handed to cc.
 set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_cc_diag)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS err_cc_diag: %s\n' "$1"; }
@@ -23,15 +23,15 @@ bad() {
     fail=1
 }
 
-# The compiler the build uses: --cc wins inside safec, then SAFEC_CC/CC, then
+# The compiler the build uses: --cc wins inside craft, then CRAFT_CC/CC, then
 # `cc`.  Passing it explicitly keeps the chosen configuration's compiler.
-CCBIN=${SAFEC_CC:-${CC:-cc}}
-case $SAFEC in
+CCBIN=${CRAFT_CC:-${CC:-cc}}
+case $CRAFT in
 /*) ;;
-*) SAFEC=$(cd "$(dirname "$SAFEC")" 2>/dev/null && pwd)/$(basename "$SAFEC") ;;
+*) CRAFT=$(cd "$(dirname "$CRAFT")" 2>/dev/null && pwd)/$(basename "$CRAFT") ;;
 esac
 
-cat >"$TMP/diag.sc" <<'EOF'
+cat >"$TMP/diag.craft" <<'EOF'
 fn unused(p: i32) -> i32 {
     return 0;
 }
@@ -42,9 +42,9 @@ fn main() -> i32 {
 EOF
 
 rc=0
-( cd "$TMP" && SAFEC_HOME="$SC_ROOT" \
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --cc "$CCBIN" --cc-flag=-Werror --keep-c \
-    --build-dir build diag.sc -o prog ) \
+( cd "$TMP" && CRAFT_HOME="$SC_ROOT" \
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --cc "$CCBIN" --cc-flag=-Werror --keep-c \
+    --build-dir build diag.craft -o prog ) \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 
 if [ "$rc" -eq 2 ]; then
@@ -53,10 +53,10 @@ else
     bad "build exited $rc, wanted 2"
 fi
 
-if grep -Eq 'diag\.sc:[0-9]+:[0-9]+: (error|warning|fatal error)' "$TMP/build.err"; then
-    pass "cc diagnostic names diag.sc with a line and column"
+if grep -Eq 'diag\.craft:[0-9]+:[0-9]+: (error|warning|fatal error)' "$TMP/build.err"; then
+    pass "cc diagnostic names diag.craft with a line and column"
 else
-    bad "no diag.sc:line:col diagnostic: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "no diag.craft:line:col diagnostic: $(tr '\n' ' ' <"$TMP/build.err")"
 fi
 
 if grep -q 'diag\.c:' "$TMP/build.err"; then
@@ -84,14 +84,14 @@ else
     bad "no emitted C at $TMP/build/diag.c"
 fi
 
-if grep -Eq '#line [0-9]+ "diag\.sc"' "$TMP/build/diag.c"; then
-    pass "generated C has #line N \"diag.sc\" directives"
+if grep -Eq '#line [0-9]+ "diag\.craft"' "$TMP/build/diag.c"; then
+    pass "generated C has #line N \"diag.craft\" directives"
 else
-    bad "generated C has no diag.sc line directives"
+    bad "generated C has no diag.craft line directives"
 fi
 
 # One directive per function: unused() and main().
-nparts=$(grep -Ec '#line [0-9]+ "diag\.sc"' "$TMP/build/diag.c" || true)
+nparts=$(grep -Ec '#line [0-9]+ "diag\.craft"' "$TMP/build/diag.c" || true)
 if [ "${nparts:-0}" -ge 2 ]; then
     pass "every function has its own line directive ($nparts total)"
 else

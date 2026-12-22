@@ -1,10 +1,10 @@
-# Interface format (`.sci`)
+# Interface format (`.crafti`)
 
 Status: normative, format version 2 (M2c). Owner: M2 (modules, compile-time,
 interfaces); later milestones add sections through the registry (§6).
 
 A module interface is a versioned, diffable text file written next to the
-module's source as `FILE.sci`. It records what an importer needs in order to
+module's source as `FILE.crafti`. It records what an importer needs in order to
 check and build against the module without re-reading its source: the unit
 identity and source hash, the target configuration, the imports and the hash
 of the interface each was compiled against, and every exported declaration
@@ -144,7 +144,7 @@ The records below use these common forms. All are plain s-expression lists.
   R2-2), and one that a written signature mentions as a type (ISS-130). The
   `sig` shape depends on kind: `(sig (params TYPE...) TYPE)` for functions,
   `(sig TYPE)` for `const`/`var`/`alias`, `(sig)` otherwise. `cname` is a
-  stable generated spelling `__safec_ct_<16 hex>_<name>` hashed from the unit
+  stable generated spelling `__craft_ct_<16 hex>_<name>` hashed from the unit
   path and name. A private `type` alias named by an exported signature has to
   appear here: `(hidden NAME alias)` carries no target, so without this record
   an importer would hold an alias whose `as.alias.target` is NULL and every
@@ -216,7 +216,7 @@ recorded in `@cincs` instead.
 - `alias` is the import alias atom, or `none`.
 - `found` records how the file was found: `root` is `file`, `include` or
   `std`; `rel` is the path relative to that root.
-- `sci` is the lowercase hex SHA-256 of the imported `.sci` file's bytes,
+- `sci` is the lowercase hex SHA-256 of the imported `.crafti` file's bytes,
   or `""` if it was unavailable.
 
 ### 4.4 `@decls`
@@ -364,7 +364,7 @@ N)` the type names the value's own width and sign as `iN`/`uN` (`i32`, `u64`;
 know — a reader still accepts those two spellings as 64 bits.
 
 ```
-(hidden-export NAME KIND (sig …) (cname "__safec_ct_<16 hex>_NAME"))
+(hidden-export NAME KIND (sig …) (cname "__craft_ct_<16 hex>_NAME"))
 ```
 
 The last group holds one record per private item a consumer must be able to
@@ -411,7 +411,7 @@ identity (`family`, `macro` and `version` keys, the same text as the
 configuration hash's `cc` key) under which the header was translated; both
 `macros` and `cc` are empty when neither the translation nor the
 preprocessor probe could run. `ROOT` is `file`, `include`, `std` or `cc`: a
-header this compiler can see is recorded with its SafeC root and a content
+header this compiler can see is recorded with its Craft root and a content
 hash the staleness rule re-checks, while a header only the C compiler
 resolves (a system header) is recorded as `cc` with an empty `sha`, because
 this compiler never opens it — its declarations come from the
@@ -509,20 +509,20 @@ must follow them too.
 
 ## 8. Worked example
 
-Module `geom/shapes.sc`, opened by a root-relative path, importing
-`geom/util.sc` and exporting one struct, one constant and one function, with
+Module `geom/shapes.craft`, opened by a root-relative path, importing
+`geom/util.craft` and exporting one struct, one constant and one function, with
 one private helper. The helper is recorded as a hidden name.
 
 ```
 (sci 3)
 (@unit
-  (unit "geom/shapes.sc" (src "9f2c1d7b5a4e0c3f8b6a2d1e4c7f0b9a3d5e8c1f2a4b6d7e9f0c3a5b7d8e1f2a") (provided no) (dynamic no))
+  (unit "geom/shapes.craft" (src "9f2c1d7b5a4e0c3f8b6a2d1e4c7f0b9a3d5e8c1f2a4b6d7e9f0c3a5b7d8e1f2a") (provided no) (dynamic no))
 )
 (@config
   (config (hash "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90") (kv "cc" "family=gnu\nmacro=\nversion=13.2.0\n") (kv "fp-flags" "fp=strict\n") (kv "test" "no") (target "linux-x86_64") (test no) (dynamic no))
 )
 (@imports
-  (import "geom/util.sc" (alias none) (found (root file) (rel "util.sc")) (sci "3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b"))
+  (import "geom/util.craft" (alias none) (found (root file) (rel "util.craft")) (sci "3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b"))
 )
 (@decls
   (hidden helper fn)
@@ -537,8 +537,8 @@ records, a `ctfn` for each reached `comptime fn` and a `hidden-export` for each
 private item the quote names, for example:
 
 ```
-  (ctfn pub doubled (params (prim i32)) (prim i32) (body (origin "geom/shapes.sc" 12 1) "comptime fn doubled(n: i32) -> i32 { return n * 2; }"))
-  (hidden-export helper fn (sig (params (prim i32)) (prim i32)) (cname "__safec_ct_0123456789abcdef_helper"))
+  (ctfn pub doubled (params (prim i32)) (prim i32) (body (origin "geom/shapes.craft" 12 1) "comptime fn doubled(n: i32) -> i32 { return n * 2; }"))
+  (hidden-export helper fn (sig (params (prim i32)) (prim i32)) (cname "__craft_ct_0123456789abcdef_helper"))
 ```
 
 ## 9. Implementation status
@@ -557,7 +557,7 @@ section it does not own verbatim from the read document's `SexpSection.raw`.
   them to `@decls`; `DK_CTFN` items are not written by the declaration writer.
 - The unit path prefers `Module.rel` over `Module.path`, so the recorded path
   is deterministic.
-- An interface is only as current as its source hash. A `.sci` left next to a
+- An interface is only as current as its source hash. A `.crafti` left next to a
   unit by an earlier run is used as-is when the hash matches, even if it was
   written by an older compiler; a fixture directory must therefore not keep a
-  generated `.sci` around when the writer changes.
+  generated `.crafti` around when the writer changes.

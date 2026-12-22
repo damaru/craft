@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Generates one-function-per-file `none` OS stub sources from runtime/include/safec_os.h
+/* Generates one-function-per-file `none` OS stub sources from runtime/include/craft_os.h
  * (spec/bindings.md §1.5). Each stub calls sc_trap_stub(family, fn). */
 
 static const char *family_of(const char *fn) {
@@ -21,7 +21,7 @@ int main(int argc, char **argv) {
     int count = 0;
 
     if (argc != 3) {
-        fprintf(stderr, "usage: genstub <safec_os.h> <out_dir>\n");
+        fprintf(stderr, "usage: genstub <craft_os.h> <out_dir>\n");
         return 2;
     }
     in = fopen(argv[1], "r");
@@ -67,8 +67,8 @@ int main(int argc, char **argv) {
             fclose(in);
             return 1;
         }
-        fprintf(out, "#include \"safec_os.h\"\n");
-        fprintf(out, "#include \"safec_trap.h\"\n\n");
+        fprintf(out, "#include \"craft_os.h\"\n");
+        fprintf(out, "#include \"craft_trap.h\"\n\n");
         fprintf(out, "%s {\n", p);
         fprintf(out, "    sc_trap_stub(\"%s\", \"%s\");\n", family_of(fn), fn);
         fprintf(out, "}\n");
@@ -82,7 +82,7 @@ int main(int argc, char **argv) {
     {
         FILE *out = fopen(outpath, "w");
         if (!out) { perror(outpath); return 1; }
-        fputs("#include \"safec_os.h\"\nconst int sc_os_abi_1 = 1;\n", out);
+        fputs("#include \"craft_os.h\"\nconst int sc_os_abi_1 = 1;\n", out);
         fclose(out);
     }
 

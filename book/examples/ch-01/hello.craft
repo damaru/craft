@@ -1,0 +1,6 @@
+use io = include(std/io.craft);
+
+fn main() -> i32 {
+    io.println("hello, world");
+    return 0;
+}

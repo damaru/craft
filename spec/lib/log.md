@@ -15,7 +15,7 @@ Not in scope: log rotation, syslog/journald/Windows event log sinks, asynchronou
 ## 3. Import
 
 ```
-use log = include(std/log.sc);
+use log = include(std/log.craft);
 ```
 
 In scope under `log`: `Level`, `Field`, `Value`, `Record`, `Sink`, `Logger`, `Filter`, `Target`, `LineFormat`, `StderrSink`, `WriterSink`, `NullSink`, `LogErr`, and the functions of §6.
@@ -164,13 +164,13 @@ The public API is safe. **Internal `unsafe`:** the once-only global logger, neve
 
 ## 9. C lowering and platform
 
-Pure SafeC over `std/atomic`, `std/sync`, `std/time`, `std/fmt` and `std/str`; the only binding-backed part is the stderr default sink (below). Atomics and `Mutex` use the thread binding of `spec/concurrency.md` §7 (the `single` binding suffices for a single-threaded program). The default sink lowers to C99 `fwrite(line, 1, n, stderr)` (`<stdio.h>`); where the thread binding is not `single` the call is bracketed by the binding's stream lock (`sc_stdio_lock`/`sc_stdio_unlock`, declared in the OS binding of `std/os` §9.2, since C99 has no stream locks) so a multi-line interleaving cannot split a line. `atexit` is C99 (`<stdlib.h>`). Timestamps need `HAS_CLOCK_WALL` (C99 `time()` fallback gives whole seconds, `.000` in the text format); without any clock the time is the epoch. On a freestanding target without `stderr` (capability `c_stdio` or the OS binding not selected), `StderrSink` stays declared but any use of it is E214 at the use (`spec/bindings.md` §1.4, §1.5), not E200; the default logger is `NullSink` until `init` installs a custom sink; the rest of the module works.
+Pure Craft over `std/atomic`, `std/sync`, `std/time`, `std/fmt` and `std/str`; the only binding-backed part is the stderr default sink (below). Atomics and `Mutex` use the thread binding of `spec/concurrency.md` §7 (the `single` binding suffices for a single-threaded program). The default sink lowers to C99 `fwrite(line, 1, n, stderr)` (`<stdio.h>`); where the thread binding is not `single` the call is bracketed by the binding's stream lock (`sc_stdio_lock`/`sc_stdio_unlock`, declared in the OS binding of `std/os` §9.2, since C99 has no stream locks) so a multi-line interleaving cannot split a line. `atexit` is C99 (`<stdlib.h>`). Timestamps need `HAS_CLOCK_WALL` (C99 `time()` fallback gives whole seconds, `.000` in the text format); without any clock the time is the epoch. On a freestanding target without `stderr` (capability `c_stdio` or the OS binding not selected), `StderrSink` stays declared but any use of it is E214 at the use (`spec/bindings.md` §1.4, §1.5), not E200; the default logger is `NullSink` until `init` installs a custom sink; the rest of the module works.
 
 ## 10. Examples
 
 ```
-use log = include(std/log.sc);
-use os = include(std/os.sc);
+use log = include(std/log.craft);
+use os = include(std/os.craft);
 
 const NET: log.Target = log.target("net.http");
 
@@ -194,8 +194,8 @@ fn main() -> i32 {
 A sink to a file, buffered, JSON:
 
 ```
-use fs = include(std/fs.sc);
-use io = include(std/io.sc);
+use fs = include(std/fs.craft);
+use io = include(std/io.craft);
 
 fn file_sink(path: str) -> dyn_own(log.Sink + Send + Sync) or IoErr {
     const f = fs.File.create(path)?;

@@ -6,7 +6,7 @@ Replaces: hand-written `==`, hash and `printf`-style boilerplate; C X-macros ove
 
 ## 1. Purpose and scope
 
-SafeC has no attributes and no `impl` blocks; a type meets a requirement by an explicit `satisfy` (`language.md` §9.9). `std/derive` writes the routine `satisfy` for the structural requirements: each function is a `comptime fn` that reflects on one `struct` or `enum` with `std/meta` and returns the items of a `satisfy`, built with `quote` and `$name` splices (`language.md` §3.5). It is a syntax macro, not a generics mechanism: the expansion is checked and borrow-checked where it is spliced, like hand-written code, and the compiler never re-expands it at instantiation.
+Craft has no attributes and no `impl` blocks; a type meets a requirement by an explicit `satisfy` (`language.md` §9.9). `std/derive` writes the routine `satisfy` for the structural requirements: each function is a `comptime fn` that reflects on one `struct` or `enum` with `std/meta` and returns the items of a `satisfy`, built with `quote` and `$name` splices (`language.md` §3.5). It is a syntax macro, not a generics mechanism: the expansion is checked and borrow-checked where it is spliced, like hand-written code, and the compiler never re-expands it at instantiation.
 
 A derive is written as an item-level call, in the unit that declares the type, after the declaration:
 
@@ -21,7 +21,7 @@ It does not: derive `Copy`, `Zeroable`, `Send`, `Sync` or `Drop` (the compiler s
 ## 2. Import
 
 ```
-use derive = include(std/derive.sc);
+use derive = include(std/derive.craft);
 ```
 
 After the import: `derive.derive_eq`, `derive.derive_partial_eq`, `derive.derive_ord`, `derive.derive_hash`, `derive.derive_format`, `derive.derive_dyn`. `FromDyn`, `DynErr` and `DynErrKind` are in `std/dyn`, not here. Generated code names the modules it needs (`std/fmt`, `std/hash`, `std/dyn`, `std/induct`) by the definition-site resolution of quotes (`language.md` §3.5, Hygiene): the user's unit need not import them for the expansion to resolve. To write the resulting names (a `Hash` bound in a `where` clause, `fmt.Formatter` in a hand-written `fmt`), the user imports them as usual.
@@ -194,15 +194,15 @@ No `unsafe` and no `unsafe satisfy`. The expansions are safe code and are checke
 
 ## 8. C lowering and platform
 
-`std/derive` emits no run-time code of its own. The generated function literals lower as capture-free functions (static C functions with mangled names, `language.md` §6.8) bound by `const` to the requirement operations, so every call is a static, direct call (`rules.md` §H.4); there is no run-time type information, vtable or table of field names, except the `Str` keys that `derive_dyn` writes as string literals, and `Dyn` itself, which is already in the libsafec platform-binding tier (`language.md` §0.3, `spec/dyn.md` §5). `derive_hash` is pure 64-bit integer arithmetic and `derive_eq` is integer and bool logic, available on freestanding targets. `derive_format` needs only `std/fmt` (Tier 1). `derive_dyn` needs the GC binding.
+`std/derive` emits no run-time code of its own. The generated function literals lower as capture-free functions (static C functions with mangled names, `language.md` §6.8) bound by `const` to the requirement operations, so every call is a static, direct call (`rules.md` §H.4); there is no run-time type information, vtable or table of field names, except the `Str` keys that `derive_dyn` writes as string literals, and `Dyn` itself, which is already in the libcraft platform-binding tier (`language.md` §0.3, `spec/dyn.md` §5). `derive_hash` is pure 64-bit integer arithmetic and `derive_eq` is integer and bool logic, available on freestanding targets. `derive_format` needs only `std/fmt` (Tier 1). `derive_dyn` needs the GC binding.
 
 ## 9. Examples
 
 ```
-use derive = include(std/derive.sc);
-use dyn    = include(std/dyn.sc);
-use json   = include(std/json.sc);
-use map    = include(std/map.sc);
+use derive = include(std/derive.craft);
+use dyn    = include(std/dyn.craft);
+use json   = include(std/json.craft);
+use map    = include(std/map.craft);
 
 struct Point { x: i32, y: i32 }
 derive.derive_eq(Point);        // PartialEq + Eq

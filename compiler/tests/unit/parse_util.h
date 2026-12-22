@@ -20,7 +20,7 @@ static inline char *parse_dump(const char *src, ParseCat cat, unsigned opts) {
     SrcMap *m = srcmap_new();
     Diags *d = diags_new(m);
     Ast *ast = ast_new(a, in, m, d);
-    FileId f = srcmap_add(m, "t.sc", src, strlen(src));
+    FileId f = srcmap_add(m, "t.craft", src, strlen(src));
     ParseOpts po;
     const Node *n;
     char *buf = NULL;
@@ -56,7 +56,7 @@ static inline int parse_err(const char *src, ParseCat cat, int *code, int *line,
     SrcMap *m = srcmap_new();
     Diags *d = diags_new(m);
     Ast *ast = ast_new(a, in, m, d);
-    FileId f = srcmap_add(m, "t.sc", src, strlen(src));
+    FileId f = srcmap_add(m, "t.craft", src, strlen(src));
     ParseOpts po;
 
     *code = *line = *col = 0;
@@ -109,7 +109,7 @@ static inline int parse_nerr(const char *src, ParseCat cat) {
     SrcMap *m = srcmap_new();
     Diags *d = diags_new(m);
     Ast *ast = ast_new(a, in, m, d);
-    FileId f = srcmap_add(m, "t.sc", src, strlen(src));
+    FileId f = srcmap_add(m, "t.craft", src, strlen(src));
     ParseOpts po;
     int n;
 

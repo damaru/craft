@@ -1,52 +1,52 @@
-# SafeC Requirements
+# Craft Requirements
 
-SafeC is a new language based on C. Each requirement is an improvement over C.
+Craft is a new language based on C. Each requirement is an improvement over C.
 The language is specified in `spec/language.md` and its normative companions; the grammar is `spec/grammar.md`. Requirement and acceptance numbers are stable; a withdrawn item keeps its number.
 
 ## 0. Design rules
 
-These rules decide conflicts between requirements, and between SafeC and C or Rust.
+These rules decide conflicts between requirements, and between Craft and C or Rust.
 
 1. **Correctness over simplicity of implementation.** A simpler checker or compiler is not a reason to accept less correct behaviour.
 2. **Explicit over implicit.** Where a choice changes meaning, safety, or ownership, the source says so. Inference is used only where the meaning is unambiguous; ownership and borrow modes are never inferred (REQ-10, FR-22.8).
-3. **It is a new language.** SafeC may differ from both C and Rust when correctness and safety are at stake. Matching either language is a preference, not a requirement.
-4. **Anything possible with C should be allowed.** Every feature C provides must remain available in SafeC as a capability. SafeC may use different syntax for the same feature; C syntax is not required. A check may require an explicit marker (`unsafe`, `own`, `^`), but it must not make the operation impossible. This covers safe code calling unsafe code (FR-9.7) and unsafe code calling safe code (FR-9.8).
-5. **Output is standard C99, with no runtime beyond the C runtime.** SafeC is a language of its own. It is not C11 and does not accept C11 as a source language. The compiler emits C99 and lowers every accepted construct to C99 or rejects it; C99 is the output target, not the source language. SafeC must compile to conforming C99 that any C99 compiler for a two's-complement, IEEE-754 target accepts. Output for core SafeC (no foreign functions, no `cinclude`, no libsafec platform binding) relies on no unspecified, undefined, or implementation-defined behaviour beyond those target assumptions; a program that calls C is as portable as the C it calls (spec/language.md §0.3). Strict conformance in the sense of C99 §4p5 is not required, because it excludes every call to a function outside the C99 library. The generated code needs no runtime services beyond what the C runtime startup (crt) already provides, and contains no garbage collector, no runtime type information, no hidden allocation, and no thread support. An optional helper library, libsafec, is allowed. Its portable code is also C99; its platform bindings (the garbage collector and the thread binding) may use platform or C11 APIs internally, are compiled separately, and expose only C99 interface headers. libsafec is linked only when a program uses it, with an explicit link step. Any construct that cannot be expressed in C99 is rejected or moved to libsafec, with one stated exception: over-alignment, `pragma(packed)`, and inline assembly lower through a target extension, are listed in the build report, and are rejected by a target without one (spec/language.md §0.3; spec/memory.md §3). Opt-in runtime mechanisms, such as a garbage collector, an arena runtime (REQ-12), or threads and atomics (REQ-26), live in libsafec and are linked only by programs that name them. Threads and atomics are reached only through the libsafec thread binding, so the generated code stays C99 even when the binding uses C11 or POSIX threads. A program that uses only explicit `own` allocations needs nothing beyond crt. A file in dynamic mode (REQ-30) needs libsafec and the collector; its `Dyn` dispatch and the host API's name table are runtime type information, the one stated exception to this rule, and the build report lists every dynamic unit (spec/dyn.md §5).
+3. **It is a new language.** Craft may differ from both C and Rust when correctness and safety are at stake. Matching either language is a preference, not a requirement.
+4. **Anything possible with C should be allowed.** Every feature C provides must remain available in Craft as a capability. Craft may use different syntax for the same feature; C syntax is not required. A check may require an explicit marker (`unsafe`, `own`, `^`), but it must not make the operation impossible. This covers safe code calling unsafe code (FR-9.7) and unsafe code calling safe code (FR-9.8).
+5. **Output is standard C99, with no runtime beyond the C runtime.** Craft is a language of its own. It is not C11 and does not accept C11 as a source language. The compiler emits C99 and lowers every accepted construct to C99 or rejects it; C99 is the output target, not the source language. Craft must compile to conforming C99 that any C99 compiler for a two's-complement, IEEE-754 target accepts. Output for core Craft (no foreign functions, no `cinclude`, no libcraft platform binding) relies on no unspecified, undefined, or implementation-defined behaviour beyond those target assumptions; a program that calls C is as portable as the C it calls (spec/language.md §0.3). Strict conformance in the sense of C99 §4p5 is not required, because it excludes every call to a function outside the C99 library. The generated code needs no runtime services beyond what the C runtime startup (crt) already provides, and contains no garbage collector, no runtime type information, no hidden allocation, and no thread support. An optional helper library, libcraft, is allowed. Its portable code is also C99; its platform bindings (the garbage collector and the thread binding) may use platform or C11 APIs internally, are compiled separately, and expose only C99 interface headers. libcraft is linked only when a program uses it, with an explicit link step. Any construct that cannot be expressed in C99 is rejected or moved to libcraft, with one stated exception: over-alignment, `pragma(packed)`, and inline assembly lower through a target extension, are listed in the build report, and are rejected by a target without one (spec/language.md §0.3; spec/memory.md §3). Opt-in runtime mechanisms, such as a garbage collector, an arena runtime (REQ-12), or threads and atomics (REQ-26), live in libcraft and are linked only by programs that name them. Threads and atomics are reached only through the libcraft thread binding, so the generated code stays C99 even when the binding uses C11 or POSIX threads. A program that uses only explicit `own` allocations needs nothing beyond crt. A file in dynamic mode (REQ-30) needs libcraft and the collector; its `Dyn` dispatch and the host API's name table are runtime type information, the one stated exception to this rule, and the build report lists every dynamic unit (spec/dyn.md §5).
 
 ## 1. Requirements
 
 ### REQ-1: No preprocessor
 
-SafeC has no preprocessor. There is no separate textual pass before compilation. Metaprogramming is part of the language: compile-time functions written in SafeC give the features the C preprocessor gives.
+Craft has no preprocessor. There is no separate textual pass before compilation. Metaprogramming is part of the language: compile-time functions written in Craft give the features the C preprocessor gives.
 
-Example: C `#include <stdio.h>` becomes SafeC `cinclude(stdio.h)`, which reads the header's declarations as foreign declarations. It is not a text substitution.
+Example: C `#include <stdio.h>` becomes Craft `cinclude(stdio.h)`, which reads the header's declarations as foreign declarations. It is not a text substitution.
 
 Functional requirements:
-- **FR-1.1** SafeC source is never passed through a textual preprocessor. The lexer reads the file as it is. No `#` directive is recognized.
-- **FR-1.2** Metaprogramming is part of the language. Compile-time operations are written in SafeC and run in compiler context.
-- **FR-1.3** Each feature of the C preprocessor has a SafeC form:
+- **FR-1.1** Craft source is never passed through a textual preprocessor. The lexer reads the file as it is. No `#` directive is recognized.
+- **FR-1.2** Metaprogramming is part of the language. Compile-time operations are written in Craft and run in compiler context.
+- **FR-1.3** Each feature of the C preprocessor has a Craft form:
 
-  | C preprocessor feature | SafeC form |
+  | C preprocessor feature | Craft form |
   |---|---|
-  | `#include <file>`, `#include "file"` | `cinclude(file)`, `cinclude("file")` for C headers; `include(file)`, `include("file")` and `use name = include(...)` for SafeC modules (language §2.1, §3.3) |
+  | `#include <file>`, `#include "file"` | `cinclude(file)`, `cinclude("file")` for C headers; `include(file)`, `include("file")` and `use name = include(...)` for Craft modules (language §2.1, §3.3) |
   | `#define NAME value` | `const NAME: T = value;` |
   | `#define F(x) body` | compile-time function `comptime fn f(x: expr) -> expr { return quote { ... }; }` |
   | `#if / #ifdef / #else` | the special form `when (cond) { ... } else { ... }` (language §3.4) |
   | `#error "msg"` | `error("msg")` |
   | `__FILE__`, `__LINE__` | `file()`, `line()` |
-  | `#line` (output mapping) | the compiler emits `#line` directives in the C output (spec/modules-and-tooling.md §4); SafeC source has no form that sets the line |
+  | `#line` (output mapping) | the compiler emits `#line` directives in the C output (spec/modules-and-tooling.md §4); Craft source has no form that sets the line |
   | `#pragma` | `pragma(name)`, as a file pragma or an item pragma (language §3.1) |
 
 - **FR-1.4** `include("file")` (or the bare form `include(file)`) locates the file by the search order of language §3.3 and imports that module: its `pub` declarations become visible, and the module is compiled as its own unit (REQ-28). It does not paste text.
 - **FR-1.5** Compile-time functions receive and return compile-time values (types, constants, strings, syntax nodes). They run during compilation and are not part of the emitted program.
 - **FR-1.6** A compile-time function that fails reports an error at the call site, with the call's source location.
 - **FR-1.7** Compile-time calls are evaluated in source order within a unit, under a fuel budget.
-- **FR-1.8** Code emitted from compile-time calls is type-checked and borrow-checked like any other SafeC code.
+- **FR-1.8** Code emitted from compile-time calls is type-checked and borrow-checked like any other Craft code.
 
 Acceptance:
-- **AC-1.1** A file that contains `#include`, `#define`, or `#if` is rejected with E110, and the diagnostic names the SafeC form.
+- **AC-1.1** A file that contains `#include`, `#define`, or `#if` is rejected with E110, and the diagnostic names the Craft form.
 - **AC-1.2** `cinclude(stdio.h)` makes the declarations from `stdio.h` available, with no text substitution.
-- **AC-1.3** Each row of the FR-1.3 table has a working SafeC form and a test.
+- **AC-1.3** Each row of the FR-1.3 table has a working Craft form and a test.
 - **AC-1.4** A compile-time function that raises an error stops compilation and reports the call-site location.
 - **AC-1.5** Code generated by a compile-time call is type-checked, and a type error in that code is reported.
 
@@ -199,7 +199,7 @@ Acceptance:
 
 ### REQ-12: Allocation mechanisms
 
-SafeC provides every allocation mechanism. The user chooses which to use. There is no default allocator and no mandatory collector.
+Craft provides every allocation mechanism. The user chooses which to use. There is no default allocator and no mandatory collector.
 
 Mechanisms:
 - explicit allocation and free, with owned pointers (REQ-8);
@@ -212,7 +212,7 @@ Functional requirements:
 - **FR-12.2** An arena owns the allocations made in it. They are freed together when the arena is reset or destroyed. A borrow from an arena carries the arena's lifetime and may not outlive it; a reset while an arena borrow is live is rejected (E001). Freeing one object from an arena is an error. An arena holds no type with a destructor and no type that carries `gc` (spec/memory.md §1).
 - **FR-12.3** A garbage-collected pointer `gc(T)` is allocated only with `gc.new` from the designated GC arena. Its storage is reclaimed by a collector, not by the program. It has no `free` and is never an owner. `gc(T)` is `Copy`; safe code forms only shared borrows of a `gc` object, and mutation goes through interior-mutability cells. A `gc` object may not contain an owner (no finalisers), and every allocation of a type that carries `gc` is traced by the collector (spec/language.md §11.4).
 - **FR-12.4** Conversions between mechanisms are explicit. `gc.from_box(own(T))` moves an owner into the collector and consumes it. Turning `gc(T)` into `own(T)` is an error outside `unsafe`.
-- **FR-12.5** The arena runtime is C99 code in libsafec. Only programs that use it link libsafec. The GC arena is bound to a collector through a fixed binding interface in libsafec; the first binding is the Boehm–Demers–Weiser collector (libgc), linked explicitly. The compiler emits the root and traced-allocation calls the binding needs for values that carry `gc`.
+- **FR-12.5** The arena runtime is C99 code in libcraft. Only programs that use it link libcraft. The GC arena is bound to a collector through a fixed binding interface in libcraft; the first binding is the Boehm–Demers–Weiser collector (libgc), linked explicitly. The compiler emits the root and traced-allocation calls the binding needs for values that carry `gc`.
 - **FR-12.6** Every allocation names its mechanism at the call site, including closure environments (FR-13.5). Nothing is allocated by an implicit default.
 - **FR-12.7** A declaration, struct-literal field, array element or zeroed allocation without an initializer is allowed only for a `Zeroable` type. `own`, `ref`, `mut`, `gc`, function values, closures and trait objects are not `Zeroable`, so they always have an initializer (spec/language.md §6.1; E301).
 
@@ -221,7 +221,7 @@ Acceptance:
 - **AC-12.2** A borrow from an arena used after the arena is reset or destroyed is rejected.
 - **AC-12.3** `free` applied to a `gc(T)` is rejected with E012.
 - **AC-12.4** Forming `^g` on a `gc(T)` value in safe code is rejected with E001; `&g` compiles.
-- **AC-12.5** A program that uses no `gc` or arena mechanism links without libsafec.
+- **AC-12.5** A program that uses no `gc` or arena mechanism links without libcraft.
 - **AC-12.6** A `gc(T)` allocated other than through `gc.new`, or whose `T` contains an owner, is rejected with E013.
 - **AC-12.7** A `gc` object referenced only through a live borrow, or only from a traced `own` allocation, is not reclaimed while that reference is reachable.
 - **AC-12.8** `var r: ref(i32);` with no initializer is rejected with E301.
@@ -251,10 +251,10 @@ Acceptance:
 
 ### REQ-14: `match` replaces `switch`
 
-`switch` is removed from SafeC. `match` is the only multi-way branch.
+`switch` is removed from Craft. `match` is the only multi-way branch.
 
 Functional requirements:
-- **FR-14.1** The `switch` statement is not part of SafeC; `switch` is reserved so that using it gives E109.
+- **FR-14.1** The `switch` statement is not part of Craft; `switch` is reserved so that using it gives E109.
 - **FR-14.2** `match` covers the cases `switch` covers: integer, character, and enumeration values, with a `default` arm, plus ranges, OR-patterns, guards, destructuring and tuple patterns (spec/control-flow.md §2).
 - **FR-14.3** `match` over an enumeration or a tagged union must cover every variant, or it is an error that lists the missing variants (E302).
 - **FR-14.4** `match` lowers to C99 `switch` or an `if` chain. Lowering does not change behaviour.
@@ -307,7 +307,7 @@ Acceptance:
 
 ### REQ-18: Compile-time metaprogramming
 
-- **FR-18.1** A compile-time function is defined as `comptime fn name(params) -> R {... }` and called as `name(args)`, with no `@` at the call. It runs in the SafeC interpreter under a fuel budget. Its parameters and result may be ordinary compile-time values, types, or syntax nodes.
+- **FR-18.1** A compile-time function is defined as `comptime fn name(params) -> R {... }` and called as `name(args)`, with no `@` at the call. It runs in the Craft interpreter under a fuel budget. Its parameters and result may be ordinary compile-time values, types, or syntax nodes.
 - **FR-18.2** `token` is a compiler-defined type of typed syntax objects. Code is represented by explicit `token` objects, created and inspected by compile-time code. It is never a string.
 - **FR-18.3** Code is built with the special form `quote {... }`. `$name` splices a `token` or a compile-time constant into a quote (language §1.5).
 - **FR-18.4** An identifier written inside a quote resolves at the definition site. A call-site name enters only through a syntax parameter spliced with `$`.
@@ -435,7 +435,7 @@ Acceptance:
 
 - **FR-25.1** Operands, arguments and the parts of an assignment are evaluated left to right, with the order fixed by language §7.5; there is no unsequenced behaviour.
 - **FR-25.2** Integer arithmetic wraps; division by zero, `MIN / -1`, an out-of-range shift count and an out-of-range float-to-integer conversion trap. Conversions are explicit with `as`, and the allowed conversions are listed in language §4.8.
-- **FR-25.3** Operator precedence follows C where SafeC keeps an operator; mixing different bitwise operators, chaining comparisons and chaining assignments need parentheses (E106, E107, E108).
+- **FR-25.3** Operator precedence follows C where Craft keeps an operator; mixing different bitwise operators, chaining comparisons and chaining assignments need parentheses (E106, E107, E108).
 
 Acceptance:
 - **AC-25.1** `f(g(), h())` calls `g` before `h`.
@@ -446,9 +446,9 @@ Acceptance:
 - **FR-26.1** Concurrency is lexical: tasks are started with `start` or `spawn` inside a `scope` block and are joined before the block exits. There are no detached tasks in safe code (spec/concurrency.md §1).
 - **FR-26.2** A child task may borrow outer locals for the scope's lifetime; shared borrows require `Sync(T)` and moved values require `Send(T)`. `Send` and `Sync` are structural properties from the table of spec/concurrency.md §3; `Copy` implies neither, and `ptr`, `gc`, `Dyn`, `Rc` and single-threaded cells are not `Sync`. `unsafe satisfy Send(T)` is an assumption listed in the report.
 - **FR-26.3** Data races are prevented in safe code. Mutable globals are `unsafe` (FR-9.10).
-- **FR-26.4** Threads, atomics and locks are libsafec types reached through the thread binding, a C99 header and object with a fixed ABI selected at build time (`c11`, `posix` or `single`); generated code embeds the binding's opaque storage types inline (rule 5; spec/concurrency.md §7).
+- **FR-26.4** Threads, atomics and locks are libcraft types reached through the thread binding, a C99 header and object with a fixed ABI selected at build time (`c11`, `posix` or `single`); generated code embeds the binding's opaque storage types inline (rule 5; spec/concurrency.md §7).
 - **FR-26.5** A `scope` is an expression. Its value is the block's value, or `Result(V, E)` when a `start` child can fail with `E`; the first failure cancels the siblings and is returned once all children have exited. `t.join()` returns `Result(R, Cancelled)` (spec/concurrency.md §2).
-- **FR-26.6** Cancellation is cooperative and has no unwinding: it is observed only at cancellable operations (`join`, `sleep`, `checkpoint`, lock acquisition, channel operations, `select`, libsafec I/O), each of which returns a `Result`. A blocking foreign call is not cancellable (spec/concurrency.md §4).
+- **FR-26.6** Cancellation is cooperative and has no unwinding: it is observed only at cancellable operations (`join`, `sleep`, `checkpoint`, lock acquisition, channel operations, `select`, libcraft I/O), each of which returns a `Result`. A blocking foreign call is not cancellable (spec/concurrency.md §4).
 - **FR-26.7** `select` waits on several channel operations, timeouts and cancellation; every `select` that can wait has a `cancelled` arm (E316). `Atomic(T)` is limited to `bool`, integer and integer `c_*` types, and an ordering invalid for the operation is E318. `Mutex.new`, `RwLock.new` and `Atomic.new` with constant arguments are constant initialisers usable in a top-level `const` (spec/concurrency.md §5).
 
 Acceptance:
@@ -476,7 +476,7 @@ Acceptance:
 
 ### REQ-28: Modules and separate compilation
 
-- **FR-28.1** Each `.sc` file is a module and a unit. `include(file)` imports its `pub` items unqualified, and `use name = include(file)` imports them under a qualifier. Nothing is pasted, and private items stay private (language §2.1).
+- **FR-28.1** Each `.craft` file is a module and a unit. `include(file)` imports its `pub` items unqualified, and `use name = include(file)` imports them under a qualifier. Nothing is pasted, and private items stay private (language §2.1).
 - **FR-28.2** A unit compiles once to one C file and an interface file, which records `pub` signatures, the checked bodies of `pub` generics and pure functions, satisfaction tuples, laws and the source hash. An import reads only interfaces; a stale interface is never used (spec/modules-and-tooling.md §5).
 - **FR-28.3** Import cycles are an error (E202). Repeated imports of one module are loaded once.
 - **FR-28.4** The link step checks coherence (FR-22.9), unique C names, law body hashes, the prelude laws hash and the whole-program gate before an executable is produced.
@@ -504,7 +504,7 @@ Acceptance:
 
 - **FR-30.1** A file whose first item is `pragma(dynamic);` is in dynamic mode: omitted types default to `Dyn`, and `list[...]`, `map{...}`, dynamic operators and method calls on `Dyn` are available (spec/dyn.md §3). Static and dynamic files mix freely; a `pub` function of a dynamic file has full types.
 - **FR-30.2** `Dyn` is an ordinary library type usable in static code with explicit conversions (spec/dyn.md §2).
-- **FR-30.3** A dynamic file needs libsafec and the collector (rule 5).
+- **FR-30.3** A dynamic file needs libcraft and the collector (rule 5).
 - **FR-30.4** Dynamic files and the embedding host API are the one place with run-time type information and lookup by name; the build report lists the dynamic units (spec/dyn.md §5).
 
 Acceptance:
@@ -516,7 +516,7 @@ Acceptance:
 - **FR-31.1** Requirements may carry laws; functions may carry `requires` and `ensures` contracts; laws and contracts are discharged by a stated mode (FR-22.7). The rules are in spec/rules.md.
 - **FR-31.2** Contract expressions are pure (E513).
 - **FR-31.3** A law that unfolds a recursive function or a loop needs that function or loop to terminate: structural recursion, a verified `decreases` measure on an unsigned value, or a recorded termination assumption (rules.md C.4).
-- **FR-31.4** `safec --judge` re-checks every `by proof` law, every borrow certificate and every statically discharged `requires` with an independent checker (rules.md D.3).
+- **FR-31.4** `craft --judge` re-checks every `by proof` law, every borrow certificate and every statically discharged `requires` with an independent checker (rules.md D.3).
 - **FR-31.5** The gate `--require=LEVEL` fails the build when any obligation is below LEVEL; the default is `tested`.
 
 Acceptance:

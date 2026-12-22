@@ -1,7 +1,7 @@
 #ifndef SC_SEMA_SCI_DOC_H
 #define SC_SEMA_SCI_DOC_H
 
-/* Layout of a parsed `.sci` interface (M2c c05).
+/* Layout of a parsed `.crafti` interface (M2c c05).
  *
  * `interface.h` keeps `Sci` opaque; this header is the internal contract
  * shared by the reader (`sci_read.c`), the staleness rules (`stale.c`) and,

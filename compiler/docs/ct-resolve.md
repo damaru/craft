@@ -8,14 +8,14 @@ plugs into. Where the spec is silent the reading implemented is recorded in
 implements it.
 
 Related documents: `docs/architecture.md` (pipeline and driver rules),
-`docs/interface-format.md` (`.sci` sections), `docs/testing.md` (runner,
+`docs/interface-format.md` (`.crafti` sections), `docs/testing.md` (runner,
 `--dump-*` goldens, Q rows), `docs/macros.md` (`std/meta` user view).
 
 ## Where M2 sits
 
 M1 produces an immutable AST (`src/syntax/ast.h`); M2 resolves names on it
 and builds the first HIR (`src/sema/hir.h`), runs the compile-time
-interpreter (`src/ct/`), reads and writes interfaces (`.sci`) and translates
+interpreter (`src/ct/`), reads and writes interfaces (`.crafti`) and translates
 C headers (`cinclude`). Types are M3's (`HirExpr.ty` stays `NULL` in M2),
 C emission is M6's, proof checking is M7's.
 
@@ -27,7 +27,7 @@ src/sema/sema.c          Sema: arena, interner, SrcMap, diags, options, tcfg,
         │                module table, hygiene table, hooks
         ├─ modules.c     search order, canonical path, include-once, cycles
         │    └─ build_order.c → interface.h / sci_read.c / sci_write.c /
-        │         stale.c / exports.c   (.sci records, staleness, Exports)
+        │         stale.c / exports.c   (.crafti records, staleness, Exports)
         ├─ resolve_unit.c  unit_process: imports, pass 0 names, items
         │    ├─ resolve_import.c   include / cinclude / use alias
         │    ├─ resolve_path.c     a.b rules, aliases, E200/E203/E204
@@ -53,7 +53,7 @@ R2-9). `ct_install` also registers the `std/meta` and `std/target` intrinsics
   compile-time constant pass, then (unless `--stop-after`) M3's type check.
   `--stop-after=resolve|ct|check` stops after a stage; M2's test mode `check`
   passes `--stop-after=check`.
-- `compile` (`cmd_compile.c`) does the same and writes `FILE.sci` (or prints
+- `compile` (`cmd_compile.c`) does the same and writes `FILE.crafti` (or prints
   it with `--dump-sci`). `build`'s front end (`cmd_build.c:front_end`) uses
   the same calls.
 - Options parsed in `options.c` and passed through `SemaOpts` include the
@@ -139,9 +139,9 @@ bring that name into scope (`resolve_import.c`); `use c = cinclude(h)` makes
 `c.free` resolve (Q86/Q181). A name declared both as `fn` and `fn @` is E210;
 intrinsic declarations outside a compiler-provided unit are E116.
 
-`prelude.c:prelude_load` loads the toolchain prelude files (`core.sc`,
-`reqs.sc`, `builtins.sc`, `ints.sc`, `floats.sc`, `cmp.sc`, `index.sc`,
-`laws.sc`, `c99.sc`, and `std/meta.sc`, `std/target.sc`, ...), skipping
+`prelude.c:prelude_load` loads the toolchain prelude files (`core.craft`,
+`reqs.craft`, `builtins.craft`, `ints.craft`, `floats.craft`, `cmp.craft`, `index.craft`,
+`laws.craft`, `c99.craft`, and `std/meta.craft`, `std/target.craft`, ...), skipping
 missing ones, and populates the prelude scope; `--prelude=FILE` overrides
 the file list. `unit_is_compiler_provided` is `Module.provided`, set only
 for the toolchain copies (`modules.c`: `m->provided = f->sys`), so a copy
@@ -155,7 +155,7 @@ including file's directory, then `-I` in order, then the system directories
 (toolchain `std` first); a bare path skips the first step. A file that is
 not found is E200 naming the path and every directory tried. A module is
 keyed by its canonical real path (`fs_realpath`): include-once is a no-op,
-and an import cycle is E202 naming the cycle (`a.sc -> b.sc -> a.sc`).
+and an import cycle is E202 naming the cycle (`a.craft -> b.craft -> a.craft`).
 `modules_import` gives the unit its qualifier and records an `ImportRec`
 (alias, root, relative path, the hash of the interface compiled against).
 
@@ -185,7 +185,7 @@ Hygiene is a stamp derived from M1's `OriginId`s (Q58, Q152, Q113):
   stamp's macro (`definition-site` plus prelude, never the call site's
   locals). A private item of another unit reached this way is a hidden
   export (SI-015): `sci_write_ct.c` writes it as `(hidden-export NAME KIND
-  SIG (cname "__safec_ct_<hash>_<name>"))` and `exports.c` binds it only in
+  SIG (cname "__craft_ct_<hash>_<name>"))` and `exports.c` binds it only in
   the macro's definition-site scope.
 - Identifiers spliced with `$name` or built with `meta.ident` keep their
   origin's stamp, so spliced binders and spliced uses match by spelling and a
@@ -314,7 +314,7 @@ process-spawning code of its own (decision R2-9).
 `cinclude_fill_rec` fills `CincRec { name, quoted, root_kind, rel, sha,
 macros }`: root 0 the unit's directory, 1 an `-I` directory, 2 the std
 directory, -1 a header only the C compiler finds (`cc`); `sha` is the
-header's SHA-256 when a SafeC search root sees it, `macros` the predefined
+header's SHA-256 when a Craft search root sees it, `macros` the predefined
 macro-set hash. Details that the spec leaves open are SI-021. `cincs_stale`
 (`stale.c`) compares root, relative path and header hash (SW_CINC); headers
 included by the header are not checked (SI-020). The emitter's header order
@@ -332,14 +332,14 @@ itself is `docs/interface-format.md`.
 
 `Module` (`modules.h`) is the unit record: name, path, real path, root,
 relative path, provided flag, state, `unit` (the HIR once loaded), `exp`
-(the importer's view). `build_order.c:ensure_current` reads the `.sci` of a
+(the importer's view). `build_order.c:ensure_current` reads the `.crafti` of a
 module, runs `stale.c:sci_stale`, and if stale (or missing) rebuilds the
 module first, recursively and dependencies first, then re-reads the new
 interface; `--no-rebuild` turns a stale interface into E404. `sci_stale`
-reasons: `SW_VERSION` (unknown `.sci` version, rebuilt per SI-033),
+reasons: `SW_VERSION` (unknown `.crafti` version, rebuilt per SI-033),
 `SW_MISSING`, `SW_SRC` (source hash), `SW_IMPORT` (an imported interface
 hash), `SW_CFG` (configuration hash), `SW_EMBED`, `SW_INCLUDE` (an include
-resolves through a different root), `SW_CINC`. A malformed `.sci` is E114;
+resolves through a different root), `SW_CINC`. A malformed `.crafti` is E114;
 with `--no-rebuild` it is E404 and never used.
 
 `@config` hashes the target configuration (`iface_config_hash`, one
@@ -364,7 +364,7 @@ imported source; the source is opened only to hash it.
 - **M5 (borrow/unsafe):** reads `HirDef.hyg`/`HirExpr.hyg` as the Q58 safety
   context and the expansion origin; `sema_note_chain` gives the diagnostic
   frame notes.
-- **M6 (emit/build):** reads `.sci` sections (and registers `@fnsum`,
+- **M6 (emit/build):** reads `.crafti` sections (and registers `@fnsum`,
   `@layout`, `@cexports` through `iface_register_kind`), emits `cinclude`
   headers from `HirUnit.cincs`, links hidden exports, and owns
   `src/driver/report.c` — the report lines M2 added in `cmd_compile.c` are
@@ -400,17 +400,17 @@ M2 plan, in the plan's order. Quick index:
 | 19 | `file()` root | SI-030 |
 | 20 | Interface location | SI-031 |
 | 21 | Diagnostic notes | SI-032 |
-| 22 | Unknown `.sci` version (R2-4) | SI-033 |
+| 22 | Unknown `.crafti` version (R2-4) | SI-033 |
 | 23 | Compiler-provided units found through `-I` (R2-3) | SI-034 |
 | 24 | Q119 and Q179 (R2-8) | SI-035 |
-| 25 | `std/setjmp.sc` (R2-10) | SI-036 |
+| 25 | `std/setjmp.craft` (R2-10) | SI-036 |
 | 26 | E310 | SI-037 |
 
 ## Maintaining it
 
 - **A new `std/meta` intrinsic:** add its function in a `src/ct/meta_*.c`
   and register it with `ct_register_intrinsic(unit, name, fn)` from
-  `ct_install`; declare it in `std/meta.sc`. It runs in compiler-provided
+  `ct_install`; declare it in `std/meta.craft`. It runs in compiler-provided
   units only.
 - **A new compile-time category or splice position:** `expand_call.c`
   (`ct_cat_fits`, `want_cat`), `splice.c`/`splice_seq.c` and M1's
@@ -418,7 +418,7 @@ M2 plan, in the plan's order. Quick index:
   kind.
 - **A new interface section:** `iface_register_kind` in the owning
   milestone; never edit `sci_write.c` to write another milestone's section.
-- **A new `.sci` record field:** update `sci_write.c` and `sci_read.c`
+- **A new `.crafti` record field:** update `sci_write.c` and `sci_read.c`
   together; `docs/interface-format.md` is the reference, and the round-trip
   (`write(read(write(u)))` byte-identical) is tested in `tests/unit`.
 - **A new stale reason:** `sci_int.h`/`stale.c` and `build_order.c`'s

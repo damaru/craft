@@ -351,7 +351,7 @@ const char *name_local(Emit *e, const SirLocalDecl *local, uint32_t idx) {
     } else {
         base = cname_escape(a, raw, e->hdr);
     }
-    /* A shadowed SafeC local cannot repeat a C name when all locals live at
+    /* A shadowed Craft local cannot repeat a C name when all locals live at
        the top of the function (D1).  The first keeps its name; later ones get
        a deterministic index suffix. */
     for (i = 0; s && i < e->nname_loc; i++)

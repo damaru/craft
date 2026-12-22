@@ -5,7 +5,7 @@
  * `(hidden NAME KIND)` deliberately carries no signature, so the writer also
  * emits `(hidden-export NAME alias (sig TARGET) (cname "..."))` for such an
  * alias (sci_write_ct.c scan_sig) and the reader fills `as.alias.target` from
- * it (exports.c fill_hidden_export).  The decisive check reads a `.sci` that
+ * it (exports.c fill_hidden_export).  The decisive check reads a `.crafti` that
  * was WRITTEN TO DISK back in a FRESH Sema; reading the in-memory def would
  * prove nothing, which is what an earlier attempt got wrong.
  *
@@ -148,7 +148,7 @@ static char *strip_alias_exports(const char *text) {
 }
 
 int main(void) {
-    char dir[] = "/tmp/safec-sci-alias-XXXXXX";
+    char dir[] = "/tmp/craft-sci-alias-XXXXXX";
     char src[512], sci[512];
     Sema *s;
     HirUnit *u;
@@ -161,8 +161,8 @@ int main(void) {
     int rc;
 
     CHECK(mkdtemp(dir) != NULL);
-    snprintf(src, sizeof src, "%s/dep.sc", dir);
-    snprintf(sci, sizeof sci, "%s/dep.sci", dir);
+    snprintf(src, sizeof src, "%s/dep.craft", dir);
+    snprintf(sci, sizeof sci, "%s/dep.crafti", dir);
     CHECK(spit(src, dep_src, strlen(dep_src)) == 0);
 
     /* --- write the interface from a real unit --------------------------- */
@@ -197,7 +197,7 @@ int main(void) {
      * here, so the Count record is matched on its shape only. */
     CHECK(strstr(text, "(hidden-export Int alias (sig (prim i32))") != NULL);
     CHECK(strstr(text, "(hidden-export Count alias (sig (name \"") != NULL);
-    CHECK(strstr(text, " Int)) (cname \"__safec_ct_") != NULL);
+    CHECK(strstr(text, " Int)) (cname \"__craft_ct_") != NULL);
     /* `helper` is private: its signature is not written, and it must not
      * drag an alias record in on its own.  Exactly one record per alias. */
     CHECK(strstr(text, "(hidden helper fn)") != NULL);

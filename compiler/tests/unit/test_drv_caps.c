@@ -122,7 +122,7 @@ static void ref_single(TargetCfg *c) {
 /* A PATH binding is read from its header through the C preprocessor, so a
  * capability's value arrives as the C compiler writes it.  `0x1` is one:
  * parsing the text base 10 stopped at the `x` and reported the capability
- * off (D-M7).  The reference values are what `cc -dM -E -x c safec_os.h`
+ * off (D-M7).  The reference values are what `cc -dM -E -x c craft_os.h`
  * reports for this header. */
 static void path_binding_caps(void) {
     const char *tmp = getenv("TMPDIR");
@@ -133,7 +133,7 @@ static void path_binding_caps(void) {
 
     if (!tmp || !*tmp)
         tmp = "/tmp";
-    snprintf(tmpl, sizeof tmpl, "%s/safec-caps-XXXXXX", tmp);
+    snprintf(tmpl, sizeof tmpl, "%s/craft-caps-XXXXXX", tmp);
     if (!mkdtemp(tmpl)) {
         CHECK(!"mkdtemp");
         return;
@@ -144,7 +144,7 @@ static void path_binding_caps(void) {
         free(bind);
         return;
     }
-    hdr = fs_join(bind, "safec_os.h");
+    hdr = fs_join(bind, "craft_os.h");
     f = fopen(hdr, "w");
     CHECK(f != NULL);
     if (f) {

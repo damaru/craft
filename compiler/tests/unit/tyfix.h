@@ -286,7 +286,7 @@ static inline void tyfix_new(TyFix *f) {
     f->names = intern_new();
     f->map = srcmap_new();
     f->diags = diags_new(f->map);
-    srcmap_add(f->map, "t.sc", "", 0);
+    srcmap_add(f->map, "t.craft", "", 0);
     f->tc = tyctx_new(f->arena, f->names);
     f->at = (Pos){0, 0};
 

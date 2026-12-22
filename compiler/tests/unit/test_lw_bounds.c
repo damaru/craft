@@ -31,7 +31,7 @@ static HirUnit *load(Sema *s) {
         "    const y: i32 = a[1];\n"
         "    return x + y;\n"
         "}\n";
-    FileId f = srcmap_add(s->map, "bounds.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "bounds.craft", src, strlen(src));
     ParseOpts po;
     HirUnit *u = arena_alloc(s->arena, sizeof *u);
 
@@ -118,8 +118,8 @@ int main(void) {
     tcfg_host(&cfg);
     layout_model_from(&cfg, &mmod);
     a = arena_new();
-    w = cw_new(a, s->map, "bounds.sc", false);
-    ctype_bind(w, tctx, "bounds.sc");
+    w = cw_new(a, s->map, "bounds.craft", false);
+    ctype_bind(w, tctx, "bounds.craft");
     cw_set_model(w, &mmod);
 
     memset(&cx, 0, sizeof cx);
@@ -136,7 +136,7 @@ int main(void) {
     CHECK(txt != NULL);
     if (txt) {
         CHECK_EQ_STR(txt,
-            "(p_s).ptr[sc_index_check(p_i, (p_s).len, \"bounds.sc\", 2u, 21u)]");
+            "(p_s).ptr[sc_index_check(p_i, (p_s).len, \"bounds.craft\", 2u, 21u)]");
         CHECK(strstr(txt, "sc_index_check") != NULL);
     }
 
@@ -146,7 +146,7 @@ int main(void) {
     if (txt) {
         CHECK_EQ_STR(txt,
             "((sc_slice_i32){ .ptr = (sc_slice_check((size_t)(((int32_t)0)), "
-            "((size_t)(((int32_t)2))), 1u, (size_t)(3u), \"bounds.sc\", 3u, 23u), "
+            "((size_t)(((int32_t)2))), 1u, (size_t)(3u), \"bounds.craft\", 3u, 23u), "
             "(p_a.d) + (size_t)(((int32_t)0))), .len = (((size_t)(((int32_t)2))) "
             "- (size_t)(((int32_t)0))) })");
         CHECK(strstr(txt, "sc_slice_check") != NULL);

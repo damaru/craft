@@ -748,7 +748,7 @@ static const Type *rop_fresh_var(GenCtx *g, Pos at) {
     return g->tc ? ty_var(g->tc, VK_GENERAL, at, false) : NULL;
 }
 
-/* The requirement-operation call form of spec/examples/map.sc:
+/* The requirement-operation call form of spec/examples/map.craft:
    `Hash.hash(SipHash13, &k, ^h)` and `Hash.hash(H, &x.id, h)`.  M3's
    check_qual_op routes `R.op(...)` here only when the first argument is an
    abstract parameter (the body's constraints answer it); a call whose first

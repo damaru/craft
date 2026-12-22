@@ -1,3 +1,0 @@
-// source: refs/rust/src/gcc/gcc/testsuite/gcc.dg/cpp/Wsignprom.c
-// tags: portable needs-cpp
-// skip: a dg-do preprocess test (-Wall) whose whole file is seven "#if"/"#endif" directives with empty bodies, each guarded only by a dg-warning check that -Wall emits "changes sign when promoted" for a signed/unsigned operand pair; hand-resolved in #if expressions (a negative int compared with an unsigned converts to unsigned): -1 > 0U is true (UINT_MAX > 0), 0U + -1 is nonzero (UINT_MAX), 0U * -1 is 0, 1U / -2 is 0, -1 % 1U is 0, 1 ? 0U : -1 is 0, and 1 ? -1 : 0U is nonzero (-1); every body is empty either way, so no translatable SafeC content remains.

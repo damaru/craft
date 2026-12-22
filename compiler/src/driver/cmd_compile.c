@@ -30,7 +30,7 @@
    edited in this change, so the helper is declared here. */
 int iface_write_atomic(Sema *s, const HirUnit *u, const char *path);
 
-/* Write `FILE.sci` for the processed unit.  `iface_path_for` owns the
+/* Write `FILE.crafti` for the processed unit.  `iface_path_for` owns the
  * `--sci-dir`/beside-the-source policy, so the writer and `ensure_current`
  * always agree on where an interface lives. */
 static int write_interface(Sema *sema, Module *m) {
@@ -38,12 +38,12 @@ static int write_interface(Sema *sema, Module *m) {
     int rc;
 
     if (!path) {
-        fputs("safec: error: compile: no interface path\n", stderr);
+        fputs("craft: error: compile: no interface path\n", stderr);
         return 2;
     }
     rc = iface_write_atomic(sema, m->unit, path);
     if (rc)
-        fprintf(stderr, "safec: error: cannot write %s\n", path);
+        fprintf(stderr, "craft: error: cannot write %s\n", path);
     free(path);
     return rc ? 2 : 0;
 }
@@ -59,7 +59,7 @@ static int apply_injects(Sema *sema, const Options *o, HirUnit *u) {
         char err[256];
 
         if (!inject_parse(o->inject[i], &inj[i], err, sizeof err)) {
-            fprintf(stderr, "safec: error: %s\n", err);
+            fprintf(stderr, "craft: error: %s\n", err);
             for (size_t k = 0; k < i; k++)
                 inject_free(&inj[k]);
             free(inj);
@@ -71,7 +71,7 @@ static int apply_injects(Sema *sema, const Options *o, HirUnit *u) {
 
         (void)srcmap_text(sema->map, u->file, &len);
         if (inj[i].off > len) {
-            fprintf(stderr, "safec: error: --inject-diag offset %u is past the end of %s\n",
+            fprintf(stderr, "craft: error: --inject-diag offset %u is past the end of %s\n",
                     (unsigned)inj[i].off, o->files[0]);
             for (size_t k = 0; k < o->ninject; k++)
                 inject_free(&inj[k]);
@@ -100,7 +100,7 @@ static const char *cinc_root_name(int kind) {
 }
 
 /* `--dump-cinclude`: one line per cinclude record in source order, the same
-   fields the `.sci` `@cincs` section records (never an absolute path, never
+   fields the `.crafti` `@cincs` section records (never an absolute path, never
    the header bytes).  Mirrors cmd_check.c's dump so the bare flag (routed to
    `check` by main.c) and an explicit `compile --dump-cinclude` agree. */
 static void dump_cinclude(const HirUnit *u) {
@@ -181,7 +181,7 @@ int cmd_compile(Session *s) {
     int rc;
 
     if (!o || !o->nfiles) {
-        fputs("safec: error: compile: no input file\n", stderr);
+        fputs("craft: error: compile: no input file\n", stderr);
         return 2;
     }
     /* M1's parse-only and dump modes still belong to the stage pipeline. */
@@ -193,7 +193,7 @@ int cmd_compile(Session *s) {
        break every reader of the stream (the same rule as cmd_check). */
     if (o->json && ((o->report && !o->report_file) || o->dump_cinclude)) {
         fprintf(stderr,
-                "safec: error: %s writes plain text to stdout and cannot be used "
+                "craft: error: %s writes plain text to stdout and cannot be used "
                 "with --json\n",
                 o->dump_cinclude ? "--dump-cinclude" : "--report");
         return 2;
@@ -260,7 +260,7 @@ int cmd_compile(Session *s) {
         /* As in cmd_check: --json puts diagnostics on stdout as NDJSON, and
            only the plain reason stays on stderr (D-M4). */
         diags_print(sema->diags, o->json ? stdout : stderr, o->json);
-        fprintf(stderr, "safec: error: cannot read %s\n", o->files[0]);
+        fprintf(stderr, "craft: error: cannot read %s\n", o->files[0]);
         sema_free(sema);
         paths_free(&paths);
         if (have_cc) {
@@ -302,7 +302,7 @@ int cmd_compile(Session *s) {
     }
     if (rc == 0 && o->dump_sci) {
         if (sci_write(sema, u, stdout) != 0) {
-            fputs("safec: error: cannot write interface\n", stderr);
+            fputs("craft: error: cannot write interface\n", stderr);
             rc = 2;
         }
     } else if (rc == 0 && u->mod) {

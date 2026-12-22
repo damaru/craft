@@ -48,7 +48,7 @@ static bool opt_lint(Options *o, const char *arg, FILE *err) {
     LintLevel lv;
 
     if (!arg || !lint_parse(arg, &id, &lv)) {
-        fprintf(err, "safec: error: invalid lint %s\n", arg ? arg : "");
+        fprintf(err, "craft: error: invalid lint %s\n", arg ? arg : "");
         return false;
     }
     o->lint[id] = lv;
@@ -92,9 +92,9 @@ M2_BOOL(stats, stats)
 M2_BOOL(dump_consts, dump_consts)
 M2_BOOL(dump_expanded, dump_expanded)
 M2_BOOL(dump_sci, dump_sci)
-M2_BOOL(dump_safec_c, dump_safec_c)
+M2_BOOL(dump_craft_c, dump_craft_c)
 M2_BOOL(dump_cinclude, dump_cinclude)
-M2_BOOL(check, check)   /* `safec --check FILE` == `safec check FILE` (plan R38) */
+M2_BOOL(check, check)   /* `craft --check FILE` == `craft check FILE` (plan R38) */
 M2_BOOL(dump_layout_checks, dump_layout_checks)
 M2_STR(std_dir, std_dir)
 M2_STR(prelude, prelude)
@@ -104,7 +104,7 @@ static bool opt_target_key(Options *o, const char *arg, FILE *err) {
     const char *eq = arg ? strchr(arg, '=') : NULL;
 
     if (!arg || !eq || eq == arg) {
-        fprintf(err, "safec: error: --target-key needs K=V\n");
+        fprintf(err, "craft: error: --target-key needs K=V\n");
         return false;
     }
     push(&o->target_keys, &o->ntarget_keys, arg);
@@ -149,7 +149,7 @@ M6_BOOL(test_no_isolate, test_no_isolate)
 
 static bool opt_emit_lib(Options *o, const char *arg, FILE *err) {
     if (!arg || (strcmp(arg, "static") != 0 && strcmp(arg, "shared") != 0)) {
-        fprintf(err, "safec: error: --emit-lib needs static or shared\n");
+        fprintf(err, "craft: error: --emit-lib needs static or shared\n");
         return false;
     }
     o->emit_lib = arg;
@@ -195,7 +195,7 @@ static bool opt_ld_flag(Options *o, const char *arg, FILE *err) {
 
 static bool opt_restrict(Options *o, const char *arg, FILE *err) {
     if (!arg || (strcmp(arg, "on") != 0 && strcmp(arg, "off") != 0)) {
-        fprintf(err, "safec: error: --restrict needs on or off\n");
+        fprintf(err, "craft: error: --restrict needs on or off\n");
         return false;
     }
     o->restrict_mode = arg;
@@ -204,7 +204,7 @@ static bool opt_restrict(Options *o, const char *arg, FILE *err) {
 
 static bool opt_simd(Options *o, const char *arg, FILE *err) {
     if (!arg || (strcmp(arg, "portable") != 0 && strcmp(arg, "vector_size") != 0)) {
-        fprintf(err, "safec: error: --simd needs portable or vector_size\n");
+        fprintf(err, "craft: error: --simd needs portable or vector_size\n");
         return false;
     }
     o->simd_mode = arg;
@@ -247,13 +247,13 @@ static bool opt_u64(const char *arg, uint64_t *out, const char *what, FILE *err)
     unsigned long long v;
 
     if (!arg || !*arg || *arg == '-') {
-        fprintf(err, "safec: error: %s needs a non-negative number\n", what);
+        fprintf(err, "craft: error: %s needs a non-negative number\n", what);
         return false;
     }
     errno = 0;
     v = strtoull(arg, &end, 10);
     if (!end || *end || errno == ERANGE) {
-        fprintf(err, "safec: error: %s needs a non-negative number\n", what);
+        fprintf(err, "craft: error: %s needs a non-negative number\n", what);
         return false;
     }
     *out = v;
@@ -267,7 +267,7 @@ static bool opt_fuel(Options *o, const char *arg, FILE *err) {
 static bool opt_require(Options *o, const char *arg, FILE *err) {
     if (!arg || (strcmp(arg, "proved") != 0 && strcmp(arg, "proved-strict") != 0 &&
                  strcmp(arg, "tested") != 0 && strcmp(arg, "assumed") != 0)) {
-        fprintf(err, "safec: error: --require needs proved, proved-strict, tested, or assumed\n");
+        fprintf(err, "craft: error: --require needs proved, proved-strict, tested, or assumed\n");
         return false;
     }
     o->require = arg;
@@ -287,7 +287,7 @@ static bool opt_test_max_len(Options *o, const char *arg, FILE *err) {
 
 static bool opt_proof_report(Options *o, const char *arg, FILE *err) {
     if (!arg || (strcmp(arg, "text") != 0 && strcmp(arg, "json") != 0)) {
-        fprintf(err, "safec: error: --proof-report needs text or json\n");
+        fprintf(err, "craft: error: --proof-report needs text or json\n");
         return false;
     }
     o->proof_report = arg;
@@ -324,7 +324,7 @@ static bool opt_ct_nodes(Options *o, const char *arg, FILE *err) {
 
 static bool opt_embed_allow(Options *o, const char *arg, FILE *err) {
     if (!arg || !*arg) {
-        fprintf(err, "safec: error: --embed-allow needs a directory\n");
+        fprintf(err, "craft: error: --embed-allow needs a directory\n");
         return false;
     }
     push(&o->embed_allow, &o->nembed_allow, arg);
@@ -426,13 +426,13 @@ static bool opt_sci_dir(Options *o, const char *arg, FILE *err) {
     bool escaped = false;
 
     if (!arg || !*arg) {
-        fprintf(err, "safec: error: --sci-dir needs a directory\n");
+        fprintf(err, "craft: error: --sci-dir needs a directory\n");
         return false;
     }
     if (arg[0] != '/') {
         cwd = getcwd(NULL, 0);
         if (!cwd) {
-            fprintf(err, "safec: error: --sci-dir: cannot determine the "
+            fprintf(err, "craft: error: --sci-dir: cannot determine the "
                     "working directory\n");
             return false;
         }
@@ -440,7 +440,7 @@ static bool opt_sci_dir(Options *o, const char *arg, FILE *err) {
     res = resolve_path(cwd, arg, &escaped);
     free(cwd);
     if (escaped) {
-        fprintf(err, "safec: error: --sci-dir %s is a relative path that "
+        fprintf(err, "craft: error: --sci-dir %s is a relative path that "
                 "climbs out of the working directory\n", arg);
         free(res);
         return false;
@@ -487,7 +487,7 @@ static const OptRow opt_table[] = {
     { "--dump-consts", false, opt_dump_consts, "print the compile-time constants" },
     { "--dump-expanded", false, opt_dump_expanded, "print the expanded items" },
     { "--dump-sci", false, opt_dump_sci, "print the unit's interface to stdout" },
-    { "--dump-safec-c", false, opt_dump_safec_c, "print the emitted C sections (includes, foreign prototypes)" },
+    { "--dump-craft-c", false, opt_dump_craft_c, "print the emitted C sections (includes, foreign prototypes)" },
     { "--dump-cinclude", false, opt_dump_cinclude, "print the unit's cinclude records to stdout" },
     { "--dump-reqs", false, opt_dump_reqs, "print the requirement table of the generics stage to stdout" },
     { "--dump-insts", false, opt_dump_insts, "print the instantiation table of the generics stage to stdout" },
@@ -586,12 +586,12 @@ int options_parse(Options *o, int argc, char **argv, FILE *err) {
                     }
             }
             if (!row) {
-                fprintf(err, "safec: error: unknown option %s\n", a);
+                fprintf(err, "craft: error: unknown option %s\n", a);
                 return 2;
             }
             if (!arg && row->takes_arg) {
                 if (i + 1 >= argc) {
-                    fprintf(err, "safec: error: %s needs an argument\n", a);
+                    fprintf(err, "craft: error: %s needs an argument\n", a);
                     return 2;
                 }
                 arg = argv[++i];
@@ -618,7 +618,7 @@ int options_parse(Options *o, int argc, char **argv, FILE *err) {
         if (o->build_dir == NULL || o->build_dir[0] == 0)
             o->build_dir = o->out_dir;
         else if (strcmp(o->out_dir, o->build_dir) != 0) {
-            fprintf(err, "safec: error: --out-dir %s and --build-dir %s name "
+            fprintf(err, "craft: error: --out-dir %s and --build-dir %s name "
                     "different directories; --out-dir is where the generated "
                     "C goes for `build`, so give one of them\n",
                     o->out_dir, o->build_dir);
@@ -629,14 +629,14 @@ int options_parse(Options *o, int argc, char **argv, FILE *err) {
 }
 
 void options_usage(FILE *out) {
-    fprintf(out, "usage: safec [OPTIONS] [COMMAND] FILE.sc...\n\n");
+    fprintf(out, "usage: craft [OPTIONS] [COMMAND] FILE.craft...\n\n");
     fprintf(out, "commands:");
     for (const Cmd *c = NULL; (c = cmd_next(c)) != NULL;)
         fprintf(out, " %s", c->name);
     fprintf(out, "\n\noptions:\n");
     for (const OptRow *r = opt_table; r->name; r++)
         fprintf(out, "  %-16s %s\n", r->name, r->help);
-    fprintf(out, "\nversion: safec %s\n", SAFEC_VERSION);
+    fprintf(out, "\nversion: craft %s\n", CRAFT_VERSION);
 }
 
 void options_free(Options *o) {

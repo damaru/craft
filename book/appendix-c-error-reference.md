@@ -1,6 +1,6 @@
 # Appendix C. Compiler Error Reference
 
-SafeC diagnostic codes follow the pattern `E` plus three digits, partitioned into seven fixed ranges (`spec/language.md` §15.2). Warnings reuse the code of the rule they report; lints have names rather than codes (`implicit_drop`, `unreachable_code`, `unused_scope_result`, `unwaited_child`).
+Craft diagnostic codes follow the pattern `E` plus three digits, partitioned into seven fixed ranges (`spec/language.md` §15.2). Warnings reuse the code of the rule they report; lints have names rather than codes (`implicit_drop`, `unreachable_code`, `unused_scope_result`, `unwaited_child`).
 
 ## C.1 Ownership and Borrows (`E001`–`E099`)
 
@@ -37,7 +37,7 @@ SafeC diagnostic codes follow the pattern `E` plus three digits, partitioned int
 | **E110** | C preprocessor directive (`#include`, `#define`, `#if`) | Use `include`, `const`, `when`, or `macro` |
 | **E111** | Empty tuple `()` or 1-element tuple `(T,)` | Use `void` or plain `T` |
 | **E112** | Misplaced `comptime`/`macro`/`theorem` head or wrong return domain | Use `theorem` for `prop` results, `macro`/`comptime fn` at item start |
-| **E113** | Reserved or foreign keyword (`let`, `impl`, `trait`, `case`, `do`) | Use the SafeC spelling (`const`/`var`, `satisfy`, `requirement`, `match`) |
+| **E113** | Reserved or foreign keyword (`let`, `impl`, `trait`, `case`, `do`) | Use the Craft spelling (`const`/`var`, `satisfy`, `requirement`, `match`) |
 | **E114** | General grammar error | Check syntax against the expected construct |
 | **E115** | Unterminated raw string `r#"..."#` | Match the closing `"` with the same number of `#` |
 | **E116** | Body-less intrinsic declaration or `macro` outside compiler-provided unit | Supply a body (or write `comptime fn` in a compiler-provided unit) |
@@ -87,7 +87,7 @@ SafeC diagnostic codes follow the pattern `E` plus three digits, partitioned int
 | **E400** / **E401** | Unsafe operation / `var` global access outside `unsafe` | Wrap in `unsafe { ... }` (or use `Atomic`/`Mutex` for globals) |
 | **E402** | Conflicting foreign declaration or reserved `extern "C"` export name | Match the C header prototype; avoid C keywords and `sc_` prefix |
 | **E403** | `goto` outside `unsafe` or crossing an owner/`defer` boundary | Use labelled `break`/`continue` instead |
-| **E404**–**E406** | Stale `.sci`, C compiler rejection, or link/ABI/config mismatch | Rebuild all units under one target configuration |
+| **E404**–**E406** | Stale `.crafti`, C compiler rejection, or link/ABI/config mismatch | Rebuild all units under one target configuration |
 | **E407** | Invalid `setjmp` position or function has owners/`defer` | Restrict `setjmp` to condition of `if`/`match`/`while` in an owner-free function |
 | **E408** | Compile-time `sizeof`/`alignof`/`offset_of` disagrees with C compiler | Fix target `.target` layout model to match the C toolchain |
 | **E409** | Refused IEEE-breaking C flag (`-ffast-math`, `-Ofast`, `/fp:fast`) | Remove the flag; use unit-level `pragma(fp(contract));` if needed |

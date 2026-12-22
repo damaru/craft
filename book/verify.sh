@@ -3,9 +3,9 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BOOK_DIR="$ROOT_DIR/book"
-SAFEC_BIN="${SAFEC_BIN:-$ROOT_DIR/compiler/build/safec}"
+CRAFT_BIN="${CRAFT_BIN:-$ROOT_DIR/compiler/build/craft}"
 
-python3 - "$ROOT_DIR" "$BOOK_DIR" "$SAFEC_BIN" <<'PY'
+python3 - "$ROOT_DIR" "$BOOK_DIR" "$CRAFT_BIN" <<'PY'
 import os
 import re
 import subprocess
@@ -14,7 +14,7 @@ from pathlib import Path
 
 root = Path(sys.argv[1])
 book = Path(sys.argv[2])
-safec = Path(sys.argv[3])
+craft = Path(sys.argv[3])
 
 errors = []
 warnings = []
@@ -25,10 +25,10 @@ referenced_examples = set()
 
 link_re = re.compile(r"\[[^\]]+\]\(([^)]+\.md)\)")
 example_block_re = re.compile(
-    r"\(`(book/examples/[^`]+\.sc)`\)[^\n]*\n\s*\n```safec\n(.*?)\n```",
+    r"\(`(book/examples/[^`]+\.craft)`\)[^\n]*\n\s*\n```craft\n(.*?)\n```",
     re.DOTALL,
 )
-any_example_ref_re = re.compile(r"`(book/examples/[^`]+\.sc)`")
+any_example_ref_re = re.compile(r"`(book/examples/[^`]+\.craft)`")
 
 for md in md_files:
     text = md.read_text(encoding="utf-8")
@@ -49,7 +49,7 @@ for md in md_files:
         if not (root / rel).exists():
             errors.append(f"{md.name}: missing example file {rel}")
 
-    # Every example block must match its standalone .sc file verbatim
+    # Every example block must match its standalone .craft file verbatim
     for m in example_block_re.finditer(text):
         rel, block = m.group(1), m.group(2)
         ex_path = root / rel
@@ -60,7 +60,7 @@ for md in md_files:
                 errors.append(f"{md.name}: code block out of sync with {rel}")
 
 # 2. Every standalone example must be referenced in a chapter
-all_examples = sorted(book.glob("examples/*/*.sc"))
+all_examples = sorted(book.glob("examples/*/*.craft"))
 for ex in all_examples:
     rel = ex.relative_to(root).as_posix()
     if rel not in referenced_examples:
@@ -81,16 +81,16 @@ for ex in all_examples:
         if pat.search(src):
             errors.append(f"{rel}: {msg}")
 
-# 4. Parse-check with safec --parse-only if binary is available
+# 4. Parse-check with craft --parse-only if binary is available
 known_m4b_parse_xfail = set()
 
-if safec.exists() and os.access(safec, os.X_OK):
+if craft.exists() and os.access(craft, os.X_OK):
     passed = 0
     xfail = 0
     for ex in all_examples:
         rel = ex.relative_to(root).as_posix()
         proc = subprocess.run(
-            [str(safec), "--parse-only", str(ex)],
+            [str(craft), "--parse-only", str(ex)],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -101,10 +101,10 @@ if safec.exists() and os.access(safec, os.X_OK):
             xfail += 1
             warnings.append(f"xfail (M4b parser holds() param): {rel}")
         else:
-            errors.append(f"safec --parse-only failed on {rel}:\n{proc.stderr.strip()}")
+            errors.append(f"craft --parse-only failed on {rel}:\n{proc.stderr.strip()}")
     print(f"Parser check: {passed} passed, {xfail} xfail (of {len(all_examples)} examples)")
 else:
-    warnings.append(f"safec binary not found at {safec}; skipped --parse-only check")
+    warnings.append(f"craft binary not found at {craft}; skipped --parse-only check")
 
 print(f"Checked {len(md_files)} markdown files and {len(all_examples)} standalone examples.")
 for w in warnings:

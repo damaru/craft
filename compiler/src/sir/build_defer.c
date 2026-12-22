@@ -69,7 +69,7 @@
 #include "syntax/ast.h"
 
 /* `Result(T, E)` is the prelude enum `{ Ok(T), Err(E) }`
- * (spec/language.md §4.3c, compiler/prelude/core.sc).  The default
+ * (spec/language.md §4.3c, compiler/prelude/core.craft).  The default
  * discriminant of a variant is its declaration index (sema/enum_repr.c), so
  * `Ok` is 0 and `Err` is 1.  The switch tests the `Err` tag as a case and
  * sends every other tag to the continuation, so an unexpected tag skips the

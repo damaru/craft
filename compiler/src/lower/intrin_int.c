@@ -1,4 +1,4 @@
-/* Q179 integer method intrinsic emitters (prelude/ints.sc). */
+/* Q179 integer method intrinsic emitters (prelude/ints.craft). */
 
 #include "lower/emit_int.h"
 #include "lower/intrin.h"

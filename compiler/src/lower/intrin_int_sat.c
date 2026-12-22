@@ -90,7 +90,7 @@ void intrin_int_saturating_div(Emit *e, const SirCall *c, const char *dst) {
     b = emit_operand_text(e, lv_call_arg(c,1));
     sg = ty_is_signed(t);
     n = e->ntmp++;
-    cw_include(e->cw, "safec_trap.h", false);
+    cw_include(e->cw, "craft_trap.h", false);
     em_line_col(e, &line, &col);
     em_printf(e, "{");
     em_printf(e, "%s sc_a%u = %s, sc_b%u = %s;", ct,n,a,n,b);
@@ -111,7 +111,7 @@ void intrin_int_saturating_rem(Emit *e, const SirCall *c, const char *dst) {
     b = emit_operand_text(e, lv_call_arg(c,1));
     sg = ty_is_signed(t);
     n = e->ntmp++;
-    cw_include(e->cw, "safec_trap.h", false);
+    cw_include(e->cw, "craft_trap.h", false);
     em_line_col(e, &line, &col);
     em_printf(e, "{");
     em_printf(e, "%s sc_a%u = %s, sc_b%u = %s;", ct,n,a,n,b);

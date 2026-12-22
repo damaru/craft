@@ -8,7 +8,7 @@
 #include "syntax/parser.h"
 #include "token_int.h"
 
-/* The Cat declaration order of std/meta.sc.  PC is the ParseCat the variant
+/* The Cat declaration order of std/meta.craft.  PC is the ParseCat the variant
  * denotes (syntax/parser.h); 0 stands for "no category" and is Cat.None, the
  * only variant without one.  SPELL is what cat_name returns: a macro writes
  *   error(meta.concat("expected an expression, found ", meta.cat_name(...)))

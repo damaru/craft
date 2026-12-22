@@ -26,7 +26,7 @@ void proof_prelude_hash(const char *argv0, char out[65]) {
     if (!paths_find(argv0, &paths))
         return;
     if (paths.prelude_dir)
-        file = fs_join(paths.prelude_dir, "laws.sc");
+        file = fs_join(paths.prelude_dir, "laws.craft");
     if (file)
         text = fs_read_all(file, &len);
     if (text) {

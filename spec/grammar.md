@@ -1,6 +1,6 @@
-# SafeC Grammar
+# Craft Grammar
 
-This document gives the complete syntax of SafeC. The meaning of every form, and every rule that is not purely syntactic (types, kinds, borrows, placement of pragmas, `unsafe`-only forms), is in `spec/language.md` and the documents it cites; where this grammar accepts a form that a semantic rule rejects, the semantic rule applies and the program is an error.
+This document gives the complete syntax of Craft. The meaning of every form, and every rule that is not purely syntactic (types, kinds, borrows, placement of pragmas, `unsafe`-only forms), is in `spec/language.md` and the documents it cites; where this grammar accepts a form that a semantic rule rejects, the semantic rule applies and the program is an error.
 
 ---
 

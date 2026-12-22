@@ -17,11 +17,11 @@ typedef struct HirExpr HirExpr;
    `sema` at the offset of `tc`.  emit.h owns the type now, and the fields
    n20/n22 need (`sema`, `err`) live there. */
 
-/* Adds safec_str.h when the unit mentions `str`, and safec_trap.h when it
+/* Adds craft_str.h when the unit mentions `str`, and craft_trap.h when it
    can reach a trapping helper.  Idempotent with ctype's own includes. */
 bool emit_foreign_includes(EmitCx *cx, const HirUnit *u);
 
-/* Emits one C prototype per bodiless foreign declaration the SafeC source
+/* Emits one C prototype per bodiless foreign declaration the Craft source
    itself declares (source 3, §13.3/Q65).  Declarations of compiler-provided
    units (sources 1/2) get no prototype: the `#include` covers them. */
 bool emit_foreign_protos(EmitCx *cx, const HirUnit *u);

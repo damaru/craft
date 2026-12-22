@@ -3,7 +3,7 @@
    (spec/lib/net.md §6, §9; spec/bindings.md §3.7). */
 
 #include "rt.h"
-#include "safec_os.h"
+#include "craft_os.h"
 
 static sc_sockaddr loopback_v4(uint16_t port)
 {
@@ -137,7 +137,7 @@ static void test_net_resolve(void)
 
 static void test_tcp_loopback(void)
 {
-    static const char msg[] = "safec tcp loopback";
+    static const char msg[] = "craft tcp loopback";
     static const char reply[] = "ok";
     sc_sockaddr addr = loopback_v4(0);
     sc_sockaddr bound;

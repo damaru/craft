@@ -1,7 +1,7 @@
 #ifndef SC_SEMA_SCI_INT_H
 #define SC_SEMA_SCI_INT_H
 
-/* Internal API of the `.sci` interface subsystem (M2c).  `interface.h` is the
+/* Internal API of the `.crafti` interface subsystem (M2c).  `interface.h` is the
    public surface; this header is the seam shared by `sci_ty.c`, `sci_write*.c`,
    `sci_read.c`, `stale.c`, `exports.c` and `build_order.c`.
 

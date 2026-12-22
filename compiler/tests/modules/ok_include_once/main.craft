@@ -1,0 +1,4 @@
+// q: Q45
+include("dep.craft");
+include("dep.craft");
+fn f() -> i32 { return A; }

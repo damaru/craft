@@ -1,12 +1,12 @@
-# The SafeC Programming Language
+# The Craft Programming Language
 
-A concise guide to SafeC for programmers who already know C, C++, Rust, or Go.
+A concise guide to Craft for programmers who already know C, C++, Rust, or Go.
 
-SafeC compiles to C99, enforces memory and thread safety statically without hidden runtime state, replaces the C preprocessor with typed compile-time execution, and integrates contracts and machine-checked proofs directly into the language. Every complete example in this book is stored as a standalone source file under `book/examples/ch-xx/` and verified by `book/verify.sh`.
+Craft compiles to C99, enforces memory and thread safety statically without hidden runtime state, replaces the C preprocessor with typed compile-time execution, and integrates contracts and machine-checked proofs directly into the language. Every complete example in this book is stored as a standalone source file under `book/examples/ch-xx/` and verified by `book/verify.sh`.
 
 ## Quick Reference (LLMs & Coding Agents)
 
-- [SafeC Quick Reference & Grammar](llm-guide.md) — single-page terse feature overview, critical differences from C/Rust/Go/C++, canonical idioms, and complete EBNF grammar.
+- [Craft Quick Reference & Grammar](llm-guide.md) — single-page terse feature overview, critical differences from C/Rust/Go/C++, canonical idioms, and complete EBNF grammar.
 
 ## Table of Contents
 
@@ -19,20 +19,20 @@ SafeC compiles to C99, enforces memory and thread safety statically without hidd
 - [Chapter 7. Error Handling](ch07-error-handling.md) — traps vs `Result(T, E)` (`T or E`), `?` and `ErrFrom`, `or` / `or else (e) { ... }`, `defer (e)`, `Error`/`ErrObj`, tuple returns, and `setjmp`/`longjmp` (`book/examples/ch-07/`).
 - [Chapter 8. Generics, Requirements, and Trait Objects](ch08-generics-and-traits.md) — generic structs/enums/functions/methods, `requirement`/`satisfy`, coherence, `std/derive`, operators, `Deref`, `Drop`, and sized fat-pointer trait objects `dyn_ref`/`dyn_mut`/`dyn_own` (`book/examples/ch-08/`).
 - [Chapter 9. Compile-Time Execution and Metaprogramming](ch09-metaprogramming.md) — `const` evaluation, `when`, `macro`/`comptime fn`, `quote { ... }`, name and `unsafe` hygiene, `pragma(comptime_type_args)`, `std/meta`, and `std/derive` (`book/examples/ch-09/`).
-- [Chapter 10. Laws, Contracts, and Proofs](ch10-laws-and-proofs.md) — `requires`/`ensures`/`old(x)`, static discharge `C.3a`, `theorem`, `by proof`/`test`/`assume`, induction, `std/induct`, `prelude/laws.sc`, `--require`, and `judge` (`book/examples/ch-10/`).
+- [Chapter 10. Laws, Contracts, and Proofs](ch10-laws-and-proofs.md) — `requires`/`ensures`/`old(x)`, static discharge `C.3a`, `theorem`, `by proof`/`test`/`assume`, induction, `std/induct`, `prelude/laws.craft`, `--require`, and `judge` (`book/examples/ch-10/`).
   - [Chapter 10.1. A Programmer's Guide to Verified Software](ch10.1-laws-and-proofs.md) — step-by-step tutorial on contracts, `refl()`, `todo()`, case splits, induction + `rewrite`, `absurd`, lemmas, reports, and troubleshooting (`book/examples/ch-10.1/`).
 - [Chapter 11. Structured Concurrency](ch11-concurrency.md) — `scope`, `timeout`, `start`/`spawn`, scoped borrows, `Send`/`Sync`, cancellation, `Mutex`, `RwLock`, `Condvar`, `Atomic`, `Channel`, `select`, and actors (`book/examples/ch-11/`).
-- [Chapter 12. Unsafe Code, C Interop, and Dynamic Files](ch12-unsafe-ffi-and-dynamic.md) — `unsafe`, `ptr(T)`, `volatile`, `var` globals, `extern "C"`, `cinclude`, `Dyn`, `pragma(dynamic);`, and `<safec_dyn.h>` (`book/examples/ch-12/`).
+- [Chapter 12. Unsafe Code, C Interop, and Dynamic Files](ch12-unsafe-ffi-and-dynamic.md) — `unsafe`, `ptr(T)`, `volatile`, `var` globals, `extern "C"`, `cinclude`, `Dyn`, `pragma(dynamic);`, and `<craft_dyn.h>` (`book/examples/ch-12/`).
 
 ## Appendices
 
-- [Appendix A. CLI, Building, and Tooling](appendix-a-cli-and-tooling.md) — `safec` commands, flags, target presets, runtime bindings, `#line` debugging, `--demangle`, lints, and `--json`.
+- [Appendix A. CLI, Building, and Tooling](appendix-a-cli-and-tooling.md) — `craft` commands, flags, target presets, runtime bindings, `#line` debugging, `--demangle`, lints, and `--json`.
 - [Appendix B. Standard Library Tour](appendix-b-stdlib-tour.md) — prelude boundary, Tier 1 freestanding modules, Tier 2 allocating/OS modules, and compile-time libraries.
 - [Appendix C. Compiler Error Reference](appendix-c-error-reference.md) — `E001`–`E617` diagnostic codes grouped by subsystem, with causes and fixes.
 
 ## Building and Verifying the Book
 
-- Run `./book/verify.sh` from the repository root to verify that all examples match their chapter code blocks, pass retired-syntax checks, resolve all internal links, and parse with `safec`.
+- Run `./book/verify.sh` from the repository root to verify that all examples match their chapter code blocks, pass retired-syntax checks, resolve all internal links, and parse with `craft`.
 - If [mdBook](https://rust-lang.github.io/mdBook/) is installed, run `mdbook build book` (outputs HTML to `build/book/`) or `mdbook serve book`.
 
 ## Reference Specifications

@@ -1,0 +1,4 @@
+// q: Q157
+// expect: E116 line 3 file setjmp.craft
+include("setjmp.craft");
+fn main() -> i32 { return 0; }

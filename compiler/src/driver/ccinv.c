@@ -72,7 +72,7 @@ static void add_include(ArgVec *a, const char *dir) {
     vec_push(a, dir);
 }
 
-/* Add the directory holding a binding's safec_<area>_conf.h. A PATH binding
+/* Add the directory holding a binding's craft_<area>_conf.h. A PATH binding
    names either the directory or a header file; a built-in binding is
    resolved under runtime/<area>/<name> when that directory exists. */
 static void add_binding_include(ArgVec *a, const TargetCfg *cfg,
@@ -149,6 +149,7 @@ static void add_common_flags(ArgVec *a, const Options *o, const TargetCfg *cfg,
         if (cc && cc->fam == CC_CLANG) {
             vec_push(a, "-Wno-format-security");
             vec_push(a, "-Wno-unused-const-variable");
+            vec_push(a, "-Wno-parentheses-equality");
         }
     }
     /* vector_size vectors wider than the base ABI are a documented extension;

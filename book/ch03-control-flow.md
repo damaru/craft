@@ -1,6 +1,6 @@
 # Chapter 3. Control Flow and Pattern Matching
 
-SafeC keeps C's `if`, `while`, `for`, `break`, `continue`, and `return`, replaces `switch` with exhaustive `match` (using `switch` is error **E109**), adds labelled loop control so `goto` is rarely needed, and provides block-scoped `defer` for deterministic cleanup.
+Craft keeps C's `if`, `while`, `for`, `break`, `continue`, and `return`, replaces `switch` with exhaustive `match` (using `switch` is error **E109**), adds labelled loop control so `goto` is rarely needed, and provides block-scoped `defer` for deterministic cleanup.
 
 ## 3.1 `if` Statements and Expressions
 
@@ -8,7 +8,7 @@ The condition of `if` must have type `bool` (integers never convert implicitly t
 
 - **Statement position:** `else` is optional:
 
-```safec
+```craft
 if n == 0 {
     return 0;
 } else if n < 0 {
@@ -20,7 +20,7 @@ if n == 0 {
 
 - **Expression position:** `else` is required, and every branch must evaluate to the same type (the last expression in each block, without a trailing semicolon, is its value):
 
-```safec
+```craft
 const m = if a > b { a } else { b };
 ```
 
@@ -28,7 +28,7 @@ const m = if a > b { a } else { b };
 
 At the top level of an `if`, `while`, or `match` condition, a struct literal (`Point { x: 0, y: 0 }`) is rejected without parentheses (**E105**) so `{` always unambiguously opens the body block:
 
-```safec
+```craft
 if p == (Point { x: 0, y: 0 }) {
     return 0;
 }
@@ -36,9 +36,9 @@ if p == (Point { x: 0, y: 0 }) {
 
 ## 3.2 Pattern Matching with `match`
 
-`match` replaces C's `switch`. There is no implicit fall-through, every arm body is a `{ ... }` block, and `match` works in both statement and expression positions (`book/examples/ch-03/match_patterns.sc`):
+`match` replaces C's `switch`. There is no implicit fall-through, every arm body is a `{ ... }` block, and `match` works in both statement and expression positions (`book/examples/ch-03/match_patterns.craft`):
 
-```safec
+```craft
 struct Point {
     x: i32,
     y: i32,
@@ -78,11 +78,11 @@ fn main() -> i32 {
 - **Exhaustiveness is enforced at compile time (E302):** every possible value of the scrutinee must be covered. For open domains (integers, structs, slices) or matches that rely on `if` guards (guarded arms do not count toward exhaustiveness), a `default` (or top-level `_`) arm is required.
 - **No redundant `default` (E303):** on an exhaustive `bool` or `enum` match where every variant is already listed, writing `default` triggers a warning (**E303**), so adding a new enum variant later surfaces every `match` that needs updating.
 - **Library evolution (`pragma(non_exhaustive)`):** an `enum` marked `pragma(non_exhaustive)` requires a `default` arm in `match` expressions outside its declaring unit (**E322**), allowing libraries to add variants without breaking callers.
-- **C99 lowering:** when all arms of a `match` are integer literals plus `default`, SafeC lowers it directly to a C99 `switch` statement.
+- **C99 lowering:** when all arms of a `match` are integer literals plus `default`, Craft lowers it directly to a C99 `switch` statement.
 
 ## 3.3 Loops, Ranges, and Labels
 
-SafeC provides four loop forms:
+Craft provides four loop forms:
 
 1. **Condition loop:** `while cond { ... }`
 2. **Range loop:** `for i in lo..hi { ... }` (half-open: `lo` through `hi - 1`) and `for i in lo..=hi { ... }` (inclusive: `lo` through `hi`)
@@ -93,9 +93,9 @@ Any `while` or C-style `for` loop may attach a `decreases(e)` clause to prove lo
 
 ### Labelled `break` and `continue`
 
-Instead of reaching for `goto` to exit nested loops, attach a label (`outer:`) to any loop and target it with `break outer;` or `continue outer;` (`book/examples/ch-03/labelled_loop.sc`):
+Instead of reaching for `goto` to exit nested loops, attach a label (`outer:`) to any loop and target it with `break outer;` or `continue outer;` (`book/examples/ch-03/labelled_loop.craft`):
 
-```safec
+```craft
 fn find_zero(grid: [3][3]i32) -> (usize, usize) {
     var row: usize = 0;
     var col: usize = 0;
@@ -129,10 +129,10 @@ fn main() -> i32 {
 
 ## 3.4 Block-Scoped `defer`
 
-`defer { ... }` schedules cleanup to execute whenever its **enclosing lexical block** exits — whether by normal fall-through, `break`, `continue`, `return`, or `?` (`book/examples/ch-03/defer_loop.sc`):
+`defer { ... }` schedules cleanup to execute whenever its **enclosing lexical block** exits — whether by normal fall-through, `break`, `continue`, `return`, or `?` (`book/examples/ch-03/defer_loop.craft`):
 
-```safec
-use io = include(std/io.sc);
+```craft
+use io = include(std/io.craft);
 
 fn process_lines(n: usize) -> i32 {
     for i in 0..n {
@@ -160,9 +160,9 @@ This program prints `0`, `1`, `2` — and stops. Notice the difference from Go:
 ## 3.5 Exercises
 
 1. Write a function `is_ascii_ident_start(b: u8) -> bool` using a single `match` with an OR-pattern covering `'a'..='z'`, `'A'..='Z'`, and `'_'`.
-2. In `labelled_loop.sc`, change `find_zero` to return `Option((usize, usize))` so a grid with no zero returns `None` instead of `(0, 0)`.
+2. In `labelled_loop.craft`, change `find_zero` to return `Option((usize, usize))` so a grid with no zero returns `None` instead of `(0, 0)`.
 3. Trace what order the following prints and verify your answer: a block with `defer { io.println("first"); }`, an inner `{ defer { io.println("inner"); } }`, and `defer { io.println("second"); }`.
-4. Why does SafeC require `default` on `match p` in `classify(p: Point)` even if you add a guarded arm `Point { x, y } if x != y => ...`?
+4. Why does Craft require `default` on `match p` in `classify(p: Point)` even if you add a guarded arm `Point { x, y } if x != y => ...`?
 
 ---
 [← Chapter 2. Types, Operators, and Expressions](ch02-types-and-expressions.md) | [Index](index.md) | [Next: Chapter 4. Functions, Methods, and Modules →](ch04-functions-and-modules.md)

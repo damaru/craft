@@ -7,13 +7,13 @@ typedef struct ModFind { const char *path, *real, *root, *rel; const char **trie
 
 /* The search roots a unit or a C header is looked up through, in the order
    of spec/language.md §3.3 (Q2, Q157).  The same table serves `include`
-   (SafeC units) and `cinclude` (C headers); a header only the C compiler can
+   (Craft units) and `cinclude` (C headers); a header only the C compiler can
    resolve is MOD_ROOT_CC and is left to cinclude_translate.
 
      0  MOD_ROOT_FILE     the importing unit's own directory (quoted form only)
      1  MOD_ROOT_INCLUDE  each -I directory, in command-line order
      2  MOD_ROOT_STD      the toolchain std directory
-    -1  MOD_ROOT_CC       not a SafeC search root (C headers only) */
+    -1  MOD_ROOT_CC       not a Craft search root (C headers only) */
 enum { MOD_ROOT_CC = -1, MOD_ROOT_FILE = 0, MOD_ROOT_INCLUDE = 1, MOD_ROOT_STD = 2 };
 
 /* One search of the root table.  `root_kind` is the root's index (one of the

@@ -59,13 +59,13 @@ static void test_ctx_and_public_api(void) {
 
     tyfix_new(&f);
     a = arena_new();
-    w = cw_new(a, f.map, "t.sc", false);
+    w = cw_new(a, f.map, "t.craft", false);
     memset(&cx, 0, sizeof cx);
     cx.tc = f.tc;
     memset(&o, 0, sizeof o);
     o.line_directives = true;
     o.bounds_checks = true;
-    o.display_path = "t.sc";
+    o.display_path = "t.craft";
     o.chk = &cx;
 
     emit_unit_ctx_init(&e, &o, NULL, a, w, NULL, f.diags, NULL);
@@ -74,8 +74,8 @@ static void test_ctx_and_public_api(void) {
     CHECK(e.tc == f.tc);
     CHECK(e.mono != NULL);
     CHECK(e.sum != NULL);
-    CHECK_EQ_STR(e.display_path, "t.sc");
-    CHECK_EQ_STR(e.o ? e.o->display_path : "", "t.sc");
+    CHECK_EQ_STR(e.display_path, "t.craft");
+    CHECK_EQ_STR(e.o ? e.o->display_path : "", "t.craft");
     CHECK(e.strict_cw == NULL);
 
     e.indent = 1;
@@ -122,10 +122,10 @@ static void test_rv_other_dispatch(void) {
 
     tyfix_new(&f);
     a = arena_new();
-    w = cw_new(a, NULL, "t.sc", false);
-    ctype_bind(w, f.tc, "t.sc");
+    w = cw_new(a, NULL, "t.craft", false);
+    ctype_bind(w, f.tc, "t.craft");
     memset(&o, 0, sizeof o);
-    o.display_path = "t.sc";
+    o.display_path = "t.craft";
     memset(&e, 0, sizeof e);
     e.a = a;
     e.cw = w;
@@ -198,7 +198,7 @@ static void test_rv_other_dispatch(void) {
         CHECK(strstr(out, "SC_TRAP_ALLOC") != NULL);
         CHECK(strstr(out, "*sc_bx") != NULL);
         CHECK(strstr(out, "#include <stdlib.h>") != NULL);
-        CHECK(strstr(out, "#include \"safec_trap.h\"") != NULL);
+        CHECK(strstr(out, "#include \"craft_trap.h\"") != NULL);
         free(out);
     }
     arena_free(a);

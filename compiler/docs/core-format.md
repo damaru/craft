@@ -1,9 +1,9 @@
-# SafeC Core File Format (v1)
+# Craft Core File Format (v1)
 
 Status: normative (M7)
 References: `spec/rules.md` §C.2, §C.3, §C.3a, §C.4, §D.3; `spec/language.md` §4.1, §7.1, Q151, Q200; `spec/modules-and-tooling.md` §5.
 
-This document specifies the text S-expression `.core` format emitted by `safec --emit-core` and independently verified by the standalone `judge` executable (`compiler/judge/`). It is the sole contract between the compiler (`compiler/src/proof/`) and `judge`.
+This document specifies the text S-expression `.core` format emitted by `craft --emit-core` and independently verified by the standalone `judge` executable (`compiler/judge/`). It is the sole contract between the compiler (`compiler/src/proof/`) and `judge`.
 
 ## 1. Lexical Structure
 
@@ -41,7 +41,7 @@ prelude = "(" "prelude" "(" "sha256" HEX64 ")" "(" "entries" N ")" ")" ;
 layout  = "(" "layout" { "(" "type" TYPE "(" "size" N ")" "(" "align" N ")" ")" } ")" ;
 ```
 
-`prelude` records the SHA-256 digest of `compiler/prelude/laws.sc` and its entry count. `judge` checks the digest when `--prelude PATH` is supplied.
+`prelude` records the SHA-256 digest of `compiler/prelude/laws.craft` and its entry count. `judge` checks the digest when `--prelude PATH` is supplied.
 
 ## 4. Type Syntax and Nominal Type Declarations
 

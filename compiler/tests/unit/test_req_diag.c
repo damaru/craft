@@ -37,8 +37,8 @@ static void e505_no_satisfaction(void) {
     char *s;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
-    v = fx_unit(&fx, "std/vec.sc");
+    u = fx_unit(&fx, "user.craft");
+    v = fx_unit(&fx, "std/vec.craft");
     vec = fx_adt(&fx, "Vec", v, 1);
     show = fx_decl(&fx, "Show", u, DC_REQ, 1);
     rshow = fx_req_decl(&fx, show, u, 1, NULL, 0);
@@ -48,8 +48,8 @@ static void e505_no_satisfaction(void) {
     CHECK_EQ_INT(diag_unsat(fx.g, fx.tf.at, &res, rshow, arg, 1,
                             "required by the `where` clause of `print`"), 1);
     s = render(fx.tf.diags);
-    CHECK_EQ_STR(s, "t.sc:1:1: error: E505: no satisfaction of Show(Vec(i32))\n"
-                    "  t.sc:1:1: note: required by the `where` clause of `print`\n");
+    CHECK_EQ_STR(s, "t.craft:1:1: error: E505: no satisfaction of Show(Vec(i32))\n"
+                    "  t.craft:1:1: note: required by the `where` clause of `print`\n");
     free(s);
     fx_free(&fx);
 }
@@ -66,7 +66,7 @@ static void e505_where_failed(void) {
     FxWhere wh[1];
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
+    u = fx_unit(&fx, "user.craft");
     vec = fx_adt(&fx, "Vec", u, 1);
     show = fx_decl(&fx, "Show", u, DC_REQ, 1);
     rshow = fx_req_decl(&fx, show, u, 1, NULL, 0);
@@ -84,9 +84,9 @@ static void e505_where_failed(void) {
     CHECK_EQ_INT(diag_unsat(fx.g, fx.tf.at, &res, rshow, arg, 1, NULL), 1);
     s = render(fx.tf.diags);
     CHECK_EQ_STR(s,
-                 "t.sc:1:1: error: E505: no satisfaction of Show(Vec(u8))\n"
-                 "  t.sc:1:1: note: the `where` clause `Show(u8)` is not satisfied\n"
-                 "  t.sc:1:1: note: the candidate satisfaction of Show(Vec(T0))\n");
+                 "t.craft:1:1: error: E505: no satisfaction of Show(Vec(u8))\n"
+                 "  t.craft:1:1: note: the `where` clause `Show(u8)` is not satisfied\n"
+                 "  t.craft:1:1: note: the candidate satisfaction of Show(Vec(T0))\n");
     free(s);
     fx_free(&fx);
 }
@@ -103,7 +103,7 @@ static void e505_cycle(void) {
     FxWhere wa[1], wb[1];
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
+    u = fx_unit(&fx, "user.craft");
     l = fx_adt(&fx, "L", u, 1);
     vec = fx_adt(&fx, "Vec", u, 1);
     show = fx_decl(&fx, "Show", u, DC_REQ, 1);
@@ -126,10 +126,10 @@ static void e505_cycle(void) {
     CHECK_EQ_INT(diag_unsat(fx.g, fx.tf.at, &res, rshow, arg, 1, NULL), 1);
     s = render(fx.tf.diags);
     CHECK_EQ_STR(s,
-                 "t.sc:1:1: error: E505: no satisfaction of Show(L(i32)): the resolution is "
+                 "t.craft:1:1: error: E505: no satisfaction of Show(L(i32)): the resolution is "
                  "cyclic\n"
-                 "  t.sc:1:1: note: requires Show(Vec(i32))\n"
-                 "  t.sc:1:1: note: reaches Show(L(i32)) again\n");
+                 "  t.craft:1:1: note: requires Show(Vec(i32))\n"
+                 "  t.craft:1:1: note: reaches Show(L(i32)) again\n");
     free(s);
     fx_free(&fx);
 }
@@ -144,8 +144,8 @@ static void e506(void) {
     char *s;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
-    v = fx_unit(&fx, "std/vec.sc");
+    u = fx_unit(&fx, "user.craft");
+    v = fx_unit(&fx, "std/vec.craft");
     point = fx_adt(&fx, "Point", u, 0);
     show = fx_decl(&fx, "Show", u, DC_REQ, 1);
     rshow = fx_req_decl(&fx, show, u, 1, NULL, 0);
@@ -161,9 +161,9 @@ static void e506(void) {
         CHECK_EQ_INT(diag_overlap(fx.g, sat_get(fx.g, i1), sat_get(fx.g, i2), tup, 1), 1);
     }
     s = render(fx.tf.diags);
-    CHECK_EQ_STR(s, "t.sc:1:1: error: E506: satisfactions of `Show` overlap on (Point)\n"
-                    "  t.sc:1:1: note: first satisfaction of Show(Point) in unit `user.sc`\n"
-                    "  t.sc:1:1: note: second satisfaction of Show(Point) in unit `std/vec.sc`\n");
+    CHECK_EQ_STR(s, "t.craft:1:1: error: E506: satisfactions of `Show` overlap on (Point)\n"
+                    "  t.craft:1:1: note: first satisfaction of Show(Point) in unit `user.craft`\n"
+                    "  t.craft:1:1: note: second satisfaction of Show(Point) in unit `std/vec.craft`\n");
     free(s);
     fx_free(&fx);
 }
@@ -178,9 +178,9 @@ static void e507(void) {
     char *s;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
-    v = fx_unit(&fx, "std/vec.sc");
-    other = fx_unit(&fx, "other.sc");
+    u = fx_unit(&fx, "user.craft");
+    v = fx_unit(&fx, "std/vec.craft");
+    other = fx_unit(&fx, "other.craft");
     point = fx_adt(&fx, "Point", u, 0);
     vec = fx_adt(&fx, "Vec", v, 1);
     show = fx_decl(&fx, "Show", u, DC_REQ, 1);
@@ -193,12 +193,12 @@ static void e507(void) {
                                          arg, 1, NULL, 0)), 1);
     s = render(fx.tf.diags);
     CHECK_EQ_STR(s,
-                 "t.sc:1:1: error: E507: a satisfaction of Show(Vec(Point)) belongs in the "
+                 "t.craft:1:1: error: E507: a satisfaction of Show(Vec(Point)) belongs in the "
                  "unit that declares the requirement `Show` or the unit that declares the "
                  "head type of its first argument\n"
-                 "  t.sc:1:1: note: `Show` is declared in unit `user.sc`\n"
-                 "  t.sc:1:1: note: the head type of `Vec(Point)` is `Vec`, declared in unit "
-                 "`std/vec.sc`\n");
+                 "  t.craft:1:1: note: `Show` is declared in unit `user.craft`\n"
+                 "  t.craft:1:1: note: the head type of `Vec(Point)` is `Vec`, declared in unit "
+                 "`std/vec.craft`\n");
     free(s);
     fx_free(&fx);
 }
@@ -213,7 +213,7 @@ static void e506_provided(void) {
     char *s;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "user.sc");
+    u = fx_unit(&fx, "user.craft");
     point = fx_adt(&fx, "Point", u, 0);
     rcopy = fx_prelude_req(&fx, PR_COPY, 1);
     rsend = fx_prelude_req(&fx, PR_SEND, 1);
@@ -225,13 +225,13 @@ static void e506_provided(void) {
                                          arg, 1, NULL, 0)), 1);
     s = render(fx.tf.diags);
     CHECK_EQ_STR(s,
-                 "t.sc:1:1: error: E506: `satisfy` may not be written for Copy(Point) in unit "
-                 "`user.sc`\n"
-                 "  t.sc:1:1: note: the compiler provides this answer for every type it applies "
+                 "t.craft:1:1: error: E506: `satisfy` may not be written for Copy(Point) in unit "
+                 "`user.craft`\n"
+                 "  t.craft:1:1: note: the compiler provides this answer for every type it applies "
                  "to, so no `satisfy` may be written for it\n"
-                 "t.sc:1:1: error: E506: `satisfy` may not be written for Send(Point) in unit "
-                 "`user.sc`\n"
-                 "  t.sc:1:1: note: thread safety is answered structurally; write `unsafe "
+                 "t.craft:1:1: error: E506: `satisfy` may not be written for Send(Point) in unit "
+                 "`user.craft`\n"
+                 "  t.craft:1:1: note: thread safety is answered structurally; write `unsafe "
                  "satisfy` to assert it for a type the table cannot prove\n");
     free(s);
     fx_free(&fx);

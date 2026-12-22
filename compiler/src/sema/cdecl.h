@@ -15,7 +15,7 @@
      cdecl_parse_*    build CDecl / CType / CTag trees; cdecl_ice.c evaluates
                       the integer constant expressions they hold; cdecl_types.c
                       gives size, alignment and completeness for a TargetCfg.
-     cmap_types.c     map a CType to the SafeC type of §13.2/§13.3 (HirTy).
+     cmap_types.c     map a CType to the Craft type of §13.2/§13.3 (HirTy).
 
    Two rules shape the whole file set.
 
@@ -23,7 +23,7 @@
      loops on input it does not understand: every loop consumes a token or
      records CSK_LIMIT and gives up, and every construct it cannot represent
      becomes a CSkip with a reason instead of disappearing silently.
-   * Nothing here reports a SafeC diagnostic.  Refusing a construct is a
+   * Nothing here reports a Craft diagnostic.  Refusing a construct is a
      recorded status (a CSkip, or a CMapKind other than CMAP_TYPE), never an
      E4xx: the mapping is finished by the later files of this area, and what a
      refusal means for a program is decided there, not here.  */
@@ -316,9 +316,9 @@ CType *ctype_enum_underlying(CParse *p, const TargetCfg *cfg, CTag *tag);
 /* ---- cmap_types.c: §13.2/§13.3 to HirTy ---- */
 
 typedef enum CMapKind {
-    CMAP_TYPE,           /* .ty is the SafeC type */
+    CMAP_TYPE,           /* .ty is the Craft type */
     CMAP_OPAQUE,         /* only behind ptr/ptr const (Q74) */
-    CMAP_UNTRANSLATABLE  /* no SafeC type at all; .why says why (Q202 for vectors) */
+    CMAP_UNTRANSLATABLE  /* no Craft type at all; .why says why (Q202 for vectors) */
 } CMapKind;
 
 typedef struct CMapRes {
@@ -337,11 +337,11 @@ typedef struct CMapEnv {
     HirDef *(*decl_for)(void *ctx, CType *t);
 } CMapEnv;
 
-/* The SafeC primitive for a C basic type, or NULL when there is none:
+/* The Craft primitive for a C basic type, or NULL when there is none:
    "c_int" for CTY_INT, "usize" for a size_t typedef, and so on. */
 const char *cmap_prim_name(CTyKind k);
 HirDef *cmap_prim(Sema *s, CTyKind k);
-/* The SafeC name for a C typedef name of <stdint.h> and friends ("size_t" ->
+/* The Craft name for a C typedef name of <stdint.h> and friends ("size_t" ->
    "usize", "int32_t" -> "i32"), or NULL. */
 const char *cmap_stdint_name(const char *cname);
 

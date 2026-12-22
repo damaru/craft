@@ -33,7 +33,7 @@ int main(void) {
     CHECK_EQ_INT((int)fs_size(path), 6);
     CHECK(fs_mtime(path) > 0);
     CHECK(fs_exists(path));
-    CHECK(!fs_exists("/nonexistent/safec/file"));
+    CHECK(!fs_exists("/nonexistent/craft/file"));
 
     base = fs_dirname(path);
     CHECK_EQ_STR(base, dir);

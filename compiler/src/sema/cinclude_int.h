@@ -24,7 +24,7 @@
 #include "sema/sema.h"
 
 /* One declaration or macro the translation refused, with the reason.  `hdr`
-   is the header name the cinclude wrote, `code` is the SafeC diagnostic code
+   is the header name the cinclude wrote, `code` is the Craft diagnostic code
    that was raised for it (0 when no diagnostic was raised: an untranslated
    macro is an error only at its use, in M2g). */
 typedef struct CIncUntr {
@@ -48,9 +48,9 @@ void cinc_untr_free(CIncUntrSet *set);
 
 /* ---- cmap_decls.c (f09) ---- */
 
-/* A named SafeC primitive as an HT_NAME, or NULL when `name` is not one. */
+/* A named Craft primitive as an HT_NAME, or NULL when `name` is not one. */
 HirTy *cinc_prim_ty(Sema *s, const char *name);
-/* The width and signedness of a SafeC C-ABI integer primitive under `cfg`.
+/* The width and signedness of a Craft C-ABI integer primitive under `cfg`.
    False for a name that is not one (`void`, `f64`, ...). */
 bool cinc_prim_width(const TargetCfg *cfg, const char *name, int *bits, bool *sgn);
 /* An HX_INT literal, wrapped in unary minus for a negative value. */
@@ -59,12 +59,12 @@ HirExpr *cinc_int_expr(Sema *s, int64_t v, Pos at);
 struct CtVal *cinc_int_cval(Sema *s, int64_t v, int bits, bool sgn);
 
 /* Translates the declarations of the parsed unit `u` and appends their
-   foreign HirDefs to `out`.  Names with no SafeC translation are appended to
+   foreign HirDefs to `out`.  Names with no Craft translation are appended to
    `untr` with the reason; a C struct or union with a vector member (Q202) is
    E402 at `at` and lands there too.  Returns 0. */
 int cmap_decls(Sema *s, const TargetCfg *cfg, CUnit *u, const char *hdr,
                HirDefs *out, CIncUntrSet *untr, Pos at);
-/* True when two cinclude-translated declarations of one SafeC name describe
+/* True when two cinclude-translated declarations of one Craft name describe
    the same C declaration (the multi-header duplicate case). */
 bool cinc_same_decl(Sema *s, const HirDef *a, const HirDef *b);
 

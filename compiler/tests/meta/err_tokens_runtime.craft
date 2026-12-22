@@ -1,0 +1,8 @@
+// expect: E608
+use meta = include("../../std/meta.craft");
+
+fn f(t: meta.Tokens) {
+    const _ = t;
+}
+
+fn main() -> i32 { return 0; }

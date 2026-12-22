@@ -8,10 +8,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_cinc_posix)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_cinclude_posix: %s\n' "$1"; }
@@ -20,18 +20,18 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/posix.sc" <<'EOF'
+cat >"$TMP/posix.craft" <<'EOF'
 use p = cinclude("unistd.h");
 fn main() -> i32 { return 0; }
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build" "$TMP/posix.sc" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/build" "$TMP/posix.craft" \
     -o "$TMP/posix" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
-    pass "safec build exits 0"
+    pass "craft build exits 0"
 else
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
 fi
 if grep -q '#include "unistd.h"' "$TMP/build/posix.c" 2>/dev/null; then
     pass "the generated C includes unistd.h as written"

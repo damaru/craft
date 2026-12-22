@@ -1,0 +1,3 @@
+// q: Q2
+include(dep.craft);
+fn f() -> i32 { return A; }

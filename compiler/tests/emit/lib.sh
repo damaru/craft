@@ -1,8 +1,8 @@
 # Helpers for the emitted-C conformance cases (emit area, script mode).
 #
-#	em_case NAME   emit NAME.sc and compare the generated C with NAME.c
+#	em_case NAME   emit NAME.craft and compare the generated C with NAME.c
 #
-# The golden is the exact bytes `safec build --emit-only` writes.  It is
+# The golden is the exact bytes `craft build --emit-only` writes.  It is
 # captured with the bare source basename from the fixture directory, so every
 # `#line` directive already carries a relative unit name and the temporary
 # build directory's path never reaches the generated text.  Nothing is
@@ -17,12 +17,12 @@
 em_case() {
     em_name=$1
     em_dir=$(cd "$(dirname "$0")" && pwd)
-    em_safec=$(sc_safec)
-    case $em_safec in
+    em_craft=$(sc_craft)
+    case $em_craft in
     /*) ;;
-    *) em_safec=$(cd "$(dirname "$em_safec")" 2>/dev/null && pwd)/$(basename "$em_safec") ;;
+    *) em_craft=$(cd "$(dirname "$em_craft")" 2>/dev/null && pwd)/$(basename "$em_craft") ;;
     esac
-    em_tmp=$(mktemp -d "${TMPDIR:-/tmp}/safec-emit.XXXXXX") || exit 2
+    em_tmp=$(mktemp -d "${TMPDIR:-/tmp}/craft-emit.XXXXXX") || exit 2
     em_build=$em_tmp/build
     em_got=$em_tmp/$em_name.c
     em_golden=$em_dir/$em_name.c
@@ -30,10 +30,10 @@ em_case() {
     trap 'rm -rf "$em_tmp"' EXIT HUP INT TERM
 
     rc=0
-    ( cd "$em_dir" && "$em_safec" build --emit-only \
-        --build-dir "$em_build" "$em_name.sc" ) >"$em_tmp/dump" 2>"$em_tmp/err" || rc=$?
+    ( cd "$em_dir" && "$em_craft" build --emit-only \
+        --build-dir "$em_build" "$em_name.craft" ) >"$em_tmp/dump" 2>"$em_tmp/err" || rc=$?
     if [ "$rc" -ne 0 ]; then
-        printf 'FAIL emit/%s: safec build exited %d: %s\n' \
+        printf 'FAIL emit/%s: craft build exited %d: %s\n' \
             "$em_name" "$rc" "$(tr '\n' ' ' <"$em_tmp/err")" >&2
         return 1
     fi

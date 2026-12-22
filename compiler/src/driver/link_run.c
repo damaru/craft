@@ -1,5 +1,5 @@
 /* Linking a program: run the program checks, generate and compile
-   sc_program_init, put every program object before the libsafec archives
+   sc_program_init, put every program object before the libcraft archives
    (thread, GC, OS, math, trap, platform, mem), and invoke the configured C
    compiler as the linker.  Freestanding targets omit the hosted platform
    archive so the program must supply sc_platform_trap and
@@ -158,7 +158,7 @@ static char *init_basename(const BuildPlan *plan) {
     }
 }
 
-/* Add a libsafec archive when it has been built.  An absent archive is not
+/* Add a libcraft archive when it has been built.  An absent archive is not
    an error here: if the program needs one of its members the linker reports
    the unresolved symbol, which ldmsg maps to E406. */
 static void add_archive(Inputs *in, const Paths *paths, const char *group,

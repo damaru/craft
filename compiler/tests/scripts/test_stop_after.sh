@@ -2,7 +2,7 @@
 # stop-after (M2g g36): Requirement 40 -- an M2 test that does not type-check
 # still passes in mode `check` with `--stop-after=check`.
 #
-# `safec check` runs resolve, ct and then the typing stage (M3's `typeck`
+# `craft check` runs resolve, ct and then the typing stage (M3's `typeck`
 # plugin).  `--stop-after=check` stops after the check stage; `--stop-after=ct`
 # stops after ct; `--stop-after=resolve` after resolve.  Only an absent or
 # `typeck` value lets the type checker run.
@@ -20,8 +20,8 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 
-SC=$(sc_safec)
-sc_need_safec
+SC=$(sc_craft)
+sc_need_craft
 D=$(sc_scratch stop-after)
 sc_trap_rm "$D"
 
@@ -40,7 +40,7 @@ run_rc() { # run_rc WANT DESC CMD...; leaves output in $D/out and $D/err
         fail "$desc: exit $_rc, wanted $want: $(tr '\n' ' ' <"$D/err") $(tr '\n' ' ' <"$D/out")"
 }
 
-NOTYPE=$D/notype.sc
+NOTYPE=$D/notype.craft
 printf 'const level: i32 = true;\nfn main() -> i32 { return 0; }\n' >"$NOTYPE"
 
 # --- 1/2. the stages ----------------------------------------------------
@@ -71,7 +71,7 @@ run_rc 0 "check --stop-after=ct accepts it" \
 
 # --- 3. M2 errors are still errors under --stop-after=check ------------
 
-BAD=$D/bad_m2.sc
+BAD=$D/bad_m2.craft
 printf 'const level: i32 = nope;\n' >"$BAD"
 run_rc 1 "check --stop-after=check still reports M2 errors" \
     "$SC" --json check --stop-after=check "$BAD"
@@ -83,7 +83,7 @@ grep -q 'E200' "$D/out" ||
 ROOT=$D/root
 mkdir -p "$ROOT/m2g"
 printf 'check\n' >"$ROOT/m2g/mode"
-cat >"$ROOT/m2g/ok_notype.sc" <<'FIX'
+cat >"$ROOT/m2g/ok_notype.craft" <<'FIX'
 // flags: --stop-after=check
 // An M2 fixture that resolves but does not type-check (the bool for an i32
 // const is an E300 in the type checking stage).  In mode `check` with
@@ -92,8 +92,8 @@ const level: i32 = true;
 fn main() -> i32 { return 0; }
 FIX
 
-SAFEC=$SC
-export SAFEC
+CRAFT=$SC
+export CRAFT
 _rc=0
 sc_cmd "$SC_TIMEOUT" sh "$SC_ROOT/tests/run.sh" --root "$ROOT" m2g \
     >"$D/run.out" 2>"$D/run.err" || _rc=$?

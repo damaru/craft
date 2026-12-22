@@ -54,7 +54,7 @@ static const char *cinc_root_name(int kind) {
 }
 
 /* `--dump-cinclude`: one line per cinclude record in source order, the same
-   fields the `.sci` `@cincs` section records (never an absolute path, never
+   fields the `.crafti` `@cincs` section records (never an absolute path, never
    the header bytes).  The record is filled by the resolver; nothing is
    re-derived here, so the dump shows what staleness and the emitter read. */
 static void dump_cinclude(const HirUnit *u) {
@@ -127,7 +127,7 @@ int cmd_check(Session *s) {
     int rc;
 
     if (!s || !s->opt || !s->opt->nfiles) {
-        fputs("safec: error: check: no input file\n", stderr);
+        fputs("craft: error: check: no input file\n", stderr);
         return 2;
     }
     /* `--json` makes stdout one NDJSON stream (D-M4).  The plain-text dumps
@@ -162,7 +162,7 @@ int cmd_check(Session *s) {
             bad = "--dump-hir -";
         if (bad) {
             fprintf(stderr,
-                    "safec: error: %s writes plain text to stdout and cannot be used "
+                    "craft: error: %s writes plain text to stdout and cannot be used "
                     "with --json\n", bad);
             return 2;
         }
@@ -218,7 +218,7 @@ int cmd_check(Session *s) {
            handles (D-M4).  The plain "cannot read" line stays on stderr,
            which carries no JSON. */
         diags_print(sema->diags, s->opt->json ? stdout : stderr, s->opt->json);
-        fprintf(stderr, "safec: error: cannot read %s\n", s->opt->files[0]);
+        fprintf(stderr, "craft: error: cannot read %s\n", s->opt->files[0]);
         sema_free(sema);
         paths_free(&paths);
         target_free(&tcfg);
@@ -232,7 +232,7 @@ int cmd_check(Session *s) {
             char err[256];
 
             if (!inject_parse(s->opt->inject[i], &inj[i], err, sizeof err)) {
-                fprintf(stderr, "safec: error: %s\n", err);
+                fprintf(stderr, "craft: error: %s\n", err);
                 for (size_t k = 0; k < i; k++)
                     inject_free(&inj[k]);
                 free(inj);
@@ -246,7 +246,7 @@ int cmd_check(Session *s) {
 
             (void)srcmap_text(sema->map, u->file, &len);
             if (inj[i].off > len) {
-                fprintf(stderr, "safec: error: --inject-diag offset %u is past the end of %s\n",
+                fprintf(stderr, "craft: error: --inject-diag offset %u is past the end of %s\n",
                         (unsigned)inj[i].off, s->opt->files[0]);
                 for (size_t k = 0; k < s->opt->ninject; k++)
                     inject_free(&inj[k]);
@@ -308,7 +308,7 @@ int cmd_check(Session *s) {
     }
     if (s->opt->dump_layout_checks && u)
         dump_layout_checks(sema, u, &tcfg);
-    if (rc == 0 && s->opt->dump_safec_c) {
+    if (rc == 0 && s->opt->dump_craft_c) {
         struct Tc *tc = tc_for_sema(sema);
         TyCtx *tctx = tc ? tc->tctx : NULL;
         Cw *w = cw_new(sema->arena, sema->map,
@@ -330,7 +330,7 @@ int cmd_check(Session *s) {
         cw_write(w, stdout);
         if (!ok) {
             if (ecx.err[0])
-                fprintf(stderr, "safec: error: %s\n", ecx.err);
+                fprintf(stderr, "craft: error: %s\n", ecx.err);
             rc = 1;
         }
     }
@@ -360,7 +360,7 @@ int cmd_check(Session *s) {
         FILE *out = strcmp(s->opt->dump_hir, "-") == 0 ? stdout : fopen(s->opt->dump_hir, "w");
 
         if (!out) {
-            fprintf(stderr, "safec: error: cannot write %s\n", s->opt->dump_hir);
+            fprintf(stderr, "craft: error: cannot write %s\n", s->opt->dump_hir);
             sema_free(sema);
             paths_free(&paths);
             target_free(&tcfg);

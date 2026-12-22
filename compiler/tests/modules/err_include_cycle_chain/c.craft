@@ -1,0 +1,5 @@
+include("main.craft");
+
+fn c() -> i32 {
+    return 3;
+}

@@ -1,17 +1,17 @@
-# SafeC Standard Library (`libsafec` / `std/*`) — Module Catalogue
+# Craft Standard Library (`libcraft` / `std/*`) — Module Catalogue
 
 This file is the index of the standard library: tiers, modules and exclusions. Every module below has an API specification in `spec/lib/<module>.md` (the **Spec** column links it); the conventions and file layout are in `spec/lib/README.md`. The "Key contents" column summarises the module files; where they differ the module file governs.
 
-Related: `spec/modules-and-tooling.md` (§2 core modules), `spec/memory.md`, `spec/errors.md`, `spec/concurrency.md`, `spec/bindings.md` (C contracts of the libsafec bindings), `spec/dyn.md`.
+Related: `spec/modules-and-tooling.md` (§2 core modules), `spec/memory.md`, `spec/errors.md`, `spec/concurrency.md`, `spec/bindings.md` (C contracts of the libcraft bindings), `spec/dyn.md`.
 
 ---
 
 ## 1. Portability tiers and prelude boundary
 
 - **Prelude builtins (no import required):** ownership primitives (`swap`, `replace`, `take`, `unbox`, `drop`, `free`), allocators (`box`, `box_zeroed`, `try_box`, `try_box_zeroed`, `gc.new`, `gc.zeroed`, `gc.try_new`, `gc.from_box`), `Option(T)`, `Result(T, E)`, `Copy`/`Zeroable`/`Drop`/`Send`/`Sync`/`PartialEq`/`Eq`/`PartialOrd`/`Ord` (their operations take `ref` operands)/`Index*`/`AsSlice`/`AsSliceMut`/`AsStr`/`Deref`/`DerefMut`/`ErrFrom`, `trap`/`unreachable`, and the structured-concurrency names: the prelude type `Task(s, R)` with its methods `t.join()` and `t.cancel()`, `Cancelled`, and the bare functions `sleep` and `checkpoint`.
-- **Tier 1 (no allocator):** the module's SafeC code needs no allocator; usable in embedded and kernel targets. The thread binding's atomics are plain libsafec C (a binding without native atomics implements `sc_atomicN_*` with a lock, and under `single` they are plain loads and stores), so `std/atomic` is Tier 1 and always available; using it links the thread binding.
-- **Tier 2 (allocator):** the module allocates (`libsafec` allocator or GC binding).
-- **There is no Tier 3.** A tier measures only the SafeC-level needs of a module (no allocator, or an allocator); every module has exactly one tier. Whether a function reaches the operating system is a separate property, **binding-backed**: an item that transitively calls a libsafec binding family (`sc_os_*`, `sc_fs_*`, `sc_net_*`, `sc_time_*`, `sc_proc_*`) or that needs a target C-library capability (`c_setjmp`, `c_stdio`,...) is marked so in the catalogue below and in its module file, and does not change its module's tier. Importing a module is never an error; **using** a binding-backed item whose binding or capability is not selected is E214 at the use. The C interfaces of the bindings (thread, OS, GC, math, platform hooks) and the capability table are specified once in `spec/bindings.md`; module files cite it instead of restating them.
+- **Tier 1 (no allocator):** the module's Craft code needs no allocator; usable in embedded and kernel targets. The thread binding's atomics are plain libcraft C (a binding without native atomics implements `sc_atomicN_*` with a lock, and under `single` they are plain loads and stores), so `std/atomic` is Tier 1 and always available; using it links the thread binding.
+- **Tier 2 (allocator):** the module allocates (`libcraft` allocator or GC binding).
+- **There is no Tier 3.** A tier measures only the Craft-level needs of a module (no allocator, or an allocator); every module has exactly one tier. Whether a function reaches the operating system is a separate property, **binding-backed**: an item that transitively calls a libcraft binding family (`sc_os_*`, `sc_fs_*`, `sc_net_*`, `sc_time_*`, `sc_proc_*`) or that needs a target C-library capability (`c_setjmp`, `c_stdio`,...) is marked so in the catalogue below and in its module file, and does not change its module's tier. Importing a module is never an error; **using** a binding-backed item whose binding or capability is not selected is E214 at the use. The C interfaces of the bindings (thread, OS, GC, math, platform hooks) and the capability table are specified once in `spec/bindings.md`; module files cite it instead of restating them.
 
 Modules whose core API is anchored in `spec/*.md` are marked as anchored in their module file; every module in this catalogue is normative.
 
@@ -57,7 +57,7 @@ Modules whose core API is anchored in `spec/*.md` are marked as anchored in thei
 
 ## 4. Tier 2 (continued) — Modules with binding-backed items: OS, I/O, Concurrency, and Tooling
 
-Every module below is Tier 2 (it allocates). **Binding-backed** items (named in the Key contents column) transitively call a libsafec binding family or need a target C-library capability; importing a module is never E214, and a use of such an item whose binding or capability is not selected is E214 at the use. Per-function capability summaries are recorded in the module interface (`spec/modules-and-tooling.md` §5). `std/time` (Tier 1) is in §2.
+Every module below is Tier 2 (it allocates). **Binding-backed** items (named in the Key contents column) transitively call a libcraft binding family or need a target C-library capability; importing a module is never E214, and a use of such an item whose binding or capability is not selected is E214 at the use. Per-function capability summaries are recorded in the module interface (`spec/modules-and-tooling.md` §5). `std/time` (Tier 1) is in §2.
 
 | Module | Spec | Replaces (C stdlib / POSIX) | Key contents |
 |---|---|---|---|
@@ -89,7 +89,7 @@ These modules run only during Step 3 (compile-time expansion) or Step 7 (proof c
 ### `embed(path)` (`std/meta`, G6)
 - `embed("rel/path.bin")` reads a file at compile time and returns a compile-time constant `[N]u8` (where `N` is the file's byte length; `embed_str("...")` returns `str(static)`).
 - **Search and sandboxing:** the roots are the directory of the file containing the outermost call in run-time code, then the `-I` directories (never the system directories); `--embed-allow=DIR` is the only escape, and only regular files are read (`modules-and-tooling.md` §5).
-- **Reproducibility:** the file's SHA-256 hash is recorded in the unit's `.sci` interface (`modules-and-tooling.md` §5), so modifying an embedded file marks the unit stale and triggers recompilation.
+- **Reproducibility:** the file's SHA-256 hash is recorded in the unit's `.crafti` interface (`modules-and-tooling.md` §5), so modifying an embedded file marks the unit stale and triggers recompilation.
 - `embed` is not a core builtin: `spec/requirements.md` is amended by ("not part of the core language, specified in `std/meta`"); specified in `std/meta`.
 
 ---

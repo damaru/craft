@@ -1,5 +1,5 @@
 #include <stddef.h>
-#include "safec_thread.h"
+#include "craft_thread.h"
 #include "single.h"
 
 struct sc_ctl sc_single_main;

@@ -88,7 +88,7 @@ static void test_stress_body(void) {
     memset(&f, 0, sizeof f);
     HB_init(&f);
     sm = srcmap_new();
-    fa = srcmap_add(sm, "stress.sc", txt, strlen(txt));
+    fa = srcmap_add(sm, "stress.craft", txt, strlen(txt));
     f.at.file = fa;
     f.at.off = 0;
     d = diags_new(sm);

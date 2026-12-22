@@ -13,8 +13,8 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 
-SC=$(sc_safec)
-sc_need_safec
+SC=$(sc_craft)
+sc_need_craft
 D=$(sc_scratch exit-codes)
 sc_trap_rm "$D"
 
@@ -35,10 +35,10 @@ expect_rc() { # expect_rc WANT DESC CMD...
     printf 'exit %s: %s\n' "$_rc" "$desc"
 }
 
-OK=$D/ok.sc
-BAD_NAME=$D/bad_name.sc
-BAD_PARSE=$D/bad_parse.sc
-BAD_TYPE=$D/bad_type.sc
+OK=$D/ok.craft
+BAD_NAME=$D/bad_name.craft
+BAD_PARSE=$D/bad_parse.craft
+BAD_TYPE=$D/bad_type.craft
 printf 'pub const A: i32 = 1;\nfn main() -> i32 { return A; }\n' >"$OK"
 printf 'fn main() -> i32 { return nope; }\n' >"$BAD_NAME"
 printf 'fn main( {\n' >"$BAD_PARSE"
@@ -63,12 +63,12 @@ expect_rc 1 "compile of a unit with an error" "$SC" compile "$BAD_NAME"
 
 STALE=$D/stale
 mkdir -p "$STALE"
-printf 'pub const A: i32 = 1;\n' >"$STALE/dep.sc"
-printf 'include("dep.sc");\nfn f() -> i32 { return A; }\n' >"$STALE/main.sc"
-expect_rc 0 "compile writes the imported interface" "$SC" compile "$STALE/main.sc"
-printf 'pub const A: i32 = 2;\n' >"$STALE/dep.sc"
+printf 'pub const A: i32 = 1;\n' >"$STALE/dep.craft"
+printf 'include("dep.craft");\nfn f() -> i32 { return A; }\n' >"$STALE/main.craft"
+expect_rc 0 "compile writes the imported interface" "$SC" compile "$STALE/main.craft"
+printf 'pub const A: i32 = 2;\n' >"$STALE/dep.craft"
 expect_rc 1 "stale interface under --no-rebuild (E404)" \
-    "$SC" check --no-rebuild "$STALE/main.sc"
+    "$SC" check --no-rebuild "$STALE/main.craft"
 grep -q 'E404' "$D/err" || fail "E404 not reported: $(cat "$D/err")"
 
 # --- 2: a usage error or an I/O failure of the tool --------------------
@@ -78,7 +78,7 @@ expect_rc 2 "link without an input file" "$SC" link
 expect_rc 2 "check without an input file" "$SC" check
 expect_rc 2 "compile without an input file" "$SC" compile
 expect_rc 2 "no arguments at all" "$SC"
-expect_rc 2 "missing input file" "$SC" check "$D/no-such-file.sc"
+expect_rc 2 "missing input file" "$SC" check "$D/no-such-file.craft"
 expect_rc 2 "--ptr-bits out of range" "$SC" check --ptr-bits 33 "$OK"
 grep -q -- '--ptr-bits needs 32 or 64' "$D/err" ||
     fail "--ptr-bits 33 did not name the problem: $(cat "$D/err")"

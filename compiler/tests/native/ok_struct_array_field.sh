@@ -26,10 +26,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_struct_array_field)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_struct_array_field: %s\n' "$1"; }
@@ -38,7 +38,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/field.sc" <<'SC'
+cat >"$TMP/field.craft" <<'SC'
 struct In { a: [2]i32, k: i32 }
 struct Out { inner: In, n: i32 }
 struct Pair { t: ([2]i32, i32), m: i32 }
@@ -55,13 +55,13 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/field.sc" -o "$TMP/field" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/field.craft" -o "$TMP/field" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/field.c
 if [ -f "$C" ]; then
@@ -108,7 +108,7 @@ fi
 # The emitted C must satisfy the constraint that caught this, so compile it
 # with both C compilers under -Wpedantic -Werror rather than trusting the
 # build.  #pragma STDC FP_CONTRACT is accepted by gcc with a warning, so that
-# one pragma warning is masked exactly as `safec build` masks it.
+# one pragma warning is masked exactly as `craft build` masks it.
 cc_list=
 for cc in gcc clang; do
     if command -v "$cc" >/dev/null 2>&1; then

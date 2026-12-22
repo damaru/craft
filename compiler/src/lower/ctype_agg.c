@@ -431,7 +431,7 @@ void cty_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
     if (!cty_layout(w, p, &l, 0))
         return;
     cw_include(w, "stddef.h", true);
-    cw_include(w, "safec_base.h", true);
+    cw_include(w, "craft_base.h", true);
     /* cwriter formats the check expressions itself; provide the sizeof text. */
     snprintf(expr, slen, "sizeof(%s)", cn);
     snprintf(what, slen, "%s size", cn);
@@ -486,7 +486,7 @@ void cty_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
 void cty_agg_str(Cw *w) {
     if (!w)
         return;
-    cw_include(w, "safec_str.h", false);
+    cw_include(w, "craft_str.h", false);
 }
 
 void cty_agg_forward(Cw *w, const Type *t, const char *tag) {

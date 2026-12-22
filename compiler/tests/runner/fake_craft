@@ -1,0 +1,110 @@
+#!/bin/sh
+# fake_craft — stub compiler for the conformance runner self-test
+# (testing.md 12).  Reads marker lines from the source file named on the
+# command line; writes the -o target for build and compile.
+
+set -u
+
+prev=
+mode=check
+src=
+out=
+dump=
+emit_only=0
+build_dir=
+
+for a in "$@"; do
+    case $a in
+    --dump-*) mode=dump; dump=${a#--dump-} ;;
+    build) mode=build ;;
+    compile) mode=compile ;;
+    --emit-only) emit_only=1 ;;
+    --json|--parse-only|--check|--emit-c) ;;
+    -*) ;;
+    *)
+        if [ "$prev" = "-o" ]; then
+            out=$a
+        elif [ "$prev" = "--build-dir" ]; then
+            build_dir=$a
+        else
+            src=$a
+        fi
+        ;;
+    esac
+    prev=$a
+done
+
+field() { # field KEY: values of "// KEY: VALUE" markers, one per line
+    [ -n "$src" ] && [ -f "$src" ] || return 0
+    awk -v p="// $1: " 'index($0, p) == 1 { print substr($0, length(p) + 1) }' "$src"
+}
+
+diags() {
+    field fake-diag
+}
+
+exit_code() {
+    c=$(field fake-exit | tail -n 1)
+    [ -n "$c" ] || c=0
+    printf '%s\n' "$c"
+}
+
+sleep_for=$(field fake-sleep | tail -n 1)
+if [ -n "$sleep_for" ]; then sleep "$sleep_for"; fi
+
+case $mode in
+dump)
+    field fake-dump
+    exit "$(exit_code)"
+    ;;
+compile)
+    if [ -n "$out" ]; then
+        printf 'int main(void) { return 0; }\n' >"$out"
+    fi
+    diags
+    exit "$(exit_code)"
+    ;;
+build)
+    if [ "$emit_only" = 1 ]; then
+        # The real `build --emit-only --emit-c` writes one C file per unit
+        # into --build-dir and prints its path on stdout; the runner's
+        # compile mode then hands that file to $CC.  Mimic exactly that, so
+        # a runner change back to `compile -o` (which writes no C) shows up
+        # as a selftest failure instead of silently skipping the C compiler.
+        if [ -n "$build_dir" ] && [ -n "$src" ]; then
+            cfg_name=${src##*/}
+            cfg_name=${cfg_name%.*}
+            cfg_c=$build_dir/$cfg_name.c
+            mkdir -p "$build_dir" || exit 2
+            printf 'int main(void) { return 0; }\n' >"$cfg_c" || exit 2
+            printf '%s\n' "$cfg_c"
+        fi
+        diags
+        exit "$(exit_code)"
+    fi
+    if [ -n "$out" ]; then
+        {
+            printf '#!/bin/sh\n'
+            printf 'for a in "$@"; do printf "ARG:%%s\\n" "$a"; done\n'
+            printf 'cat <<'"'"'__FAKE_OUT__'"'"'\n'
+            field fake-prog-out
+            printf '__FAKE_OUT__\n'
+            field fake-prog-cat | while IFS= read -r f; do
+                printf "cat '%s'\n" "$f"
+            done
+            printf 'while IFS= read -r l; do printf "%%s\\n" "$l"; done\n'
+            printf 'cat <<'"'"'__FAKE_ERR__'"'"' >&2\n'
+            field fake-prog-err
+            printf '__FAKE_ERR__\n'
+            printf 'exit %s\n' "$(field fake-prog-exit | tail -n 1 | sed 's/^$/0/')"
+        } >"$out"
+        chmod +x "$out"
+    fi
+    diags
+    exit "$(exit_code)"
+    ;;
+*)
+    diags
+    exit "$(exit_code)"
+    ;;
+esac

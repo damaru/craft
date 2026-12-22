@@ -1,7 +1,7 @@
 #!/bin/sh
 # Native slice n3a: a program split over two units.
 #
-# `main.sc` imports `a.sc` and calls a pub function and reads a pub const from
+# `main.craft` imports `a.craft` and calls a pub function and reads a pub const from
 # it.  The build must emit C for both units, link them into one binary, and
 # keep one definition of each item across the link.  It also checks that a
 # broken imported unit fails the build instead of producing a binary.
@@ -9,10 +9,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_two_unit)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_two_unit: %s\n' "$1"; }
@@ -21,14 +21,14 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/a.sc" <<'EOF'
+cat >"$TMP/a.craft" <<'EOF'
 pub fn twice(n: i32) -> i32 { return n * 2; }
 
 pub const BASE: i32 = 10;
 EOF
 
-cat >"$TMP/main.sc" <<'EOF'
-use a = include("a.sc");
+cat >"$TMP/main.craft" <<'EOF'
+use a = include("a.craft");
 use io = cinclude("stdio.h");
 
 fn main() -> i32 {
@@ -46,12 +46,12 @@ BASE = 10
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build" --keep-c "$TMP/main.sc" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/build" --keep-c "$TMP/main.craft" \
     -o "$TMP/prog" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
-    pass "safec build exits 0"
+    pass "craft build exits 0"
 else
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
 fi
 
 if [ -x "$TMP/prog" ]; then
@@ -63,13 +63,13 @@ fi
 if [ -s "$TMP/build/a.c" ]; then
     pass "--keep-c leaves the imported unit's C"
 else
-    bad "no emitted C for a.sc at $TMP/build/a.c"
+    bad "no emitted C for a.craft at $TMP/build/a.c"
 fi
 
 if [ -s "$TMP/build/main.c" ]; then
     pass "--keep-c leaves the main unit's C"
 else
-    bad "no emitted C for main.sc at $TMP/build/main.c"
+    bad "no emitted C for main.craft at $TMP/build/main.c"
 fi
 
 if [ "$fail" -eq 0 ]; then
@@ -89,14 +89,14 @@ fi
 
 # Negative: a type error inside the imported unit fails the build and leaves
 # no binary.  This exercises the whole unit, not just its interface.
-cat >"$TMP/a.sc" <<'EOF'
+cat >"$TMP/a.craft" <<'EOF'
 pub fn twice(n: i32) -> i32 { return n * "two"; }
 
 pub const BASE: i32 = 10;
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/bad/build" "$TMP/main.sc" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/bad/build" "$TMP/main.craft" \
     -o "$TMP/bad/prog" >"$TMP/bad.out" 2>"$TMP/bad.err" || rc=$?
 if [ "$rc" -eq 1 ]; then
     pass "broken imported unit: build exits 1"

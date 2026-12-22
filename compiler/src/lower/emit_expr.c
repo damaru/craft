@@ -446,7 +446,7 @@ static bool expr_has_call(const EmitCx *cx, const HirExpr *e) {
 }
 
 /* ISS-205(1)/ISS-211(1): the braced constant spelling of a `str` value.  The
-   runtime's sc_str is `{ const char *ptr; size_t len; }` (runtime/safec_str.h,
+   runtime's sc_str is `{ const char *ptr; size_t len; }` (runtime/craft_str.h,
    pinned to the TY_STR layout); the literal's bytes are a static array with a
    trailing NUL, so the braced form is a constant expression for every byte
    sequence, an embedded NUL included (`len` is explicit; nothing calls
@@ -457,7 +457,7 @@ static bool expr_has_call(const EmitCx *cx, const HirExpr *e) {
 static const char *emit_str_braced(EmitCx *cx, const uint8_t *p, size_t n) {
     Cw *w = cx->w;
 
-    cw_include(w, "safec_str.h", false);
+    cw_include(w, "craft_str.h", false);
     return s_fmt(w, "{ .ptr = %s, .len = %zu }", cstr_bytes(w, p, n), n);
 }
 
@@ -752,7 +752,7 @@ static const char *ex_binary(EmitCx *cx, const HirExpr *e) {
            (rejected by C99) rather than the byte comparison the language
            defines; sc_str_eq is that comparison.  `!=` is its negation. */
         if (lv_ty_kind(lv_expr_type(a)) == TY_STR) {
-            cw_include(w, "safec_str.h", false);
+            cw_include(w, "craft_str.h", false);
             return s_fmt(w, "%ssc_str_eq(%s, %s)", ne ? "!" : "", l, r);
         }
         return s_fmt(w, ne ? "((%s) != (%s))" : "((%s) == (%s))", l, r);
@@ -892,7 +892,7 @@ const char *emit_str_lit(EmitCx *cx, const uint8_t *p, size_t n) {
     unsigned suffix = 0;
     char name[48];
 
-    cw_include(w, "safec_str.h", false);
+    cw_include(w, "craft_str.h", false);
     if (str_plain(p, n))
         return s_fmt(w, "sc_str_from_c(%s)", lit);
     h = str_hash(p, n);
@@ -940,7 +940,7 @@ const char *emit_str_lit(EmitCx *cx, const uint8_t *p, size_t n) {
    since ISS-175, because §8.2 lets a diverging call end a value path --
    checked clean and then failed to compile.
 
-   The lowering reaches the libsafec trap routine of §14.4 directly.  A def
+   The lowering reaches the libcraft trap routine of §14.4 directly.  A def
    from any other unit is an ordinary function that happens to share the
    name, so it keeps the generic path and its mangled name. */
 enum { TRAP_NONE, TRAP_MSG, TRAP_UNREACHABLE };
@@ -1026,7 +1026,7 @@ static const char *trap_call(EmitCx *cx, const HirExpr *e, int kind) {
     const char *msg, *loc;
     uint32_t n = 0;
 
-    cw_include(w, "safec_trap.h", false);
+    cw_include(w, "craft_trap.h", false);
     loc = trap_loc(cx, e);
     if (!loc)
         return NULL;
@@ -1038,7 +1038,7 @@ static const char *trap_call(EmitCx *cx, const HirExpr *e, int kind) {
     msg = ex(cx, args[0]);
     if (!msg)
         return NULL;
-    cw_include(w, "safec_str.h", false);
+    cw_include(w, "craft_str.h", false);
     return s_fmt(w, "sc_trap_op(%s, SC_TRAP_UNREACHABLE, sc_cstr(%s), 0, "
                     "sc_val_u(0), sc_val_u(0))", loc, msg);
 }
@@ -1103,7 +1103,7 @@ static const char *ex_str_from_bytes(EmitCx *cx, const HirExpr *e) {
     x = ex(cx, arg);
     if (!x)
         return NULL;
-    cw_include(w, "safec_str.h", false);
+    cw_include(w, "craft_str.h", false);
     if (cw_once(w, "helper:str_view_bytes"))
         cw_printf(w, CW_HELPERS,
                   "static inline sc_str sc_str_bytes_view(const uint8_t *p, "
@@ -1218,7 +1218,7 @@ static const char *ex_call(EmitCx *cx, const HirExpr *e) {
         else if (to_c)
             to_c = foreign && lv_ty_fn_variadic(ft);
         if (to_c) {
-            cw_include(w, "safec_str.h", false);
+            cw_include(w, "craft_str.h", false);
             a = s_fmt(w, "sc_cstr(%s)", a);
         }
         /* B3: the default argument promotion table lives once, in
@@ -1447,7 +1447,7 @@ static const char *ex(EmitCx *cx, const HirExpr *e) {
         if (!x)
             return NULL;
         if (co == CO_STR_FROM_C) {
-            cw_include(w, "safec_str.h", false);
+            cw_include(w, "craft_str.h", false);
             return s_fmt(w, "sc_str_from_c(%s)", x);
         }
         if (co == CO_ADD_CONST || co == CO_FN_LIT || co == CO_REBORROW)
@@ -1658,7 +1658,7 @@ void emit_unsupported_sec(Cw *w, const HirExpr *e, int kind, CwSec sec) {
     (void)e;
     if (!w)
         return;
-    cw_include(w, "safec_trap.h", true);
+    cw_include(w, "craft_trap.h", true);
     if (name != NULL)
         cw_printf(w, sec,
                   "/* E600-slice: unsupported construct %s (node kind %d) */ "

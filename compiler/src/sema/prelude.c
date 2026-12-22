@@ -111,8 +111,8 @@ bool prelude_is_reserved(Sema *s, Sym name) {
 }
 
 static const char *const units[] = {
-    "core.sc", "reqs.sc", "builtins.sc", "ints.sc", "floats.sc",
-    "cmp.sc", "index.sc", "laws.sc", "c99.sc", NULL
+    "core.craft", "reqs.craft", "builtins.craft", "ints.craft", "floats.craft",
+    "cmp.craft", "index.craft", "laws.craft", "c99.craft", NULL
 };
 
 /* Directory of the running binary.  On Linux /proc/self/exe is authoritative
@@ -132,9 +132,9 @@ static bool prelude_exe_dir(char *out, size_t cap) {
     return false;
 }
 
-/* A candidate prelude directory is usable when it holds core.sc. */
+/* A candidate prelude directory is usable when it holds core.craft. */
 static bool has_core(const char *dir) {
-    char *p = (dir && *dir) ? fs_join(dir, "core.sc") : NULL;
+    char *p = (dir && *dir) ? fs_join(dir, "core.craft") : NULL;
     bool ok = p && fs_is_regular(p);
 
     free(p);
@@ -142,8 +142,8 @@ static bool has_core(const char *dir) {
 }
 
 /* The toolchain layouts this compiler runs in: a source checkout (compiler/),
-   an install prefix (share/safec or lib/safec) and $SAFEC_HOME.  The directory
-   of the running binary decides, so `safec` works from any cwd. */
+   an install prefix (share/craft or lib/craft) and $CRAFT_HOME.  The directory
+   of the running binary decides, so `craft` works from any cwd. */
 static char *find_prelude_dir(Sema *s) {
     char exe[4096];
     const char *home;
@@ -157,10 +157,10 @@ static char *find_prelude_dir(Sema *s) {
             return d;
         free(d);
     }
-    home = getenv("SAFEC_HOME");
+    home = getenv("CRAFT_HOME");
     if (home) {
         const char *const rel[] = { "compiler/prelude", "prelude",
-                                    "share/safec/prelude", "lib/safec/prelude" };
+                                    "share/craft/prelude", "lib/craft/prelude" };
 
         for (size_t i = 0; i < sizeof rel / sizeof rel[0]; i++) {
             char *d = fs_join(home, rel[i]);
@@ -174,7 +174,7 @@ static char *find_prelude_dir(Sema *s) {
         char *bin = fs_dirname(exe);
         char *pfx = fs_dirname(bin);
         const char *const rel[] = { "prelude", "compiler/prelude",
-                                    "share/safec/prelude", "lib/safec/prelude" };
+                                    "share/craft/prelude", "lib/craft/prelude" };
 
         for (size_t i = 0; i < sizeof rel / sizeof rel[0]; i++) {
             char *d = fs_join(pfx, rel[i]);
@@ -221,7 +221,7 @@ bool prelude_sha256(Sema *s, char out[65]) {
     if (!s)
         return false;
     dir = find_prelude_dir(s);
-    file = fs_join(dir, "laws.sc");
+    file = fs_join(dir, "laws.craft");
     free(dir);
     if (!fs_is_regular(file)) {
         free(file);
@@ -313,7 +313,7 @@ int prelude_load(Sema *s) {
                            prelude scope (language §13.1 Q86/Q181): `Option.ok`
                            must not make a user `fn ok()` E209, and the Q179
                            table declares `checked_add` once per integer type.
-                           M4p's prelude/core.sc and prelude/ints.sc rely on
+                           M4p's prelude/core.craft and prelude/ints.craft rely on
                            this. */
                         if (d && d->kind == DK_METHOD)
                             continue;

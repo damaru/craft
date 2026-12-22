@@ -1,7 +1,7 @@
 #ifndef SC_SEMA_IFACE_INLINE_H
 #define SC_SEMA_IFACE_INLINE_H
 
-/* M4b B32: the `@inline` section of a `.sci` interface (decisions R3-6,
+/* M4b B32: the `@inline` section of a `.crafti` interface (decisions R3-6,
    R4-3; language §2.1, rules.md C.5).
 
    The section writes the checked HIR body of every exported function an

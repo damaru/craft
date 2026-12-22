@@ -1,15 +1,15 @@
 # Chapter 7. Error Handling
 
-SafeC has no exceptions and no hidden stack unwinding. Failures are split cleanly into two categories (`spec/errors.md`):
+Craft has no exceptions and no hidden stack unwinding. Failures are split cleanly into two categories (`spec/errors.md`):
 
 - **Unrecoverable bugs** (out-of-bounds index, division by zero, failed `requires` contract, assertion failure) **trap** deterministically, terminating the process or stopping at the host boundary in embedded scripts. Code can trap explicitly with the prelude `trap(msg)` (where `msg: str` may be a literal or runtime string) or `unreachable()`.
 - **Recoverable errors** are ordinary return values of type `Result(T, E)` (or `Option(T)` when absence needs no error detail).
 
 ## 7.1 `Result(T, E)`, `T or E`, `?`, and `or`
 
-`T or E` is non-associative type sugar for `Result(T, E)`. Three expression forms keep error-propagating code as clean as exceptions while keeping every early return visible at the call site (`book/examples/ch-07/parse_port.sc`):
+`T or E` is non-associative type sugar for `Result(T, E)`. Three expression forms keep error-propagating code as clean as exceptions while keeping every early return visible at the call site (`book/examples/ch-07/parse_port.craft`):
 
-```safec
+```craft
 enum ParseErr {
     Empty,
     BadDigit,
@@ -63,12 +63,12 @@ Key details:
 
 ## 7.2 Error Conversion (`ErrFrom`) and Rollback with `defer (e)`
 
-Real functions combine multiple error sources (I/O, parsing, validation). When `?` is applied to `Result(T, F)` inside a function returning `Result(U, E)`, SafeC converts `F` to `E` using the prelude requirement `ErrFrom(E, F)` (`book/examples/ch-07/err_from_defer.sc`):
+Real functions combine multiple error sources (I/O, parsing, validation). When `?` is applied to `Result(T, F)` inside a function returning `Result(U, E)`, Craft converts `F` to `E` using the prelude requirement `ErrFrom(E, F)` (`book/examples/ch-07/err_from_defer.craft`):
 
-```safec
-use io = include(std/io.sc);
-use fs = include(std/fs.sc);
-use rw = include(std/rw.sc);
+```craft
+use io = include(std/io.craft);
+use fs = include(std/fs.craft);
+use rw = include(std/rw.craft);
 
 enum AppErr {
     Io(rw.IoErr),
@@ -110,7 +110,7 @@ Notice three patterns working together here:
 Flat error enums are ideal for libraries and hot paths (zero allocation, exhaustive `match`). Application code often prefers a single rich error type with messages, source locations, and cause chains:
 
 - **`std/error` (Tier 1, no allocator):** defines the library requirement:
-  ```safec
+  ```craft
   requirement Error(T: type) {
       fn message(a: lifetime, self: ref(a, T)) -> str(a);
   }
@@ -122,15 +122,15 @@ Flat error enums are ideal for libraries and hot paths (zero allocation, exhaust
 ## 7.4 Multiple Returns and `setjmp`/`longjmp`
 
 - **Tuples for non-error multi-return:** when a function naturally produces several values (not an error), return a tuple `(A, B)` and destructure it at the call site: `const (q, r) = divmod(a, b);`.
-- **`setjmp`/`longjmp` (`std/setjmp`, `unsafe`-only):** for legacy C interop or specialized non-local control flow, import `use sj = include(std/setjmp.sc);` (requires the target capability `c_setjmp`, otherwise **E214**; `cinclude` does not translate `<setjmp.h>`). Strict compiler checks (**E407**) enforce C99 §7.13.1.1 safety:
+- **`setjmp`/`longjmp` (`std/setjmp`, `unsafe`-only):** for legacy C interop or specialized non-local control flow, import `use sj = include(std/setjmp.craft);` (requires the target capability `c_setjmp`, otherwise **E214**; `cinclude` does not translate `<setjmp.h>`). Strict compiler checks (**E407**) enforce C99 §7.13.1.1 safety:
   - `sj.setjmp(^jb)` may appear only as the whole condition of an `if`, `match`, or `while` (an `unsafe { sj.setjmp(^jb) }` wrapper counts as the call); a `match` on it may use only integer-literal arms plus `default` without binding the value.
   - A function calling `setjmp` may declare **no** owner locals and contain **no** `defer` blocks.
   - `sj.longjmp` has an `unsafe` precondition: it must never leave a `scope` body or concurrent task, and must never unwind past a stack frame holding live owners, lock guards, or `defer` blocks (doing so bypasses their drops and is undefined behaviour).
 
 ## 7.5 Exercises
 
-1. Extend `parse_port.sc` with a `fn parse_host_port(s: str) -> (str, u16) or ParseErr` helper (or add a `MissingColon` variant to `ParseErr`) that splits on `':'` and parses the port with `parse_u16(...)?.`
-2. In `err_from_defer.sc`, add a second `defer (e)` that logs the error before `fs.remove_file(dst)`. In what order do the two `defer (e)` blocks execute when `io.write_file` fails?
+1. Extend `parse_port.craft` with a `fn parse_host_port(s: str) -> (str, u16) or ParseErr` helper (or add a `MissingColon` variant to `ParseErr`) that splits on `':'` and parses the port with `parse_u16(...)?.`
+2. In `err_from_defer.craft`, add a second `defer (e)` that logs the error before `fs.remove_file(dst)`. In what order do the two `defer (e)` blocks execute when `io.write_file` fails?
 3. Explain why `defer (e)` borrows `e` as `ref(_, E)` instead of moving `e` by value.
 4. When should a library function return `Option(T)` vs `Result(T, MyErr)` vs `Result(T, own(ErrObj))`?
 

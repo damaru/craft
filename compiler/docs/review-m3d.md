@@ -28,7 +28,7 @@ bounds range-checked with E300. Goldens in `tests/desugar/ok_index.hir` show
 type first, then built-ins (`ref`, `mut`, `own`, `gc`, `ptr`, and `[N]T` →
 slice view), then **at most one** user `Deref` step, and it never takes a second
 one. c10 added `ADJ_VIEW` and `ADJ_USER_DEREF` so an array view and a user
-`Deref` are distinguishable from a pointer deref. `tests/methods/ok_deref.sc`
+`Deref` are distinguishable from a pointer deref. `tests/methods/ok_deref.craft`
 exercises the chain end to end.
 
 Deviations recorded:

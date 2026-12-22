@@ -1,32 +1,32 @@
 === opaque.h
-decl kind=func name=opaque_free c="void opaque_free(struct Opaque *)" map=type safec="(ptr(struct_Opaque)) -> void" file=opaque.h line=15
-decl kind=func name=opaque_new c="struct Opaque *opaque_new()" map=type safec="() -> ptr(struct_Opaque)" file=opaque.h line=14
-decl kind=struct name=Bits c="struct Bits" map=opaque safec="struct_Bits" why="an aggregate with a bit-field is opaque (Q74)" layout=none layout_why="an aggregate with a bit-field has implementation-defined layout (Q74)" file=opaque.h line=20
-decl kind=struct name=Flex c="struct Flex" map=opaque safec="struct_Flex" why="an aggregate with a flexible array member is opaque (Q74)" layout=none layout_why="an aggregate with a flexible array member has no fixed size (Q68)" file=opaque.h line=25
-decl kind=struct name=Opaque c="struct Opaque" map=opaque safec="struct_Opaque" why="an incomplete C type (Q74)" layout=none layout_why="an incomplete aggregate" file=opaque.h line=11
-decl kind=struct name=VecBox c="struct VecBox" map=untranslatable why="a C aggregate with a vector member is not translated (Q202)" layout=none layout_why="an aggregate with a vector member has no SafeC mapping (Q202)" vec=yes file=opaque.h line=35
-decl kind=struct name=Wide c="struct Wide" map=opaque safec="struct_Wide" why="long double has no SafeC type of its own" layout=none layout_why="long double has no SafeC type of its own" file=opaque.h line=29
-decl kind=typedef name=Opaque c="typedef struct Opaque Opaque" map=type safec="Opaque" layout=none layout_why="an incomplete aggregate" file=opaque.h line=12
-decl kind=typedef name=OpaquePtr c="typedef struct Opaque *OpaquePtr" map=type safec="OpaquePtr" layout=size=8,align=8,complete=yes file=opaque.h line=13
-decl kind=typedef name=ld_t c="typedef long double ld_t" map=untranslatable why="a C long double has no SafeC type (spec/language.md §13.3)" layout=none layout_why="long double has no SafeC type of its own" file=opaque.h line=31
-decl kind=typedef name=v4sf c="typedef <vector> v4sf" map=untranslatable why="a GCC/Clang vector type has no SafeC mapping (Q202)" layout=none layout_why="a vector type has no SafeC mapping (Q202)" vec=yes file=opaque.h line=37
+decl kind=func name=opaque_free c="void opaque_free(struct Opaque *)" map=type craft="(ptr(struct_Opaque)) -> void" file=opaque.h line=15
+decl kind=func name=opaque_new c="struct Opaque *opaque_new()" map=type craft="() -> ptr(struct_Opaque)" file=opaque.h line=14
+decl kind=struct name=Bits c="struct Bits" map=opaque craft="struct_Bits" why="an aggregate with a bit-field is opaque (Q74)" layout=none layout_why="an aggregate with a bit-field has implementation-defined layout (Q74)" file=opaque.h line=20
+decl kind=struct name=Flex c="struct Flex" map=opaque craft="struct_Flex" why="an aggregate with a flexible array member is opaque (Q74)" layout=none layout_why="an aggregate with a flexible array member has no fixed size (Q68)" file=opaque.h line=25
+decl kind=struct name=Opaque c="struct Opaque" map=opaque craft="struct_Opaque" why="an incomplete C type (Q74)" layout=none layout_why="an incomplete aggregate" file=opaque.h line=11
+decl kind=struct name=VecBox c="struct VecBox" map=untranslatable why="a C aggregate with a vector member is not translated (Q202)" layout=none layout_why="an aggregate with a vector member has no Craft mapping (Q202)" vec=yes file=opaque.h line=35
+decl kind=struct name=Wide c="struct Wide" map=opaque craft="struct_Wide" why="long double has no Craft type of its own" layout=none layout_why="long double has no Craft type of its own" file=opaque.h line=29
+decl kind=typedef name=Opaque c="typedef struct Opaque Opaque" map=type craft="Opaque" layout=none layout_why="an incomplete aggregate" file=opaque.h line=12
+decl kind=typedef name=OpaquePtr c="typedef struct Opaque *OpaquePtr" map=type craft="OpaquePtr" layout=size=8,align=8,complete=yes file=opaque.h line=13
+decl kind=typedef name=ld_t c="typedef long double ld_t" map=untranslatable why="a C long double has no Craft type (spec/language.md §13.3)" layout=none layout_why="long double has no Craft type of its own" file=opaque.h line=31
+decl kind=typedef name=v4sf c="typedef <vector> v4sf" map=untranslatable why="a GCC/Clang vector type has no Craft mapping (Q202)" layout=none layout_why="a vector type has no Craft mapping (Q202)" vec=yes file=opaque.h line=37
 skip kind=attribute name=wide_t why="a mode attribute this reader does not model" file=opaque.h line=39
 skip kind=unknown-type name=wide_t why="a typedef whose type did not parse is not declared" file=opaque.h line=39
-skip kind=vector name="" why="a __attribute__((vector_size)) type has no SafeC mapping (Q202)" file=opaque.h line=34
-skip kind=vector name="" why="a __attribute__((vector_size)) type has no SafeC mapping (Q202)" file=opaque.h line=37
-skip kind=vector name=lanes why="a __attribute__((vector_size)) member has no SafeC mapping (Q202)" file=opaque.h line=34
-skip kind=vector name=v4sf why="a __attribute__((vector_size)) type has no SafeC mapping (Q202)" file=opaque.h line=37
+skip kind=vector name="" why="a __attribute__((vector_size)) type has no Craft mapping (Q202)" file=opaque.h line=34
+skip kind=vector name="" why="a __attribute__((vector_size)) type has no Craft mapping (Q202)" file=opaque.h line=37
+skip kind=vector name=lanes why="a __attribute__((vector_size)) member has no Craft mapping (Q202)" file=opaque.h line=34
+skip kind=vector name=v4sf why="a __attribute__((vector_size)) type has no Craft mapping (Q202)" file=opaque.h line=37
 untranslated kind=decl name=ld_t why="a typedef of an untranslated C type" hdr=opaque.h
 untranslated kind=decl name=struct_VecBox why="a C aggregate with a vector member is not translated (Q202)" hdr=opaque.h code=402
 untranslated kind=decl name=v4sf why="a typedef of an untranslated C type" hdr=opaque.h
-xlate kind=alias name=OpaquePtr safec="ptr(struct_Opaque)"
-xlate kind=fn name=opaque_free safec="(o: ptr(struct_Opaque)) -> void" cname=opaque_free
-xlate kind=fn name=opaque_new safec="() -> ptr(struct_Opaque)" cname=opaque_new
-xlate kind=type name=Opaque safec="Opaque"
-xlate kind=type name=struct_Bits safec="struct_Bits"
-xlate kind=type name=struct_Flex safec="struct_Flex"
-xlate kind=type name=struct_Opaque safec="struct_Opaque"
-xlate kind=type name=struct_Wide safec="struct_Wide"
+xlate kind=alias name=OpaquePtr craft="ptr(struct_Opaque)"
+xlate kind=fn name=opaque_free craft="(o: ptr(struct_Opaque)) -> void" cname=opaque_free
+xlate kind=fn name=opaque_new craft="() -> ptr(struct_Opaque)" cname=opaque_new
+xlate kind=type name=Opaque craft="Opaque"
+xlate kind=type name=struct_Bits craft="struct_Bits"
+xlate kind=type name=struct_Flex craft="struct_Flex"
+xlate kind=type name=struct_Opaque craft="struct_Opaque"
+xlate kind=type name=struct_Wide craft="struct_Wide"
 --- stderr
 cinctool: opaque.h: decls=11 shown=11 var=0 func=2 typedef=4 tag=5 enumconst=0 static_assert=0 mapped=4 opaque=4 untranslatable=3 layout_ok=1 layout_none=8 skips=6 skips_shown=6 macros=0 ice=0 macro_skipped=0 xlate=8 xlate_shown=8 prelude_skips=0 untranslated=4 truncated=no
 cinctool: opaque.h: error E402: C struct 'VecBox' in opaque.h has a vector member and is not translated (Q202)

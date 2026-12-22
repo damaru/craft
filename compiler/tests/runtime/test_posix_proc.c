@@ -8,7 +8,7 @@
 
 #include "rt.h"
 
-#include "safec_os.h"
+#include "craft_os.h"
 
 #include <errno.h>
 #include <signal.h>
@@ -358,7 +358,7 @@ static void test_env_and_dir(void)
     spec.stdio[0] = SC_STDIO_NULL;
     spec.stdio[1] = SC_STDIO_NULL;
     spec.stdio[2] = SC_STDIO_NULL;
-    spec.dir = bytes("/definitely/no/such/safec-directory");
+    spec.dir = bytes("/definitely/no/such/craft-directory");
     spec.has_dir = 1;
     CHECK_EQ_INT(sc_proc_spawn(&spec, &c, pipes, &pid), -SC_E_NOTFOUND);
     CHECK_EQ_U64(pid, 0);
@@ -378,7 +378,7 @@ static void test_spawn_errors(void)
 
     memset(&spec, 0, sizeof spec);
     memset(&c, 0, sizeof c);
-    spec.prog = bytes("/definitely/no/such/safec-program");
+    spec.prog = bytes("/definitely/no/such/craft-program");
     spec.stdio[0] = SC_STDIO_NULL;
     spec.stdio[1] = SC_STDIO_NULL;
     spec.stdio[2] = SC_STDIO_NULL;

@@ -136,7 +136,7 @@ static bool emit_pat_test(EmitCx *cx, const HirPat *p, const char *tmp,
            comparison — not pointer equality and not even valid C99 — while the
            language compares the bytes.  The runtime helper does that. */
         if (lv_ty_kind(sty) == TY_STR) {
-            cw_include(cx->w, "safec_str.h", false);
+            cw_include(cx->w, "craft_str.h", false);
             cw_printf(cx->w, CW_FUNCS, "sc_str_eq((%s), (", tmp);
             ok = emit_expr(cx, lit);
             cw_printf(cx->w, CW_FUNCS, "))");
@@ -403,7 +403,7 @@ static void match_pat_unsupported(EmitCx *cx, const HirPat *p,
     ind(cx);
     if (target)
         cw_printf(cx->w, CW_FUNCS, "%s = ", target);
-    cw_include(cx->w, "safec_trap.h", true);
+    cw_include(cx->w, "craft_trap.h", true);
     cw_printf(cx->w, CW_FUNCS,
               "/* %s */ (sc_trap(__FILE__, __LINE__, 0, SC_TRAP_UNREACHABLE), 0)",
               msg);
@@ -519,7 +519,7 @@ bool emit_match(EmitCx *cx, const HirExpr *e, const char *target) {
        a noreturn call here also tells the C compiler that a function whose
        body ends in an exhaustive match does not run off the end. */
     if (!have_default) {
-        cw_include(cx->w, "safec_trap.h", true);
+        cw_include(cx->w, "craft_trap.h", true);
         ind(cx);
         cw_printf(cx->w,
                   CW_FUNCS,

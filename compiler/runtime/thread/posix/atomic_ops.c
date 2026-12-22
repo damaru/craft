@@ -1,4 +1,4 @@
-#include "safec_thread.h"
+#include "craft_thread.h"
 
 /* Width-parameterized C11 atomic operations instantiated with -DSC_W=8|16|32|64
  * by M6's sc_rt_archive rule. */

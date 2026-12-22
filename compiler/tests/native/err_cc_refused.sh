@@ -11,12 +11,12 @@ set -u
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
-sc_need_safec
-# The commands below run from $TMP, so a relative SAFEC must be resolved now.
-case $SAFEC in
+CRAFT=$(sc_craft)
+sc_need_craft
+# The commands below run from $TMP, so a relative CRAFT must be resolved now.
+case $CRAFT in
 /*) ;;
-*) SAFEC=$(cd "$(dirname "$SAFEC")" 2>/dev/null && pwd)/$(basename "$SAFEC") ;;
+*) CRAFT=$(cd "$(dirname "$CRAFT")" 2>/dev/null && pwd)/$(basename "$CRAFT") ;;
 esac
 TMP=$(sc_scratch native_cc_refused)
 sc_trap_rm "$TMP"
@@ -28,7 +28,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/ok.sc" <<'EOF'
+cat >"$TMP/ok.craft" <<'EOF'
 fn main() -> i32 {
     return 0;
 }
@@ -43,7 +43,7 @@ exec "${SC_REAL_CC:-cc}" "$@"
 EOF
 chmod +x "$TMP/cc"
 export SC_CC_LOG="$TMP/cc.args"
-SC_REAL_CC=${SAFEC_CC:-${CC:-cc}}
+SC_REAL_CC=${CRAFT_CC:-${CC:-cc}}
 export SC_REAL_CC
 
 rm -f "$SC_CC_LOG"
@@ -51,9 +51,9 @@ rm -f "$SC_CC_LOG"
 for flag in -ffast-math -Ofast; do
     for cmd in build compile check; do
         rc=0
-        ( cd "$TMP" && SAFEC_HOME="$SC_ROOT" \
-            sc_cmd "$SC_TIMEOUT" "$SAFEC" "$cmd" --cc "$TMP/cc" \
-            --cc-flag="$flag" ok.sc ) >"$TMP/$cmd.out" 2>"$TMP/$cmd.err" || rc=$?
+        ( cd "$TMP" && CRAFT_HOME="$SC_ROOT" \
+            sc_cmd "$SC_TIMEOUT" "$CRAFT" "$cmd" --cc "$TMP/cc" \
+            --cc-flag="$flag" ok.craft ) >"$TMP/$cmd.out" 2>"$TMP/$cmd.err" || rc=$?
         if [ "$rc" -eq 2 ]; then
             pass "$cmd --cc-flag=$flag exits 2"
         else
@@ -74,22 +74,22 @@ for flag in -ffast-math -Ofast; do
     rm -f "$SC_CC_LOG"
 done
 
-# SAFEC_CFLAGS is the second source of a C flag, and it is refused too.
+# CRAFT_CFLAGS is the second source of a C flag, and it is refused too.
 rc=0
-( cd "$TMP" && SAFEC_HOME="$SC_ROOT" SAFEC_CFLAGS=-fassociative-math \
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --cc "$TMP/cc" ok.sc ) \
+( cd "$TMP" && CRAFT_HOME="$SC_ROOT" CRAFT_CFLAGS=-fassociative-math \
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --cc "$TMP/cc" ok.craft ) \
     >"$TMP/env.out" 2>"$TMP/env.err" || rc=$?
-if [ "$rc" -eq 2 ] && grep -q 'SAFEC_CFLAGS' "$TMP/env.err" && grep -q 'E409' "$TMP/env.err"; then
-    pass "SAFEC_CFLAGS=-fassociative-math is refused by name"
+if [ "$rc" -eq 2 ] && grep -q 'CRAFT_CFLAGS' "$TMP/env.err" && grep -q 'E409' "$TMP/env.err"; then
+    pass "CRAFT_CFLAGS=-fassociative-math is refused by name"
 else
-    bad "SAFEC_CFLAGS refusal exited $rc: $(tr '\n' ' ' <"$TMP/env.err")"
+    bad "CRAFT_CFLAGS refusal exited $rc: $(tr '\n' ' ' <"$TMP/env.err")"
 fi
 
 # A flag that keeps the language's guarantees still builds and runs.
 rc=0
-( cd "$TMP" && SAFEC_HOME="$SC_ROOT" \
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --cc "$TMP/cc" --cc-flag=-O2 \
-    ok.sc -o prog ) >"$TMP/ok.out" 2>"$TMP/ok.err" || rc=$?
+( cd "$TMP" && CRAFT_HOME="$SC_ROOT" \
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --cc "$TMP/cc" --cc-flag=-O2 \
+    ok.craft -o prog ) >"$TMP/ok.out" 2>"$TMP/ok.err" || rc=$?
 if [ "$rc" -eq 0 ] && grep -qF -- '-O2' "$SC_CC_LOG"; then
     pass "--cc-flag=-O2 is still forwarded and builds"
 else

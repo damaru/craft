@@ -369,7 +369,7 @@ int build_run_unit_rel(const BuildRunCtx *ctx, const char *src_path,
             diag_add(ctx->diags, SEV_ERROR, E_404, (Pos){ 0, 0 },
                      "cannot create output directory '%s'", out_dir);
         else
-            fprintf(stderr, "safec: error: cannot create %s\n", out_dir);
+            fprintf(stderr, "craft: error: cannot create %s\n", out_dir);
         free(out_dir);
         return 2;
     }

@@ -6,8 +6,8 @@
 # diverging call ends a value path) and then failed in the C compiler with
 # "implicit declaration of function `sc_F4trap`".  `trap` and `unreachable` are
 # prelude declarations with no body, so they have no C symbol of their own; the
-# generic call path mangled the name like any other SafeC function.  The
-# lowering must reach the libsafec trap routine of §14.4 instead, with the
+# generic call path mangled the name like any other Craft function.  The
+# lowering must reach the libcraft trap routine of §14.4 instead, with the
 # call's argument and at the call site's source position.
 #
 # A value position needs more than that: the C call has no result, so the place
@@ -29,10 +29,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_diverging_trap)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_diverging_trap: %s\n' "$1"; }
@@ -41,7 +41,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/div.sc" <<'SC'
+cat >"$TMP/div.craft" <<'SC'
 struct S { a: i32, b: i32 }
 
 fn fatal() diverges { trap("fatal path"); }
@@ -81,37 +81,37 @@ fn main() -> i32 {
 SC
 
 # The reproducer itself: `check` accepted it and `build` did not.
-cat >"$TMP/stmt.sc" <<'SC'
+cat >"$TMP/stmt.craft" <<'SC'
 fn main() -> i32 { trap("boom"); }
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" check "$TMP/stmt.sc" >"$TMP/check.out" 2>"$TMP/check.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" check "$TMP/stmt.craft" >"$TMP/check.out" 2>"$TMP/check.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
-    pass "safec check accepts a trap tail (section 8.2)"
+    pass "craft check accepts a trap tail (section 8.2)"
 else
-    bad "safec check exited $rc: $(tr '\n' ' ' <"$TMP/check.err")"
+    bad "craft check exited $rc: $(tr '\n' ' ' <"$TMP/check.err")"
 fi
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/div.sc" -o "$TMP/div" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/div.craft" -o "$TMP/div" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/div.c
 if [ -f "$C" ]; then
     if grep -qE 'sc_F[0-9]+(trap|unreachable)' "$C"; then
-        bad "a trap is emitted under a mangled SafeC name"
+        bad "a trap is emitted under a mangled Craft name"
         grep -nE 'sc_F[0-9]+(trap|unreachable)' "$C" >&2 || true
     else
-        pass "no trap is emitted under a mangled SafeC name"
+        pass "no trap is emitted under a mangled Craft name"
     fi
     if grep -qF '3u, 27u, SC_TRAP_UNREACHABLE, sc_cstr(sc_str_from_c("fatal path"))' "$C"; then
-        pass "trap(msg) is the libsafec call, with its message and position"
+        pass "trap(msg) is the libcraft call, with its message and position"
     else
         bad "trap(msg) is not emitted as sc_trap_op with its message and position"
         grep -n 'sc_trap_op\|sc_trap(' "$C" >&2 || true
@@ -159,9 +159,9 @@ else
 fi
 
 # The emitted C must satisfy C99, so compile it with both C compilers under
-# -Wpedantic -Werror rather than trusting `safec build`, which does not use
+# -Wpedantic -Werror rather than trusting `craft build`, which does not use
 # -Werror.  #pragma STDC FP_CONTRACT is accepted by gcc with a warning, so that
-# one pragma warning is masked exactly as `safec build` masks it.
+# one pragma warning is masked exactly as `craft build` masks it.
 cc_list=
 for cc in gcc clang; do
     if command -v "$cc" >/dev/null 2>&1; then
@@ -187,10 +187,10 @@ fi
 # A trap that does run must abort and report its own message, which is what the
 # sc_cstr conversion of the argument is for.
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build2" \
-    "$TMP/stmt.sc" -o "$TMP/stmt" >"$TMP/build2.out" 2>"$TMP/build2.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/build2" \
+    "$TMP/stmt.craft" -o "$TMP/stmt" >"$TMP/build2.out" 2>"$TMP/build2.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build of the trap program exited $rc: $(tr '\n' ' ' <"$TMP/build2.err")"
+    bad "craft build of the trap program exited $rc: $(tr '\n' ' ' <"$TMP/build2.err")"
 else
     rc=0
     sc_cmd "$SC_TIMEOUT" "$TMP/stmt" >"$TMP/stmt.out" 2>"$TMP/stmt.err" || rc=$?

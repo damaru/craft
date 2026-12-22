@@ -1,7 +1,7 @@
 /* basic.h - cinclude translator fixture (M2f f34).
 
    Typedef names (Q74), the §13.2 primitive mapping, array and pointer
-   typedefs, and a few ordinary prototypes.  Every name here has a SafeC
+   typedefs, and a few ordinary prototypes.  Every name here has a Craft
    translation; nothing in this header is opaque, untranslated or a prelude
    name. */
 

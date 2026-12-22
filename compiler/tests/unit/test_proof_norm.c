@@ -119,7 +119,7 @@ static void test_count_down_zero_induction(void) {
 
     Obl *o = proof_cx_add_obl(&pcx);
     o->name = s_law;
-    o->qname = "cd.sc::count_down_zero";
+    o->qname = "cd.craft::count_down_zero";
     o->mode = MD_PROOF;
     o->np = 1;
     o->params = (VarId *)arena_alloc(a, sizeof(VarId)); o->params[0] = 20;

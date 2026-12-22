@@ -15,10 +15,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_f2i)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_float_to_int: %s\n' "$1"; }
@@ -27,7 +27,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/inrange.sc" <<'EOF'
+cat >"$TMP/inrange.craft" <<'EOF'
 use io = cinclude("stdio.h");
 
 fn main() -> i32 {
@@ -40,8 +40,8 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/inrange.sc" -o "$TMP/inrange" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/inrange.craft" -o "$TMP/inrange" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
     pass "in-range float to int builds"
 else
@@ -67,14 +67,14 @@ if [ "$fail" -eq 0 ]; then
 fi
 
 # A truncated value outside the target's range, and a NaN, both trap.
-cat >"$TMP/big.sc" <<'EOF'
+cat >"$TMP/big.craft" <<'EOF'
 fn main() -> i32 {
     var f: f64 = 3.0e9;
     var i: i32 = f as i32;
     return i;
 }
 EOF
-cat >"$TMP/nan.sc" <<'EOF'
+cat >"$TMP/nan.craft" <<'EOF'
 fn main() -> i32 {
     var z: f64 = 0.0;
     var f: f64 = z / z;
@@ -85,15 +85,15 @@ EOF
 
 for t in big nan; do
     rc=0
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build-$t" \
-        "$TMP/$t.sc" -o "$TMP/$t" >"$TMP/$t.out" 2>"$TMP/$t.err" || rc=$?
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/build-$t" \
+        "$TMP/$t.craft" -o "$TMP/$t" >"$TMP/$t.out" 2>"$TMP/$t.err" || rc=$?
     if [ "$rc" -ne 0 ]; then
-        bad "$t.sc did not build: $(tr '\n' ' ' <"$TMP/$t.err")"
+        bad "$t.craft did not build: $(tr '\n' ' ' <"$TMP/$t.err")"
         continue
     fi
     rc=0
     sc_cmd 30 "$TMP/$t" >"$TMP/$t.run.out" 2>"$TMP/$t.run.err" || rc=$?
-    if [ "$rc" -ne 0 ] && grep -q 'safec trap' "$TMP/$t.run.err"; then
+    if [ "$rc" -ne 0 ] && grep -q 'craft trap' "$TMP/$t.run.err"; then
         pass "$t conversion traps"
     else
         bad "$t exit $rc, stderr '$(tr '\n' ' ' <"$TMP/$t.run.err")', wanted a trap"

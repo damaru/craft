@@ -11,7 +11,7 @@
 #include <string.h>
 
 static HirUnit *build(Sema *s, const char *src) {
-    FileId f = srcmap_add(s->map, "u.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "u.craft", src, strlen(src));
     ParseOpts po;
     Node *file;
     HirUnit *u = arena_alloc(s->arena, sizeof *u);

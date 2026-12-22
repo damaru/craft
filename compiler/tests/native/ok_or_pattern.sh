@@ -12,10 +12,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_or_pattern)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_or_pattern: %s\n' "$1"; }
@@ -24,7 +24,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/orpat.sc" <<'SC'
+cat >"$TMP/orpat.craft" <<'SC'
 fn classify(n: i32) -> i32 {
     match n {
         1 | 2 | 3 => { return 10; },
@@ -49,14 +49,14 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build" "$TMP/orpat.sc" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/build" "$TMP/orpat.craft" \
     -o "$TMP/orpat" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 if [ -x "$TMP/orpat" ]; then
     pass "binary written"

@@ -19,7 +19,7 @@ Not here: JSON string escaping (`std/json`), UTF-8 (`std/utf8`), Base32, Ascii85
 ## Import
 
 ```
-use enc = include(std/encoding.sc);
+use enc = include(std/encoding.craft);
 ```
 
 Everything is qualified: `enc.hex_encode(...)`, `enc.EncodingErr`. There are no sub-modules, so the names carry the encoding as a prefix (`hex_`, `base64_`, `percent_`, and the type and direction for integers);.
@@ -166,7 +166,7 @@ pub fn bswap64(v: u64) -> u64
 
 ## Safety
 
-All public functions are safe; the module has no `unsafe` code, no `unsafe satisfy`, and no pointer arithmetic: all indexing uses checked slice access whose bounds have been established by the validation pass, and arithmetic on lengths is done with explicit overflow tests (SafeC integer arithmetic wraps, so each length formula is guarded). Invariants the safe API relies on: the validation pass and the write pass agree on the output length; the destination is only written after both succeed.
+All public functions are safe; the module has no `unsafe` code, no `unsafe satisfy`, and no pointer arithmetic: all indexing uses checked slice access whose bounds have been established by the validation pass, and arithmetic on lengths is done with explicit overflow tests (Craft integer arithmetic wraps, so each length formula is guarded). Invariants the safe API relies on: the validation pass and the write pass agree on the output length; the destination is only written after both succeed.
 
 ## C lowering and platform
 
@@ -175,8 +175,8 @@ Pure C99 over `uint8_t` with shifts and masks; integer byte forms are assembled 
 ## Examples
 
 ```
-use enc  = include(std/encoding.sc);
-use hash = include(std/hash.sc);
+use enc  = include(std/encoding.craft);
+use hash = include(std/hash.craft);
 
 fn main() -> i32 {
     const msg: [3]u8 = [97, 98, 99];

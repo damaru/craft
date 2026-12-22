@@ -80,11 +80,11 @@ static void roundtrip_all_sections(void) {
     memset(&mod, 0, sizeof mod);
     memset(lc, 0, sizeof lc);
     s = sema_new(NULL);
-    mod.rel = "pkg/unit.sc";
-    mod.path = "/tmp/pkg/unit.sc";
+    mod.rel = "pkg/unit.craft";
+    mod.path = "/tmp/pkg/unit.craft";
     mod.unit = &u;
     u.mod = &mod;
-    u.file = srcmap_add(s->map, "pkg/unit.sc", src, strlen(src));
+    u.file = srcmap_add(s->map, "pkg/unit.craft", src, strlen(src));
 
     lc[0].id = 0; lc[0].kind = LC_WIDTH; lc[0].expect = 4;
     lc[0].what = "i32 width"; lc[0].c_expr = "sizeof(i32)";
@@ -139,7 +139,7 @@ static void roundtrip_all_sections(void) {
     CHECK(strstr(text, "(layout 3 offset 24 \"S.field offset\" \"offsetof(struct S, field)\")") != NULL);
     CHECK(strstr(text, "(@cexports\n") != NULL);
     CHECK(strstr(text, "(cexport alpha fn \"alpha_c\" pub)") != NULL);
-    CHECK(strstr(text, "(cexport beta fn \"sc_U3pkgU4unitU2scF4beta\" pub)") != NULL);
+    CHECK(strstr(text, "(cexport beta fn \"sc_U3pkgU4unitU5craftF4beta\" pub)") != NULL);
     CHECK(strstr(text, "(cexport cfunc fn \"cfunc\" pub)") != NULL);
     CHECK(strstr(text, "(cexport main fn \"main\")") != NULL);
     CHECK(strstr(text, "hidden_fn") == NULL);
@@ -149,7 +149,7 @@ static void roundtrip_all_sections(void) {
 
     /* M2's reader dispatches the three registered sections. */
     s2 = sema_new(NULL);
-    sc = sci_read(s2, "unit.sci", text, n);
+    sc = sci_read(s2, "unit.crafti", text, n);
     CHECK(sc != NULL);
     CHECK_EQ_INT(diags_count(s2->diags, SEV_ERROR), 0);
     if (sc) {
@@ -182,7 +182,7 @@ static void roundtrip_all_sections(void) {
                 CHECK_EQ_STR(er[0].cname, "alpha_c");
                 CHECK(er[0].pub && !er[0].hidden);
                 CHECK_EQ_STR(er[1].name, "beta");
-                CHECK_EQ_STR(er[1].cname, "sc_U3pkgU4unitU2scF4beta");
+                CHECK_EQ_STR(er[1].cname, "sc_U3pkgU4unitU5craftF4beta");
                 CHECK(er[1].pub && !er[1].hidden);
                 CHECK_EQ_STR(er[2].cname, "cfunc");
                 CHECK_EQ_STR(er[3].name, "main");
@@ -222,7 +222,7 @@ static void hidden_export_parse(void) {
     const char *src =
         "(sci 3)\n"
         "(@cexports\n"
-        "  (cexport secret fn \"__safec_ct_0123456789abcdef_secret\" hidden)\n"
+        "  (cexport secret fn \"__craft_ct_0123456789abcdef_secret\" hidden)\n"
         "  (cexport shown fn \"shown_c\" pub)\n"
         ")\n";
     SrcMap *m = srcmap_new();
@@ -245,7 +245,7 @@ static void hidden_export_parse(void) {
         if (ner == 2) {
             CHECK_EQ_STR(er[0].name, "secret");
             CHECK_EQ_STR(er[0].kind, "fn");
-            CHECK_EQ_STR(er[0].cname, "__safec_ct_0123456789abcdef_secret");
+            CHECK_EQ_STR(er[0].cname, "__craft_ct_0123456789abcdef_secret");
             CHECK(!er[0].pub);
             CHECK(er[0].hidden);
             CHECK_EQ_STR(er[1].name, "shown");
@@ -305,17 +305,17 @@ static void unknown_foreign_section_rewrite(void) {
              ")\n"
              "%s\n", foreign);
     s = sema_new(NULL);
-    prev = sci_read(s, "prev.sci", prev_text, strlen(prev_text));
+    prev = sci_read(s, "prev.crafti", prev_text, strlen(prev_text));
     CHECK(prev != NULL);
     CHECK_EQ_INT(diags_count(s->diags, SEV_ERROR), 0);
     if (prev) {
         memset(&u, 0, sizeof u);
         memset(&mod, 0, sizeof mod);
         memset(&lc, 0, sizeof lc);
-        mod.rel = "main.sc";
+        mod.rel = "main.craft";
         mod.unit = &u;
         u.mod = &mod;
-        u.file = srcmap_add(s->map, "main.sc", src, strlen(src));
+        u.file = srcmap_add(s->map, "main.craft", src, strlen(src));
         lc.id = 1;
         lc.kind = LC_SIZE;
         lc.expect = 16;

@@ -534,7 +534,7 @@ static Decl decl_of(Cw *w, const Type *t) {
     case TY_PRIM:
         return (Decl){ prim_ctype(w, (PrimKind)t->prim), "", "" };
     case TY_STR:
-        cw_include(w, "safec_str.h", false);
+        cw_include(w, "craft_str.h", false);
         return (Decl){ s_dup(w, "sc_str"), "", "" };
     case TY_PTR:
         d = decl_of(w, t->elem);
@@ -780,7 +780,7 @@ void ctype_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
     expr = s_fmt(w, "sizeof(%s)", cn);
     what = s_fmt(w, "%s size", cn);
     cw_layout_chk(w, LC_SIZE, expr, l.size, what);
-    cw_include(w, "safec_base.h", true);
+    cw_include(w, "craft_base.h", true);
     expr = s_fmt(w, "SC_ALIGNOF(%s)", cn);
     what = s_fmt(w, "%s align", cn);
     cw_layout_chk(w, LC_ALIGN, expr, l.align, what);
@@ -976,7 +976,7 @@ static const char *cty_adt_code(Cw *w, const Type *t) {
     /* `struct NAME` / `union NAME` / `enum NAME` (from a cinclude'd tag
        without a typedef) is a valid C type spelling but not an identifier,
        so it cannot be embedded in a mangled helper name.  Fall through to
-       the SafeC name for those. */
+       the Craft name for those. */
     if (exact && cty_ident_ok(exact))
         return s_dup(w, exact);
     if (!h || !h->name)

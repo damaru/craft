@@ -46,7 +46,7 @@ void intrin_int_wrapping_div(Emit *e, const SirCall *c, const char *dst) {
     if(!ct||!a||!b){wfail(e);return;}
     sg=ty_is_signed(t);
     n=e->ntmp++;
-    cw_include(e->cw,"safec_trap.h",false);
+    cw_include(e->cw,"craft_trap.h",false);
     em_line_col(e,&line,&col);
     em_printf(e, "{");
     em_printf(e, "%s sc_a%u = %s, sc_b%u = %s;", ct,n,a,n,b);
@@ -67,7 +67,7 @@ void intrin_int_wrapping_rem(Emit *e, const SirCall *c, const char *dst) {
     if(!ct||!a||!b){wfail(e);return;}
     sg=ty_is_signed(t);
     n=e->ntmp++;
-    cw_include(e->cw,"safec_trap.h",false);
+    cw_include(e->cw,"craft_trap.h",false);
     em_line_col(e,&line,&col);
     em_printf(e, "{");
     em_printf(e, "%s sc_a%u = %s, sc_b%u = %s;", ct,n,a,n,b);
@@ -112,7 +112,7 @@ void intrin_int_abs(Emit *e, const SirCall *c, const char *dst) {
     if (!e||!e->cw||!c||!dst||lv_call_nargs(c)<1){wfail(e);return;}
     t=int_ty(e,c); ct=cty(e,t); a=emit_operand_text(e,lv_call_arg(c,0));
     if(!ct||!a){wfail(e);return;}
-    cw_include(e->cw,"safec_trap.h",false);
+    cw_include(e->cw,"craft_trap.h",false);
     em_line_col(e,&line,&col);
     em_printf(e, "if (%s == (%s)(-((unsigned long long)1 << (sizeof(%s)*8-1)))) sc_trap(%s, %uu, %uu, SC_TRAP_OVERFLOW);", a,ct,ct,em_file(e),line,col);
     em_printf(e, "else %s = (%s)(%s < 0 ? -(long long)%s : (long long)%s);", dst,ct,a,a,a);

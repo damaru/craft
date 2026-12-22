@@ -1,0 +1,5 @@
+// source: refs/zig/test/errors/invalid_builtin_fn
+// tags: portable zig
+// skip: @bogus builtin is a Zig compile error with no Craft runtime behaviour
+fn entry() -> void {
+}

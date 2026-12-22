@@ -41,7 +41,7 @@ static void fxa_init(AFx *t) {
     memset(t, 0, sizeof *t);
     HB_init(&t->f);
     t->sm = srcmap_new();
-    t->fa = srcmap_add(t->sm, "a.sc", txt, strlen(txt));
+    t->fa = srcmap_add(t->sm, "a.craft", txt, strlen(txt));
     t->f.at.file = t->fa;
     t->f.at.off = 0;
     t->d = diags_new(t->sm);

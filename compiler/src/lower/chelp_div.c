@@ -10,7 +10,7 @@
 typedef struct {
     const char *c;      /* C spelling of the result type */
     const char *u;      /* C spelling of its unsigned equivalent */
-    const char *prim;   /* SafeC primitive name for the mangled component */
+    const char *prim;   /* Craft primitive name for the mangled component */
 } DivTy;
 
 static const DivTy types[IK_COUNT] = {
@@ -69,7 +69,7 @@ static void emit(Cw *w, const DivTy *t, const char *name, bool rem) {
     snprintf(va, sizeof va, "%s ? sc_val_s((int64_t)a) : sc_val_u((uint64_t)a)", sgn);
     snprintf(vb, sizeof vb, "%s ? sc_val_s((int64_t)b) : sc_val_u((uint64_t)b)", sgn);
 
-    cw_include(w, "safec_trap.h", true);
+    cw_include(w, "craft_trap.h", true);
     cw_printf(w, CW_HELPERS,
               "static inline %s %s(%s a, %s b, const char *file, unsigned line, unsigned col)\n"
               "{\n"

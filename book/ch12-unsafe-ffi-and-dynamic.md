@@ -1,10 +1,10 @@
 # Chapter 12. Unsafe Code, C Interop, and Dynamic Files
 
-SafeC isolates unchecked low-level operations inside explicit `unsafe` blocks so audits focus on small, well-defined boundaries, keeps C99 interop direct without wrapper generators, and offers `Dyn` plus per-file `pragma(dynamic);` for dynamic data and host embedding.
+Craft isolates unchecked low-level operations inside explicit `unsafe` blocks so audits focus on small, well-defined boundaries, keeps C99 interop direct without wrapper generators, and offers `Dyn` plus per-file `pragma(dynamic);` for dynamic data and host embedding.
 
 ## 12.1 `unsafe`, Raw Pointers, `volatile`, and `var` Globals
 
-SafeC's `unsafe` does **not** disable the type checker or the borrow checker. Instead, it grants exactly seven extra capabilities (using any of them outside `unsafe` is **E400**, or **E401** for `var` globals):
+Craft's `unsafe` does **not** disable the type checker or the borrow checker. Instead, it grants exactly seven extra capabilities (using any of them outside `unsafe` is **E400**, or **E401** for `var` globals):
 
 1. Dereferencing raw pointers (`*p`, `p[i]`) and performing raw pointer arithmetic (`ptr(T)`, `ptr const T`).
 2. Calling an `unsafe fn` or any foreign `extern "C"` function.
@@ -14,9 +14,9 @@ SafeC's `unsafe` does **not** disable the type checker or the borrow checker. In
 6. Using `goto` (**E403** still forbids jumping into or backward over an owner or `defer`).
 7. Using `std/setjmp` (`setjmp` / `longjmp`, still checked by **E407**).
 
-Here is memory-mapped I/O combined with a mutable global (`book/examples/ch-12/unsafe_mmio.sc`):
+Here is memory-mapped I/O combined with a mutable global (`book/examples/ch-12/unsafe_mmio.craft`):
 
-```safec
+```craft
 var COUNTER: u32 = 0;
 
 fn mmio_bump(reg: ptr u32) -> u32 {
@@ -45,16 +45,16 @@ Important raw-pointer rules:
 
 ## 12.2 C Interop (`cinclude`, `extern "C"`, Exports)
 
-Because SafeC lowers directly to C99, calling C libraries and exporting C APIs requires no FFI bridge or code generator (`book/examples/ch-12/c_ffi.sc`):
+Because Craft lowers directly to C99, calling C libraries and exporting C APIs requires no FFI bridge or code generator (`book/examples/ch-12/c_ffi.craft`):
 
-```safec
+```craft
 cinclude(stdlib.h);
 
 extern "C" {
     fn abs(x: c_int) -> c_int;
 }
 
-pub extern "C" fn safec_add(a: c_int, b: c_int) -> c_int {
+pub extern "C" fn craft_add(a: c_int, b: c_int) -> c_int {
     return a + b;
 }
 
@@ -63,11 +63,11 @@ fn main() -> i32 {
     unsafe {
         r = abs(-42 as c_int);
     }
-    return safec_add(r, 0) as i32;
+    return craft_add(r, 0) as i32;
 }
 ```
 
-- **`cinclude(header.h)`:** parses C99 declarations and typed constants from a C header into foreign items and emits `#include <header.h>` in the generated C. Use `use c = cinclude(stdlib.h);` to namespace C symbols that collide with SafeC prelude names (such as `c.free`).
+- **`cinclude(header.h)`:** parses C99 declarations and typed constants from a C header into foreign items and emits `#include <header.h>` in the generated C. Use `use c = cinclude(stdlib.h);` to namespace C symbols that collide with Craft prelude names (such as `c.free`).
 - **`extern "C" { ... }`:** declares hand-written foreign prototypes and opaque foreign types (`type FILE;`). Incompatible redeclarations are rejected with **E402**.
 - **Exporting to C:** `pub extern "C" fn name(...)` emits an unmangled C function callable from C code (exporting a C keyword, reserved identifier, or `sc_`-prefixed name is **E402**).
 - **C-ABI types:** use `c_char`, `c_int`, `c_long`, `c_ssize`, and `usize` (`size_t`) for C signatures, `CStr(a)` / `CString` (`std/str`) for NUL-terminated strings, and `errno()` / `set_errno(v)` (`std/error`) for C `errno`. Flat C-ABI structs (containing no slices, `str`, `[0]T`, or payload enums) pass and return by value identically to C.
@@ -81,15 +81,15 @@ fn main() -> i32 {
   - `Dyn.from(x)` converts any type satisfying `IntoDyn` (`bool`, `i64`, `f64`, `str(static)`, plus any user struct/enum with `derive.derive_dyn(T)`; other types are **E505**).
   - `FromDyn.from_dyn(d)` returns `Result(T, DynErr)`, and accessors like `d.as_i64()` extract concrete values.
   - `std/json` provides `json.parse(bytes) -> Result(Dyn, JsonErr)`, `json.stringify(d) -> String`, and the compile-time `json.lit(r#"..."#)` literal macro.
-- **Dynamic files (`pragma(dynamic);`):** placing `pragma(dynamic);` as the **very first item** of a file (**E205** if placed later) opts that file into dynamic defaults: unannotated parameters/bindings default to `Dyn`, literals auto-box, `list[...]` and `map{...}` literals are enabled, and operators/indexing/truthiness dispatch dynamically (`book/examples/ch-12/dynamic_script.sc`):
+- **Dynamic files (`pragma(dynamic);`):** placing `pragma(dynamic);` as the **very first item** of a file (**E205** if placed later) opts that file into dynamic defaults: unannotated parameters/bindings default to `Dyn`, literals auto-box, `list[...]` and `map{...}` literals are enabled, and operators/indexing/truthiness dispatch dynamically (`book/examples/ch-12/dynamic_script.craft`):
 
-```safec
+```craft
 pragma(dynamic);
 
-use io = include(std/io.sc);
-use json = include(std/json.sc);
-include(std/dyn.sc);
-include(std/str.sc);
+use io = include(std/io.craft);
+use json = include(std/json.craft);
+include(std/dyn.craft);
+include(std/str.craft);
 
 fn bonus(item, extra) {
     return item["score"] + extra;
@@ -110,15 +110,15 @@ fn main() -> i32 {
 }
 ```
 
-- **Gradual typing:** explicit annotations (`var total: i64 = 0;`) stay unboxed, native SafeC even inside a `pragma(dynamic);` file, so hot loops pay zero dynamic overhead.
-- **Embedding in C hosts:** C applications embed SafeC dynamic scripts through `<safec_dyn.h>` (`sc_vm_new`, `sc_dyn_host`, `sc_vm_call`), catching script traps cleanly at the host boundary without terminating the host process.
+- **Gradual typing:** explicit annotations (`var total: i64 = 0;`) stay unboxed, native Craft even inside a `pragma(dynamic);` file, so hot loops pay zero dynamic overhead.
+- **Embedding in C hosts:** C applications embed Craft dynamic scripts through `<craft_dyn.h>` (`sc_vm_new`, `sc_dyn_host`, `sc_vm_call`), catching script traps cleanly at the host boundary without terminating the host process.
 
 ## 12.4 Exercises
 
-1. In `c_ffi.sc`, switch `cinclude(stdlib.h);` to `use c = cinclude(stdlib.h);` and call `c.abs(-42 as c_int)` inside `unsafe`.
-2. In `unsafe_mmio.sc`, remove the `unsafe { ... }` wrapper from `mmio_bump` and note which error codes are reported (**E400** vs **E401**).
-3. In `dynamic_script.sc`, add a `"count": items.len` field to `summary` and print the resulting JSON.
-4. Why does SafeC require explicit `(*p).field` instead of auto-dereferencing `p.field` on raw pointers (`ptr(T)`)?
+1. In `c_ffi.craft`, switch `cinclude(stdlib.h);` to `use c = cinclude(stdlib.h);` and call `c.abs(-42 as c_int)` inside `unsafe`.
+2. In `unsafe_mmio.craft`, remove the `unsafe { ... }` wrapper from `mmio_bump` and note which error codes are reported (**E400** vs **E401**).
+3. In `dynamic_script.craft`, add a `"count": items.len` field to `summary` and print the resulting JSON.
+4. Why does Craft require explicit `(*p).field` instead of auto-dereferencing `p.field` on raw pointers (`ptr(T)`)?
 
 ---
 [← Chapter 11. Structured Concurrency](ch11-concurrency.md) | [Index](index.md) | [Next: Appendix A. CLI, Building, and Tooling →](appendix-a-cli-and-tooling.md)

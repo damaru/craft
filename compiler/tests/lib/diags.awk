@@ -1,7 +1,7 @@
 # diags.awk — NDJSON diagnostic reader for the conformance runner.
 #
 # Reads one JSON diagnostic object per line from stdin (the record shape
-# written by `safec --json`) and prints one line per record:
+# written by `craft --json`) and prints one line per record:
 #
 #     SEVERITY<TAB>ID<TAB>FILE<TAB>LINE<TAB>COL
 #

@@ -28,10 +28,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_closure_layout)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_closure_layout: %s\n' "$1"; }
@@ -40,7 +40,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/closure.sc" <<'EOF'
+cat >"$TMP/closure.craft" <<'EOF'
 struct S { g: ref((i32) -> i32), a: i32 }
 struct M { a: i32, h: mut((i32, i32) -> i32), b: u8 }
 
@@ -62,12 +62,12 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/closure.sc" -o "$TMP/closure" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/closure.craft" -o "$TMP/closure" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -eq 0 ]; then
-    pass "safec build exits 0; every sc_layout_chk assertion holds in C"
+    pass "craft build exits 0; every sc_layout_chk assertion holds in C"
 else
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
 fi
 
 if [ -f "$TMP/build/closure.c" ]; then

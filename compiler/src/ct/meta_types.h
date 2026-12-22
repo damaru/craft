@@ -29,7 +29,7 @@
 void ct_register_meta_types(void);
 
 /* The std/meta declaration NAME of the loaded meta unit, or NULL when the
- * front end could not declare it (see the header comment of std/meta.sc).
+ * front end could not declare it (see the header comment of std/meta.craft).
  * meta_cat.c builds its Cat values over that declaration; this is the one
  * lookup that knows which module is std/meta, so it is shared. */
 typedef struct Sema Sema;

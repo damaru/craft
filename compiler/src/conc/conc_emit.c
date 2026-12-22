@@ -12,7 +12,7 @@
  * (IN_SCOPE_ENTER, IN_SCOPE_BARRIER, IN_SCOPE_TAKE_ERR, IN_TASK_START,
  * IN_TASK_JOIN, IN_TASK_CANCEL, IN_CHECKPOINT, IN_SLEEP, IN_SELECT).
  *
- * Emits real runtime calls against runtime/include/safec_thread.h
+ * Emits real runtime calls against runtime/include/craft_thread.h
  * (sc_scope_t, sc_scope_enter, sc_scope_exit, sc_task_t, sc_task_start,
  * sc_task_join, sc_task_cancel, sc_checkpoint, sc_sleep_ms, sc_select)
  * and records CAP_THREAD in the unit summary so the linker selects the

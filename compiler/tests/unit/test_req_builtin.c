@@ -20,7 +20,7 @@ static void world_open(World *w) {
     TyFixDecl *td;
 
     fx_new(f);
-    w->user = fx_unit(f, "user.sc");
+    w->user = fx_unit(f, "user.craft");
     w->box = fx_adt(f, "Box", w->user, 1);
     td = tyfix_find(&f->tf, w->box);
     tyfix_field(&f->tf, td, "v", tyfix_tparam(&f->tf, td, 0));   /* Box(T) { v: T } */

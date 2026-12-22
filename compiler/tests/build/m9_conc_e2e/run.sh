@@ -4,11 +4,11 @@ set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
-SAFEC=${SAFEC:-$ROOT/build/safec}
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/safec-m9-e2e.XXXXXX")
+CRAFT=${CRAFT:-$ROOT/build/craft}
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/craft-m9-e2e.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
-cat >"$TMP/conc_app.sc" <<'EOF'
+cat >"$TMP/conc_app.craft" <<'EOF'
 use io = cinclude("stdio.h");
 
 fn main() -> i32 {
@@ -27,8 +27,8 @@ fn main() -> i32 {
 EOF
 
 mkdir -p "$TMP/sci" "$TMP/out"
-(cd "$TMP" && "$SAFEC" build --strict-c --sci-dir "$TMP/sci" \
-    --out-dir "$TMP/out" -o "$TMP/out/conc_app" conc_app.sc)
+(cd "$TMP" && "$CRAFT" build --strict-c --sci-dir "$TMP/sci" \
+    --out-dir "$TMP/out" -o "$TMP/out/conc_app" conc_app.craft)
 out=$("$TMP/out/conc_app")
 [ "$out" = "total=42" ] || { echo "expected total=42, got: $out" >&2; exit 1; }
 

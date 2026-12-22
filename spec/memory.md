@@ -1,13 +1,13 @@
-# SafeC Memory, Arenas, Reference Counting, Layout, and UTF-8
+# Craft Memory, Arenas, Reference Counting, Layout, and UTF-8
 
 
 Related: `spec/language.md` (§4.1, §4.7, §11.3, §12.3, §14.3), `spec/borrow-checker.md` (§10.10), `spec/concurrency.md` (§3).
 
 ---
 
-## 1. Arena regions (`libsafec`, §11.3)
+## 1. Arena regions (`libcraft`, §11.3)
 
-`Arena` is an owned bump-allocator handle in `libsafec` (module `std/arena`, Tier 2):
+`Arena` is an owned bump-allocator handle in `libcraft` (module `std/arena`, Tier 2):
 
 - `Arena.new(cap: usize) -> Arena` — allocates a backing buffer (or grows in chunks).
 - `ar.alloc(val: T) -> mut(a, T)` (receiver `self: ref(a, Arena)`) — copies/moves `val` into the arena and returns a borrow tied to `a`.
@@ -20,7 +20,7 @@ Related: `spec/language.md` (§4.1, §4.7, §11.3, §12.3, §14.3), `spec/borrow
 
 ## 2. Reference counting (`Rc(T)` and `Arc(T)`)
 
-For deterministic shared ownership without GC (`libsafec`, implemented internally with `unsafe`):
+For deterministic shared ownership without GC (`libcraft`, implemented internally with `unsafe`):
 
 - `Rc(T)`: single-threaded reference-counted pointer (**not** `Send`, **not** `Sync`).
 - `Arc(T)`: atomic reference-counted pointer (`Send` and `Sync` when `T: Send + Sync`, using `Atomic(usize)` counts from `std/atomic`).
@@ -96,7 +96,7 @@ A shared borrow never permits a write (`borrow-checker.md` §10.4). Data that is
 
 ## 4. String encoding (`std/utf8`)
 
-`str(a)` remains a raw `u8` byte view with a lifetime (`spec/language.md` §4.4) for zero-copy C FFI compatibility. `std/utf8` in `libsafec` provides `utf8.validate(a: lifetime, b: slice(a, u8)) -> str(a) or Utf8Err` (the checked way to make a non-literal `str`); the unchecked view is `str.from_bytes(a: lifetime, b: slice(a, u8)) -> str(a)` (no UTF-8 check; safe, because §4.4 does not require UTF-8; `spec/lib/utf8.md`), `utf8.is_valid(s: str) -> bool`, `utf8.decode(s: str) -> (char, usize) or Utf8Err`, `utf8.encode(c: char) -> ([4]u8, usize)` (the UTF-8 bytes of `c` and their count), and `utf8.chars(a: lifetime, s: str(a)) -> Utf8Chars(a)`, an iterator that satisfies `Iterator(Utf8Chars(a), char)` (language §8.5) and yields one U+FFFD per maximal ill-formed subsequence (Unicode §3.9, substitution of maximal subparts), so `for c in utf8.chars(s) {... }` iterates code points. The error type is `Utf8Err { at: usize, kind: Utf8ErrKind }`, where `at` is the byte offset of the first byte of the ill-formed sequence.
+`str(a)` remains a raw `u8` byte view with a lifetime (`spec/language.md` §4.4) for zero-copy C FFI compatibility. `std/utf8` in `libcraft` provides `utf8.validate(a: lifetime, b: slice(a, u8)) -> str(a) or Utf8Err` (the checked way to make a non-literal `str`); the unchecked view is `str.from_bytes(a: lifetime, b: slice(a, u8)) -> str(a)` (no UTF-8 check; safe, because §4.4 does not require UTF-8; `spec/lib/utf8.md`), `utf8.is_valid(s: str) -> bool`, `utf8.decode(s: str) -> (char, usize) or Utf8Err`, `utf8.encode(c: char) -> ([4]u8, usize)` (the UTF-8 bytes of `c` and their count), and `utf8.chars(a: lifetime, s: str(a)) -> Utf8Chars(a)`, an iterator that satisfies `Iterator(Utf8Chars(a), char)` (language §8.5) and yields one U+FFFD per maximal ill-formed subsequence (Unicode §3.9, substitution of maximal subparts), so `for c in utf8.chars(s) {... }` iterates code points. The error type is `Utf8Err { at: usize, kind: Utf8ErrKind }`, where `at` is the byte offset of the first byte of the ill-formed sequence.
 
 ---
 

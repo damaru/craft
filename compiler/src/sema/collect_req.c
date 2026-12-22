@@ -47,7 +47,7 @@
    land such an operand answers with M3's default E399 -- the resolution still
    happens at the one place Requirement 35 names.
 
-   An imported requirement (no AST, read from a `.sci`) carries its parameters,
+   An imported requirement (no AST, read from a `.crafti`) carries its parameters,
    prerequisites and member names in `as.req`; its operations have no
    signatures there (M2's `requirement_rec` writes only their names), so an
    imported operation keeps `sig == NULL`. */

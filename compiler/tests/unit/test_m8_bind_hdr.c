@@ -34,7 +34,7 @@ int main(void) {
             { "int32_t", "add_points", "Point a, Point b" }
         };
         HdrSpec spec;
-        const char *path = "/tmp/safec_test_m8_hdr.h";
+        const char *path = "/tmp/craft_test_m8_hdr.h";
         FILE *fp;
         char buf[1024];
         size_t n;

@@ -35,7 +35,7 @@ static void env_open(Env *e) {
 }
 
 static CtVal *mk(Env *e, const char *src, ParseCat cat, bool parse) {
-    FileId f = srcmap_add(e->s->map, "t.sc", src, strlen(src));
+    FileId f = srcmap_add(e->s->map, "t.craft", src, strlen(src));
     unsigned nerr = 0;
     TokVec tv = lex_file(e->s->ast, f, &nerr);
     TokSlice ts = { tv.v, tv.n - (tv.n > 0 ? 1u : 0u) };
@@ -101,7 +101,7 @@ static char *render(Sema *s) {
 }
 
 /* token_kind returns a CV_ENUM over TokenKind; the variant index is the
- * TokenKind declaration order in std/meta.sc (Ident 0, Literal 1,
+ * TokenKind declaration order in std/meta.craft (Ident 0, Literal 1,
  * Keyword 2, Punct 3, Group 4, Expr 5, Stmt 6, Decl 7, Type 8, Pattern 9,
  * Block 10).  The meta unit is not loaded in this harness, so the enum's
  * declaration pointer is NULL; the variant is what is under test. */

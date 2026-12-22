@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
-#include "safec_thread.h"
+#include "craft_thread.h"
 
 static sc_atomic32_t g_sum = SC_ATOMIC32_INIT(0);
 

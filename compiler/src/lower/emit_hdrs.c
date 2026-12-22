@@ -12,8 +12,8 @@
 /* c30: the headers an emitted unit carries, in source order: the
    `cinclude`d headers first (same form and order), then the C99 standard
    headers of the library names the unit uses, then the generated set
-   (`<stdint.h>`, `<stddef.h>`, `safec_base.h`, plus `<stdlib.h>`,
-   `<setjmp.h>` and `safec_trap.h` only when the unit needs them), and the
+   (`<stdint.h>`, `<stddef.h>`, `craft_base.h`, plus `<stdlib.h>`,
+   `<setjmp.h>` and `craft_trap.h` only when the unit needs them), and the
    layout assertions for the target configuration claims. */
 
 typedef struct HdrScan {
@@ -55,7 +55,7 @@ static const char *sym_name(Emit *e, Sym s) {
     return t && *t ? t : NULL;
 }
 
-/* The header name carried by a c99.sc table entry as its trailing
+/* The header name carried by a c99.craft table entry as its trailing
    `// header: ...` comment, or NULL. */
 static bool table_header(Emit *e, Sema *s, const HirDef *d, char *out, size_t cap) {
     const char *txt;
@@ -110,7 +110,7 @@ static bool c99_header_for(Emit *e, const char *name, char *out, size_t cap) {
         return false;
     for (i = 0; i < s->nmods; i++)
         if (s->mods[i] && s->mods[i]->provided && s->mods[i]->rel &&
-            strcmp(s->mods[i]->rel, "c99.sc") == 0) {
+            strcmp(s->mods[i]->rel, "c99.craft") == 0) {
             m = s->mods[i];
             break;
         }
@@ -281,7 +281,7 @@ void emit_config_layout_checks(Emit *e) {
         return;
     cw_include(w, "stddef.h", true);
     cw_include(w, "stdint.h", true);
-    cw_include(w, "safec_base.h", false);
+    cw_include(w, "craft_base.h", false);
     if (cfg->ptr_bits)
         cw_layout_chk(w, LC_WIDTH, "sizeof(void *) * 8", cfg->ptr_bits,
                       "pointer width");
@@ -321,23 +321,23 @@ bool emit_headers(Emit *e) {
         const ImportRec *ir = lv_unit_import(u, i);
         const Module *m = lv_import_mod(ir);
 
-        if (m && m->rel && strcmp(m->rel, "setjmp.sc") == 0)
+        if (m && m->rel && strcmp(m->rel, "setjmp.craft") == 0)
             hs.setjmp = true;
     }
     /* generated set */
     cw_include(w, "stdint.h", true);
     cw_include(w, "stddef.h", true);
-    cw_include(w, "safec_base.h", false);
+    cw_include(w, "craft_base.h", false);
     if (hs.stdlib)
         cw_include(w, "stdlib.h", true);
     if (hs.setjmp)
         cw_include(w, "setjmp.h", true);
     if (hs.trap)
-        cw_include(w, "safec_trap.h", false);
+        cw_include(w, "craft_trap.h", false);
     if (hs.thread)
-        cw_include(w, "safec_thread.h", false);
+        cw_include(w, "craft_thread.h", false);
     if (hs.dyn)
-        cw_include(w, "safec_dyn.h", false);
+        cw_include(w, "craft_dyn.h", false);
     emit_config_layout_checks(e);
     return true;
 }

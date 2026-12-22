@@ -10,7 +10,7 @@ typedef enum { MK_UNIT = 'U', MK_FN = 'F', MK_TYPE = 'T', MK_METHOD = 'M', MK_HE
 
 Mangler *mg_new(Arena *a);
 void mg_reset(Mangler *m);
-void mg_unit_path(Mangler *m, const char *canon);            /* "geom/shapes.sc" -> U4geomU6shapesU2sc; '-' -> _2d */
+void mg_unit_path(Mangler *m, const char *canon);            /* "geom/shapes.craft" -> U4geomU6shapesU2sc; '-' -> _2d */
 void mg_comp(Mangler *m, MangleKind k, const char *ident);
 void mg_gen_begin(Mangler *m);
 void mg_arg_type(Mangler *m, const char *mangled_no_prefix); /* a type argument by its own path without "sc_" */

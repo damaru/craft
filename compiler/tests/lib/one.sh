@@ -14,21 +14,21 @@ AREA=$(basename "$AREA_DIR")
 LIB=$(cd "$(dirname "$0")" && pwd)
 . "$LIB/mode.sh"
 . "$LIB/check.sh"
-REPO=${SAFEC_REPO:-$(cd "$LIB/../.." && pwd)}
+REPO=${CRAFT_REPO:-$(cd "$LIB/../.." && pwd)}
 
 if [ -d "$TESTPATH" ]; then
-    ENTRY=$TESTPATH/main.sc
+    ENTRY=$TESTPATH/main.craft
     NAME=$(basename "$TESTPATH")
-elif [ "$(basename "$TESTPATH")" = main.sc ]; then
+elif [ "$(basename "$TESTPATH")" = main.craft ]; then
     ENTRY=$TESTPATH
     NAME=$(basename "$(dirname "$TESTPATH")")
 else
     ENTRY=$TESTPATH
-    NAME=$(basename "$TESTPATH" .sc)
+    NAME=$(basename "$TESTPATH" .craft)
 fi
 TEST_DIR=$(dirname "$ENTRY")
 
-ROOT_TMP=$(mktemp -d "${TMPDIR:-/tmp}/safec-test.XXXXXX") || exit 2
+ROOT_TMP=$(mktemp -d "${TMPDIR:-/tmp}/craft-test.XXXXXX") || exit 2
 trap 'rm -rf "$ROOT_TMP"' EXIT HUP INT TERM
 
 # --- header -------------------------------------------------------------
@@ -56,7 +56,7 @@ if hdr_has skip; then
 fi
 if requires=$(hdr_all requires) && [ -n "$requires" ]; then
     for u in $requires; do
-        if [ ! -f "$REPO/std/$u.sc" ]; then
+        if [ ! -f "$REPO/std/$u.craft" ]; then
             printf 'SKIP %s: requires %s\n' "$RESULT_NAME" "$u"
             exit 0
         fi

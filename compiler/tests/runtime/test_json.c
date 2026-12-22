@@ -4,9 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "safec_dyn.h"
-#include "safec_gc.h"
-#include "safec_json.h"
+#include "craft_dyn.h"
+#include "craft_gc.h"
+#include "craft_json.h"
 
 /* Minimal calloc GC shim for standalone runtime unit tests. */
 void sc_gc_init(void) {}

@@ -10,7 +10,7 @@
 #include "sema/tcfg.h"
 #include "syntax/ast.h"
 
-/* M2f f33: the C-to-SafeC type mapping of spec/language.md §13.2/§13.3
+/* M2f f33: the C-to-Craft type mapping of spec/language.md §13.2/§13.3
    (cmap_types.c), with the size/alignment/completeness model of cdecl_types.c
    that it reads (§14.3), under both an LP64 and an ILP32 target.
 
@@ -20,11 +20,11 @@
    §13.3 table: `int8_t`...`uint64_t` are `i8`...`u64`; `T *` is `ptr(T)`;
    `const T *` is `ptr const T` (`ptr(const(T))`); `usize`/`isize` lower to
    `size_t`/`ptrdiff_t`.
-   Q74: a C typedef name stays its own SafeC name; an incomplete aggregate, a
+   Q74: a C typedef name stays its own Craft name; an incomplete aggregate, a
    bit-field aggregate and a flexible-array aggregate are opaque and may sit
    only behind `ptr`/`ptr const`; `<stdio.h>`'s FILE is opaque.
    Q202: a GCC/Clang vector type, or an aggregate with a vector member, has no
-   SafeC mapping and is refused (untranslated), never approximated. */
+   Craft mapping and is refused (untranslated), never approximated. */
 
 typedef struct Csb {
     Arena *ar;
@@ -199,7 +199,7 @@ static CMapRes map(Csb *c, Sema *s, const char *name, const CMapEnv *env) {
 /* ---------------------------------------------------------- name tables */
 
 static void test_name_tables(void) {
-    /* §13.2: the C-ABI integer types and their SafeC spellings. */
+    /* §13.2: the C-ABI integer types and their Craft spellings. */
     CHECK_EQ_STR(cmap_prim_name(CTY_VOID), "void");
     CHECK_EQ_STR(cmap_prim_name(CTY_BOOL), "bool");
     CHECK_EQ_STR(cmap_prim_name(CTY_CHAR), "c_char");
@@ -215,14 +215,14 @@ static void test_name_tables(void) {
     CHECK_EQ_STR(cmap_prim_name(CTY_ULONGLONG), "c_ulonglong");
     CHECK_EQ_STR(cmap_prim_name(CTY_FLOAT), "f32");
     CHECK_EQ_STR(cmap_prim_name(CTY_DOUBLE), "f64");
-    /* No SafeC primitive stands for these. */
+    /* No Craft primitive stands for these. */
     CHECK(cmap_prim_name(CTY_LDOUBLE) == NULL);
     CHECK(cmap_prim_name(CTY_INT128) == NULL);
     CHECK(cmap_prim_name(CTY_PTR) == NULL);
     CHECK(cmap_prim_name(CTY_ERROR) == NULL);
 
     /* §13.3 / §4.1 / Q69 / §13.2: the <stdint.h>, <stddef.h> and POSIX
-       typedef names that have a SafeC type of their own. */
+       typedef names that have a Craft type of their own. */
     CHECK_EQ_STR(cmap_stdint_name("int8_t"), "i8");
     CHECK_EQ_STR(cmap_stdint_name("int16_t"), "i16");
     CHECK_EQ_STR(cmap_stdint_name("int32_t"), "i32");
@@ -329,7 +329,7 @@ static void test_stdint_typedefs(Sema *s) {
     csb_free(&c);
 }
 
-/* Q74: a C typedef name T is translated to the SafeC type name T; the
+/* Q74: a C typedef name T is translated to the Craft type name T; the
    declaration comes from the caller.  cdecl.h says a NULL decl_for makes the
    mapping report CMAP_OPAQUE (`myint` does not silently become `c_int`). */
 static void test_typedef_names(Sema *s) {
@@ -510,7 +510,7 @@ static void test_vector_rejection(Sema *s) {
     CMapRes r;
     CDecl *td;
 
-    /* Q202: a vector type has no SafeC mapping; it is untranslatable and
+    /* Q202: a vector type has no Craft mapping; it is untranslatable and
        flagged vec so the caller can report E402, never approximated. */
     r = map(&c, s, "v", NULL);
     CHECK_EQ_INT(r.kind, CMAP_UNTRANSLATABLE);
@@ -570,7 +570,7 @@ static void test_untranslatable(Sema *s) {
     CHECK_EQ_INT(r.kind, CMAP_UNTRANSLATABLE);
     CHECK(r.why != NULL && strstr(r.why, "__int128") != NULL);
 
-    /* A C function pointer maps to the SafeC function-pointer type. */
+    /* A C function pointer maps to the Craft function-pointer type. */
     r = map(&c, s, "fp", NULL);
     CHECK_EQ_INT(r.kind, CMAP_TYPE);
     CHECK(r.ty && r.ty->kind == HT_FN && r.ty->args.n == 0 && !r.ty->variadic);

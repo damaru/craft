@@ -6,15 +6,15 @@
 
 ## 1. Purpose and scope
 
-`Vec(T)` is the one growable, contiguous, owning array of SafeC. It gives bounds-checked indexing through the `Index*` requirements of `language.md` §7.1, iteration through the `IntoIter`/`Iterator` protocol of §8.5, borrowed views as slices, and deterministic element drops (`memory.md` §2a).
+`Vec(T)` is the one growable, contiguous, owning array of Craft. It gives bounds-checked indexing through the `Index*` requirements of `language.md` §7.1, iteration through the `IntoIter`/`Iterator` protocol of §8.5, borrowed views as slices, and deterministic element drops (`memory.md` §2a).
 
 It deliberately does not provide: element-wise higher-order operations (`map`, `retain`, `sort_by`,...), which wait on a closure-passing convention and on `std/slice` (outside this specification); searching and sorting (`std/slice` works on `as_slice()`); a `Clone` requirement (the language has none; `clone_by` takes the copying function for non-`Copy` elements); a small-vector or fixed-capacity variant; a separate GC-backed vector (`memory.md` §2a: one type, storage chosen per instantiation).
 
 ## 2. Import
 
 ```
-use vec = include(std/vec.sc);     // vec.Vec(T), vec.VecIter, ...
-include(std/vec.sc);                // Vec, VecIter, ... unqualified
+use vec = include(std/vec.craft);     // vec.Vec(T), vec.VecIter, ...
+include(std/vec.craft);                // Vec, VecIter, ... unqualified
 ```
 
 After import: `Vec`, `VecIntoIter`, `VecIter`, `VecIterMut` and the satisfactions of §4. `AllocErr` is declared in `std/mem` and is **not** re-exported: a program that names it imports `std/mem`. No prelude name is redeclared.
@@ -84,7 +84,7 @@ Unless stated, an operation does not allocate, is O(1), and cannot fail. Growth 
 ### 5.1 Construction
 
 ```
-pub fn Vec(T: type).new() -> Vec(T);                                           // anchor: used by map.sc
+pub fn Vec(T: type).new() -> Vec(T);                                           // anchor: used by map.craft
 pub fn Vec(T: type).with_capacity(cap: usize) -> Vec(T);                       //
 pub fn Vec(T: type).try_with_capacity(cap: usize) -> Result(Vec(T), AllocErr); //
 pub fn Vec(T: type).from_slice(s: []T) -> Vec(T) where Copy(T);                //
@@ -171,7 +171,7 @@ pub fn Vec(T: type).as_slice(a: lifetime, self: ref(a, Vec(T))) -> slice(a, T); 
 pub fn Vec(T: type).as_slice_mut(a: lifetime, self: mut(a, Vec(T))) -> slice_mut(a, T); // exclusive view of [0, len); AsSliceMut
 ```
 
-The slice is a shared (resp. exclusive) borrow of the vector for `a`: while it is live, growth, `pop`, `clear` and every other `^v` operation is E001/E015 (`borrow-checker.md` §10.4). Both are O(1) and return a slice whose length is the current `len`. Range indexing `v[lo..hi]`, `^v[lo..hi]`, `v[..]` is used on vectors by the anchored examples (`spec/errors.md` §2.3, `examples/json_rpc/json_rpc.sc`); it means `Vec.as_slice(&v)[lo..hi]` and `Vec.as_slice_mut(^v)[lo..hi]` by the `AsSlice`/`AsSliceMut` rule (`language.md` §4.3). `raw_ptr(v.as_slice())` gives the element pointer (`language.md` §13.1).
+The slice is a shared (resp. exclusive) borrow of the vector for `a`: while it is live, growth, `pop`, `clear` and every other `^v` operation is E001/E015 (`borrow-checker.md` §10.4). Both are O(1) and return a slice whose length is the current `len`. Range indexing `v[lo..hi]`, `^v[lo..hi]`, `v[..]` is used on vectors by the anchored examples (`spec/errors.md` §2.3, `examples/json_rpc/json_rpc.craft`); it means `Vec.as_slice(&v)[lo..hi]` and `Vec.as_slice_mut(^v)[lo..hi]` by the `AsSlice`/`AsSliceMut` rule (`language.md` §4.3). `raw_ptr(v.as_slice())` gives the element pointer (`language.md` §13.1).
 
 ### 5.6 Iteration
 
@@ -233,8 +233,8 @@ pub fn Vec(T: type).hash(H: type, x: ref(Vec(T)), h: mut(H)) where Hash(T), Hash
 ## 9. Examples
 
 ```
-include(std/vec.sc);                  // Vec unqualified, as used below
-use text = include(std/str.sc);       // text.String
+include(std/vec.craft);                  // Vec unqualified, as used below
+use text = include(std/str.craft);       // text.String
 
 fn sum(xs: []i64) -> i64 {
     var t: i64 = 0;

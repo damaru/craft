@@ -1,4 +1,4 @@
-/* `.sci` reader (M2c c05).
+/* `.crafti` reader (M2c c05).
  *
  * `sci_read` parses the s-expression document, records the `(sci N)` version
  * and builds the typed views declared in `sci_doc.h`: the unit identity and
@@ -59,7 +59,7 @@ static void hash_copy(char out[65], const char *s) {
     out[n] = 0;
 }
 
-/* A search root name.  `file`, `include` and `std` are the SafeC roots (0, 1,
+/* A search root name.  `file`, `include` and `std` are the Craft roots (0, 1,
  * 2); `cc` (-1) says the file is one only the C compiler resolves, so this
  * compiler has no path to re-read it from.  An unknown name is also -1. */
 static int root_of(const char *s) {
@@ -298,7 +298,7 @@ Sci *iface_load(Sema *s, const char *path) {
     if (!s || !path)
         return NULL;
     if (s->opts.trace_io)
-        fprintf(stderr, "safec: trace-io: read interface %s\n", path);
+        fprintf(stderr, "craft: trace-io: read interface %s\n", path);
     buf = fs_read_all(path, &n);
     if (!buf)
         return NULL;

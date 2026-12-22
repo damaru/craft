@@ -1,8 +1,8 @@
-/* SafeC stdlib allocation wrappers for the modular (SIR) runtime link.
+/* Craft stdlib allocation wrappers for the modular (SIR) runtime link.
  *
- * The monolithic libsafec.a carries safec_rt.c, which defines sc_alloc/
+ * The monolithic libcraft.a carries craft_rt.c, which defines sc_alloc/
  * sc_free and these wrappers together.  A modular link uses libsc_platform.a
- * for hosted support but does not include libsafec.a; the generated stdlib
+ * for hosted support but does not include libcraft.a; the generated stdlib
  * units (vec/str/...) only need these checked allocation helpers plus the
  * raw-slice constructor, so they live here without dragging in the trap
  * implementation already supplied by libsc_trap.a. */

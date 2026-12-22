@@ -18,7 +18,7 @@ static void concrete_against_parameter(void) {
     Subst out;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     vec = fx_adt(&fx, "Vec", u, 1);
     sa = fx_sat_decl(&fx, u, 0);
     sb = fx_sat_decl(&fx, u, 0);
@@ -63,7 +63,7 @@ static void repeat_parameter(void) {
     Unifier *uf;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     sa = fx_sat_decl(&fx, u, 1);
     sb = fx_sat_decl(&fx, u, 0);
     t = fx_param(&fx, sa, 0);
@@ -97,7 +97,7 @@ static void renaming_apart(void) {
     Subst out;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     vec = fx_adt(&fx, "Vec", u, 1);
     sa = fx_sat_decl(&fx, u, 1);
     sb = fx_sat_decl(&fx, u, 1);
@@ -138,7 +138,7 @@ static void occurs_check(void) {
     Unifier *uf;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     vec = fx_adt(&fx, "Vec", u, 1);
     sa = fx_sat_decl(&fx, u, 1);
     sb = fx_sat_decl(&fx, u, 0);
@@ -163,7 +163,7 @@ static void const_terms(void) {
     Subst out;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     sa = fx_sat_decl(&fx, u, 1);
     sb = fx_sat_decl(&fx, u, 0);
     i32 = fx_prim(&fx, P_I32);
@@ -225,7 +225,7 @@ static void lifetimes_ignored(void) {
     Unifier *uf;
 
     fx_new(&fx);
-    u = fx_unit(&fx, "a.sc");
+    u = fx_unit(&fx, "a.craft");
     sa = fx_sat_decl(&fx, u, 0);
     sb = fx_sat_decl(&fx, u, 0);
     ra = region_named(fx.tf.tc, intern(fx.tf.names, "a", 1), 0);

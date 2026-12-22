@@ -10,7 +10,7 @@
 #include "session.h"
 
 /* Replace every complete C identifier in S[0..N) that begins with `sc_` by
-   its SafeC spelling.  Unmangled names and identifiers that are not a valid
+   its Craft spelling.  Unmangled names and identifiers that are not a valid
    mangled name are copied unchanged.  Returns false on a write error. */
 static bool demangle_text(FILE *out, const char *s, size_t n) {
     size_t i = 0;

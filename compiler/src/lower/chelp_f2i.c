@@ -87,7 +87,7 @@ static void emit(Cw *w, const CInt *ci, const char *name, bool from_f32) {
     char lo[64], hi[64];
 
     bounds(ci, lo, sizeof lo, hi, sizeof hi);
-    cw_include(w, "safec_trap.h", true);
+    cw_include(w, "craft_trap.h", true);
     cw_printf(w, CW_HELPERS,
               "static inline %s %s(%s v, const char *file, unsigned line, unsigned col)\n"
               "{\n"

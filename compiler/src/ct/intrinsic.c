@@ -33,8 +33,8 @@ int ct_register_intrinsic(const char *unit, const char *name, CtIntrinsicFn fn) 
 /* The registry key of a unit, derived from where it really lives rather than
  * from the search root it was found through.  A unit under the toolchain std
  * directory is `std/<basename>` (the spelling every registration uses): the
- * std tree's own fixtures reach it as `../../std/meta.sc`, a user outside the
- * tree as `-I <std-dir>` plus `include("meta.sc")`, and both must dispatch to
+ * std tree's own fixtures reach it as `../../std/meta.craft`, a user outside the
+ * tree as `-I <std-dir>` plus `include("meta.craft")`, and both must dispatch to
  * the same intrinsics.  A prelude unit is the "" key the builtins register
  * under.  NULL when the unit is not compiler-provided, in which case nothing
  * is derived and the caller falls back to the historical name-only search. */
@@ -48,8 +48,8 @@ static const char *unit_key(const HirUnit *u, char *buf, size_t cap) {
     slash = strrchr(real, '/');
     base = slash ? slash + 1 : real;
     bl = strlen(base);
-    if (bl > 3 && strcmp(base + bl - 3, ".sc") == 0)
-        bl -= 3;
+    if (bl > 6 && strcmp(base + bl - 6, ".craft") == 0)
+        bl -= 6;
     if (!slash)
         return NULL;
     /* The directory that holds the file decides prelude versus std. */
@@ -84,7 +84,7 @@ const CtIntrinsic *ct_intrinsic_any(const char *name) {
 /* The intrinsic NAME of the unit U, keyed by U's real path (see unit_key).  A
  * unit whose key derives but holds no such intrinsic still falls back to the
  * name-only search, so this is a strict generalisation of the previous
- * behaviour: a `std/meta.sc` reached as `std/meta.sc` answers exactly as
+ * behaviour: a `std/meta.craft` reached as `std/meta.craft` answers exactly as
  * before. */
 const CtIntrinsic *ct_intrinsic_for(const HirUnit *u, const char *name) {
     char key[64];

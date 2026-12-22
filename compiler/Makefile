@@ -9,10 +9,10 @@ LDFLAGS = $(SAN)
 
 # Repository root and sanitizer options, exported to the scripts and test
 # binaries that the targets below run.
-SAFEC_REPO := $(abspath ..)
+CRAFT_REPO := $(abspath ..)
 ASAN_OPTIONS = detect_leaks=1
 UBSAN_OPTIONS = halt_on_error=1
-export SAFEC_REPO ASAN_OPTIONS UBSAN_OPTIONS
+export CRAFT_REPO ASAN_OPTIONS UBSAN_OPTIONS
 
 LIBBASE = $(B)/libbase.a
 LIBCOMP = $(B)/libcomp.a
@@ -26,7 +26,7 @@ SRC_COMP := $(filter-out src/driver/main.c,$(filter-out $(SRC_BASE),$(SRC_ALL)))
 
 BASE_OBJ := $(patsubst src/%.c,$(B)/obj/%.o,$(SRC_BASE))
 COMP_OBJ := $(patsubst src/%.c,$(B)/obj/%.o,$(SRC_COMP))
-SAFEC_OBJ := $(B)/obj/driver/main.o
+CRAFT_OBJ := $(B)/obj/driver/main.o
 
 # ar keys members by basename, and basenames may repeat across directories,
 # so each object is staged under a <dir>__<name>.o member name.
@@ -34,7 +34,7 @@ member = $(B)/ar/$(notdir $(patsubst %/,%,$(dir $(1))))__$(basename $(notdir $(1
 BASE_MEM := $(foreach o,$(BASE_OBJ),$(call member,$(o)))
 COMP_MEM := $(foreach o,$(COMP_OBJ),$(call member,$(o)))
 
-all: $(LIBBASE) $(LIBCOMP) $(B)/safec
+all: $(LIBBASE) $(LIBCOMP) $(B)/craft
 
 $(B)/obj/%.o: src/%.c
 	@mkdir -p $(@D)
@@ -58,9 +58,9 @@ $(LIBCOMP): $(COMP_MEM)
 	@rm -f $@
 	$(AR) rcs $@ $^
 
-$(B)/safec: $(SAFEC_OBJ) $(LIBCOMP) $(LIBBASE)
+$(B)/craft: $(CRAFT_OBJ) $(LIBCOMP) $(LIBBASE)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(SAFEC_OBJ) $(LIBCOMP) $(LIBBASE) $(LDFLAGS) -o $@
+	$(CC) $(CFLAGS) $(CRAFT_OBJ) $(LIBCOMP) $(LIBBASE) $(LDFLAGS) -o $@
 
 # ---- Unit tests ----
 
@@ -88,10 +88,10 @@ test-unit: $(UNIT_BINS)
 	done; \
 	exit $$rc
 
-# test-conf's native, stdlib and emitted-C areas link libsafec.a out of $(B), so the
+# test-conf's native, stdlib and emitted-C areas link libcraft.a out of $(B), so the
 # library is a prerequisite here as it already is for test-cli: a `make -j`
-# would otherwise start the suite before libsafec.a exists.
-test-conf: $(B)/safec libsafec
+# would otherwise start the suite before libcraft.a exists.
+test-conf: $(B)/craft libcraft
 	sh tests/run.sh --selftest
 	sh tests/run.sh
 
@@ -99,12 +99,12 @@ qcheck:
 	sh tests/qcheck.sh
 
 spec-check:
-	sh $(SAFEC_REPO)/spec/check.sh
+	sh $(CRAFT_REPO)/spec/check.sh
 
 qindex:
 	QINDEX=1 sh tests/qcheck.sh
 
-test-cli: $(B)/safec libsafec
+test-cli: $(B)/craft libcraft
 	sh tests/cli/run.sh
 	bash tests/cli/build.sh
 
@@ -124,7 +124,7 @@ clean:
 
 .PHONY: all clean test-unit test-conf test-cli qcheck qindex spec-check test test-rt
 
--include $(BASE_OBJ:.o=.d) $(COMP_OBJ:.o=.d) $(SAFEC_OBJ:.o=.d)
+-include $(BASE_OBJ:.o=.d) $(COMP_OBJ:.o=.d) $(CRAFT_OBJ:.o=.d)
 -include $(UNIT_BIN:%=%.d)
 -include mk/*.mk
 

@@ -14,7 +14,7 @@ if [ ! -x "$BIN" ]; then
     echo "probe command: curl --version | head -1"
     echo "probe output:"
     curl --version 2>/dev/null | head -1 | sed 's/^/  /'
-    echo "reason: SafeC cinclude cannot translate ngtcp2 function-like macros or"
+    echo "reason: Craft cinclude cannot translate ngtcp2 function-like macros or"
     echo "        ngtcp2/nghttp3 callback structs (see PORTING-REPORT.md and repros/)."
     echo "        Libraries are present, but the variant is reported unavailable."
     exit 0

@@ -4,12 +4,12 @@
 set -eu
 . "$(dirname "$0")/lib.sh"
 
-SC=$(sc_safec)
-sc_need_safec
+SC=$(sc_craft)
+sc_need_craft
 D=$(sc_scratch structured-emit)
 sc_trap_rm "$D"
 
-SRC=$D/structured.sc
+SRC=$D/structured.craft
 cat >"$SRC" <<'SC'
 pub fn work(n: usize, a: usize, b: usize) -> usize {
     var s: usize = 0;

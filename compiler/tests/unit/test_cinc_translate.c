@@ -37,7 +37,7 @@
 static char g_incdir[4096];
 
 static void fixture_dir(void) {
-    const char *repo = getenv("SAFEC_REPO");
+    const char *repo = getenv("CRAFT_REPO");
 
     if (repo && *repo)
         snprintf(g_incdir, sizeof g_incdir, "%s/compiler/tests/cinclude/inc", repo);
@@ -172,7 +172,7 @@ static void test_basic(Sema *s, const SemaOpts *so) {
     d = def_named(s, &cr.defs, "cstr_t");
     CHECK(d && d->kind == DK_ALIAS && is_ptr_const_to(s, d->as.alias.target, "c_char"));
 
-    /* A C function pointer maps to the SafeC function-pointer type. */
+    /* A C function pointer maps to the Craft function-pointer type. */
     d = def_named(s, &cr.defs, "binop_fn");
     CHECK(d && d->kind == DK_ALIAS && d->as.alias.target &&
           d->as.alias.target->kind == HT_FN &&
@@ -449,7 +449,7 @@ static void test_funcs(Sema *s, const SemaOpts *so) {
         CHECK(0 && "funcs.h did not translate");
         return;
     }
-    /* `size_t` has a SafeC primitive of its own (usize); no declaration. */
+    /* `size_t` has a Craft primitive of its own (usize); no declaration. */
     CHECK(def_named(s, &cr.defs, "size_t") == NULL);
 
     d = def_named(s, &cr.defs, "printf_like");

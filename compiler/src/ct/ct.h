@@ -21,8 +21,8 @@ int  ct_call_fn(CtCtx *, HirDef *fn, const CtArg *args, uint32_t n, Pos call, st
 const CtIntrinsic *ct_intrinsic(const char *unit, const char *name);
 /* The registry key of a unit is derived from the unit's real path, not from
    the search root it was found through: a unit under the toolchain std
-   directory is `std/<basename>` however it was spelled (`std/meta.sc`,
-   `../../std/meta.sc`, or `-I <std-dir>` plus `meta.sc`), a prelude unit is
+   directory is `std/<basename>` however it was spelled (`std/meta.craft`,
+   `../../std/meta.craft`, or `-I <std-dir>` plus `meta.craft`), a prelude unit is
    the "" key the builtins use.  ct_intrinsic_any matches NAME under any unit
    and is only a filter; ct_intrinsic_for is the dispatch lookup. */
 const CtIntrinsic *ct_intrinsic_any(const char *name);

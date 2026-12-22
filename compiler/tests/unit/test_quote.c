@@ -15,7 +15,7 @@ static const Node *parse_quote(Sema *s, const char *src, FileId *file) {
     TokVec tv;
     unsigned nerr = 0;
 
-    *file = srcmap_add(s->map, "t.sc", src, strlen(src));
+    *file = srcmap_add(s->map, "t.craft", src, strlen(src));
     tv = lex_file(s->ast, *file, &nerr);
     memset(&po, 0, sizeof po);
     po.splices = true;
@@ -110,7 +110,7 @@ int main(void) {
         text = render(s);
         CHECK(strstr(text, "error: E605:") != NULL);
         CHECK(strstr(text, "type") != NULL);
-        CHECK(strstr(text, "t.sc:1:9") != NULL);
+        CHECK(strstr(text, "t.craft:1:9") != NULL);
         /* The failed (tree, category) is cached too: no second diagnostic. */
         CHECK(ct_quote_template(s, &cache, q, PC_TYPE, (Pos){ f, 8 }) == NULL);
         CHECK_EQ_INT(diags_count(s->diags, SEV_ERROR), 1);
@@ -121,7 +121,7 @@ int main(void) {
     /* The shared element boundary reports the splice element index. */
     {
         Sema *s = sema_new(NULL);
-        FileId f = srcmap_add(s->map, "e.sc", "1 + 2", 5);
+        FileId f = srcmap_add(s->map, "e.craft", "1 + 2", 5);
         unsigned nerr = 0;
         TokVec tv = lex_file(s->ast, f, &nerr);
         char *text;

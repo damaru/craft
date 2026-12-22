@@ -73,7 +73,7 @@ static char *unit_name(const char *path) {
 /* A unit's name is a file name in the build directory ("<name>.c",
    "<name>.o"), and the shared header keys each unit's type and prototype
    sections under it too, so two units must never share one.  The basename
-   alone does not: `a/util.sc` and `b/util.sc` both wanted `util`, so the
+   alone does not: `a/util.craft` and `b/util.craft` both wanted `util`, so the
    second unit overwrote the first unit's C and the link then reported an
    unrelated duplicate/undefined symbol (D-M3).  A clash is settled by the
    parent directory's name, and a numeric suffix after that. */
@@ -231,7 +231,7 @@ static int emit_unit_c(Sema *sema, const HirUnit *u, const Options *o,
     path = fs_join(dir, file);
     free(file);
     if (fs_mkdirs(dir) != 0) {
-        fprintf(stderr, "safec: error: cannot create %s\n", dir);
+        fprintf(stderr, "craft: error: cannot create %s\n", dir);
         free(path);
         return 2;
     }
@@ -248,7 +248,7 @@ static int emit_unit_c(Sema *sema, const HirUnit *u, const Options *o,
     ok = true;
     f = fopen(path, "wb");
     if (!f) {
-        fprintf(stderr, "safec: error: cannot write %s\n", path);
+        fprintf(stderr, "craft: error: cannot write %s\n", path);
         free(path);
         return 2;
     }
@@ -264,9 +264,9 @@ static int emit_unit_c(Sema *sema, const HirUnit *u, const Options *o,
         const char *why = cw_emit_err(w);
 
         if (why && why[0])
-            fprintf(stderr, "safec: error: %s\n", why);
+            fprintf(stderr, "craft: error: %s\n", why);
         else
-            fprintf(stderr, "safec: error: E600-slice: cannot lower %s\n",
+            fprintf(stderr, "craft: error: E600-slice: cannot lower %s\n",
                     srcmap_path(sema->map, u->file));
         /* --keep-c means "leave the C behind"; keeping the partial unit on a
            failure is what makes the E600-slice comment in it readable. */
@@ -276,7 +276,7 @@ static int emit_unit_c(Sema *sema, const HirUnit *u, const Options *o,
         return 1;
     }
     if (o->verbose)
-        fprintf(stderr, "safec: C: %s\n", path);
+        fprintf(stderr, "craft: C: %s\n", path);
     *out_path = path;
     if (out_w)
         *out_w = w;
@@ -292,12 +292,12 @@ static int emit_c(Sema *sema, const HirUnit *u, const Options *o, char **out_pat
 }
 
 /* The C compiler: --cc wins, then the environment the build systems set
-   (SAFEC_CC for this driver, CC for the usual convention), then `cc`. */
+   (CRAFT_CC for this driver, CC for the usual convention), then `cc`. */
 static const char *build_cc(const Options *o) {
     const char *cc = o->cc && *o->cc ? o->cc : NULL;
 
     if (!cc || !*cc)
-        cc = getenv("SAFEC_CC");
+        cc = getenv("CRAFT_CC");
     if (!cc || !*cc)
         cc = getenv("CC");
     return cc && *cc ? cc : "cc";
@@ -306,12 +306,12 @@ static const char *build_cc(const Options *o) {
 /* An explicit runtime directory, set by the test and CI drivers so a
    configuration links the archive built beside its own binary. */
 static char *rt_lib_env(void) {
-    const char *dir = getenv("SAFEC_RT_LIB");
+    const char *dir = getenv("CRAFT_RT_LIB");
     char *path;
 
     if (!dir || !*dir)
         return NULL;
-    path = fs_join(dir, "libsafec.a");
+    path = fs_join(dir, "libcraft.a");
     if (fs_is_regular(path))
         return path;
     free(path);
@@ -327,7 +327,7 @@ static char *rt_archive(const Paths *p, const char *rt_lib) {
     char *path;
 
     if (rt_lib && *rt_lib) {
-        path = fs_join(rt_lib, "libsafec.a");
+        path = fs_join(rt_lib, "libcraft.a");
         if (fs_is_regular(path))
             return path;
         free(path);
@@ -338,15 +338,15 @@ static char *rt_archive(const Paths *p, const char *rt_lib) {
         return path;
     if (!p)
         return NULL;
-    path = fs_join(p->root, "build/libsafec.a");
+    path = fs_join(p->root, "build/libcraft.a");
     if (fs_is_regular(path))
         return path;
     free(path);
-    path = paths_rt_archive(p, "safec", NULL);
+    path = paths_rt_archive(p, "craft", NULL);
     if (path)
         return path;
     if (p->rt_lib) {
-        path = fs_join(p->rt_lib, "libsafec.a");
+        path = fs_join(p->rt_lib, "libcraft.a");
         if (fs_is_regular(path))
             return path;
         free(path);
@@ -496,7 +496,7 @@ static int compile_units(const Options *o, const TargetCfg *tcfg,
         argv[k++] = (char *)cc;
         build_cc_common(o, cci, uf, nuf, argv, &k, &nf);
         /* Q65/Q67: the C compiler must find a cinclude'd header with the
-           same -I directories the SafeC search used (ISS-664). */
+           same -I directories the Craft search used (ISS-664). */
         for (i = 0; i < (size_t)o->nincdirs; i++) {
             argv[k++] = (char *)"-I";
             argv[k++] = (char *)o->incdirs[i];
@@ -527,7 +527,7 @@ static int compile_units(const Options *o, const TargetCfg *tcfg,
             free(r.out);
             free(r.err);
             if (rc == -1)
-                fprintf(stderr, "safec: error: E600-slice: no C compiler found (set --cc)\n");
+                fprintf(stderr, "craft: error: E600-slice: no C compiler found (set --cc)\n");
             remove(out);
             return 2;
         }
@@ -538,7 +538,7 @@ static int compile_units(const Options *o, const TargetCfg *tcfg,
 
     {
         /* --ld-flag was parsed and then ignored, so a program calling a
-           foreign function the host provides (spec/examples/print.sc's
+           foreign function the host provides (spec/examples/print.craft's
            print_i32) could not be linked at all. */
         size_t cap = base + n + 10 + o->nld_flags;
         char **argv = xcalloc(cap, sizeof *argv);
@@ -577,7 +577,7 @@ static int compile_units(const Options *o, const TargetCfg *tcfg,
                 diags_print(d, o->json ? stdout : stderr, o->json);
             }
             if (rc == -1)
-                fprintf(stderr, "safec: error: E600-slice: no C compiler found (set --cc)\n");
+                fprintf(stderr, "craft: error: E600-slice: no C compiler found (set --cc)\n");
             free(r.out);
             free(r.err);
             remove(out);
@@ -609,13 +609,13 @@ static int write_header(const Options *o, BUnit *jobs, uint32_t n,
 
     f = fopen(path, "wb");
     if (!f) {
-        fprintf(stderr, "safec: error: cannot write %s\n", path);
+        fprintf(stderr, "craft: error: cannot write %s\n", path);
         free(path);
         return 2;
     }
-    fputs("/* Generated by safec. One header for every unit in this build. */\n"
-          "#ifndef SAFEC_MULTI_UNIT_H\n"
-          "#define SAFEC_MULTI_UNIT_H\n"
+    fputs("/* Generated by craft. One header for every unit in this build. */\n"
+          "#ifndef CRAFT_MULTI_UNIT_H\n"
+          "#define CRAFT_MULTI_UNIT_H\n"
           "#include <stdint.h>\n"
           "#include <stddef.h>\n", f);
     for (uint32_t i = 0; i < no; i++)
@@ -628,12 +628,12 @@ static int write_header(const Options *o, BUnit *jobs, uint32_t n,
         cw_write_protos(jobs[order[i]].w, f);
     fputs("#endif\n", f);
     if (fclose(f) != 0) {
-        fprintf(stderr, "safec: error: cannot write %s\n", path);
+        fprintf(stderr, "craft: error: cannot write %s\n", path);
         free(path);
         return 2;
     }
     if (o->verbose)
-        fprintf(stderr, "safec: H: %s\n", path);
+        fprintf(stderr, "craft: H: %s\n", path);
     free(path);
     return 0;
 }
@@ -671,7 +671,7 @@ static int build_multi(Sema *sema, HirUnit *main, const Options *o,
             /* The unit table is a fixed 64: say so instead of dropping the
                remaining units, which used to fail much later as an undefined
                symbol in the link (D-M3). */
-            fprintf(stderr, "safec: error: build: more than 64 units, which is "
+            fprintf(stderr, "craft: error: build: more than 64 units, which is "
                             "the most a build supports\n");
             rc = 2;
             goto done;
@@ -713,8 +713,8 @@ static int build_multi(Sema *sema, HirUnit *main, const Options *o,
     }
     archive = rt_archive(paths, o->rt_lib);
     if (!archive) {
-        fprintf(stderr, "safec: error: E600-slice: cannot find libsafec.a "
-                        "(run make -C compiler libsafec)\n");
+        fprintf(stderr, "craft: error: E600-slice: cannot find libcraft.a "
+                        "(run make -C compiler libcraft)\n");
         rc = 2;
         goto done;
     }
@@ -780,7 +780,7 @@ static int emit_build_report(Session *s, Sema *sema, HirUnit *main_u,
     if (!o || (!o->report && !o->report_file))
         return 0;
     if (o->json && o->report && !o->report_file) {
-        fputs("safec: error: --report writes plain text to stdout and cannot "
+        fputs("craft: error: --report writes plain text to stdout and cannot "
               "be used with --json\n", stderr);
         return 2;
     }
@@ -861,7 +861,7 @@ int cmd_build_legacy(Session *s) {
     int rc;
 
     if (!o || !o->nfiles) {
-        fputs("safec: error: build: no input file\n", stderr);
+        fputs("craft: error: build: no input file\n", stderr);
         return 2;
     }
     if (cmd_target_cfg(o, &tcfg) != 0)
@@ -875,7 +875,7 @@ int cmd_build_legacy(Session *s) {
         return 2;
     }
     if (!paths_find(o->argv0, &paths)) {
-        fputs("safec: error: build: cannot locate the toolchain root\n", stderr);
+        fputs("craft: error: build: cannot locate the toolchain root\n", stderr);
         target_free(&tcfg);
         return 2;
     }
@@ -919,7 +919,7 @@ int cmd_build_legacy(Session *s) {
     diags_print(sema->diags, o->json ? stdout : stderr, o->json);
     if (rc != 0) {
         if (rc == 2)
-            fprintf(stderr, "safec: error: cannot read %s\n", o->files[0]);
+            fprintf(stderr, "craft: error: cannot read %s\n", o->files[0]);
         sema_free(sema);
         paths_free(&paths);
         target_free(&tcfg);
@@ -973,8 +973,8 @@ int cmd_build_legacy(Session *s) {
 
     archive = rt_archive(&paths, o->rt_lib);
     if (!archive) {
-        fprintf(stderr, "safec: error: E600-slice: cannot find libsafec.a "
-                        "(run make -C compiler libsafec)\n");
+        fprintf(stderr, "craft: error: E600-slice: cannot find libcraft.a "
+                        "(run make -C compiler libcraft)\n");
         free(cpath);
         paths_free(&paths);
         target_free(&tcfg);
@@ -1062,7 +1062,7 @@ int cmd_build_legacy(Session *s) {
                 diags_print(s->diags, o->json ? stdout : stderr, o->json);
             }
             if (rc == -1)
-                fprintf(stderr, "safec: error: E600-slice: no C compiler found (set --cc)\n");
+                fprintf(stderr, "craft: error: E600-slice: no C compiler found (set --cc)\n");
             remove(out);
             rc = 2;
         } else if (o->run) {

@@ -1,10 +1,10 @@
 #!/bin/sh
-# gen_laws.sh - generate prelude/laws.sc from tools/laws.tab.
+# gen_laws.sh - generate prelude/laws.craft from tools/laws.tab.
 #
-#   sh tools/gen_laws.sh > prelude/laws.sc
-#   sh tools/gen_laws.sh | diff - prelude/laws.sc
+#   sh tools/gen_laws.sh > prelude/laws.craft
+#   sh tools/gen_laws.sh | diff - prelude/laws.craft
 #
-# prelude/laws.sc is generated and committed: the trusted list of prelude
+# prelude/laws.craft is generated and committed: the trusted list of prelude
 # assumptions of rules.md B.9 is tools/laws.tab, and M7 changes a mode or adds a
 # proof by editing that table and regenerating, never by editing the .sc file.
 # tools/check_prelude.sh (M4p P09) regenerates and diffs it, and
@@ -34,14 +34,14 @@ if [ ! -f "$tab" ]; then
 fi
 
 cat <<'EOF'
-// SafeC prelude, unit 8 of 9: the trusted list of prelude assumptions
+// Craft prelude, unit 8 of 9: the trusted list of prelude assumptions
 // (rules.md B.9, decision R3-3).
 //
 // GENERATED FILE - do not edit.  It is written by tools/gen_laws.sh from
 // tools/laws.tab, which is the single list: change the table and regenerate.
 //
-//     sh tools/gen_laws.sh > prelude/laws.sc
-//     sh tools/gen_laws.sh | diff - prelude/laws.sc
+//     sh tools/gen_laws.sh > prelude/laws.craft
+//     sh tools/gen_laws.sh | diff - prelude/laws.craft
 //
 // Everything in the prelude that states a law is here and nowhere else: the
 // total requirements Eq and Ord with the laws of generics.md §4, the law lines

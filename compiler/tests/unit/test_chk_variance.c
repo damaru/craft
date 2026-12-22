@@ -62,7 +62,7 @@ static void covariant_rows(void) {
     const Region *app_rgs[1];
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
     d = fx_adt(&f, "Cov", u, 1);
     td = td_of(&f, d);
@@ -108,7 +108,7 @@ static void mut_and_ptr_rows(void) {
     SirVariance life[2], type[1];
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
     dm = fx_adt(&f, "M", u, 1);
     td = td_of(&f, dm);
@@ -147,7 +147,7 @@ static void fn_and_contra_rows(void) {
     SirVariance life[2], type[1];
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
 
     df = fx_adt(&f, "FnV", u, 1);
@@ -204,7 +204,7 @@ static void enum_payload_rows(void) {
     SirVariance life[1], type[1];
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
 
     /* enum Choice(a: lifetime, T) { One(ref(a, T)), Two(T), None } */
@@ -251,7 +251,7 @@ static void bivariant_row(void) {
     SirVariance life[1], type[1];
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     d = fx_adt(&f, "Biv", u, 1);
     td = td_of(&f, d);
     tyfix_field(&f.tf, td, "x", fx_prim(&f, P_I32));
@@ -276,7 +276,7 @@ static void held_as_mut(void) {
     SirVariance life[1], type[1], hlife[1], htype[1], ml[1], mt[1];
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
 
     dh = fx_adt(&f, "Held", u, 1);
@@ -339,7 +339,7 @@ static void dyn_own_row(void) {
     SirVariance life[1], type[1];
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
 
     d = fx_adt(&f, "DynOwn", u, 1);
@@ -399,7 +399,7 @@ static void recursive_rows(void) {
     SirVariance type[1];
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
 
     node = fx_adt(&f, "Node", u, 1);
@@ -470,7 +470,7 @@ static void interior_invariance(void) {
     SirVariance type[1];
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
 
     d = fx_adt(&f, "Mutex", u, 1);
@@ -530,7 +530,7 @@ static void mixed_parameters(void) {
     SirVariance life[2], type[1];
 
     fx_new(&f);
-    u = fx_unit(&f, "user.sc");
+    u = fx_unit(&f, "user.craft");
     tc = f.tf.tc;
     d = fx_adt(&f, "Mix", u, 1);
     td = td_of(&f, d);

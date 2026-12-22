@@ -1,4 +1,4 @@
-# SafeC Control Flow: `defer`, Extended Patterns, and Labelled Loops
+# Craft Control Flow: `defer`, Extended Patterns, and Labelled Loops
 
 
 Related: `spec/language.md` (§8.4, §8.5, §8.8), `spec/borrow-checker.md` (§10.2, §10.3, §10.4), `spec/errors.md` (§2).

@@ -57,7 +57,7 @@ bool sess_load(Session *s, const char *path, FileId *out) {
     char *text = slurp(path, &len, &why);
 
     if (!text) {
-        fprintf(stderr, "safec: error: cannot read %s: %s\n", path, why ? why : "error");
+        fprintf(stderr, "craft: error: cannot read %s: %s\n", path, why ? why : "error");
         return false;
     }
     if (len >= 3 && memcmp(text, "\xEF\xBB\xBF", 3) == 0) {

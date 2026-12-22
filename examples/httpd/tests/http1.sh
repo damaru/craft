@@ -37,10 +37,10 @@ BASE="http://127.0.0.1:$PORT"
 
 # --- basic GET/HEAD ---
 BODY=$(curl -sS --max-time 5 "$BASE/")
-[ "$BODY" = "hello from safec httpd" ] && ok "get-root" || bad "get-root" "body=$BODY"
+[ "$BODY" = "hello from craft httpd" ] && ok "get-root" || bad "get-root" "body=$BODY"
 HDR=$(curl -sS --max-time 5 -I "$BASE/")
 printf '%s' "$HDR" | grep -q '^HTTP/1.1 200 OK' && printf '%s' "$HDR" | grep -qi '^Content-Length: 23' && ok "head-root" || bad "head-root" "$HDR"
-printf '%s' "$HDR" | grep -q 'hello from safec' && bad "head-no-body" "body present" || ok "head-no-body"
+printf '%s' "$HDR" | grep -q 'hello from craft' && bad "head-no-body" "body present" || ok "head-no-body"
 
 # --- path params, JSON API ---
 BODY=$(curl -sS --max-time 5 "$BASE/hello/Ada")

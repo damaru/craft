@@ -19,12 +19,12 @@ It does not: evaluate an argument's syntax implicitly (the syntax of an argument
 ## 2. Import
 
 ```
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 ```
 
 Every item is `pub`. Compile-time functions are called like ordinary functions, `meta.fields_of(Point)` (the old `@` sigil is only the deprecated alias `fn @name`, `language.md` §3.1). After the import the names `Field`, `Variant`, `Param`, `TypeKind`, `ParamKind`, `TokenKind`, `Location` and the functions of §5 are in scope under `meta.`.
 
-**Declaration convention.** The functions of §5 are compiler intrinsics: their behaviour needs the compiler's symbol table, so they have no SafeC body. They are written as `pub comptime fn name(params) -> R;`, an intrinsic declaration (`language.md` §3.1, `grammar.md` §2.3), which is legal because `std/meta` is a compiler-provided unit (`modules-and-tooling.md` §5). The compiler binds each declaration by unit and name, the declared signature is normative and type-checked, and a declaration the compiler does not implement is an error when the unit is built. The unit keeps an interface and a hash like every unit; helpers that are not intrinsics are ordinary SafeC beside the declarations.
+**Declaration convention.** The functions of §5 are compiler intrinsics: their behaviour needs the compiler's symbol table, so they have no Craft body. They are written as `pub comptime fn name(params) -> R;`, an intrinsic declaration (`language.md` §3.1, `grammar.md` §2.3), which is legal because `std/meta` is a compiler-provided unit (`modules-and-tooling.md` §5). The compiler binds each declaration by unit and name, the declared signature is normative and type-checked, and a declaration the compiler does not implement is an error when the unit is built. The unit keeps an interface and a hash like every unit; helpers that are not intrinsics are ordinary Craft beside the declarations.
 
 ## 3. Types
 
@@ -76,7 +76,7 @@ pub comptime fn offset_of(T: type, field: ident) -> usize;
 ```
 
 - `kind_of(T)`: the outermost constructor of the fully resolved `T` (aliases are transparent, `generics.md` §3). Total on every type.
-- `type_name(T)`: the SafeC spelling of `T` as diagnostics print it, without the declaring unit: `i32`, `str` (every string view, whatever its lifetime), `Vec(u8)`, `Pair(i32, ref(_, str))`, `Shape`. Plain `str(static)` value, usable in messages and in generated text. It is deterministic and independent of the import alias used at the call. Two distinct types can have the same name in different units; do not use it as an identity.
+- `type_name(T)`: the Craft spelling of `T` as diagnostics print it, without the declaring unit: `i32`, `str` (every string view, whatever its lifetime), `Vec(u8)`, `Pair(i32, ref(_, str))`, `Shape`. Plain `str(static)` value, usable in messages and in generated text. It is deterministic and independent of the import alias used at the call. Two distinct types can have the same name in different units; do not use it as an identity.
 - `offset_of(T, f)`: the byte offset of field `f` in the struct `T`, a `usize` constant from the layout model of `std/target`, under the C struct rules of the target (`language.md` §14.3: fields are never reordered). `T` must be a concrete struct and `f` one of its fields (else E607); an abstract `T` is E609. Like every compile-time-evaluated `sizeof` and `alignof`, a use of `offset_of` carries a layout check into the C output (§8).
 - **Size and alignment are not functions of this module.** `sizeof(T)` and `alignof(T)` are language forms (`language.md` §7.1): lowered to C `sizeof(T')` and `SC_ALIGNOF(T')` per instantiation in run-time code, and, in compile-time positions (array length, `when`, `eval`, top-level `const`), taken from the layout model of `std/target` for a concrete `T` (an abstract `T` there is E609). They are usable inside `comptime fn` code like any expression. The layout rules (fields never reordered, enums a tag plus union, `[0]T` and a field-less struct size 1, a slice a pointer and a `usize`, a trait object two pointers, a closure its lowered struct, `void` size 0) are in `language.md` §7.1 and §14.3.
 
@@ -336,7 +336,7 @@ The module emits no run-time code and no C definitions: its functions run only i
 Layout assertion and a field walk:
 
 ```
-use meta = include(std/meta.sc);
+use meta = include(std/meta.craft);
 
 struct Header { magic: u32, len: u32, flags: u16, kind: u8 }
 
@@ -360,13 +360,13 @@ A computed string and a generated public name:
 comptime fn banner(name: str, major: u32) -> str(static) {
     return meta.concat("v", meta.to_text(major), " ", name, " 0x", meta.to_hex(255), "\n");
 }
-const B: str = banner("safec", 2);            // "v2 safec 0xff\n", static bytes, no NUL
+const B: str = banner("craft", 2);            // "v2 craft 0xff\n", static bytes, no NUL
 const RAW = meta.bytes("ab");                 // [97, 98]: a [2]u8
 ```
 
 Target-dependent `when` with a reflected size (`std/target`):
 
 ```
-use target = include(std/target.sc);
+use target = include(std/target.craft);
 when (target.PTR_BITS == 64) { meta.static_assert(sizeof(usize) == 8, "usize must be 64 bits"); }
 ```

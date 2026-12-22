@@ -1,6 +1,6 @@
 [book]
-title = "The SafeC Programming Language"
-authors = ["SafeC Contributors"]
+title = "The Craft Programming Language"
+authors = ["Craft Contributors"]
 language = "en"
 src = "."
 

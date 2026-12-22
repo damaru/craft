@@ -12,16 +12,16 @@
 #include "driver/unit_pipe.h"
 #include "sema/fsutil.h"
 
-/* M10d `safec test` CLI driver (spec/lib/test.md §6.4-§6.5).
+/* M10d `craft test` CLI driver (spec/lib/test.md §6.4-§6.5).
  * Compiles the unit in --test-mode, generates a TAP 13 harness using
- * runtime/include/safec_testrun.h (libsc_testrun.a), links it against the
+ * runtime/include/craft_testrun.h (libsc_testrun.a), links it against the
  * core runtime archives, and runs the test binary. */
 
 static const char *test_cc(const Options *o) {
     const char *cc = (o && o->cc && *o->cc) ? o->cc : NULL;
 
     if (!cc)
-        cc = getenv("SAFEC_CC");
+        cc = getenv("CRAFT_CC");
     if (!cc || !*cc)
         cc = getenv("CC");
     return (cc && *cc) ? cc : "cc";
@@ -88,22 +88,22 @@ int cmd_test(Session *s) {
     int rc;
 
     if (!o || !o->nfiles) {
-        fputs("safec: error: test: no input file\n", stderr);
+        fputs("craft: error: test: no input file\n", stderr);
         return 2;
     }
     if (!paths_find(o->argv0, &paths)) {
-        fputs("safec: error: test: cannot locate the toolchain root\n", stderr);
+        fputs("craft: error: test: cannot locate the toolchain root\n", stderr);
         return 2;
     }
 
     if (o->out_dir && *o->out_dir) {
         out_dir = o->out_dir;
     } else {
-        snprintf(dirbuf, sizeof dirbuf, "/tmp/safec_test_%u", (unsigned)getpid());
+        snprintf(dirbuf, sizeof dirbuf, "/tmp/craft_test_%u", (unsigned)getpid());
         out_dir = dirbuf;
     }
     if (fs_mkdirs(out_dir) != 0) {
-        fprintf(stderr, "safec: error: test: cannot create %s\n", out_dir);
+        fprintf(stderr, "craft: error: test: cannot create %s\n", out_dir);
         paths_free(&paths);
         return 2;
     }
@@ -137,14 +137,14 @@ int cmd_test(Session *s) {
     bin_path = fs_join(out_dir, "sc_test_runner");
     hf = fopen(harness_c, "wb");
     if (!hf) {
-        fprintf(stderr, "safec: error: test: cannot write %s\n", harness_c);
+        fprintf(stderr, "craft: error: test: cannot write %s\n", harness_c);
         free(tnames);
         free(harness_c);
         free(bin_path);
         paths_free(&paths);
         return 2;
     }
-    fputs("#include \"safec_testrun.h\"\n", hf);
+    fputs("#include \"craft_testrun.h\"\n", hf);
     fputs("void sc_program_init(int argc, char **argv) { (void)argc; (void)argv; }\n", hf);
     for (i = 0; i < ntests; i++)
         fprintf(hf, "extern void %s(void);\n", tnames[i]);

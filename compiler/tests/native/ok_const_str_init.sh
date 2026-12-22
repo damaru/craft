@@ -8,7 +8,7 @@
 # constant".  A non-printable literal took the sc_slit path and produced
 # `sc_str_lit(sc_slit_..., n)`, also a call.
 #
-# sc_str is `{ const char *ptr; size_t len; }` in runtime/safec_str.h (its
+# sc_str is `{ const char *ptr; size_t len; }` in runtime/craft_str.h (its
 # field names and layout are what layout_type emits for TY_STR), and the
 # literal's bytes are a static array with a trailing NUL, so the constant is
 # spelled `{ .ptr = "...", .len = n }` through emit_const_scalar, the same
@@ -25,10 +25,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_const_str_init)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_const_str_init: %s\n' "$1"; }
@@ -37,7 +37,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/sc.sc" <<'SC'
+cat >"$TMP/sc.craft" <<'SC'
 const S: str = "hi";
 const T: str(static) = "tab\tx";
 const B: str = "a\x00b\x01";
@@ -61,13 +61,13 @@ fn main() -> i32 {
 SC
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --keep-c --build-dir "$TMP/build" \
-    "$TMP/sc.sc" -o "$TMP/sc" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --keep-c --build-dir "$TMP/build" \
+    "$TMP/sc.craft" -o "$TMP/sc" >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
-pass "safec build exits 0"
+pass "craft build exits 0"
 
 C=$TMP/build/sc.c
 if [ -f "$C" ]; then
@@ -115,7 +115,7 @@ fi
 # ones sc_str actually has: `ptr` first, `len` at the pointer's size (the
 # layout layout_type emits for TY_STR, layout_pair(LP_PTR, LP_USIZE)).
 cat >"$TMP/layout.c" <<'C'
-#include "safec_str.h"
+#include "craft_str.h"
 #include <stddef.h>
 _Static_assert(offsetof(sc_str, ptr) == 0, "sc_str.ptr is the first field");
 _Static_assert(offsetof(sc_str, len) == sizeof(const char *),

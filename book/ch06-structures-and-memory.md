@@ -1,6 +1,6 @@
 # Chapter 6. Structs, Enums, Unions, and Memory
 
-SafeC preserves C's flat, predictable data layouts — no hidden vtables, no object headers, no implicit boxing — while adding tagged unions, lifetime-tracked strings, borrow-checked arenas, explicit reference counting, and optional garbage collection (`spec/memory.md`).
+Craft preserves C's flat, predictable data layouts — no hidden vtables, no object headers, no implicit boxing — while adding tagged unions, lifetime-tracked strings, borrow-checked arenas, explicit reference counting, and optional garbage collection (`spec/memory.md`).
 
 ## 6.1 Structs, Tagged Unions, and Type Aliases
 
@@ -10,9 +10,9 @@ Struct fields are private by default; prefix individual fields with `pub` to exp
 
 ### Tagged Unions (`enum`)
 
-A SafeC `enum` can be either a plain C-like discriminant enum or a **tagged union** whose variants carry tuple payloads (`book/examples/ch-06/tagged_union.sc`):
+A Craft `enum` can be either a plain C-like discriminant enum or a **tagged union** whose variants carry tuple payloads (`book/examples/ch-06/tagged_union.craft`):
 
-```safec
+```craft
 enum Token {
     Eof,
     Num(i64),
@@ -41,7 +41,7 @@ Key enum rules:
 
 ## 6.2 `str(a)`, `String`, `CStr`, and UTF-8
 
-SafeC separates borrowed text, owned buffers, C strings, and UTF-8 validation into four explicit types:
+Craft separates borrowed text, owned buffers, C strings, and UTF-8 validation into four explicit types:
 
 | Type | Module | Ownership & Layout | Notes |
 |---|---|---|---|
@@ -50,19 +50,19 @@ SafeC separates borrowed text, owned buffers, C strings, and UTF-8 validation in
 | `CStr(a)` / `CString` | `std/str` | NUL-terminated borrowed / owned C string | `c.as_ptr()` returns `ptr const c_char` for FFI |
 | `utf8` helpers | `std/utf8` | Validation & `char` decoding over `str` | `utf8.validate`, `utf8.is_valid`, `utf8.chars(s)` |
 
-- **Compile-time C strings:** `use text = include(std/str.sc);` provides `text.cstr("hello")`, which produces a `CStr(static)` at compile time with zero allocation and rejects interior NUL bytes at compile time (**E601**).
+- **Compile-time C strings:** `use text = include(std/str.craft);` provides `text.cstr("hello")`, which produces a `CStr(static)` at compile time with zero allocation and rejects interior NUL bytes at compile time (**E601**).
 - **Raw bytes to `str`:** `str.from_bytes(b)` (prelude) views a `[]u8` as a `str` without checking UTF-8, because `str` itself carries no UTF-8 invariant. Call `utf8.validate(b)` when you need verified UTF-8.
 
 ## 6.3 Choosing a Memory Strategy: Arenas, `Rc`/`Arc`, and `gc(T)`
 
-Instead of forcing one memory model across an entire program, SafeC lets each subsystem choose explicitly:
+Instead of forcing one memory model across an entire program, Craft lets each subsystem choose explicitly:
 
 ### Arenas (`std/arena`)
 
-An `Arena` bump-allocates objects in bulk and frees them all at once on `reset()` or drop (`book/examples/ch-06/arena.sc`):
+An `Arena` bump-allocates objects in bulk and frees them all at once on `reset()` or drop (`book/examples/ch-06/arena.craft`):
 
-```safec
-use region = include(std/arena.sc);
+```craft
+use region = include(std/arena.craft);
 
 struct Node {
     val: i32,
@@ -94,7 +94,7 @@ How the borrow checker makes arenas memory-safe with zero runtime checks:
 
 ### Garbage Collection (`gc(T)`)
 
-For graph-heavy code, ASTs, or dynamic scripting (`Dyn`, Chapter 12), SafeC supports opt-in Boehm `libgc` garbage collection via `--gc-binding` (using `gc` without a GC binding selected is **E214**):
+For graph-heavy code, ASTs, or dynamic scripting (`Dyn`, Chapter 12), Craft supports opt-in Boehm `libgc` garbage collection via `--gc-binding` (using `gc` without a GC binding selected is **E214**):
 
 - Allocate with `gc.new(expr)`, `gc.zeroed(T)`, `gc.try_new(expr)` (returns `Result(gc(T), T)`), or `gc.from_box(p)`.
 - `gc(T)` is `Copy` and read-only in safe code (`&g` yields `ref(_, T)`; forming `^g` is **E001**). For interior mutability inside GC objects, use `Cell(T)` or `RefCell(T)` from `std/cell` (e.g., `gc(RefCell(Node))`).
@@ -111,9 +111,9 @@ For graph-heavy code, ASTs, or dynamic scripting (`Dyn`, Chapter 12), SafeC supp
 
 ## 6.4 Untagged Unions and Layout Pragmas
 
-For wire protocols, bit-level reinterpretation, and C interop, SafeC supports C-style untagged `union` and layout pragmas `pragma(packed)` and `pragma(align(N))` (`book/examples/ch-06/layout_union.sc`):
+For wire protocols, bit-level reinterpretation, and C interop, Craft supports C-style untagged `union` and layout pragmas `pragma(packed)` and `pragma(align(N))` (`book/examples/ch-06/layout_union.craft`):
 
-```safec
+```craft
 pragma(packed)
 struct WireHdr {
     kind: u8,
@@ -140,15 +140,15 @@ fn main() -> i32 {
 
 Safety rules for low-level layouts:
 
-- **Untagged `union`:** writing a union field is safe (provided the field is `Copy` — owners are forbidden inside untagged unions), while **reading** any field requires `unsafe` because SafeC does not track which variant is active.
+- **Untagged `union`:** writing a union field is safe (provided the field is `Copy` — owners are forbidden inside untagged unions), while **reading** any field requires `unsafe` because Craft does not track which variant is active.
 - **`pragma(packed)`:** removes inter-field padding. Reading a `Copy` field by value (`h.len`) is safe (the compiler emits an unaligned load), but taking a safe borrow (`&h.len` or `^h.len`) is a compile error because references must be aligned. Copy the field into a local variable first.
 - **Pragma placement:** an item pragma (`pragma(packed)`, `pragma(align(N))`, `pragma(non_exhaustive)`) must appear immediately before the item it modifies (**E205**/**E206**/**E207**).
 
 ## 6.5 Exercises
 
-1. Extend `Token` in `tagged_union.sc` with a `Str(str(static))` variant and update `token_value`. What error does the compiler report if you forget to add the arm to `match`?
-2. In `arena.sc`, move `arena.reset();` above `const total = n1.val + n2.val;`. Explain why the borrow checker rejects it with **E001**.
-3. Write a function `from_bits(u: u32) -> f32` using `FloatBits` in `layout_union.sc`, and test round-tripping `1.0` and `-2.5`.
+1. Extend `Token` in `tagged_union.craft` with a `Str(str(static))` variant and update `token_value`. What error does the compiler report if you forget to add the arm to `match`?
+2. In `arena.craft`, move `arena.reset();` above `const total = n1.val + n2.val;`. Explain why the borrow checker rejects it with **E001**.
+3. Write a function `from_bits(u: u32) -> f32` using `FloatBits` in `layout_union.craft`, and test round-tripping `1.0` and `-2.5`.
 4. Check `sizeof(WireHdr)` with and without `pragma(packed)` using `meta.static_assert` (preview of Chapter 9).
 
 ---

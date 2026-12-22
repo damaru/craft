@@ -55,7 +55,7 @@ compiler/src/codegen/
     ll_abi.c              # C ABI lowering (direct/sret/byval/coerced regs) using abi.h
     ll_fn.c               # SirBody -> LLVM IR function (alloca locals, CFG blocks, terminators)
     ll_expr.c             # Rvalues, places, projections, checked ops, casts, aggregates
-    ll_intrin.c           # SafeC intrinsics & runtime calls (sc_trap*, sc_alloc*, atomics, SIMD)
+    ll_intrin.c           # Craft intrinsics & runtime calls (sc_trap*, sc_alloc*, atomics, SIMD)
     ll_const.c            # Global constants, hex floats, byte strings, vtables, drop glue
     ll_dbg.c              # DWARF !DILocation / !DISubprogram metadata from SirOrigin
     ll_clang.c            # Invoking `clang -c` (flags, target triple, FP contract, sanitizers)
@@ -181,7 +181,7 @@ typedef struct CodegenBackend {
 - **Explicit `ObjWriter` with sections, atoms, symbols, relocations, and debug lines**:
   - `c` and `llvm` backends write text sections into `ObjWriter` and delegate object generation to `compile_to_obj`.
   - Native `x86_64`/`aarch64` backends write machine bytes + relocation records (`R_X86_64_PC32`, `R_AARCH64_CALL26`, etc.) into `ObjWriter`, which flushes directly to ELF/Mach-O/COFF `.o` files.
-- **Shared `LayoutModel` + `AbiClassify` + `Mangler` + `libsafec.a`**: Every backend produces symbols with the exact same `sc_*` mangled names, identical struct/enum layouts, identical C calling convention, and identical runtime trap calls (`sc_trap*`). Units compiled by different backends can be linked together seamlessly.
+- **Shared `LayoutModel` + `AbiClassify` + `Mangler` + `libcraft.a`**: Every backend produces symbols with the exact same `sc_*` mangled names, identical struct/enum layouts, identical C calling convention, and identical runtime trap calls (`sc_trap*`). Units compiled by different backends can be linked together seamlessly.
 
 ---
 
@@ -190,10 +190,10 @@ typedef struct CodegenBackend {
 ### 5.1 Strategy: Textual LLVM IR (`.ll`) + `clang` Driver First
 - **Emit deterministic LLVM IR (`.ll`)** matching the target's `target datalayout` and `target triple` (derived from `TargetCfg`).
 - **Invoke `clang -c`** (probed via `ccprobe.c` verifying `CC_CLANG`, or explicit `--cc=clang`) to optimize and emit `.o`:
-  - `-O0` (debug) / `-O2` (`--release`), `-fno-fast-math` + `#pragma`/LLVM `strictfp` or `contract` flags matching SafeC's Q72/Q203 FP model (`FILE.ll` + `FILE.strict.ll` when relaxed FP is active).
+  - `-O0` (debug) / `-O2` (`--release`), `-fno-fast-math` + `#pragma`/LLVM `strictfp` or `contract` flags matching Craft's Q72/Q203 FP model (`FILE.ll` + `FILE.strict.ll` when relaxed FP is active).
   - `-fsanitize=address,undefined` forwarded cleanly for sanitizer test runs.
   - DWARF debug info (`!DICompileUnit`, `!DISubprogram`, `!DILocation`) emitted from `SirOrigin` unless `--no-line-directives` is set.
-- **Zero `libLLVM.so` dependency in v1**: `safec` stays a small, fast C11 binary with zero C++ dependencies. If in-process compilation speed or JIT is ever needed later, an optional `USE_LLVM_C=1` emitter can plug into the same `ll_*` lowering layer.
+- **Zero `libLLVM.so` dependency in v1**: `craft` stays a small, fast C11 binary with zero C++ dependencies. If in-process compilation speed or JIT is ever needed later, an optional `USE_LLVM_C=1` emitter can plug into the same `ll_*` lowering layer.
 
 ### 5.2 SIR -> LLVM IR Mapping
 
@@ -257,7 +257,7 @@ Runtime & language boundaries on Wasm32:
   2. Add `--backend=c|clang|llvm|wasm` CLI flag to `options.h` / `options.c` (default `c`), and include `backend=<name>` in `iface_config_hash` (`CfgKV`).
   3. Generalize `UnitOut` (`unit_pipe.h`), `BuildArtifact` (`build.h`), and `build_run.c` from hardcoded `c_path` to `CodegenArtifact` + `backend->compile_to_obj(...)`.
   4. Wrap existing `compiler/src/lower/` as `src/codegen_c/backend_c.c` implementing `CodegenBackend`.
-  5. Add `SAFEC_BACKEND` support to `compiler/tests/run.sh`.
+  5. Add `CRAFT_BACKEND` support to `compiler/tests/run.sh`.
 - **Exit criterion:** Full `sh compiler/ci.sh` green with `--backend=c`; zero diff on `tests/emit/` goldens.
 
 ### Phase 2 — Shared Legalization, Liveness & C ABI Classifier
@@ -288,7 +288,7 @@ Runtime & language boundaries on Wasm32:
 ### Phase 5 — Direct Native WebAssembly Backend (`src/codegen_wasm/`)
 - **Tasks:**
   1. Implement `wasm_abi.c`, `wasm_mir.c`, `wasm_isel.c`, `wasm_emit.c`, and `backend_wasm.c` (`--backend=wasm`).
-  2. Support both standalone `.wasm` emission (single-unit freestanding) and relocatable Wasm `.o` emission (`linking` + `reloc.*` sections) linked via `wasm-ld` with `libsafec` compiled for `wasm32`.
+  2. Support both standalone `.wasm` emission (single-unit freestanding) and relocatable Wasm `.o` emission (`linking` + `reloc.*` sections) linked via `wasm-ld` with `libcraft` compiled for `wasm32`.
   3. Add differential tests comparing `--backend=wasm` vs `--backend=clang --target=wasm32-wasi` vs `--backend=c` (host) on the core conformance suite and `wasm-validate`.
   4. Confirm zero changes are required to `src/driver/`, `src/sir/`, or `src/sema/` when adding the third backend.
 - **Exit criterion:** `--backend=wasm` passes `wasm-validate` and matches `--backend=c` / `--backend=clang` output and traps on Wasm32 test suite with zero external C/LLVM dependency for compilation.

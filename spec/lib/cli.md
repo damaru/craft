@@ -13,7 +13,7 @@ Not in scope: shell completion generation, man-page generation, interactive prom
 ## 3. Import
 
 ```
-use cli = include(std/cli.sc);
+use cli = include(std/cli.craft);
 ```
 
 In scope under `cli`: `Cmd`, `Arg`, `Matches`, `CliErr`, `CliErrKind`, `ArgParseErr`, the requirement `FromArg`, and the constructors `flag`, `option`, `positional`.
@@ -141,9 +141,9 @@ Pure C99 over `str`, `Vec` and `String`; no OS call, no `getopt`, no global stat
 ## 10. Examples
 
 ```
-use cli = include(std/cli.sc);
-use os = include(std/os.sc);
-use io = include(std/io.sc);
+use cli = include(std/cli.craft);
+use os = include(std/os.craft);
+use io = include(std/io.craft);
 
 fn build_cli() -> cli.Cmd {
     var app = cli.Cmd.new("greet", "Greets people");

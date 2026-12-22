@@ -20,7 +20,7 @@ static HirUnit *bare_unit(Sema *s) {
 }
 
 static const Node *items_of(Sema *s, const char *src) {
-    FileId f = srcmap_add(s->map, "t.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "t.craft", src, strlen(src));
     unsigned nerr = 0;
     TokVec tv = lex_file(s->ast, f, &nerr);
     ParseOpts po;

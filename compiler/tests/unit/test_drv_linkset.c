@@ -258,7 +258,7 @@ static void test_thread_fallback(void) {
        component names a file that does not exist, so the build must fall back
        to the single binding rather than fail.  The unique name keeps this
        true even if a real `posix` thread archive is later built. */
-    set_ok(&c, "thread-binding", "/nonexistent/safec_thread_binding_absent");
+    set_ok(&c, "thread-binding", "/nonexistent/craft_thread_binding_absent");
     set_ok(&c, "os-binding", "none");
     CHECK(link_set_compute((const Summary *const *)&s, 1, "main", &c, &set));
     CHECK(set.thread);

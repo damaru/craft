@@ -7,8 +7,8 @@
 
 #include "rt.h"
 
-#include "safec_os.h"
-#include "safec_platform.h"
+#include "craft_os.h"
+#include "craft_platform.h"
 
 #include <errno.h>
 #include <signal.h>
@@ -144,9 +144,9 @@ static int env_noop_cb(void *ctx, const uint8_t *name, size_t nl,
 
 static void test_env_get(void)
 {
-    static const uint8_t key[] = "SAFEC_RT_STDC_ENV";
-    static const uint8_t empty_key[] = "SAFEC_RT_STDC_EMPTY";
-    static const uint8_t absent_key[] = "SAFEC_RT_STDC_ABSENT";
+    static const uint8_t key[] = "CRAFT_RT_STDC_ENV";
+    static const uint8_t empty_key[] = "CRAFT_RT_STDC_EMPTY";
+    static const uint8_t absent_key[] = "CRAFT_RT_STDC_ABSENT";
     static const uint8_t bad_key[] = { 'A', 0, 'B' };
     const uint8_t *v;
     size_t vn;

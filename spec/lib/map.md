@@ -13,11 +13,11 @@ The module fixes the interface and the observable contracts. Iteration is in **i
 ## 2. Import
 
 ```
-use map = include(std/map.sc);          // map.Map, map.Set, map.HashMap, map.HashSet
-use hash = include(std/hash.sc); // Hash is declared there, not here
+use map = include(std/map.craft);          // map.Map, map.Set, map.HashMap, map.HashSet
+use hash = include(std/hash.craft); // Hash is declared there, not here
 ```
 
-After a plain `include(std/map.sc)`: `Map`, `Set`, `HashMap`, `HashSet`, the iterator types of §3, and the satisfactions of §5. `Hash` is **not** re-exported; a program that satisfies `Hash` for its key type imports `std/hash`.
+After a plain `include(std/map.craft)`: `Map`, `Set`, `HashMap`, `HashSet`, the iterator types of §3, and the satisfactions of §5. `Hash` is **not** re-exported; a program that satisfies `Hash` for its key type imports `std/hash`.
 
 ## 3. Types
 
@@ -40,7 +40,7 @@ The iterator types do not mention `H`: they walk the entry storage and never has
 
 | Property | `Map(K, V)` / `Set(K)` | Source |
 |---|---|---|
-| Owner | always (it owns its tables) | `memory.md` §2a, `examples/map.sc` |
+| Owner | always (it owns its tables) | `memory.md` §2a, `examples/map.craft` |
 | `Copy`, `Zeroable` | never | `language.md` §9.8 |
 | `Drop` | owner with drops: each live key and value is dropped exactly once, each entry's value before its key, in unspecified entry order, then the tables are freed; removed entries are moved to the caller and not dropped again | `memory.md` §2a |
 | `Send` / `Sync` | `unsafe satisfy` (`concurrency.md` §3): `Send` when `K` and `V` are `Send`; `Sync` when both are `Sync` | `concurrency.md` §3 |
@@ -51,7 +51,7 @@ The iterator types do not mention `H`: they walk the entry storage and never has
 
 ## 4. Requirements
 
-`std/map` declares none. It requires of the key type `Hash(K)` and of the hasher `Hasher(H)` from `std/hash`, and `HashMap(K, V, H)` and `HashSet(K, H)` (so `Map(K, V)` and `Set(K)`) carry them as `where Hash(K), Hasher(H)` on the type declaration (`generics.md` §1): `Map(NoHash, V)` is E505 where the type is written, and `Hash(K)` implies `Eq(K)` (the prerequisite rule), so `where Hash(K)` suffices. `Hash` is declared in `std/hash` as `requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); law consistent(a: ref(T), b: ref(T)) ->...; }` (`hash.md` §Requirements, streaming form of); `modules-and-tooling.md` §2 and `examples/map.sc` agree. A `Hash` satisfaction for the integer types, `bool` and `char` is provided by `std/hash`, so a program need not write one (a second one is E506); a table builds `H.keyed(k0, k1)`, calls `Hash.hash(H, &key, ^h)` and then `h.finish()`.
+`std/map` declares none. It requires of the key type `Hash(K)` and of the hasher `Hasher(H)` from `std/hash`, and `HashMap(K, V, H)` and `HashSet(K, H)` (so `Map(K, V)` and `Set(K)`) carry them as `where Hash(K), Hasher(H)` on the type declaration (`generics.md` §1): `Map(NoHash, V)` is E505 where the type is written, and `Hash(K)` implies `Eq(K)` (the prerequisite rule), so `where Hash(K)` suffices. `Hash` is declared in `std/hash` as `requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); law consistent(a: ref(T), b: ref(T)) ->...; }` (`hash.md` §Requirements, streaming form of); `modules-and-tooling.md` §2 and `examples/map.craft` agree. A `Hash` satisfaction for the integer types, `bool` and `char` is provided by `std/hash`, so a program need not write one (a second one is E506); a table builds `H.keyed(k0, k1)`, calls `Hash.hash(H, &key, ^h)` and then `h.finish()`.
 
 What `std/map` demands of `K`:
 
@@ -90,7 +90,7 @@ satisfy(K: type) IntoIter(Set(K), SetIntoIter(K))                               
 
 Each `const` binds the operation named in §6 (`next` for the `Iterator` rows; the `index_*` adapters of §6.2 for the `Index*` rows). Notes:
 
-- The `Index`, `IndexRef` and `IndexMut` rows pass the key by value, so a call `m[k]` copies the key and needs `Copy(K)` (`language.md` §7.1: `has` then `get` both take `key: K`; E505 on a non-`Copy` key, with a note suggesting `m.get(&k)` or `m.get_str(...)`). Only `IndexSet` is available for every key type, because `m[k] = v` moves the key into the table. `examples/map.sc` demands `Copy` for all three for brevity; this file narrows the demand to what each row needs (). Keys that are not `Copy` are looked up with the `ref(K)` methods of §6.2 and §6.3 (`get(&k)`, `contains(&k)`, `find(&k)`) or, for text keys, the `*_str` methods.
+- The `Index`, `IndexRef` and `IndexMut` rows pass the key by value, so a call `m[k]` copies the key and needs `Copy(K)` (`language.md` §7.1: `has` then `get` both take `key: K`; E505 on a non-`Copy` key, with a note suggesting `m.get(&k)` or `m.get_str(...)`). Only `IndexSet` is available for every key type, because `m[k] = v` moves the key into the table. `examples/map.craft` demands `Copy` for all three for brevity; this file narrows the demand to what each row needs (). Keys that are not `Copy` are looked up with the `ref(K)` methods of §6.2 and §6.3 (`get(&k)`, `contains(&k)`, `find(&k)`) or, for text keys, the `*_str` methods.
 - There is no `Index(Map(K, V), str(a), V)` satisfaction (under `rules.md` H.2 it would overlap the value-key row whenever `K` is `str(a)`, E506) and no `ref(K)`-keyed `Index` row (it would overlap too, and `m[3]` could not be written). Borrowed-key lookup is by method only.
 - `for x in &m` yields a pair `(ref(a, K), ref(a, V))`. The grammar's `for` takes one identifier, so a pair is destructured in the body: `for kv in &m { const (k, v) = kv; ... }` (`grammar.md` §2.7; `language.md` §4.3d).
 - **Equality ignores order.** `a == b` (`PartialEq.equals`) is true when both maps have the same length and every key of `a` is present in `b` with an equal value (keys by `Eq(K)`), whatever the insertion order; `Eq` needs `Eq(V)`, and `Set` equality is the same on keys. O(len) lookups. The two maps are of one type, so they use one hasher type (and, possibly, different keys: each is looked up with its own).
@@ -117,7 +117,7 @@ pub fn Map(K: type, V: type).clear(self: mut(Map(K, V)));                       
 pub fn HashMap(K: type, V: type, H: type).shrink_to_fit(self: mut(HashMap(K, V, H))); // (new) may reallocate; compacts tombstones; traps on failure
 ```
 
-`new` follows `examples/map.sc`'s `Map(K, V).new()`. `with_capacity`, `reserve` allocate (trap on allocation failure, `language.md` §11.2); `try_with_capacity` returns the error. The load factor is implementation-defined (the sketch uses three quarters).
+`new` follows `examples/map.craft`'s `Map(K, V).new()`. `with_capacity`, `reserve` allocate (trap on allocation failure, `language.md` §11.2); `try_with_capacity` returns the error. The load factor is implementation-defined (the sketch uses three quarters).
 
 `clone_by(fk, fv)` is the escape hatch for a map with non-`Copy` keys or values, while `clone` stays an inherent method of the types that have one and there is no prelude `Clone` requirement: it returns a new map holding, for every entry, `fk(&key)` and `fv(&value)`, so `m.clone_by(String.clone, String.clone)` works for any `K` and `V`. It is the loop `for (k, v) in m.iter() { out.insert(fk(k), fv(v)); }` into a map made with `with_capacity(m.len())`, in `iter` order; the hash function is the one of the receiver's `K`, so the cost is O(len) calls of `fk`, `fv` and `insert`. It allocates and traps on allocation failure.
 
@@ -243,7 +243,7 @@ All with the type's `where Hash(K)` (implied). `Set` has no `Index*` satisfactio
 ## 9. Safety and lowering
 
 - `unsafe` surface: none public. Internally the table and entry buffers are `Vec`s plus index arithmetic; `std/map` needs `unsafe` only where it moves an entry out of the entry vector during `remove` and rehash. Invariants: every index slot is empty or names a live entry; the number of slots exceeds the entry count; an entry is dropped exactly once (by `Drop`, `clear`, or by being moved to the caller).
-- Layout (reference, non-normative; the sketch of `examples/map.sc`): `struct { Vec(Entry(K, V)) entries; Vec(usize) index; uint64_t k0, k1; }` (entries in insertion order, tombstones marked, compaction as in §7) with open addressing and linear probing, growth by doubling at a load factor of three quarters. A conforming implementation may use any layout meeting §6 and §7.
+- Layout (reference, non-normative; the sketch of `examples/map.craft`): `struct { Vec(Entry(K, V)) entries; Vec(usize) index; uint64_t k0, k1; }` (entries in insertion order, tombstones marked, compaction as in §7) with open addressing and linear probing, growth by doubling at a load factor of three quarters. A conforming implementation may use any layout meeting §6 and §7.
 - Growth and rehash are exclusive operations (`self: mut(...)`), so a borrow of an element across them is E015 (`language.md` §11.6). Rehash moves entries bitwise and drops nothing (`memory.md` §2a).
 - The hash is computed by `H.keyed(k0, k1)`, `Hash(K).hash(H, &key, ^h)` and `finish` only; no C library function is involved (the seed read of `hash.md` Seeding happens once per process, and only where `HAS_ENTROPY`, so `std/map` is not binding-backed in the E214 sense). For GC-carrying `K`/`V` the tables come from traced storage (`std/vec` §8).
 - Freestanding: needs an allocator (tier 2).
@@ -251,9 +251,9 @@ All with the type's `where Hash(K)` (implied). `Set` has no `Index*` satisfactio
 ## 10. Examples
 
 ```
-include(std/map.sc);                                  // Map, Set unqualified, as used below
-use hash = include(std/hash.sc);
-use text = include(std/str.sc);                       // text.String
+include(std/map.craft);                                  // Map, Set unqualified, as used below
+use hash = include(std/hash.craft);
+use text = include(std/str.craft);                       // text.String
 
 struct Id { n: u32 }                                  // Hash(u32) is provided by std/hash; a user key type needs its own
 satisfy Eq(Id) { /* ... */ }

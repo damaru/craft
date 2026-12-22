@@ -19,10 +19,10 @@ Not in scope: the `Error` requirement and `Errno`/`errno` (`std/error`); excepti
 ## Import
 
 ```
-use errobj = include(std/errobj.sc);
+use errobj = include(std/errobj.craft);
 ```
 
-After the import: `errobj.ErrObj`, `errobj.here`. The alias `errobj` does not collide with the compile-time function `error(...)` (`language.md` §3.1, E210), unlike `error` for `std/error` (`error.md`). `include(std/errobj.sc);` brings `ErrObj` and `here` in unqualified.
+After the import: `errobj.ErrObj`, `errobj.here`. The alias `errobj` does not collide with the compile-time function `error(...)` (`language.md` §3.1, E210), unlike `error` for `std/error` (`error.md`). `include(std/errobj.craft);` brings `ErrObj` and `here` in unqualified.
 
 ## Types
 
@@ -102,8 +102,8 @@ pub fn ErrObj.cause(a: lifetime, self: ref(a, ErrObj)) -> Option(ref(a, ErrObj))
 ## Examples
 
 ```
-use errobj = include(std/errobj.sc);
-use text = include(std/str.sc);
+use errobj = include(std/errobj.craft);
+use text = include(std/str.craft);
 
 fn load(path: str) -> i32 or own(errobj.ErrObj) {
     const cpath = text.CString.from_str(path) or else (_) {

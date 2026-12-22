@@ -15,7 +15,7 @@ Existing facilities: none. `language.md` has `when` and `error` only; a source f
 ## 2. Import
 
 ```
-use target = include(std/target.sc);
+use target = include(std/target.craft);
 ```
 
 Qualified use is recommended (`target.OS`, `target.Os.Linux`): the unqualified names `OS` and `ARCH` clash easily (E203). After the import the types of §3 and the constants of §3 are in scope. Because a `when` branch that is not taken is neither parsed nor name-resolved (`language.md` §3.4), a branch may import or name items that exist on another target only:
@@ -46,7 +46,7 @@ pub const HAS_C_SETJMP: bool; // target C-library capabilities, from the target 
 pub const HAS_C_STDIO:  bool;
 pub const HAS_C_STDLIB: bool;
 pub const HAS_C_TIME:   bool;
-pub const HAS_C_MEM:    bool;      // the toolchain provides memcpy, memmove, memset, memcmp (otherwise libsafec's freestanding ones are used)
+pub const HAS_C_MEM:    bool;      // the toolchain provides memcpy, memmove, memset, memcmp (otherwise libcraft's freestanding ones are used)
 
 // OS-binding capabilities.
 // Each is the value of the macro `SC_HAS_<NAME>` of the selected OS binding (`std/os` §9.2); all are false when HOSTED is false.
@@ -73,7 +73,7 @@ The constants are *intrinsic constants* (`pub const NAME: T;`, no initializer; `
 - `Arch`, `Os`, `Endian` are plain enums (`language.md` §4.3b): `Copy`, `Zeroable` (the first variant), `Send`, `Sync`, not owners, not GC-carrying. They have the compiler-provided `PartialEq` and `Eq`, so `==` and `!=` work on them in compile-time code; they have no ordering. `as` converts to the variant number, which is not stable across versions of the standard library and must not be relied on.
 - `Other` stands for a target the library does not name. It never means "unknown": the build knows the target, only the name is missing. Adding a variant is a compatible change only for code that has a `default` arm or compares with `==`; an exhaustive `match` on `Arch` or `Os` is not recommended.
 - `Os.Freestanding` is a target with no operating system interface (bare metal, a kernel): `HOSTED` is `false`. `Os.Linux` with `HOSTED == false` is legal (a Linux kernel module).
-- `PTR_BITS`: the width in bits of a data pointer (`ptr(T)`, `ref`, `own`) on the target, a multiple of 8, as lowered to C (`void *`). `USIZE_BITS` is the width of `usize` and `isize` (`size_t`, `language.md`). They are equal on every target SafeC supports in practice; they are separate because C99 does not guarantee it.
+- `PTR_BITS`: the width in bits of a data pointer (`ptr(T)`, `ref`, `own`) on the target, a multiple of 8, as lowered to C (`void *`). `USIZE_BITS` is the width of `usize` and `isize` (`size_t`, `language.md`). They are equal on every target Craft supports in practice; they are separate because C99 does not guarantee it.
 - `ENDIAN`: the byte order of multi-byte integer objects. Mixed-endian targets are not supported and are refused at the build, as targets with a `FLT_EVAL_METHOD` other than 0 are (`language.md` §4.1).
 - `HAS_GC`: a garbage-collector binding is *selected* for this build (`language.md` §11.4): it reports availability, never use, so a unit that tests it does not by that make the GC linked.
 - `HAS_THREADS`: the selected thread binding runs tasks on more than one thread, that is, it defines `SC_THREAD_PARALLEL` as 1 (`spec/concurrency.md` §1, §7.1); it is `false` for the single-threaded stub binding `single`, and for a build with no usable binding.
@@ -92,7 +92,7 @@ None declared, none satisfied.
 There are no functions. Each constant has these rules.
 
 - **When fixed.** The values are the *target configuration* of the build. They are fixed before the first unit is lexed and are the same in every unit of the program, in every `when`, `comptime fn` and proof. A unit compiled under a different configuration is stale and is rebuilt.
-- **Source of the values.** The build gives one target configuration to the SafeC compiler and to the C compiler (`language.md`), defined in `modules-and-tooling.md` §5:
+- **Source of the values.** The build gives one target configuration to the Craft compiler and to the C compiler (`language.md`), defined in `modules-and-tooling.md` §5:
  - `--target=NAME` selects a **preset**, a target-description file (`key = value` lines over a fixed key set, unknown keys an error) found in the toolchain's target directory; `--target=./board.target` (a value containing `/`) is a user file. The default is the host preset. A preset gives `ARCH`, `OS`, `ENDIAN`, `HOSTED`, `PTR_BITS`, `USIZE_BITS`, `DEBUG`, the layout-model sizes and alignments and the three binding names;
   - the options `--endian=little|big`, `--ptr-bits=N`, `--usize-bits=N`, `--freestanding` (`HOSTED` false), `--release` (`DEBUG` false, a recorded configuration field) and the binding options override fields of the preset;
   - `--os-binding=posix|windows|stdc|none|PATH` selects the OS binding whose `SC_HAS_*` macros give the `HAS_*` capability constants (default: the preset's, `none` for a freestanding one);
@@ -120,7 +120,7 @@ There are no functions. Each constant has these rules.
 
 ## 7. Safety
 
-No `unsafe`, no `unsafe satisfy`. A wrong `ARCH`, `OS`, `ENDIAN` or `HOSTED` in the configuration selects the wrong branch of a `when`; safe code cannot become unsound because of it (safe SafeC does not depend on byte order or pointer width), but `unsafe` code that reinterprets bytes or assumes a width (`union` reads, `ptr` casts, `asm`) can, as in C. For that reason `PTR_BITS` and `USIZE_BITS` are checked by the C99 test of §5, and `ENDIAN` is a trusted input. `HAS_GC` and `HAS_THREADS` cannot cause unsoundness: a use of a missing binding is a compile error (E214) or a link failure (E406); a `single` binding is the documented behaviour of `scope` (children run at start, a wait that nothing can satisfy traps, `spec/concurrency.md` §7).
+No `unsafe`, no `unsafe satisfy`. A wrong `ARCH`, `OS`, `ENDIAN` or `HOSTED` in the configuration selects the wrong branch of a `when`; safe code cannot become unsound because of it (safe Craft does not depend on byte order or pointer width), but `unsafe` code that reinterprets bytes or assumes a width (`union` reads, `ptr` casts, `asm`) can, as in C. For that reason `PTR_BITS` and `USIZE_BITS` are checked by the C99 test of §5, and `ENDIAN` is a trusted input. `HAS_GC` and `HAS_THREADS` cannot cause unsoundness: a use of a missing binding is a compile error (E214) or a link failure (E406); a `single` binding is the documented behaviour of `scope` (children run at start, a wait that nothing can satisfy traps, `spec/concurrency.md` §7).
 
 ## 8. C lowering and platform
 
@@ -133,9 +133,9 @@ Freestanding targets: all constants are available and the module needs no OS; wi
 Select a hosted module and a foreign header by OS:
 
 ```
-use target = include(std/target.sc);
+use target = include(std/target.craft);
 
-when (target.HOSTED) { use io = include(std/io.sc); }
+when (target.HOSTED) { use io = include(std/io.craft); }
 
 when (target.OS == target.Os.Linux) {
     use sys = cinclude(sys/epoll.h);

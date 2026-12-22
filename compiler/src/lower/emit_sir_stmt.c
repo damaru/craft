@@ -443,7 +443,7 @@ static const char *const_expr(Emit *e, const SirConst k, const Type *ty) {
                 if (isfinite((double)f))
                     lit = cfloat_lit(w, (double)f, true);
                 else {
-                    cw_include(w, "safec_base.h", false);
+                    cw_include(w, "craft_base.h", false);
                     lit = (f != f) ? "((float)SC_NAN_F32)"
                                    : (f < 0 ? "((float)-SC_INF_F32)" : "((float)SC_INF_F32)");
                 }
@@ -456,7 +456,7 @@ static const char *const_expr(Emit *e, const SirConst k, const Type *ty) {
                 if (isfinite(d))
                     lit = cfloat_lit(w, d, false);
                 else {
-                    cw_include(w, "safec_base.h", false);
+                    cw_include(w, "craft_base.h", false);
                     lit = (d != d) ? "((double)SC_NAN_F64)"
                                    : (d < 0 ? "((double)-SC_INF_F64)" : "((double)SC_INF_F64)");
                 }
@@ -600,7 +600,7 @@ void emitx_trap_unreachable(Emit *e, Pos pos) {
 
     if (!e || !e->cw)
         return;
-    cw_include(e->cw, "safec_trap.h", false);
+    cw_include(e->cw, "craft_trap.h", false);
     flit = loc_file(e, pos, &line, &col);
     cw_printf(e->cw, CW_FUNCS, "sc_trap_unreachable(%s, %u, %u);\n",
               flit, line, col);
@@ -612,7 +612,7 @@ void emitx_trap_explicit(Emit *e, Pos pos, const SirOperand *msg) {
 
     if (!e || !e->cw)
         return;
-    cw_include(e->cw, "safec_trap.h", false);
+    cw_include(e->cw, "craft_trap.h", false);
     flit = loc_file(e, pos, &line, &col);
     if (msg && lv_operand_kind(msg) == SO_CONST &&
         lv_operand_const(msg) &&

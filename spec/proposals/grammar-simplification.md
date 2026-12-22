@@ -2,7 +2,7 @@
 
 Status: **Draft proposal** (not adopted).
 Amends/relates: `spec/grammar.md`, `spec/language.md` §1.4–§1.5, §4.2, §6–§8, `compiler/src/syntax/tok.h`, `compiler/src/syntax/ast.h`, `compiler/src/syntax/parse_*.c`, `book/`.
-Motivation: SafeC's grammar has accumulated **39 reserved keywords**, **~28 contextual keywords**, **13 disambiguation rules**, and multiple synonymous spellings for the same construct. Trimming redundant grammar branches shrinks the parser, simplifies error recovery, reduces the surface area for `libsafec_syntax`, `std/vm`, and future `safec fmt`/`safec lsp` tooling, and makes the language easier for both humans and LLMs to read and write.
+Motivation: Craft's grammar has accumulated **39 reserved keywords**, **~28 contextual keywords**, **13 disambiguation rules**, and multiple synonymous spellings for the same construct. Trimming redundant grammar branches shrinks the parser, simplifies error recovery, reduces the surface area for `libcraft_syntax`, `std/vm`, and future `craft fmt`/`craft lsp` tooling, and makes the language easier for both humans and LLMs to read and write.
 
 ---
 
@@ -15,7 +15,7 @@ A review of `spec/grammar.md` and `compiler/src/syntax/` shows four sources of u
 3. **Lexical mode splits** (`list[...]` and `map{...}` turning `list`/`map` into reserved keywords only inside `pragma(dynamic)` files).
 4. **Special-case expression/type productions** that behave like ordinary calls or constructors (`own T`/`ptr T`/`gc T` prefix-word guessing, `sizeof`/`alignof`/`typeof`, `start`/`spawn`).
 
-Every redundant branch must be parsed, represented in the AST (`NodeKind`/`NF_*`), checked in `sema`, lowered in `sir`/`codegen`, documented in `book/`, and mirrored in `libsafec_syntax` and `std/vm`.
+Every redundant branch must be parsed, represented in the AST (`NodeKind`/`NF_*`), checked in `sema`, lowered in `sir`/`codegen`, documented in `book/`, and mirrored in `libcraft_syntax` and `std/vm`.
 
 ---
 
@@ -45,7 +45,7 @@ These forms are already marked deprecated or unused in `spec/grammar.md` and `bo
 
 ## 4. Tier 2 — Collapse Redundant Dual Spellings (High Value, Moderate Migration)
 
-Each item below removes a duplicate syntax where SafeC currently maintains two ways to write the exact same thing.
+Each item below removes a duplicate syntax where Craft currently maintains two ways to write the exact same thing.
 
 ### 2.1 Remove C-style `for (init; cond; step)`
 - **Keep:** `for x in iter` (ranges `0..n`, `0..=n`, slices/iterables) and `while cond`.
@@ -77,11 +77,11 @@ Each item below removes a duplicate syntax where SafeC currently maintains two w
   - Evaluate writing `own(T)`, `ptr(T)`, `ptr(const T)`, `gc(T)` as ordinary `path(type_arg_list)` type constructors instead of `prefix_op` words — this removes `TYPFX_WORD` guesswork from `parse_type.c` completely!
 
 ### 2.6 Remove the dynamic-only lexical mode (`list[...]` / `map{...}`)
-- **Current:** `list` and `map` are ordinary identifiers in normal SafeC files, but become reserved keywords in `pragma(dynamic)` files solely to parse `list[...]` and `map{...}` (`NK_DYN_LIST`, `NK_DYN_MAP`, `NK_MAP_ENTRY`, disambiguation rule #12).
+- **Current:** `list` and `map` are ordinary identifiers in normal Craft files, but become reserved keywords in `pragma(dynamic)` files solely to parse `list[...]` and `map{...}` (`NK_DYN_LIST`, `NK_DYN_MAP`, `NK_MAP_ENTRY`, disambiguation rule #12).
 - **Proposed:** Replace with either:
   - macro/constructor syntax (`dyn.list(...)`, `dyn.map(...)`, or `list!(...)` / `map!{...}` using the existing `!` token-tree macro sugar), **or**
   - make `[a, b]` / `{ k: v }` work uniformly without context-sensitive keyword reservation.
-- **Why:** Eliminates the only file-mode-dependent lexical rule in SafeC, simplifying both `lexer.c` and `libsafec_syntax` / `std/vm`.
+- **Why:** Eliminates the only file-mode-dependent lexical rule in Craft, simplifying both `lexer.c` and `libcraft_syntax` / `std/vm`.
 
 ---
 
@@ -124,5 +124,5 @@ These are higher-impact syntax changes; they simplify the grammar significantly 
 2. **Tier 2 one item per PR:**
    - Decide each item (2.1–2.6) explicitly before editing.
    - Provide a small mechanical migration script (`sed`/AST rewriter) for `compiler/tests/`, `compiler/std/`, `examples/`, and `book/`.
-   - Keep `libsafec_syntax` oracle and full CI green at each step.
-3. **Defer Tier 3** until after `libsafec_syntax` and multi-backend codegen are stable, or bundle into a SafeC 1.0 grammar freeze.
+   - Keep `libcraft_syntax` oracle and full CI green at each step.
+3. **Defer Tier 3** until after `libcraft_syntax` and multi-backend codegen are stable, or bundle into a Craft 1.0 grammar freeze.

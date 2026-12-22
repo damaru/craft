@@ -1,4 +1,4 @@
-# SafeC Structured Concurrency
+# Craft Structured Concurrency
 
 
 Related: `spec/language.md` (§1.4, §14.2), `spec/borrow-checker.md` (§10.4, §10.6, §10.11), `spec/dyn.md` (§4).
@@ -7,14 +7,14 @@ Related: `spec/language.md` (§1.4, §14.2), `spec/borrow-checker.md` (§10.4, �
 
 ## 1. Model and goals
 
-SafeC uses **lexical structured concurrency** without `async`/`await` function colouring or detached tasks:
+Craft uses **lexical structured concurrency** without `async`/`await` function colouring or detached tasks:
 
 - Every concurrent task has a lexical owner: its innermost enclosing `scope { ... }` block.
 - No task may outlive its enclosing `scope`. Leaving `scope` (normally, by `return`/`break`/`continue`, by timeout, or by child failure) cancels unfinished children, waits for all children to exit, and runs deterministic owner drops (`own(T)` and `Drop` types).
 - No detached task primitive exists in safe code.
 - **Dual execution backend:**
- - In **static C99** output, `scope` runs its children on scoped OS threads, giving true CPU parallelism with compile-time data-race freedom. The generated code stays C99: `scope`, `start`, `spawn`, `t.join()`, `t.cancel()`, `checkpoint`, timeouts, and the primitives of §5 lower to calls into the **libsafec thread binding**, and the generated C never includes `<threads.h>`, `<stdatomic.h>`, or `<pthread.h>` (language.md §0.3).
- - **Thread binding.** The binding is a platform-specific part of libsafec, compiled separately and linked explicitly, like the GC binding (language.md §11.4). It is implemented with C11 `<threads.h>` and `<stdatomic.h>`, with POSIX threads, or with another platform API; that choice is internal to the binding. Its interface header is C99: it declares opaque storage types (for a task, a mutex, a reader-writer lock, a channel, and an atomic cell of each width) whose size and alignment the binding fixes for its platform, and it declares every operation as an ordinary C99 function; the names, storage types and initializers are fixed in `spec/bindings.md` §2 (§7 is a pointer stub). A program that uses `scope` or any type of §5 is in the platform-binding portability tier of language.md §0.3; a program that does not links nothing for concurrency.
+ - In **static C99** output, `scope` runs its children on scoped OS threads, giving true CPU parallelism with compile-time data-race freedom. The generated code stays C99: `scope`, `start`, `spawn`, `t.join()`, `t.cancel()`, `checkpoint`, timeouts, and the primitives of §5 lower to calls into the **libcraft thread binding**, and the generated C never includes `<threads.h>`, `<stdatomic.h>`, or `<pthread.h>` (language.md §0.3).
+ - **Thread binding.** The binding is a platform-specific part of libcraft, compiled separately and linked explicitly, like the GC binding (language.md §11.4). It is implemented with C11 `<threads.h>` and `<stdatomic.h>`, with POSIX threads, or with another platform API; that choice is internal to the binding. Its interface header is C99: it declares opaque storage types (for a task, a mutex, a reader-writer lock, a channel, and an atomic cell of each width) whose size and alignment the binding fixes for its platform, and it declares every operation as an ordinary C99 function; the names, storage types and initializers are fixed in `spec/bindings.md` §2 (§7 is a pointer stub). A program that uses `scope` or any type of §5 is in the platform-binding portability tier of language.md §0.3; a program that does not links nothing for concurrency.
  - An implementation may offer an option to emit C11 atomics or thread calls inline instead of binding calls. Output built with that option is C11, outside design rule 5, and the build report says so.
   - For a program run in the interpreter (dynamic files, `spec/dyn.md`), `scope` runs on a cooperative scheduler with non-blocking reactor I/O.
 
@@ -103,10 +103,10 @@ A `scope` introduces a lexical lifetime `s` covering the scope block up to its i
  - `sleep(d: u64) -> Result(void, Cancelled)` (a `void` payload, constructed `Ok()`, `spec/language.md` §4.3c);
   - `checkpoint() -> Result(void, Cancelled)`, which returns at once;
   - `Channel` `send` and `recv`, `Mutex.lock`, `RwLock.read`/`write` (§5), and the `cancelled` arm of `select` (§5.5);
- - `libsafec` I/O functions that are cancellation points. The OS binding contract, `spec/bindings.md` §3.4, defines which operations those are, and the documentation of every library function states whether it is one.
+ - `libcraft` I/O functions that are cancellation points. The OS binding contract, `spec/bindings.md` §3.4, defines which operations those are, and the documentation of every library function states whether it is one.
  The non-cancellable twins `Mutex.lock_nc`, `RwLock.read_nc` and `RwLock.write_nc` (§5.1, §5.2) never report cancellation.
   Once the flag is set, every later cancellable operation in that task returns its cancelled result without blocking. A task that never performs one runs to completion. The task code propagates cancellation with `?` or handles it.
-- **Blocking foreign calls are not cancellable.** A foreign function (§13.3 of `spec/language.md`) or a non-cancellable `libsafec` call that blocks does not observe the flag, so a `scope timeout(d)` waits at its barrier until such a call returns, which may be never. A program that needs a bounded wait uses non-blocking foreign calls, or a cancellable `libsafec` wrapper.
+- **Blocking foreign calls are not cancellable.** A foreign function (§13.3 of `spec/language.md`) or a non-cancellable `libcraft` call that blocks does not observe the flag, so a `scope timeout(d)` waits at its barrier until such a call returns, which may be never. A program that needs a bounded wait uses non-blocking foreign calls, or a cancellable `libcraft` wrapper.
 - **Deterministic drops:** when a task is cancelled or finishes, its local owners (`own(T)` and `Drop` types) are dropped in reverse declaration order (`borrow-checker.md` §10.3) before the scope's join barrier completes.
 - **Scope exit order:**
   1. Wait for all children (or cancel unfinished children if exiting early via `return`, `break`, `continue`, timeout, or `start` failure).
@@ -115,9 +115,9 @@ A `scope` introduces a lexical lifetime `s` covering the scope block up to its i
 
 ---
 
-## 5. Synchronization primitives (`libsafec`)
+## 5. Synchronization primitives (`libcraft`)
 
-All synchronization primitives are library types in `libsafec` (no new keywords). Each states its thread safety with `unsafe satisfy` lines (§3): `Mutex(T)` and `Channel(T)` are `Send` and `Sync` when `T: Send`; `RwLock(T)` is `Send` when `T: Send` and `Sync` when `T: Send` and `T: Sync`; `Condvar` (§5.2a) and `Atomic(T)` are always both. So multiple tasks in a `scope` can share them via `ref(s,...)`. `Atomic(T)`, `Ordering` and `fence` live in the Tier 1 module `std/atomic` (always available; a binding without native atomics implements them with a lock); `Mutex`, `RwLock`, `Condvar` and `Channel` live in `std/sync`, which imports `std/atomic`.
+All synchronization primitives are library types in `libcraft` (no new keywords). Each states its thread safety with `unsafe satisfy` lines (§3): `Mutex(T)` and `Channel(T)` are `Send` and `Sync` when `T: Send`; `RwLock(T)` is `Send` when `T: Send` and `Sync` when `T: Send` and `T: Sync`; `Condvar` (§5.2a) and `Atomic(T)` are always both. So multiple tasks in a `scope` can share them via `ref(s,...)`. `Atomic(T)`, `Ordering` and `fence` live in the Tier 1 module `std/atomic` (always available; a binding without native atomics implements them with a lock); `Mutex`, `RwLock`, `Condvar` and `Channel` live in `std/sync`, which imports `std/atomic`.
 
 ### 5.1 `Mutex(T)`
 Data-owning mutual exclusion lock (lowers to a C struct holding the thread binding's opaque mutex storage and an inline `T`; locking and unlocking are binding calls, §1):
@@ -149,7 +149,7 @@ Condition variable (lowers to a C struct holding the thread binding's opaque `sc
 - **Type properties.** `Condvar` satisfies `Drop` (it calls `sc_cond_destroy`), so it is not `Zeroable`; it is `Send` and `Sync` and is on the interior-mutability list (`spec/language.md` §7.2). A wait is a cancellation point (§4).
 
 ### 5.3 `Atomic(T)`
-Declared in `std/atomic` (Tier 1), not in `std/sync`; the module is always available and using it links the thread binding (`single` suffices). Atomic cell for `bool` and the integer types: `i8`..`i64`, `u8`..`u64`, `usize`, `isize`, and the integer C-ABI types `c_*` of `spec/language.md` §13.2 (an atomic of a `c_*` type uses the storage of that type's width on the target). Any other `T` is error E505 (no satisfaction of the prelude requirement `AtomicValue(T)`, which only `libsafec` satisfies). It lowers to the thread binding's opaque atomic storage of the matching width, and every operation is a binding call (§1). The binding implements it with lock-free atomics where the platform has them (for example C11 `<stdatomic.h>` inside the binding) and may fall back to a lock otherwise; `Atomic.is_lock_free(T: type) -> bool` reports which:
+Declared in `std/atomic` (Tier 1), not in `std/sync`; the module is always available and using it links the thread binding (`single` suffices). Atomic cell for `bool` and the integer types: `i8`..`i64`, `u8`..`u64`, `usize`, `isize`, and the integer C-ABI types `c_*` of `spec/language.md` §13.2 (an atomic of a `c_*` type uses the storage of that type's width on the target). Any other `T` is error E505 (no satisfaction of the prelude requirement `AtomicValue(T)`, which only `libcraft` satisfies). It lowers to the thread binding's opaque atomic storage of the matching width, and every operation is a binding call (§1). The binding implements it with lock-free atomics where the platform has them (for example C11 `<stdatomic.h>` inside the binding) and may fall back to a lock otherwise; `Atomic.is_lock_free(T: type) -> bool` reports which:
 - **Memory orderings:** `enum Ordering { Relaxed, Acquire, Release, AcqRel, SeqCst }`.
 - **Operations** (all take `self: ref(_, Atomic(T))`):
   - `Atomic.new(val: T) -> Atomic(T)`
@@ -232,13 +232,13 @@ const TABLE: Mutex([16]u32) = Mutex.new([..]);
 
 ## 6. Trap recovery
 
-- In static SafeC, a trap inside a task ends the whole process as any trap does (`spec/language.md` §14.4): the message is written and `abort()` is called; there is no way to catch it. Only `Result` errors returned by a task take part in the `start`/`spawn` failure rules of §2.
+- In static Craft, a trap inside a task ends the whole process as any trap does (`spec/language.md` §14.4): the message is written and `abort()` is called; there is no way to catch it. Only `Result` errors returned by a task take part in the `start`/`spawn` failure rules of §2.
 - When dynamic files run embedded in a C host (`spec/dyn.md` §4), `sc_vm_call` acts as a `catch_trap` boundary so a failing script task cancels its scope cleanly and returns an error to the C host without crashing the host process.
 ---
 
 ## 7. Thread binding interface
 
-The C99 interface between generated code and the libsafec thread binding of §1 is normative in `spec/bindings.md` §2. The subsections map to `spec/bindings.md` §2 as follows:
+The C99 interface between generated code and the libcraft thread binding of §1 is normative in `spec/bindings.md` §2. The subsections map to `spec/bindings.md` §2 as follows:
 
 | Old section | Subject | Now |
 |---|---|---|

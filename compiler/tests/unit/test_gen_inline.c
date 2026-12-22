@@ -84,7 +84,7 @@ int main(void) {
         "pub fn gen(T: type, x: T) -> T {\n"
         "    return x;\n"
         "}\n";
-    char dir[] = "/tmp/safec-inl-XXXXXX";
+    char dir[] = "/tmp/craft-inl-XXXXXX";
     char path[512];
     Sema *s1, *s2;
     HirUnit *u1, *u2;
@@ -101,7 +101,7 @@ int main(void) {
     Sym gen;
 
     CHECK(mkdtemp(dir) != NULL);
-    snprintf(path, sizeof path, "%s/unit.sc", dir);
+    snprintf(path, sizeof path, "%s/unit.craft", dir);
     CHECK(spit(path, src) == 0);
 
     /* ---- write side: a checked unit with a pub generic body ---- */
@@ -199,7 +199,7 @@ int main(void) {
                the record silently and it does not preserve it. */
             {
                 static const char *const bad =
-                    "(@inline (bogus \"x.sc\" gen) (fn \"x.sc\" gen (body (block (stmts) _))))";
+                    "(@inline (bogus \"x.craft\" gen) (fn \"x.craft\" gen (body (block (stmts) _))))";
                 SexpDoc *bd = sexp_doc_new();
                 Diags *bdg;
                 SrcMap *bmap = srcmap_new();

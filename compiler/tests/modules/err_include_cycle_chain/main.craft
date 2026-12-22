@@ -1,0 +1,9 @@
+// expect: E202 line 1 file c.craft
+// Requirement 8: an import cycle is E202 and names the chain the user
+// wrote, closing the loop.  This three-unit include cycle reports
+// "import cycle: main.craft -> b.craft -> c.craft -> main.craft".
+include("b.craft");
+
+fn a() -> i32 {
+    return 1;
+}

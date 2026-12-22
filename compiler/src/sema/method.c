@@ -540,7 +540,7 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
         return NULL;
 
     /* A qualified call `T.m(x)` or a type-application receiver
-       `T(args).m(x)` (spec/language.md §6.7, spec/examples/map.sc): resolve
+       `T(args).m(x)` (spec/language.md §6.7, spec/examples/map.craft): resolve
        on the type, no receiver adjustment.  The parser reads `T(args)` as a
        call of the type head, so the base is an HX_CALL type expression. */
     if (tc_is_type_expr(base) &&

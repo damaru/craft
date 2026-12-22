@@ -71,15 +71,15 @@ static char *diag_text(Sema *s) {
 /* A two-element list splice between literal call arguments. */
 static void test_args_splice(void) {
     Sema *s = sema_new(NULL);
-    FileId lf = add_file(s, "args.sc", "a, $xs, b");
+    FileId lf = add_file(s, "args.craft", "a, $xs, b");
     TokVec tv = lex(s, lf);
     const CtVal *ev[2];
     CtVal *xs;
     CtSpliceBind *b;
     CtSeqResult r;
 
-    ev[0] = tok_val(s, "x.sc", "x", PC_EXPR);
-    ev[1] = tok_val(s, "y.sc", "y", PC_EXPR);
+    ev[0] = tok_val(s, "x.craft", "x", PC_EXPR);
+    ev[1] = tok_val(s, "y.craft", "y", PC_EXPR);
     xs = seq_val(s, ev, 2);
     b = binds(s, "xs", xs);
 
@@ -101,7 +101,7 @@ static void test_args_splice(void) {
 /* The second spliced element is not an expression: E605 names its index. */
 static void test_elem_category(void) {
     Sema *s = sema_new(NULL);
-    FileId lf = add_file(s, "args.sc", "$xs");
+    FileId lf = add_file(s, "args.craft", "$xs");
     TokVec tv = lex(s, lf);
     const CtVal *ev[2];
     CtVal *xs;
@@ -109,8 +109,8 @@ static void test_elem_category(void) {
     CtSeqResult r;
     char *d;
 
-    ev[0] = tok_val(s, "x.sc", "x", PC_EXPR);
-    ev[1] = tok_val(s, "bad.sc", "1 +", PC_EXPR);
+    ev[0] = tok_val(s, "x.craft", "x", PC_EXPR);
+    ev[1] = tok_val(s, "bad.craft", "1 +", PC_EXPR);
     xs = seq_val(s, ev, 2);
     b = binds(s, "xs", xs);
 
@@ -127,7 +127,7 @@ static void test_elem_category(void) {
 /* An unbound splice name is E604, not E605 (SI-010). */
 static void test_unbound(void) {
     Sema *s = sema_new(NULL);
-    FileId lf = add_file(s, "args.sc", "$xs");
+    FileId lf = add_file(s, "args.craft", "$xs");
     TokVec tv = lex(s, lf);
     CtSeqResult r;
     char *d;
@@ -145,7 +145,7 @@ static void test_unbound(void) {
 /* An empty splice into the required generic parameter group drops it. */
 static void test_empty_params(void) {
     Sema *s = sema_new(NULL);
-    FileId lf = add_file(s, "g.sc", "$gs");
+    FileId lf = add_file(s, "g.craft", "$gs");
     TokVec tv = lex(s, lf);
     CtVal *gs = seq_val(s, NULL, 0);
     CtSpliceBind *b = binds(s, "gs", gs);
@@ -163,7 +163,7 @@ static void test_empty_params(void) {
 /* `Pair($args)` with an empty splice drops the type-argument list. */
 static void test_empty_type_args(void) {
     Sema *s = sema_new(NULL);
-    FileId lf = add_file(s, "t.sc", "$args");
+    FileId lf = add_file(s, "t.craft", "$args");
     TokVec tv = lex(s, lf);
     CtVal *args = seq_val(s, NULL, 0);
     CtSpliceBind *b = binds(s, "args", args);
@@ -180,15 +180,15 @@ static void test_empty_type_args(void) {
 /* A non-empty type-argument splice keeps the list. */
 static void test_type_args(void) {
     Sema *s = sema_new(NULL);
-    FileId lf = add_file(s, "t.sc", "$args");
+    FileId lf = add_file(s, "t.craft", "$args");
     TokVec tv = lex(s, lf);
     const CtVal *ev[2];
     CtVal *args;
     CtSpliceBind *b;
     CtSeqResult r;
 
-    ev[0] = tok_val(s, "a.sc", "i32", PC_TYPE);
-    ev[1] = tok_val(s, "b.sc", "u32", PC_TYPE);
+    ev[0] = tok_val(s, "a.craft", "i32", PC_TYPE);
+    ev[1] = tok_val(s, "b.craft", "u32", PC_TYPE);
     args = seq_val(s, ev, 2);
     b = binds(s, "args", args);
 
@@ -207,7 +207,7 @@ static void test_type_args(void) {
 /* A call-argument list may be empty: no group to drop. */
 static void test_empty_args_ok(void) {
     Sema *s = sema_new(NULL);
-    FileId lf = add_file(s, "args.sc", "$xs");
+    FileId lf = add_file(s, "args.craft", "$xs");
     TokVec tv = lex(s, lf);
     CtVal *xs = seq_val(s, NULL, 0);
     CtSpliceBind *b = binds(s, "xs", xs);
@@ -224,15 +224,15 @@ static void test_empty_args_ok(void) {
 /* Juxtaposed statement splicing, with a literal statement in front. */
 static void test_statements(void) {
     Sema *s = sema_new(NULL);
-    FileId lf = add_file(s, "blk.sc", "const z = 0; $ss");
+    FileId lf = add_file(s, "blk.craft", "const z = 0; $ss");
     TokVec tv = lex(s, lf);
     const CtVal *ev[2];
     CtVal *ss;
     CtSpliceBind *b;
     CtSeqResult r;
 
-    ev[0] = tok_val(s, "s1.sc", "const a = 1;", PC_STMT);
-    ev[1] = tok_val(s, "s2.sc", "const b = 2;", PC_STMT);
+    ev[0] = tok_val(s, "s1.craft", "const a = 1;", PC_STMT);
+    ev[1] = tok_val(s, "s2.craft", "const b = 2;", PC_STMT);
     ss = seq_val(s, ev, 2);
     b = binds(s, "ss", ss);
 
@@ -253,15 +253,15 @@ static void test_statements(void) {
 /* Juxtaposed item splicing in a `decl` quote. */
 static void test_items(void) {
     Sema *s = sema_new(NULL);
-    FileId lf = add_file(s, "decl.sc", "$ds");
+    FileId lf = add_file(s, "decl.craft", "$ds");
     TokVec tv = lex(s, lf);
     const CtVal *ev[2];
     CtVal *ds;
     CtSpliceBind *b;
     CtSeqResult r;
 
-    ev[0] = tok_val(s, "i1.sc", "const A: i32 = 1;", PC_ITEM);
-    ev[1] = tok_val(s, "i2.sc", "const B: i32 = 2;", PC_ITEM);
+    ev[0] = tok_val(s, "i1.craft", "const A: i32 = 1;", PC_ITEM);
+    ev[1] = tok_val(s, "i2.craft", "const B: i32 = 2;", PC_ITEM);
     ds = seq_val(s, ev, 2);
     b = binds(s, "ds", ds);
 
@@ -284,8 +284,8 @@ static void test_items(void) {
  * hygiene and the "in expansion of" note a diagnostic inside it needs. */
 static void test_item_keeps_origin(void) {
     Sema *s = sema_new(NULL);
-    FileId lf = add_file(s, "decl.sc", "$d");
-    FileId df = add_file(s, "def.sc", "fn a() -> i32 { return 1; }\nfn b() -> i32 { return 2; }");
+    FileId lf = add_file(s, "decl.craft", "$d");
+    FileId df = add_file(s, "def.craft", "fn a() -> i32 { return 1; }\nfn b() -> i32 { return 2; }");
     ParseOpts po;
     Node *file;
     OriginId org;

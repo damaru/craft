@@ -1,4 +1,4 @@
-#include "safec_thread.h"
+#include "craft_thread.h"
 #include "single.h"
 
 void sc_task_off_cancel(void)

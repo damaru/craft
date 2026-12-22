@@ -653,7 +653,7 @@ static bool emit_rv_box(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
         return false;
     (void)pointee;
     cw_include(e->cw, "stdlib.h", true);
-    cw_include(e->cw, "safec_trap.h", false);
+    cw_include(e->cw, "craft_trap.h", false);
     em_line_col(e, &line, &col);
     n = e->ntmp++;
     em_printf(e, "{");

@@ -92,13 +92,13 @@ int main(void) {
 
     tyfix_new(&f);
     a = arena_new();
-    w = cw_new(a, NULL, "t.sc", false);
-    ctype_bind(w, f.tc, "t.sc");
+    w = cw_new(a, NULL, "t.craft", false);
+    ctype_bind(w, f.tc, "t.craft");
     cw_set_tyctx(w, f.tc);
 
     memset(&e, 0, sizeof e);
     memset(&o, 0, sizeof o);
-    o.display_path = "t.sc";
+    o.display_path = "t.craft";
     o.bounds_checks = true;
     e.a = a;
     e.cw = w;

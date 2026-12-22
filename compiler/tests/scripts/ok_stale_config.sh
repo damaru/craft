@@ -10,8 +10,8 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/lib.sh"
 
-SAFEC=$(sc_safec)
-D=$(mktemp -d "${TMPDIR:-/tmp}/safec-stale-config.XXXXXX") || exit 2
+CRAFT=$(sc_craft)
+D=$(mktemp -d "${TMPDIR:-/tmp}/craft-stale-config.XXXXXX") || exit 2
 trap 'rm -rf "$D"' EXIT HUP INT TERM
 
 fail() {
@@ -19,8 +19,8 @@ fail() {
     exit 1
 }
 
-printf 'pub const D: i32 = 2;\n' >"$D/dep.sc"
-printf 'include("dep.sc");\nfn f() -> i32 { return D; }\n' >"$D/main.sc"
+printf 'pub const D: i32 = 2;\n' >"$D/dep.craft"
+printf 'include("dep.craft");\nfn f() -> i32 { return D; }\n' >"$D/main.craft"
 
 # A stand-in C compiler: cc_probe runs it with -dM -E and reads the macros.
 cat >"$D/cc" <<'EOF'
@@ -34,16 +34,16 @@ EOF
 chmod +x "$D/cc"
 
 hash_now() { # hash_now [OPTION...]: build dep and print its configuration hash
-    if ! sc_cmd "$SC_TIMEOUT" "$SAFEC" compile "$@" "$D/dep.sc" >"$D/b.out" 2>"$D/b.err"; then
+    if ! sc_cmd "$SC_TIMEOUT" "$CRAFT" compile "$@" "$D/dep.craft" >"$D/b.out" 2>"$D/b.err"; then
         fail "compile dep with '$*' failed: $(cat "$D/b.err")"
     fi
-    h=$(sed -n 's/.*(hash "\([0-9a-f][0-9a-f]*\)").*/\1/p' "$D/dep.sci" | head -n 1)
-    [ -n "$h" ] || fail "no configuration hash in dep.sci after '$*'"
+    h=$(sed -n 's/.*(hash "\([0-9a-f][0-9a-f]*\)").*/\1/p' "$D/dep.crafti" | head -n 1)
+    [ -n "$h" ] || fail "no configuration hash in dep.crafti after '$*'"
     printf '%s\n' "$h"
 }
 
 import_run() { # import_run [OPTION...]: rebuild main, which imports dep
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" compile --no-rebuild "$@" "$D/main.sc" >"$D/r.out" 2>"$D/r.err"
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" compile --no-rebuild "$@" "$D/main.craft" >"$D/r.out" 2>"$D/r.err"
 }
 
 exercise() { # exercise LABEL [OPTION...]
@@ -67,24 +67,24 @@ exercise '--release' --release
 exercise '--cc' --cc "$D/cc"
 exercise '--test-mode' --test-mode
 
-# `check` writes dep.sci too; the hash it records must be the one `compile`
+# `check` writes dep.crafti too; the hash it records must be the one `compile`
 # computes, or alternating the two commands rebuilds the same interface and
 # --no-rebuild calls it stale.
 hash_now >/dev/null
-if ! sc_cmd "$SC_TIMEOUT" "$SAFEC" check --test-mode "$D/main.sc" >"$D/c.out" 2>"$D/c.err"; then
+if ! sc_cmd "$SC_TIMEOUT" "$CRAFT" check --test-mode "$D/main.craft" >"$D/c.out" 2>"$D/c.err"; then
     fail "check --test-mode failed: $(cat "$D/c.err")"
 fi
 import_run --test-mode
 [ $? -eq 0 ] || fail "compile after check judged its interface stale: $(cat "$D/r.err")"
-if ! sc_cmd "$SC_TIMEOUT" "$SAFEC" compile --test-mode "$D/main.sc" >"$D/b.out" 2>"$D/b.err"; then
+if ! sc_cmd "$SC_TIMEOUT" "$CRAFT" compile --test-mode "$D/main.craft" >"$D/b.out" 2>"$D/b.err"; then
     fail "compile --test-mode failed: $(cat "$D/b.err")"
 fi
-sc_cmd "$SC_TIMEOUT" "$SAFEC" check --no-rebuild --test-mode "$D/main.sc" >"$D/c.out" 2>"$D/c.err"
+sc_cmd "$SC_TIMEOUT" "$CRAFT" check --no-rebuild --test-mode "$D/main.craft" >"$D/c.out" 2>"$D/c.err"
 [ $? -eq 0 ] || fail "check after compile judged its interface stale: $(cat "$D/c.err")"
 
 # An option neither command can honour is refused by both, with status 2.
 for cmd in check compile; do
-    sc_cmd "$SC_TIMEOUT" "$SAFEC" "$cmd" --ptr-bits 33 "$D/main.sc" >"$D/p.out" 2>"$D/p.err"
+    sc_cmd "$SC_TIMEOUT" "$CRAFT" "$cmd" --ptr-bits 33 "$D/main.craft" >"$D/p.out" 2>"$D/p.err"
     st=$?
     [ "$st" -eq 2 ] || fail "$cmd --ptr-bits 33 exited $st, wanted 2: $(cat "$D/p.err")"
     grep -q -- '--ptr-bits needs 32 or 64' "$D/p.err" ||

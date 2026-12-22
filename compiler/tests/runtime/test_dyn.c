@@ -4,8 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "safec_dyn.h"
-#include "safec_gc.h"
+#include "craft_dyn.h"
+#include "craft_gc.h"
 
 /* Minimal calloc GC shim for standalone runtime unit tests. */
 void sc_gc_init(void) {}
@@ -109,10 +109,10 @@ static void test_exact_eq_ord_and_arith(void) {
     assert(sc_dyn_as_int(sc_dyn_add(sc_dyn_from_int(INT64_MAX), sc_dyn_from_int(1))) == INT64_MIN);
     assert(sc_dyn_as_float(sc_dyn_add(sc_dyn_from_int(2), sc_dyn_from_float(0.5))) == 2.5);
     {
-        sc_dyn s = sc_dyn_add(sc_dyn_str_static("safe", 4), sc_dyn_str_static("c", 1));
+        sc_dyn s = sc_dyn_add(sc_dyn_str_static("craf", 4), sc_dyn_str_static("t", 1));
         size_t len = 0;
         const char *p = sc_dyn_as_str(s, &len);
-        assert(len == 5 && strcmp(p, "safec") == 0);
+        assert(len == 5 && strcmp(p, "craft") == 0);
     }
 }
 

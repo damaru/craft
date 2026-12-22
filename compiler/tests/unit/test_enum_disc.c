@@ -12,7 +12,7 @@
 int main(void) {
     Sema *s = sema_new(NULL);
     const char *src = "enum E: u8 { A, B = 5, C }\n";
-    FileId f = srcmap_add(s->map, "e.sc", src, strlen(src));
+    FileId f = srcmap_add(s->map, "e.craft", src, strlen(src));
     ParseOpts po;
     HirUnit *u = arena_alloc(s->arena, sizeof *u);
     Node *file;

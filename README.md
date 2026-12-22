@@ -1,6 +1,6 @@
-# SafeC
+# Craft
 
-**SafeC** is a systems programming language built on C's mental model that compiles to portable **C99**. It keeps C's direct control over memory layout, explicit allocation, and zero-hidden-runtime workflow, while replacing C's unsafe, implicit, and inconsistent parts with:
+**Craft** is a systems programming language built on C's mental model that compiles to portable **C99**. It keeps C's direct control over memory layout, explicit allocation, and zero-hidden-runtime workflow, while replacing C's unsafe, implicit, and inconsistent parts with:
 
 - **Static memory safety without hidden runtime state** — affine ownership (`own(T)`), non-lexical shared (`&x`) and exclusive (`^x`) borrows, static edge-inserted drops (zero drop flags), explicit `Arena`, `Rc`/`Arc`, and opt-in Boehm `gc(T)`.
 - **Explicit, predictable semantics** — fixed-width integers with wrapping overflow (no signed-overflow UB), checked bounds/division/shifts that trap cleanly, no implicit numeric conversions (`as` required), and `Zeroable`-checked initialization.
@@ -8,17 +8,17 @@
 - **Generics, requirements & sized trait objects** — parenthesized compile-time parameters `(T: type, a: lifetime, const N: usize)`, `requirement`/`satisfy` with modular coherence, and two-pointer `dyn_ref`/`dyn_mut`/`dyn_own` trait objects (no `?Sized` / DST complexity).
 - **Value-based error handling** — `Result(T, E)` (sugar `T or E`) and `Option(T)` with `?`, `or` / `or else (e) { ... }`, and block-scoped `defer` / error-only `defer (e) { ... }`. No exceptions or hidden unwinding.
 - **Colour-free structured concurrency** — lexical `scope [timeout(...)] { ... }`, `start` (fail-fast) and `spawn` (handle-owned), scoped stack borrows (`ref(s, T)`, disjoint `mut(s, T)`), `Send`/`Sync`, `select`, channels, and atomics — no `async`/`await`.
-- **Integrated contracts & machine-checked proofs** — `requires(...)`, `ensures((r) => ...)`, `theorem`, and explicit discharge modes (`by proof`, `by test(...)`, `by assume(...)`, `by check(...)`), erased before C99 emission and independently verifiable by `safec --judge`.
+- **Integrated contracts & machine-checked proofs** — `requires(...)`, `ensures((r) => ...)`, `theorem`, and explicit discharge modes (`by proof`, `by test(...)`, `by assume(...)`, `by check(...)`), erased before C99 emission and independently verifiable by `craft --judge`.
 
 ---
 
 ## Read the Book
 
-The best way to learn SafeC is **[The SafeC Programming Language](book/index.md)** in [`book/`](book/):
+The best way to learn Craft is **[The Craft Programming Language](book/index.md)** in [`book/`](book/):
 
 - **[Table of Contents](book/index.md)** — 12 chapters covering syntax, ownership & borrowing, memory, errors, generics, metaprogramming, contracts & proofs, structured concurrency, unsafe/FFI, and tooling.
 - **[Chapter 1: A Tutorial Introduction](book/ch01-introduction.md)** — start here for a hands-on walkthrough.
-- **[SafeC Quick Reference & Grammar](book/llm-guide.md)** — single-page condensed reference, C/Rust/Go/C++ differences, canonical idioms, and complete EBNF grammar (useful for both humans and coding agents).
+- **[Craft Quick Reference & Grammar](book/llm-guide.md)** — single-page condensed reference, C/Rust/Go/C++ differences, canonical idioms, and complete EBNF grammar (useful for both humans and coding agents).
 - **[Compiler Error Reference](book/appendix-c-error-reference.md)** — `E001`–`E617` diagnostics with causes and fixes.
 
 If you have [mdBook](https://rust-lang.github.io/mdBook/) installed, you can browse the book locally:
@@ -29,12 +29,12 @@ mdbook serve book
 
 ---
 
-## A Taste of SafeC
+## A Taste of Craft
 
-```safec
-use io = include(std/io.sc);
-use rw = include(std/rw.sc);
-use derive = include(std/derive.sc);
+```craft
+use io = include(std/io.craft);
+use rw = include(std/rw.craft);
+use derive = include(std/derive.craft);
 
 // Structs, derives, and methods (no `impl` blocks)
 pub struct Point {
@@ -85,13 +85,13 @@ theorem flip2(b: bool) -> eq(bool, !(!b), b) {
 
 ## Building & Testing
 
-The SafeC compiler (`compiler/`) is written in strict C11 (`-std=c11 -Wall -Wextra -Wpedantic -Werror`) with AddressSanitizer and UndefinedBehaviorSanitizer enabled by default.
+The Craft compiler (`compiler/`) is written in strict C11 (`-std=c11 -Wall -Wextra -Wpedantic -Werror`) with AddressSanitizer and UndefinedBehaviorSanitizer enabled by default.
 
 ```sh
-# Build the compiler (build/safec) and helper tools
+# Build the compiler (build/craft) and helper tools
 make -C compiler
 
-# Build the compiler plus the C99 runtime archive (build/libsafec.a)
+# Build the compiler plus the C99 runtime archive (build/libcraft.a)
 make -C compiler build
 
 # Run the full test suite (unit, conformance, CLI, and fragment tests)
@@ -116,11 +116,11 @@ sh compiler/ci.sh                           # Full CI matrix
 
 | Path | What it is |
 |---|---|
-| [`book/`](book/) | **The SafeC Programming Language** book (mdBook), standalone verified examples (`book/examples/`), and the single-page [Quick Reference & Grammar](book/llm-guide.md). |
+| [`book/`](book/) | **The Craft Programming Language** book (mdBook), standalone verified examples (`book/examples/`), and the single-page [Quick Reference & Grammar](book/llm-guide.md). |
 | [`spec/`](spec/) | **Normative language specification**: [`language.md`](spec/language.md), [`grammar.md`](spec/grammar.md), [`borrow-checker.md`](spec/borrow-checker.md), [`rules.md`](spec/rules.md), [`generics.md`](spec/generics.md), [`memory.md`](spec/memory.md), [`errors.md`](spec/errors.md), [`concurrency.md`](spec/concurrency.md), [`bindings.md`](spec/bindings.md), [`modules-and-tooling.md`](spec/modules-and-tooling.md), [`stdlib.md`](spec/stdlib.md), [`dyn.md`](spec/dyn.md), and [`proposals/`](spec/proposals/). |
-| [`compiler/`](compiler/) | The C11 `safec` compiler (`src/`), C99 runtime (`runtime/`), prelude (`prelude/`), stdlib (`std/`), tools (`tools/`), architecture & testing docs (`docs/`), and test suites (`tests/`). |
+| [`compiler/`](compiler/) | The C11 `craft` compiler (`src/`), C99 runtime (`runtime/`), prelude (`prelude/`), stdlib (`std/`), tools (`tools/`), architecture & testing docs (`docs/`), and test suites (`tests/`). |
 | [`docs/`](docs/) | Compiler design documents (`docs/design/`) and milestone implementation plans (`docs/plans/`). |
-| [`ext-tests/`](ext-tests/) | External C/Clang/GCC/Zig test suites ported to SafeC. |
+| [`ext-tests/`](ext-tests/) | External C/Clang/GCC/Zig test suites ported to Craft. |
 | [`experiments/`](experiments/) | Early prototypes (`prototype/`, `borrowck/`, `spike/`). Legacy reference only. |
 | [`research-docs/`](research-docs/) | Non-normative background notes and design surveys. |
 

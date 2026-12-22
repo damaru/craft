@@ -11,10 +11,10 @@ set -eu
 
 . "$(dirname "$0")/../scripts/lib.sh"
 
-SAFEC=$(sc_safec)
+CRAFT=$(sc_craft)
 TMP=$(sc_scratch native_agg)
 sc_trap_rm "$TMP"
-sc_need_safec
+sc_need_craft
 
 fail=0
 pass() { printf 'PASS ok_aggregates: %s\n' "$1"; }
@@ -23,7 +23,7 @@ bad() {
     fail=1
 }
 
-cat >"$TMP/agg.sc" <<'EOF'
+cat >"$TMP/agg.craft" <<'EOF'
 struct Point { x: i32, y: i32 }
 enum Shape { Dot, Circle(i32), Rect(i32, i32) }
 
@@ -45,15 +45,15 @@ fn main() -> i32 {
 EOF
 
 rc=0
-sc_cmd "$SC_TIMEOUT" "$SAFEC" build --emit=legacy --build-dir "$TMP/build" "$TMP/agg.sc" -o "$TMP/agg" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --emit=legacy --build-dir "$TMP/build" "$TMP/agg.craft" -o "$TMP/agg" \
     >"$TMP/build.out" 2>"$TMP/build.err" || rc=$?
 
 if [ "$rc" -ne 0 ]; then
-    bad "safec build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
+    bad "craft build exited $rc: $(tr '\n' ' ' <"$TMP/build.err")"
     exit 1
 fi
 
-pass "safec build exits 0"
+pass "craft build exits 0"
 if [ -x "$TMP/agg" ]; then
     pass "binary written"
 else

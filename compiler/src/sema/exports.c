@@ -1,6 +1,6 @@
 /* Exports from an interface (M2c c08).
  *
- * `exports_from_sci` turns the `@decls` section of a parsed `.sci` into the
+ * `exports_from_sci` turns the `@decls` section of a parsed `.crafti` into the
  * `Exports` an importer resolves against: `HirDef` stubs with their signatures
  * read back through `sci_ty.c`, public names in `pub`, every private name in
  * `defscope` with `DF_HIDDEN` so resolution can tell E204 from E200, and the

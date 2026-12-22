@@ -109,7 +109,7 @@ static const char *mask_type(Emit *e, uint32_t n) {
         return NULL;
     if (cw_once_shared(w, name)) {
         cw_include(w, "stdint.h", true);
-        cw_include(w, "safec_base.h", false);
+        cw_include(w, "craft_base.h", false);
         cw_printf(w, CW_TYPES,
                   "typedef struct { uint8_t lane[%u]; } %s;\n",
                   (unsigned)n, name);
@@ -191,7 +191,7 @@ const char *emit_vec_type(Emit *e, const Type *t) {
     if (cw_once_shared(w, name)) {
         cw_include(w, "stdint.h", true);
         if (vec_mode) {
-            cw_include(w, "safec_base.h", false);
+            cw_include(w, "craft_base.h", false);
             emitx_note(e, "extension", name, "vector_size", name);
             cw_printf(w, CW_TYPES,
                       "typedef %s %s __attribute__((vector_size(%u * sizeof(%s))));\n",

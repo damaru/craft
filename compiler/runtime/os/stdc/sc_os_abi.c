@@ -1,5 +1,5 @@
-#include "safec_os.h"
-#include "safec_thread.h"
+#include "craft_os.h"
+#include "craft_thread.h"
 
 const int sc_os_abi_1 = SC_OS_ABI;
 

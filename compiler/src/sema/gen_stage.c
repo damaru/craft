@@ -30,7 +30,7 @@
                   unit_imports is the direct edge only)
      wk         = genh_prelude_decl: req_known_name(k) in prelude_scope, the
                   table wk_get reads (WkId does not name all 28 PreludeReqs)
-     unit_name  = the unit's module-relative path ("std/vec.sc", "user.sc")
+     unit_name  = the unit's module-relative path ("std/vec.craft", "user.craft")
 
    gen_hooks_install is B17's gen_hooks.c: it fills M3's TcGenHooks, installs
    them and returns true once the GenCtx holds collected tables (it returns
@@ -141,7 +141,7 @@ static void gen_install(Sema *s) {
 
     if (!s)
         return;
-    /* M4b B11: the `@sats` section of the `.sci` registry.  Registration is
+    /* M4b B11: the `@sats` section of the `.crafti` registry.  Registration is
        once per process (idempotent here); B10's `iface_inline_register()`
        belongs right before this call once `iface_inline.c` lands. */
     (void)iface_sats_register();
@@ -178,7 +178,7 @@ static void gen_install(Sema *s) {
     /* M4b B32: register the `@inline` interface section with M2's registry.
        Registration is idempotent, so a session installs it once and a test
        may call it too; no interface is written while gen_check_unit is a
-       stub, so existing `.sci` files stay byte-identical. */
+       stub, so existing `.crafti` files stay byte-identical. */
     (void)iface_inline_register();
 
     for (i = 0; i < nstage; i++)
@@ -220,7 +220,7 @@ void gen_set_hooks(GenCtx *g, const GenHooks *h) {
 
 /* After the prelude units have been prepared (gen_check_unit prepares every
    loaded unit before checking the one in hand), every PreludeReq must name a
-   prelude declaration: the prelude is real SafeC (Requirement 28), and a
+   prelude declaration: the prelude is real Craft (Requirement 28), and a
    requirement missing from the prelude units or spelled differently would silently
    leave M4's answers absent.  An internal gap, reported as E399 naming the
    missing name.  One pass over the enum, so a missing name is one diagnostic. */

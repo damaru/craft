@@ -141,7 +141,7 @@ static bool emit_proto(EmitCx *cx, const HirDef *d) {
         return false;
     }
     if (thread_binding_name(name))
-        cw_include(cx->w, "safec_thread.h", false);
+        cw_include(cx->w, "craft_thread.h", false);
     ret = rt ? ctype_of(w, rt) : "void";
     if (!ret) {
         set_err(cx, "E600-slice: cannot spell the result type of foreign declaration '%s'", name);
@@ -373,9 +373,9 @@ bool emit_foreign_includes(EmitCx *cx, const HirUnit *u) {
             scan_type(lv_def_type(items[i]), &uses);
     }
     if (uses.str)
-        cw_include(cx->w, "safec_str.h", false);
+        cw_include(cx->w, "craft_str.h", false);
     if (uses.trap)
-        cw_include(cx->w, "safec_trap.h", false);
+        cw_include(cx->w, "craft_trap.h", false);
     return true;
 }
 

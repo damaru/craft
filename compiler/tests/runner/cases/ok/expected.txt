@@ -1,12 +1,12 @@
 PASS ok/ok_clean
 PASS ok/ok_col_file
-FAIL ok/ok_extra_warn: unexpected warning: E404 at ok_extra_warn.sc:8:1
+FAIL ok/ok_extra_warn: unexpected warning: E404 at ok_extra_warn.craft:8:1
 PASS ok/ok_two_warns
 PASS ok/ok_warn
 FAIL ok/ok_warn_missing: missing warning: E303 line 4
-FAIL ok/ok_warn_unlisted: unexpected warning: E303 at ok_warn_unlisted.sc:4:2
+FAIL ok/ok_warn_unlisted: unexpected warning: E303 at ok_warn_unlisted.craft:4:2
 conformance: 4 passed, 3 failed, 0 skipped, 0 xfail
 conformance: failing tests:
-FAIL ok/ok_extra_warn: unexpected warning: E404 at ok_extra_warn.sc:8:1
+FAIL ok/ok_extra_warn: unexpected warning: E404 at ok_extra_warn.craft:8:1
 FAIL ok/ok_warn_missing: missing warning: E303 line 4
-FAIL ok/ok_warn_unlisted: unexpected warning: E303 at ok_warn_unlisted.sc:4:2
+FAIL ok/ok_warn_unlisted: unexpected warning: E303 at ok_warn_unlisted.craft:4:2

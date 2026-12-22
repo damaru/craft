@@ -756,7 +756,7 @@ static void test_skips(void) {
 
     /* cskip_text names every kind. */
     CHECK_EQ_STR(cskip_text(CSK_NONE), "nothing was skipped");
-    CHECK(strstr(cskip_text(CSK_UNKNOWN_TYPE), "no SafeC mapping") != NULL);
+    CHECK(strstr(cskip_text(CSK_UNKNOWN_TYPE), "no Craft mapping") != NULL);
     CHECK(strstr(cskip_text(CSK_ATTRIBUTE), "attribute") != NULL);
     CHECK(strstr(cskip_text(CSK_BODY), "body") != NULL);
     CHECK(strstr(cskip_text(CSK_ASM), "asm") != NULL);

@@ -23,7 +23,7 @@ enum {
 struct TyCtx;
 struct Type;
 
-/* True when T is the std/dyn.sc `Dyn` struct.  Used by lowering paths that
+/* True when T is the std/dyn.craft `Dyn` struct.  Used by lowering paths that
    need the dynamic operator intrinsics without a `Tc`. */
 bool dyn_is_type(const struct TyCtx *tc, const struct Type *t);
 

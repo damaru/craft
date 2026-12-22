@@ -1,4 +1,4 @@
-# hdr.awk — directive reader for .sc test files (testing.md §8, §11).
+# hdr.awk — directive reader for .craft test files (testing.md §8, §11).
 # Reads the leading // comment block; stops at the first line that does
 # not start with //. Prints one KEY<TAB>VALUE line per "// KEY: VALUE"
 # directive; repeated keys print repeated lines, in file order.

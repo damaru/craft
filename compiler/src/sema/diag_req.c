@@ -14,7 +14,7 @@
    M4b can say "required by the where clause of max" and "in the call at ...".
 
    E506 names both satisfactions and the unified argument tuple; E507 names the
-   two legal places.  GenHost.unit_name spells a unit ("std/vec", "user.sc");
+   two legal places.  GenHost.unit_name spells a unit ("std/vec", "user.craft");
    when it is absent the place is described by the declaration that defines it
    ("the unit that declares the requirement `Ord`"), which is what a reader
    needs and what GenHost can always supply. */

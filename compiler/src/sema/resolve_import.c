@@ -17,7 +17,7 @@
 #include "ct/ct.h"
 
 /* `cinclude` is resolved from the compiler-provided C99 table, never from a
-   rebuilt interface: prelude/c99.sc is a provided unit, its declarations are
+   rebuilt interface: prelude/c99.craft is a provided unit, its declarations are
    deliberately non-pub, and FILE lives in its unit scope (an extern block),
    so the exporter is built from the in-process module.  Each declaration
    carries the header C99 declares it in as a trailing `// header: <file>`
@@ -26,7 +26,7 @@
 
 static Module *c99_module(Sema *s) {
     for (uint32_t i = 0; i < s->nmods; i++)
-        if (s->mods[i]->rel && strcmp(s->mods[i]->rel, "c99.sc") == 0 &&
+        if (s->mods[i]->rel && strcmp(s->mods[i]->rel, "c99.craft") == 0 &&
             s->mods[i]->provided)
             return s->mods[i];
     return NULL;
@@ -99,7 +99,7 @@ static Exports *cinclude_exports(Sema *s, const char *header) {
 }
 
 /* A synthetic Module stands in for one C header: it has an interface but no
-   SafeC unit, so `modules_import` records the qualifier and the ImportRec
+   Craft unit, so `modules_import` records the qualifier and the ImportRec
    without ever loading or rebuilding anything. */
 static Module *cinclude_module(Sema *s, const char *header) {
     Module *m;
@@ -129,9 +129,9 @@ static Module *cinclude_module(Sema *s, const char *header) {
     return m;
 }
 
-/* Where a `cinclude` header is found on the SafeC search path (§3.3, Q2):
+/* Where a `cinclude` header is found on the Craft search path (§3.3, Q2):
    the unit's directory for a quoted include, then the -I directories, then
-   the std directory.  NULL when no SafeC root holds it — a system header
+   the std directory.  NULL when no Craft root holds it — a system header
    only the C compiler resolves, which the compiler-provided C99 table
    answers (Q73). */
 static char *cinc_locate(Sema *s, HirUnit *u, const char *header, bool quoted) {
@@ -179,7 +179,7 @@ static void cdefs_push(Sema *s, HirDefs *ds, HirDef *d) {
 
 /* Two headers of one unit repeat the common system typedefs, functions and
    macros they both include.  They are one C declaration, so the translated
-   HirDefs must be one SafeC declaration too: the first is kept and every
+   HirDefs must be one Craft declaration too: the first is kept and every
    later identical copy is rewritten to point at it. */
 struct CincCanon {
     struct { Sym name; HirDef *def; } *v;
@@ -330,7 +330,7 @@ static void canon_xlate(Sema *s, HirUnit *u, CincXlate *x) {
 /* Translate `header` once for this unit and keep the partition the resolver
    needs: the declarations an unqualified `cinclude` brings into scope, the
    prelude-name skips (Q86) a qualified `use c = cinclude(...)` reaches, and
-   the names the translator refused (Q67).  A header no SafeC root holds is
+   the names the translator refused (Q67).  A header no Craft root holds is
    answered by the compiler-provided C99 table (Q73) when the table lists it;
    any other system header is translated through the C compiler's own search
    (Q65 source 1, Q67), except limits.h whose macros are probed too. */
@@ -445,7 +445,7 @@ static Module *cinc_module(Sema *s, CincXlate *x) {
 
 /* An unqualified `cinclude` brings the header's declarations into the
    unit's scope as foreign items; the prelude-name skips stay out (Q86), so
-   `free` still resolves to the SafeC prelude name. */
+   `free` still resolves to the Craft prelude name. */
 static void cinc_declare(Sema *s, HirUnit *u, CincXlate *x, Pos at) {
     if (x->declared)
         return;
@@ -490,7 +490,7 @@ static int resolve_cinclude(Sema *s, HirUnit *u, const char *header,
     return 0;
 }
 /* A cycle is reported with the names the user wrote, not the search path:
-   `a.sc -> b.sc -> a.sc` (Requirement 8). */
+   `a.craft -> b.craft -> a.craft` (Requirement 8). */
 static const char *cycle_name(const Module *m) {
     const char *p = m && m->rel ? m->rel : (m && m->path ? m->path : "?");
     const char *slash = strrchr(p, '/');
@@ -581,7 +581,7 @@ int resolve_import(Sema *s, HirUnit *u, const Node *n) {
     } else if (path->kind == NK_BARE_PATH) {
         /* `include(P)` is a bare path syntactically.  A unit const of that
            name is the computed form §3.3 describes; anything else stays a
-           literal path (`include(std/vec.sc)`). */
+           literal path (`include(std/vec.craft)`). */
         int k = eval_computed_path(s, u, path, is_c, &text);
 
         if (k == 2)

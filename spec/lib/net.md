@@ -13,7 +13,7 @@ Not in scope: TLS, HTTP, WebSocket, Unix-domain sockets, raw sockets, multicast 
 ## 3. Import
 
 ```
-use net = include(std/net.sc);
+use net = include(std/net.craft);
 ```
 
 In scope under `net`: the address types and their functions, `TcpListener`, `TcpStream`, `ReadHalf`, `WriteHalf`, `UdpSocket`, `Shutdown`, `NetErr`, `resolve`. A name whose capability is absent (`HAS_NET`, `std/os` §9.3) is not declared; the address types are declared on every target (they need no binding), so `net.IpAddr.parse` works on a freestanding target and `net.TcpStream` does not (E200).
@@ -205,8 +205,8 @@ Each returns `SC_OK` or a negative `-SC_E_*` (`std/os` §9.2), `SC_E_CANCELLED` 
 ## 10. Examples
 
 ```
-use net = include(std/net.sc);
-use rw = include(std/rw.sc);
+use net = include(std/net.craft);
+use rw = include(std/rw.craft);
 
 fn echo(var s: net.TcpStream) -> void or rw.IoErr {
     var buf: [1024]u8;

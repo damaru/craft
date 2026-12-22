@@ -7,9 +7,9 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
-SAFEC=${SAFEC:-$ROOT/build/safec}
+CRAFT=${CRAFT:-$ROOT/build/craft}
 TIMEOUT=${TIMEOUT:-60}
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/safec-fprelax.XXXXXX") || exit 2
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/craft-fprelax.XXXXXX") || exit 2
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 pass=0
@@ -17,8 +17,8 @@ fail=0
 ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); printf 'FAIL fp_relax %s: %s\n' "$1" "$2"; }
 
-if [ ! -x "$SAFEC" ]; then
-    printf 'fp_relax: no safec binary at %s (run: make -C compiler)\n' "$SAFEC" >&2
+if [ ! -x "$CRAFT" ]; then
+    printf 'fp_relax: no craft binary at %s (run: make -C compiler)\n' "$CRAFT" >&2
     exit 2
 fi
 
@@ -30,13 +30,13 @@ exec cc "$@"
 WRAP
 chmod +x "$TMP/ccwrap"
 
-run_unit() { # run_unit NAME: compile NAME.sc to C with --strict-c and record the cc lines
+run_unit() { # run_unit NAME: compile NAME.craft to C with --strict-c and record the cc lines
     _u=$1
     rm -rf "$TMP/out_$_u" "$TMP/sci_$_u"
     mkdir -p "$TMP/out_$_u" "$TMP/sci_$_u"
-    CCLOG="$TMP/log_$_u" timeout "$TIMEOUT" "$SAFEC" compile --emit-c --strict-c \
+    CCLOG="$TMP/log_$_u" timeout "$TIMEOUT" "$CRAFT" compile --emit-c --strict-c \
         --sci-dir "$TMP/sci_$_u" --cc "$TMP/ccwrap" \
-        --report="$TMP/rep_$_u" --out-dir "$TMP/out_$_u" "$HERE/$_u.sc" \
+        --report="$TMP/rep_$_u" --out-dir "$TMP/out_$_u" "$HERE/$_u.craft" \
         >"$TMP/o_$_u" 2>"$TMP/e_$_u"
     _rc=$?
     if [ "$_rc" != 0 ]; then
@@ -67,7 +67,7 @@ if run_unit contract; then
     else
         bad "contract pragma" "$(head -1 "$TMP/out_contract/contract.c") / $(head -1 "$TMP/out_contract/contract.strict.c")"
     fi
-    if grep -q 'relaxed unit=.*contract.sc mode=contract flags=-ffp-contract=fast' "$TMP/rep_contract"; then
+    if grep -q 'relaxed unit=.*contract.craft mode=contract flags=-ffp-contract=fast' "$TMP/rep_contract"; then
         ok
     else
         bad "contract report" "$(grep -n relaxed "$TMP/rep_contract" | tr '\n' ' ')"
@@ -88,7 +88,7 @@ if run_unit reassoc; then
     else
         bad "reassoc strict file" "$(ls "$TMP/out_reassoc")"
     fi
-    if grep -q 'relaxed unit=.*reassoc.sc mode=reassoc flags=-ffp-contract=fast -fassociative-math -fno-signed-zeros -fno-trapping-math' \
+    if grep -q 'relaxed unit=.*reassoc.craft mode=reassoc flags=-ffp-contract=fast -fassociative-math -fno-signed-zeros -fno-trapping-math' \
         "$TMP/rep_reassoc"; then
         ok
     else
@@ -105,8 +105,8 @@ if run_unit strict; then
     else
         bad "strict flags" "$(tr '\n' ' ' <"$TMP/log_strict")"
     fi
-    s_strict=$(find "$TMP/sci_strict" -name strict.sci | head -n 1)
-    s_contract=$(find "$TMP/sci_contract" -name contract.sci | head -n 1)
+    s_strict=$(find "$TMP/sci_strict" -name strict.crafti | head -n 1)
+    s_contract=$(find "$TMP/sci_contract" -name contract.crafti | head -n 1)
     if [ -n "$s_strict" ] && [ -n "$s_contract" ] &&
        grep -q 'fp-flags.*fp=strict' "$s_strict" &&
        grep -q 'fp-flags.*fp=contract' "$s_contract" &&
