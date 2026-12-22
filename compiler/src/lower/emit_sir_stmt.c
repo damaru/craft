@@ -276,6 +276,7 @@ const char *emitx_place(Emit *e, const SirPlace *p) {
                 sb_puts(&b, ".a[");
                 sb_puts(&b, key ? key : "0");
                 sb_putc(&b, ']');
+                cur = cur->elem;
             } else if (cur && (cur->kind == TY_SLICE ||
                                cur->kind == TY_SLICE_MUT ||
                                cur->kind == TY_STR)) {

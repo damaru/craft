@@ -1,0 +1,29 @@
+// q: Q44
+// Field access on a struct reached through an array index lowers the field
+// name, both for a local array and for a nested array, and both when read and
+// written.  It used to use the positional fallback `.f`, which the C compiler
+// rejected on the generated struct type.  The borrow-parameter case covers
+// indexing through an exclusive reference.
+// run: 1 10 2 7 10 4
+use io = cinclude("stdio.h");
+
+struct P { x: i32, y: i32 }
+
+fn sum(a: ^[3]P) -> i32 {
+    return a[0].x + a[1].x + a[2].x;
+}
+
+fn main() -> c_int {
+    var a: [3]P;
+    a[0] = P { x: 1, y: 10 };
+    a[1] = P { x: 2, y: 20 };
+    a[2] = P { x: 3, y: 30 };
+    a[2].x = 7;
+    var m: [2][2]P;
+    m[0][1] = P { x: 4, y: 40 };
+    unsafe {
+        io.printf("%d %d %d %d %d %d\n", a[0].x, a[0].y, a[1].x,
+                  a[2].x, sum(^a), m[0][1].x);
+    }
+    return 0;
+}
