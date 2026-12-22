@@ -211,7 +211,7 @@ int iface_write_atomic(Sema *s, const HirUnit *u, const char *path) {
     return 0;
 }
 
-static int write_iface(Sema *s, const Module *m, const char *path) {
+static int write_iface(Sema *s, Module *m, const char *path) {
     if (s->opts.trace_io)
         fprintf(stderr, "safec: trace-io: write interface %s\n", path);
     if (iface_write_atomic(s, m->unit, path) != 0) {
@@ -219,6 +219,10 @@ static int write_iface(Sema *s, const Module *m, const char *path) {
                   "cannot write interface '%s'", path);
         return 2;
     }
+    /* `build` runs this during front_end for imported units; the build plan
+       must still rebuild their outputs instead of seeing a freshly current
+       .sci and treating the unit as already built. */
+    m->rebuilt = true;
     return 0;
 }
 

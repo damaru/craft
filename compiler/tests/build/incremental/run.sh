@@ -38,4 +38,40 @@ for pass in 1 2; do
         exit 1
     }
 done
+
+# Editing an imported source must update its object and the linked binary on
+# the next build without deleting build/ or the .sci files.
+cat >"$TMP/dep.sc" <<'SC'
+pub fn value() -> i32 { return 1; }
+SC
+cat >"$TMP/main2.sc" <<'SC'
+use dep = include("dep.sc");
+fn main() -> i32 { return dep.value(); }
+SC
+run_build2() {
+    (cd "$TMP" && run "$SAFEC" build --target linux-x86_64 \
+        --out-dir "$TMP/out" --sci-dir "$TMP/sci" \
+        main2.sc -o "$TMP/prog2")
+}
+run_build2
+set +e
+run "$TMP/prog2"
+st=$?
+set -e
+if [ "$st" != 1 ]; then
+    echo "incremental source edit: first run exit $st, wanted 1" >&2
+    exit 1
+fi
+cat >"$TMP/dep.sc" <<'SC'
+pub fn value() -> i32 { return 2; }
+SC
+run_build2
+set +e
+run "$TMP/prog2"
+st=$?
+set -e
+if [ "$st" != 2 ]; then
+    echo "incremental source edit: second run exit $st, wanted 2 (stale build)" >&2
+    exit 1
+fi
 exit 0

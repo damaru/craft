@@ -809,9 +809,9 @@ pub struct App {
     queue_family: u32,
     swapchain: ptr VkSwapchainKHR,
     image_count: u32,
-    images: [VK_MAX_SWAPCHAIN_IMAGES]ptr void,
-    image_views: [VK_MAX_SWAPCHAIN_IMAGES]ptr void,
-    framebuffers: [VK_MAX_SWAPCHAIN_IMAGES]ptr void,
+    images: [VK_MAX_SWAPCHAIN_IMAGES]ptr VkImage,
+    image_views: [VK_MAX_SWAPCHAIN_IMAGES]ptr VkImageView,
+    framebuffers: [VK_MAX_SWAPCHAIN_IMAGES]ptr VkFramebuffer,
     depth_image: ptr VkImage,
     depth_memory: ptr VkDeviceMemory,
     depth_view: ptr VkImageView,
@@ -918,16 +918,15 @@ fn read_memory_props(physical: ptr VkPhysicalDevice, buf: ptr u8) -> VkMemoryTyp
     return out;
 }
 
-fn create_buffer(app: ^App, size: u64, usage: u32, host_visible: bool, out_buf: ptr ptr VkBuffer, out_mem: ptr ptr VkDeviceMemory) -> Result(void, VkErr) {
+fn create_buffer(app: ^App, size: u64, usage: u32, host_visible: bool) -> Result((ptr VkBuffer, ptr VkDeviceMemory), VkErr) {
     var create: VkBufferCreateInfo = VkBufferCreateInfo {
         sType: VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, pNext: null, flags: 0, size: size,
         usage: usage, sharingMode: VK_SHARING_MODE_EXCLUSIVE, queueFamilyIndexCount: 0, pQueueFamilyIndices: null,
     };
     var buffer: ptr VkBuffer = null;
     var r: c_int = 0;
-    unsafe { r = vkCreateBuffer(app.device, ^create as ptr const void, null, out_buf); }
+    unsafe { r = vkCreateBuffer(app.device, ^create as ptr const void, null, ^buffer as ptr ptr VkBuffer); }
     if !vk_ok(r) { return Err(VkErr { code: r }); }
-    unsafe { buffer = *out_buf; }
     var req: VkMemoryRequirements = VkMemoryRequirements { size: 0, alignment: 0, memoryTypeBits: 0 };
     unsafe { vkGetBufferMemoryRequirements(app.device, buffer, ^req as ptr VkMemoryRequirements); }
     var props: [MEM_PROPS_BUF]u8;
@@ -940,11 +939,12 @@ fn create_buffer(app: ^App, size: u64, usage: u32, host_visible: bool, out_buf: 
     var alloc: VkMemoryAllocateInfo = VkMemoryAllocateInfo {
         sType: VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, pNext: null, allocationSize: req.size, memoryTypeIndex: idx,
     };
-    unsafe { r = vkAllocateMemory(app.device, ^alloc as ptr const void, null, out_mem); }
+    var mem: ptr VkDeviceMemory = null;
+    unsafe { r = vkAllocateMemory(app.device, ^alloc as ptr const void, null, ^mem as ptr ptr VkDeviceMemory); }
     if !vk_ok(r) { return Err(VkErr { code: r }); }
-    unsafe { r = vkBindBufferMemory(app.device, buffer, *out_mem, 0); }
+    unsafe { r = vkBindBufferMemory(app.device, buffer, mem, 0); }
     if !vk_ok(r) { return Err(VkErr { code: r }); }
-    return Ok();
+    return Ok((buffer, mem));
 }
 
 fn return_ok(v: u32) -> u32 { return v; }
@@ -963,7 +963,7 @@ fn write_f32_array(app: ^App, mem: ptr VkDeviceMemory, data: []f32) -> Result(vo
     return Ok();
 }
 
-fn create_image(app: ^App, format: u32, usage: u32, out_image: ptr ptr VkImage, out_mem: ptr ptr VkDeviceMemory) -> Result(void, VkErr) {
+fn create_image(app: ^App, format: u32, usage: u32) -> Result((ptr VkImage, ptr VkDeviceMemory), VkErr) {
     var create: VkImageCreateInfo = VkImageCreateInfo {
         sType: VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, pNext: null, flags: 0, imageType: VK_IMAGE_TYPE_2D,
         format: format, extent: VkExtent3D { width: app.width, height: app.height, depth: 1 },
@@ -973,9 +973,8 @@ fn create_image(app: ^App, format: u32, usage: u32, out_image: ptr ptr VkImage, 
     };
     var image: ptr VkImage = null;
     var r: c_int = 0;
-    unsafe { r = vkCreateImage(app.device, ^create as ptr const void, null, out_image); }
+    unsafe { r = vkCreateImage(app.device, ^create as ptr const void, null, ^image as ptr ptr VkImage); }
     if !vk_ok(r) { return Err(VkErr { code: r }); }
-    unsafe { image = *out_image; }
     var req: VkMemoryRequirements = VkMemoryRequirements { size: 0, alignment: 0, memoryTypeBits: 0 };
     unsafe { vkGetImageMemoryRequirements(app.device, image, ^req as ptr VkMemoryRequirements); }
     var props: [MEM_PROPS_BUF]u8;
@@ -987,26 +986,28 @@ fn create_image(app: ^App, format: u32, usage: u32, out_image: ptr ptr VkImage, 
     var alloc: VkMemoryAllocateInfo = VkMemoryAllocateInfo {
         sType: VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, pNext: null, allocationSize: req.size, memoryTypeIndex: idx,
     };
-    unsafe { r = vkAllocateMemory(app.device, ^alloc as ptr const void, null, out_mem); }
+    var mem: ptr VkDeviceMemory = null;
+    unsafe { r = vkAllocateMemory(app.device, ^alloc as ptr const void, null, ^mem as ptr ptr VkDeviceMemory); }
     if !vk_ok(r) { return Err(VkErr { code: r }); }
-    unsafe { r = vkBindImageMemory(app.device, image, *out_mem, 0); }
+    unsafe { r = vkBindImageMemory(app.device, image, mem, 0); }
     if !vk_ok(r) { return Err(VkErr { code: r }); }
-    return Ok();
+    return Ok((image, mem));
 }
 
-fn create_shader_module(app: ^App, slice: []u8, out: ptr ptr VkShaderModule) -> Result(void, VkErr) {
+fn create_shader_module(app: ^App, slice: []u8) -> Result(ptr VkShaderModule, VkErr) {
     if slice.len == 0 || slice.len % 4 != 0 { return Err(VkErr { code: -4 }); }
     var create: VkShaderModuleCreateInfo = VkShaderModuleCreateInfo {
         sType: VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, pNext: null, flags: 0,
         codeSize: slice.len, pCode: null,
     };
+    var module: ptr VkShaderModule = null;
     var r: c_int = 0;
     unsafe {
         create.pCode = raw_ptr(slice) as ptr const u32;
-        r = vkCreateShaderModule(app.device, ^create as ptr const void, null, out);
+        r = vkCreateShaderModule(app.device, ^create as ptr const void, null, ^module as ptr ptr VkShaderModule);
     }
     if !vk_ok(r) { return Err(VkErr { code: r }); }
-    return Ok();
+    return Ok(module);
 }
 
 fn return_ok_vec(v: vec.Vec(u8)) -> vec.Vec(u8) { return v; }
@@ -1185,8 +1186,7 @@ pub fn App.create(vert_code: []u8, frag_code: []u8, vertices: []f32, indices: []
 
     var i: u32 = 0;
     while i < app.image_count {
-        var img: ptr VkImage = null;
-        unsafe { img = app.images[i] as ptr VkImage; }
+        var img: ptr VkImage = app.images[i];
         var view_create: VkImageViewCreateInfo = VkImageViewCreateInfo {
             sType: VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, pNext: null, flags: 0, image: img,
             viewType: VK_IMAGE_VIEW_TYPE_2D, format: VK_FORMAT_B8G8R8A8_SRGB,
@@ -1198,14 +1198,12 @@ pub fn App.create(vert_code: []u8, frag_code: []u8, vertices: []f32, indices: []
         i = i + 1;
     }
 
-    var depth_image: ptr VkImage = null;
-    var depth_memory: ptr VkDeviceMemory = null;
-    match create_image(^app, VK_FORMAT_D16_UNORM, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, ^depth_image as ptr ptr VkImage, ^depth_memory as ptr ptr VkDeviceMemory) {
+    const depth: (ptr VkImage, ptr VkDeviceMemory) = match create_image(^app, VK_FORMAT_D16_UNORM, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) {
         Err(e) => { return Err(e); }
-        Ok(_) => { }
-    }
-    app.depth_image = depth_image;
-    app.depth_memory = depth_memory;
+        Ok(v) => { v }
+    };
+    app.depth_image = depth.0;
+    app.depth_memory = depth.1;
     var depth_view_create: VkImageViewCreateInfo = VkImageViewCreateInfo {
         sType: VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, pNext: null, flags: 0, image: app.depth_image,
         viewType: VK_IMAGE_VIEW_TYPE_2D, format: VK_FORMAT_D16_UNORM,
@@ -1215,54 +1213,46 @@ pub fn App.create(vert_code: []u8, frag_code: []u8, vertices: []f32, indices: []
     unsafe { r = vkCreateImageView(app.device, ^depth_view_create as ptr const void, null, ^app.depth_view as ptr ptr VkImageView); }
     if !vk_ok(r) { return Err(VkErr { code: r }); }
 
-    var vb: ptr VkBuffer = null;
-    var vmem0: ptr VkDeviceMemory = null;
-    match create_buffer(^app, vertices.len as u64 * 4, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true, ^vb as ptr ptr VkBuffer, ^vmem0 as ptr ptr VkDeviceMemory) {
+    const vb_pair: (ptr VkBuffer, ptr VkDeviceMemory) = match create_buffer(^app, vertices.len as u64 * 4, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true) {
         Err(e) => { return Err(e); }
-        Ok(_) => { }
-    }
-    app.vertex_buffer = vb;
-    app.vertex_memory = vmem0;
+        Ok(v) => { v }
+    };
+    app.vertex_buffer = vb_pair.0;
+    app.vertex_memory = vb_pair.1;
     const vmem: ptr VkDeviceMemory = app.vertex_memory;
     match write_f32_array(^app, vmem, vertices) {
         Err(e) => { return Err(e); }
         Ok(_) => { }
     }
 
-    var ib: ptr VkBuffer = null;
-    var imem0: ptr VkDeviceMemory = null;
-    match create_buffer(^app, indices.len as u64 * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true, ^ib as ptr ptr VkBuffer, ^imem0 as ptr ptr VkDeviceMemory) {
+    const ib_pair: (ptr VkBuffer, ptr VkDeviceMemory) = match create_buffer(^app, indices.len as u64 * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true) {
         Err(e) => { return Err(e); }
-        Ok(_) => { }
-    }
-    app.index_buffer = ib;
-    app.index_memory = imem0;
+        Ok(v) => { v }
+    };
+    app.index_buffer = ib_pair.0;
+    app.index_memory = ib_pair.1;
     const imem: ptr VkDeviceMemory = app.index_memory;
     match write_u32_array(^app, imem, indices) {
         Err(e) => { return Err(e); }
         Ok(_) => { }
     }
 
-    var ub: ptr VkBuffer = null;
-    var umem: ptr VkDeviceMemory = null;
-    match create_buffer(^app, 256, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, ^ub as ptr ptr VkBuffer, ^umem as ptr ptr VkDeviceMemory) {
+    const ub_pair: (ptr VkBuffer, ptr VkDeviceMemory) = match create_buffer(^app, 256, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true) {
         Err(e) => { return Err(e); }
-        Ok(_) => { }
-    }
-    app.uniform_buffer = ub;
-    app.uniform_memory = umem;
+        Ok(v) => { v }
+    };
+    app.uniform_buffer = ub_pair.0;
+    app.uniform_memory = ub_pair.1;
 
-    var vm: ptr VkShaderModule = null;
-    match create_shader_module(^app, vert_code, ^vm as ptr ptr VkShaderModule) {
+    const vm: ptr VkShaderModule = match create_shader_module(^app, vert_code) {
         Err(e) => { return Err(e); }
-        Ok(_) => { }
-    }
+        Ok(v) => { v }
+    };
     app.vert_module = vm;
-    var fm: ptr VkShaderModule = null;
-    match create_shader_module(^app, frag_code, ^fm as ptr ptr VkShaderModule) {
+    const fm: ptr VkShaderModule = match create_shader_module(^app, frag_code) {
         Err(e) => { return Err(e); }
-        Ok(_) => { }
-    }
+        Ok(v) => { v }
+    };
     app.frag_module = fm;
 
     var binding: VkDescriptorSetLayoutBinding = VkDescriptorSetLayoutBinding {
@@ -1284,10 +1274,10 @@ pub fn App.create(vert_code: []u8, frag_code: []u8, vertices: []f32, indices: []
     unsafe { r = vkCreateDescriptorPool(app.device, ^pool_create as ptr const void, null, ^app.descriptor_pool as ptr ptr VkDescriptorPool); }
     if !vk_ok(r) { return Err(VkErr { code: r }); }
 
-    var set_layouts: [1]ptr void;
-    unsafe { set_layouts[0] = app.descriptor_layout as ptr void; }
+    var set_layouts: [1]ptr VkDescriptorSetLayout;
+    set_layouts[0] = app.descriptor_layout;
     var set_layouts_p: ptr const ptr VkDescriptorSetLayout;
-    unsafe { set_layouts_p = raw_ptr(set_layouts) as ptr const ptr VkDescriptorSetLayout; }
+    unsafe { set_layouts_p = raw_ptr(set_layouts); }
     var set_alloc: VkDescriptorSetAllocateInfo = VkDescriptorSetAllocateInfo {
         sType: VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, pNext: null,
         descriptorPool: app.descriptor_pool, descriptorSetCount: 1, pSetLayouts: set_layouts_p,
@@ -1304,10 +1294,10 @@ pub fn App.create(vert_code: []u8, frag_code: []u8, vertices: []f32, indices: []
     };
     unsafe { vkUpdateDescriptorSets(app.device, 1, ^write as ptr const void, 0, null); }
 
-    var pl_layouts: [1]ptr void;
-    unsafe { pl_layouts[0] = app.descriptor_layout as ptr void; }
+    var pl_layouts: [1]ptr VkDescriptorSetLayout;
+    pl_layouts[0] = app.descriptor_layout;
     var pl_layouts_p: ptr const ptr VkDescriptorSetLayout;
-    unsafe { pl_layouts_p = raw_ptr(pl_layouts) as ptr const ptr VkDescriptorSetLayout; }
+    unsafe { pl_layouts_p = raw_ptr(pl_layouts); }
     var pl_create: VkPipelineLayoutCreateInfo = VkPipelineLayoutCreateInfo {
         sType: VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, pNext: null, flags: 0,
         setLayoutCount: 1, pSetLayouts: pl_layouts_p, pushConstantRangeCount: 0, pPushConstantRanges: null,
@@ -1410,12 +1400,12 @@ pub fn App.create(vert_code: []u8, frag_code: []u8, vertices: []f32, indices: []
 
     var i2: u32 = 0;
     while i2 < app.image_count {
-        var iv: ptr VkImageView = null;
-        unsafe { iv = app.image_views[i2 as usize] as ptr VkImageView; }
-        var fb_attach: [2]ptr void;
-        unsafe { fb_attach[0] = iv as ptr void; fb_attach[1] = app.depth_view as ptr void; }
+        const iv: ptr VkImageView = app.image_views[i2 as usize];
+        var fb_attach: [2]ptr VkImageView;
+        fb_attach[0] = iv;
+        fb_attach[1] = app.depth_view;
         var fb_attach_p: ptr const ptr VkImageView;
-        unsafe { fb_attach_p = raw_ptr(fb_attach) as ptr const ptr VkImageView; }
+        unsafe { fb_attach_p = raw_ptr(fb_attach); }
         var fb_create: VkFramebufferCreateInfo = VkFramebufferCreateInfo {
             sType: VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, pNext: null, flags: 0, renderPass: app.render_pass,
             attachmentCount: 2, pAttachments: fb_attach_p,
@@ -1497,8 +1487,7 @@ pub fn App.frame(self: ^App, mvp: [16]f32) -> Result(void, VkErr) {
         VkClearValue { color: [0.1, 0.1, 0.2, 1.0] },
         VkClearValue { color: [1.0, 0.0, 0.0, 0.0] },
     ];
-    var fb: ptr VkFramebuffer = null;
-    unsafe { fb = self.framebuffers[image_index as usize] as ptr VkFramebuffer; }
+    const fb: ptr VkFramebuffer = self.framebuffers[image_index as usize];
     var rp_begin: VkRenderPassBeginInfo = VkRenderPassBeginInfo {
         sType: VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, pNext: null, renderPass: self.render_pass,
         framebuffer: fb,
@@ -1508,13 +1497,13 @@ pub fn App.frame(self: ^App, mvp: [16]f32) -> Result(void, VkErr) {
     unsafe {
         vkCmdBeginRenderPass(self.command_buffer, ^rp_begin as ptr const void, 0);
         vkCmdBindPipeline(self.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, self.pipeline);
-        var vbs: [1]ptr void;
-        unsafe { vbs[0] = self.vertex_buffer as ptr void; }
+        var vbs: [1]ptr VkBuffer;
+        vbs[0] = self.vertex_buffer;
         var vbo: [1]u64 = [0];
         vkCmdBindVertexBuffers(self.command_buffer, 0, 1, raw_ptr(vbs) as ptr const ptr VkBuffer, raw_ptr(vbo));
         vkCmdBindIndexBuffer(self.command_buffer, self.index_buffer, 0, VK_INDEX_TYPE_UINT32);
-        var sets: [1]ptr void;
-        unsafe { sets[0] = self.descriptor_set as ptr void; }
+        var sets: [1]ptr VkDescriptorSet;
+        sets[0] = self.descriptor_set;
         vkCmdBindDescriptorSets(self.command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, self.pipeline_layout, 0, 1, raw_ptr(sets) as ptr const ptr VkDescriptorSet, null);
         vkCmdDrawIndexed(self.command_buffer, 36, 1, 0, 0, 0);
         vkCmdEndRenderPass(self.command_buffer);
@@ -1522,13 +1511,13 @@ pub fn App.frame(self: ^App, mvp: [16]f32) -> Result(void, VkErr) {
     }
     if !vk_ok(r) { return Err(VkErr { code: r }); }
 
-    var wait_sems: [1]ptr void;
-    unsafe { wait_sems[0] = self.image_available as ptr void; }
+    var wait_sems: [1]ptr VkSemaphore;
+    wait_sems[0] = self.image_available;
     var wait_stage: [1]u32 = [VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT];
-    var cbs: [1]ptr void;
-    unsafe { cbs[0] = self.command_buffer as ptr void; }
-    var signal_sems: [1]ptr void;
-    unsafe { signal_sems[0] = self.render_finished as ptr void; }
+    var cbs: [1]ptr VkCommandBuffer;
+    cbs[0] = self.command_buffer;
+    var signal_sems: [1]ptr VkSemaphore;
+    signal_sems[0] = self.render_finished;
     var ws_p: ptr const ptr VkSemaphore;
     var cbs_p: ptr const ptr VkCommandBuffer;
     var ss_p: ptr const ptr VkSemaphore;
@@ -1546,10 +1535,10 @@ pub fn App.frame(self: ^App, mvp: [16]f32) -> Result(void, VkErr) {
     unsafe { r = vkQueueSubmit(self.queue, 1, ^submit as ptr const void, null); }
     if !vk_ok(r) { return Err(VkErr { code: r }); }
 
-    var present_sems: [1]ptr void;
-    unsafe { present_sems[0] = self.render_finished as ptr void; }
-    var swapchains: [1]ptr void;
-    unsafe { swapchains[0] = self.swapchain as ptr void; }
+    var present_sems: [1]ptr VkSemaphore;
+    present_sems[0] = self.render_finished;
+    var swapchains: [1]ptr VkSwapchainKHR;
+    swapchains[0] = self.swapchain;
     var present_indices: [1]u32 = [image_index];
     var ps_p: ptr const ptr VkSemaphore;
     var sw_p: ptr const ptr VkSwapchainKHR;
@@ -1568,7 +1557,7 @@ pub fn App.frame(self: ^App, mvp: [16]f32) -> Result(void, VkErr) {
     return Ok();
 }
 
-pub fn app_drop(self: ^App) -> void {
+fn app_drop(self: ^App) -> void {
     unsafe {
         if self.command_buffer != null { vkFreeCommandBuffers(self.device, self.command_pool, 1, ^self.command_buffer as ptr const ptr VkCommandBuffer); }
         if self.command_pool != null { vkDestroyCommandPool(self.device, self.command_pool, null); }
@@ -1590,8 +1579,8 @@ pub fn app_drop(self: ^App) -> void {
         if self.depth_memory != null { vkFreeMemory(self.device, self.depth_memory, null); }
         var i: u32 = 0;
         while i < self.image_count {
-            if self.framebuffers[i as usize] != null { vkDestroyFramebuffer(self.device, self.framebuffers[i as usize] as ptr VkFramebuffer, null); }
-            if self.image_views[i as usize] != null { vkDestroyImageView(self.device, self.image_views[i as usize] as ptr VkImageView, null); }
+            if self.framebuffers[i as usize] != null { vkDestroyFramebuffer(self.device, self.framebuffers[i as usize], null); }
+            if self.image_views[i as usize] != null { vkDestroyImageView(self.device, self.image_views[i as usize], null); }
             i = i + 1;
         }
         if self.swapchain != null { vkDestroySwapchainKHR(self.device, self.swapchain, null); }

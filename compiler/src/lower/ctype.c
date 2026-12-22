@@ -946,6 +946,59 @@ static const char *cty_dyn_req_base(Cw *w, const Type *t) {
     return mg_finish(m);
 }
 
+/* A type argument code for an ADT: always a valid C identifier, including
+ * hand-written opaque `extern "C"` types whose C spelling is `struct NAME`
+ * (with a space) and therefore cannot appear inside a mangled helper name
+ * (`[N]ptr VkImage`, `Result(ptr VkImage, E)`, ...). */
+static bool cty_ident_ok(const char *s) {
+    if (!s || !*s)
+        return false;
+    if (!((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z') || s[0] == '_'))
+        return false;
+    for (size_t i = 1; s[i]; i++)
+        if (!((s[i] >= 'A' && s[i] <= 'Z') || (s[i] >= 'a' && s[i] <= 'z') ||
+              (s[i] >= '0' && s[i] <= '9') || s[i] == '_'))
+            return false;
+    return true;
+}
+
+static const char *cty_adt_code(Cw *w, const Type *t) {
+    TyCtx *tc = cw_tyctx(w);
+    const TyHost *h = tc ? tyctx_host(tc) : NULL;
+    Sym s;
+    const char *nm, *path, *exact;
+    Mangler *m;
+    bool opaque;
+
+    if (!w || !t || t->kind != TY_ADT)
+        return s_dup(w, "P3err");
+    exact = cinc_exact_cname(t);
+    /* `struct NAME` / `union NAME` / `enum NAME` (from a cinclude'd tag
+       without a typedef) is a valid C type spelling but not an identifier,
+       so it cannot be embedded in a mangled helper name.  Fall through to
+       the SafeC name for those. */
+    if (exact && cty_ident_ok(exact))
+        return s_dup(w, exact);
+    if (!h || !h->name)
+        return s_dup(w, "P3err");
+    s = h->name(h->self, t->decl);
+    nm = s ? cty_sym_text(tc, s) : NULL;
+    if (!nm || !nm[0])
+        return s_dup(w, "P3err");
+    opaque = h->flags && (h->flags(h->self, t->decl, NULL) & ADF_OPAQUE);
+    m = mg_new(cw_arena(w));
+    if (cw_hir_units(w))
+        path = name_unit_path_of((const struct HirDef *)t->decl, w);
+    else
+        path = cw_unit_path(w);
+    if (path && path[0])
+        mg_unit_path(m, path);
+    mg_comp(m, MK_TYPE, nm);
+    if (!opaque)
+        cty_mg_args(m, w, t->kids, t->n, t->cargs, t->nct);
+    return cty_no_prefix(mg_finish(m));
+}
+
 const char *cty_type_code(Cw *w, const Type *t) {
     if (!w || !t)
         return s_dup(w, "P3err");
@@ -962,11 +1015,8 @@ const char *cty_type_code(Cw *w, const Type *t) {
     }
     case TY_STR:
         return s_dup(w, "P3str");
-    case TY_ADT: {
-        const char *tag = cty_adt_tag(w, t);
-
-        return tag ? cty_no_prefix(tag) : s_dup(w, "P3err");
-    }
+    case TY_ADT:
+        return cty_adt_code(w, t);
     case TY_PTR: {
         const Type *a[1];
 

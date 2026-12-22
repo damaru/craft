@@ -186,6 +186,7 @@ struct Module {
     struct Exports *exp;
     struct CincXlate *cinx;                     /* the cinclude translation a qualifier names (M2g) */
     bool is_c, provided, in_std, loading, loaded;
+    bool rebuilt;               /* interface rewritten by ensure_current in this session */
 };
 
 HirArm    *hir_arm_new(Sema *, HirPat *, HirExpr *guard, HirExpr *body, HirScope *, Pos);

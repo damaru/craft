@@ -390,6 +390,11 @@ static void evaluate_node(BuildPlan *p, PlanNode *n) {
         n->sci = iface_load(s, n->iface_path);
     memset(&why, 0, sizeof why);
     stale = sci_stale(s, n->mod, n->sci, &why);
+    if (!stale && n->mod && n->mod->rebuilt) {
+        stale = true;
+        why.reason = SW_SRC;
+        why.what = NULL;
+    }
     n->state = BUILD_UNIT_CURRENT;
     n->why_reason = SW_NONE;
     n->why_what = NULL;

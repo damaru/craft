@@ -21,7 +21,7 @@ Prerequisites: a C compiler, `safec`, Vulkan SDK/loader (`libvulkan`),
 GLFW 3, and `glslc`.
 
 ```sh
-sh build.sh        # compiles shaders, then safec --force build
+sh build.sh        # compiles shaders, then runs safec build
 ./3dbox            # shaders are embedded in the binary; any cwd works
 ```
 
@@ -32,7 +32,7 @@ bytes reflect the current GLSL sources.
 
 Close the window to exit. On a headless machine with no GPU/WSI surface
 (e.g. Xvfb + proprietary driver), creation fails cleanly with
-`VK_ERROR_EXTENSION_NOT_PRESENT` — see `safec-issues.md`.
+`VK_ERROR_EXTENSION_NOT_PRESENT`.
 
 ## Notes
 
@@ -47,5 +47,3 @@ Close the window to exit. On a headless machine with no GPU/WSI surface
 - The model matrix is `translate(-3) * rotate_y * rotate_x` (rotations are
   applied before the translation, so the cube spins in place).
 - Runs clean under `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` (0 errors).
-- Compiler workarounds for opaque-type mangling are documented in
-  `safec-issues.md`.
