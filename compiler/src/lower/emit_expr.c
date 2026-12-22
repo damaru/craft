@@ -16,6 +16,7 @@
 #include "lower/mangle.h"
 #include "sema/modules.h"
 #include "sema/sema.h"
+#include "sema/tcfg.h"
 #include "sema/tc.h"
 #include "syntax/ast.h"
 
@@ -53,6 +54,49 @@ static const char *def_text(EmitCx *cx, const HirDef *d) {
 
 static const char *dup(Cw *w, const char *s) {
     return arena_strndup(cw_arena(w), s, strlen(s));
+}
+
+static const CInt *emit_cint(Cw *w, IntKind k) {
+    const CInt *ci = cint_get(cw_model(w), k);
+
+    if (ci)
+        return ci;
+    {
+        static LayoutModel host;
+        static bool live;
+
+        if (!live) {
+            TargetCfg cfg;
+
+            tcfg_host(&cfg);
+            layout_model_from(&cfg, &host);
+            live = true;
+        }
+        return cint_get(&host, k);
+    }
+}
+
+/* A non-constant operand in a binary expression may still be a negated
+   integer literal.  Recognize both spellings so constant-divisor and
+   constant-shift checks can avoid the checked helpers. */
+static bool const_int_lit(const HirExpr *e, bool *neg, uint64_t *mag) {
+    if (!e)
+        return false;
+    if (lv_expr_kind(e) == HX_INT) {
+        *neg = false;
+        *mag = lv_expr_u64(e);
+        return true;
+    }
+    if (lv_expr_op(e) == UN_NEG) {
+        const HirExpr *a = lv_expr_a(e);
+
+        if (a && lv_expr_kind(a) == HX_INT) {
+            *neg = true;
+            *mag = lv_expr_u64(a);
+            return true;
+        }
+    }
+    return false;
 }
 
 const char *emit_name(EmitCx *cx, const HirDef *d) {
@@ -720,6 +764,17 @@ static const char *ex_binary(EmitCx *cx, const HirExpr *e) {
         bool rem = op == BIN_REM;
 
         if (k != IK_COUNT) {
+            bool neg = false;
+            uint64_t mag = 0;
+            const CInt *ci = emit_cint(w, k);
+
+            /* A nonzero constant divisor can never trap, except for the
+               signed MIN / -1 and MIN % -1 overflow case.  Let the host C
+               compiler fold and optimize the ordinary operator instead of
+               emitting a checked helper call. */
+            if (ci && const_int_lit(b, &neg, &mag) && mag != 0 &&
+                !(ci->is_signed && neg && mag == 1))
+                return s_fmt(w, "((%s) %s (%s))", l, rem ? "%" : "/", r);
             fn = chelp_div(w, k, rem);
             if (!fn)
                 return NULL;

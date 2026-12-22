@@ -156,7 +156,7 @@ int main(void) {
 
     has(out, "((int32_t)1)");                              /* literal type */
     has(out, "uint32_t)(l_s) + (uint32_t)");               /* wrapping add */
-    has(out, "sc_H3divGP3i32E(l_s,");                      /* division helper */
+    has(out, "((l_s) / (((int32_t)2)))");                  /* constant divisor folds directly */
     has(out, "(l_s) < (");                                 /* comparison */
     has(out, " && ");                                      /* short circuit */
     has(out, "sc_H4castGP3i32P2i8E(");                     /* narrowing cast */

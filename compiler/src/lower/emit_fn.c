@@ -344,6 +344,20 @@ static const char *param_list(Emit *e, const HirDef *fn, const SirBody *b) {
     return s ? s : "void";
 }
 
+static bool body_calls_fn(const SirBody *b, const HirDef *fn) {
+    uint32_t bi;
+
+    if (!b || !fn)
+        return false;
+    for (bi = 0; bi < b->nblocks; bi++) {
+        const SirTerm *t = &b->blocks[bi].term;
+
+        if (t->kind == TM_CALL && t->u.call.callee.def == fn)
+            return true;
+    }
+    return false;
+}
+
 static const char *fn_signature(Emit *e, const HirDef *fn, const SirBody *b,
                                 const char *cname, bool is_static) {
     const char *name = emit_fn_is_main(e, fn) ? "main" : fn_cname(e, fn, b, cname);
@@ -362,8 +376,15 @@ static const char *fn_signature(Emit *e, const HirDef *fn, const SirBody *b,
         alen = strlen(attrs);
         attr_txt = (attrs[alen - 1] == ' ') ? attrs : em_fmt(e, "%s ", attrs);
     }
-    return em_fmt(e, "%s%s%s %s(%s)", is_static ? "static " : "", attr_txt,
-                  ret, name, params);
+    return em_fmt(e, "%s%s%s %s(%s)",
+                  is_static
+                      ? ((entry || (attrs && attrs[0]))
+                             ? "static "
+                             : ((b && !body_calls_fn(b, fn))
+                                    ? "static SC_ALWAYS_INLINE "
+                                    : "static inline "))
+                      : "",
+                  attr_txt, ret, name, params);
 }
 
 void emit_fn_proto(Emit *e, const HirDef *fn, const SirBody *b,

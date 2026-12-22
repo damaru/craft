@@ -731,7 +731,7 @@ static bool emit_closure_body(Emit *e, const SirBody *parent,
     rt = nlocals ? em_ty(e, lv_body_local_ty(cb, 0)) : NULL;
     ret_ct = (rt && !em_is_void(rt)) ? closure_ret_ct(e, rt, cname) : "void";
     sb_init(&sig);
-    sb_printf(&sig, "static %s %s(", ret_ct ? ret_ct : "void", cname);
+    sb_printf(&sig, "static inline %s %s(", ret_ct ? ret_ct : "void", cname);
     if (need_env) {
         sb_puts(&sig, "void *sc_env_p");
         for (i = 1; i <= nargs; i++) {

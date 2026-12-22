@@ -272,7 +272,8 @@ bool emit_struct_local_nozero(const Emit *e, uint32_t id);
 const char *emit_inline_expr(const Emit *e, uint32_t id);
 const char *emit_binop_expr(Emit *e, const Type *rt, const Type *t0,
                             const Type *t1, uint8_t op, const char *l,
-                            const char *r, bool bare_bool);
+                            const char *r, const SirOperand *o0,
+                            const SirOperand *o1, bool bare_bool);
 const char *emit_unop_expr(Emit *e, const Type *rt, const Type *t0,
                            uint8_t op, const char *x, bool bare_bool);
 bool emit_term_call_nogoto(Emit *e, const SirTerm *t);

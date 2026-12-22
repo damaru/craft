@@ -1806,7 +1806,7 @@ static const char *render_inline_rv(StructCtx *sc, const SirRvalue *rv,
         const char *l = emit_operand_text(e, o0);
         const char *r = emit_operand_text(e, o1);
 
-        return emit_binop_expr(e, rt, t0, t1, lv_rvalue_sub(rv), l, r, cond_ctx);
+        return emit_binop_expr(e, rt, t0, t1, lv_rvalue_sub(rv), l, r, o0, o1, cond_ctx);
     }
     if (k == RV_UNARY) {
         const SirOperand *o0 = lv_rvalue_op(rv, 0);
@@ -1902,7 +1902,7 @@ static bool render_tree(StructCtx *sc, SNode *n) {
                     n->inc_text = em_fmt(e, "%s++", vname);
                 } else {
                     const char *ex = emit_binop_expr(e, vt, vt, vt, BIN_ADD,
-                                                     vname, one, false);
+                                                     vname, one, NULL, NULL, false);
 
                     if (!ex)
                         return false;

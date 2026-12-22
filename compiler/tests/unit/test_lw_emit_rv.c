@@ -349,8 +349,8 @@ int main(void) {
     CHECK(strstr(out, "tmp_0 = tmp_1;\n") != NULL);
     CHECK(strstr(out, "tmp_0 = ((int32_t)5);\n") != NULL);
     CHECK(strstr(out, "(uint32_t)(tmp_1) + (uint32_t)(((int32_t)5))") != NULL);
-    CHECK(strstr(out, "sc_H3divGP3i32E(tmp_1, ((int32_t)5), sc_H4file,") != NULL);
-    CHECK(strstr(out, "sc_H3shlGP3i32P3i32E(") != NULL);
+    CHECK(strstr(out, "((int32_t)((tmp_1) / (((int32_t)5))))") != NULL);
+    CHECK(strstr(out, "((int32_t)((uint32_t)(tmp_1) << 5))") != NULL);
     CHECK(strstr(out, "((bool)((tmp_1) < (") != NULL);
     CHECK(strstr(out, "((bool)((tmp_5) == (tmp_5)))") != NULL);
     CHECK(strstr(out, "((double)((tmp_7) + (tmp_7)))") != NULL);
@@ -370,7 +370,7 @@ int main(void) {
     CHECK(strstr(out, "tmp_0 = ((size_t)(4u));") != NULL);
     CHECK(strstr(out, "tmp_0 = ((size_t)((tmp_6).len));") != NULL);
     CHECK(strstr(out, "((sc_str){ (const char *)\"hi\", (size_t)2u })") != NULL);
-    CHECK_EQ_INT(count(out, "static inline int32_t sc_H3divGP3i32E"), 1);
+    CHECK_EQ_INT(count(out, "static inline int32_t sc_H3divGP3i32E"), 0);
     free(out);
 
     tyfix_free(&f);

@@ -7,9 +7,50 @@
  * lowered by the SIR builder to switches and rarely reach here; they still
  * have a C form. */
 
+#include <inttypes.h>
+
+#include "ct/value.h"
 #include "lower/emit_int.h"
 
 #include "syntax/ast.h"
+
+static const CInt *rv_cint(Emit *e, IntKind k) {
+    const CInt *ci = cint_get(cw_model(e->cw), k);
+
+    if (ci)
+        return ci;
+    {
+        static LayoutModel host;
+        static bool live;
+
+        if (!live) {
+            TargetCfg cfg;
+
+            tcfg_host(&cfg);
+            layout_model_from(&cfg, &host);
+            live = true;
+        }
+        return cint_get(&host, k);
+    }
+}
+
+static bool sir_const_int(const SirOperand *o, bool *neg, uint64_t *mag) {
+    const CtVal *k;
+
+    if (!o || lv_operand_kind(o) != SO_CONST)
+        return false;
+    k = lv_operand_const(o);
+    if (!k || k->k != CV_INT)
+        return false;
+    if (k->sgn && k->as.i < 0) {
+        *neg = true;
+        *mag = (uint64_t)(-(k->as.i + 1)) + 1u;
+    } else {
+        *neg = false;
+        *mag = (uint64_t)k->as.i;
+    }
+    return true;
+}
 
 static const char *ctype_or(Emit *e, const Type *t, const char *fallback) {
     const char *ct;
@@ -36,11 +77,13 @@ static const char *int_kind_text(Emit *e, const Type *rt, const Type *t0,
 
 const char *emit_binop_expr(Emit *e, const Type *rt, const Type *t0,
                             const Type *t1, uint8_t op, const char *l,
-                            const char *r, bool bare_bool) {
+                            const char *r, const SirOperand *o0,
+                            const SirOperand *o1, bool bare_bool) {
     const char *expr = NULL;
 
     if (!e || !l || !r)
         return NULL;
+    (void)o0;
     switch (op) {
     case BIN_ADD:
     case BIN_SUB:
@@ -77,17 +120,29 @@ const char *emit_binop_expr(Emit *e, const Type *rt, const Type *t0,
         } else {
             IntKind ik = IK_COUNT;
             const char *fallback = int_kind_text(e, rt, t0, t1, &ik);
-            const char *fn = ik != IK_COUNT ? chelp_div(e->cw, ik, rem) : NULL;
+            const CInt *ci = ik != IK_COUNT ? rv_cint(e, ik) : NULL;
+            bool neg = false;
+            uint64_t mag = 0;
 
-            if (fn) {
-                unsigned line = 1, col = 1;
-
-                em_line_col(e, &line, &col);
-                expr = em_fmt(e, "%s(%s, %s, %s, %uu, %uu)", fn, l, r,
-                              em_file(e), line, col);
-            } else {
-                expr = em_fmt(e, "((%s)((%s) %c (%s)))", fallback, l,
+            /* A nonzero constant divisor never traps except signed MIN / -1.
+               Emit the ordinary C operator so the host compiler can fold it. */
+            if (ci && sir_const_int(o1, &neg, &mag) && mag != 0 &&
+                !(ci->is_signed && neg && mag == 1)) {
+                expr = em_fmt(e, "((%s)((%s) %c (%s)))", ci->ctype, l,
                               rem ? '%' : '/', r);
+            } else {
+                const char *fn = ik != IK_COUNT ? chelp_div(e->cw, ik, rem) : NULL;
+
+                if (fn) {
+                    unsigned line = 1, col = 1;
+
+                    em_line_col(e, &line, &col);
+                    expr = em_fmt(e, "%s(%s, %s, %s, %uu, %uu)", fn, l, r,
+                                  em_file(e), line, col);
+                } else {
+                    expr = em_fmt(e, "((%s)((%s) %c (%s)))", fallback, l,
+                                  rem ? '%' : '/', r);
+                }
             }
         }
         break;
@@ -96,20 +151,33 @@ const char *emit_binop_expr(Emit *e, const Type *rt, const Type *t0,
     case BIN_SHR: {
         bool left = op == BIN_SHL;
         IntKind kv = em_int_kind(t0), kc = em_int_kind(t1);
-        const char *fn = (kv != IK_COUNT && kc != IK_COUNT)
-                             ? chelp_shift(e->cw, kv, kc, left)
-                             : NULL;
+        const CInt *cv = kv != IK_COUNT ? rv_cint(e, kv) : NULL;
+        bool neg = false;
+        uint64_t mag = 0;
+        const char *fn = NULL;
 
-        if (fn) {
-            unsigned line = 1, col = 1;
-
-            em_line_col(e, &line, &col);
-            expr = em_fmt(e, "%s(%s, %s, %s, %uu, %uu)", fn, l, r,
-                          em_file(e), line, col);
+        /* A constant shift count known to be below the width cannot trap.
+           Keep the arithmetic-right-shift helper for signed values because
+           its expression must not duplicate the left operand. */
+        if (cv && sir_const_int(o1, &neg, &mag) && !neg &&
+            mag < (uint64_t)cv->bits && (left || !cv->is_signed)) {
+            expr = em_fmt(e, "((%s)((%s)(%s) %s %" PRIu64 "))",
+                          cv->ctype, cv->wide, l, left ? "<<" : ">>", mag);
         } else {
-            expr = em_fmt(e, "((%s)((%s) %s (%s)))",
-                          ctype_or(e, rt ? rt : t0, "int"), l,
-                          left ? "<<" : ">>", r);
+            fn = (kv != IK_COUNT && kc != IK_COUNT)
+                     ? chelp_shift(e->cw, kv, kc, left)
+                     : NULL;
+            if (fn) {
+                unsigned line = 1, col = 1;
+
+                em_line_col(e, &line, &col);
+                expr = em_fmt(e, "%s(%s, %s, %s, %uu, %uu)", fn, l, r,
+                              em_file(e), line, col);
+            } else {
+                expr = em_fmt(e, "((%s)((%s) %s (%s)))",
+                              ctype_or(e, rt ? rt : t0, "int"), l,
+                              left ? "<<" : ">>", r);
+            }
         }
         break;
     }
@@ -180,7 +248,7 @@ bool emit_rv_arith(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     r = emit_operand_text(e, o1);
     op = lv_rvalue_sub(rv);
     dname = emit_place_text(e, dst);
-    expr = emit_binop_expr(e, rt, t0, t1, op, l, r, false);
+    expr = emit_binop_expr(e, rt, t0, t1, op, l, r, o0, o1, false);
     if (!expr)
         return false;
     em_printf(e, "%s = %s;", dname, expr);
