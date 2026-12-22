@@ -319,10 +319,10 @@ static int bi_cstr(CtCtx *cx, const CtCall *call, CtVal *out) {
     if (bill(cx, n, call->pos))
         return 1;
     sb_init(&sb);
-    sb_puts(&sb, "cstr_lit(\"");
+    sb_puts(&sb, "unsafe { cstr_lit(\"");
     for (i = 0; i < n; i++)
         sb_printf(&sb, "\\x%02x", (unsigned)p[i]);
-    sb_puts(&sb, "\")");
+    sb_puts(&sb, "\") }");
     if (ct_parse_text(cx, sb_str(&sb), sb_len(&sb), PC_EXPR, call->pos, out)) {
         sb_free(&sb);
         return 1;

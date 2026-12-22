@@ -170,10 +170,6 @@ satisfy rw.Writer(String) {
     const flush = String.flush_bytes;
 }
 
-pub fn string_fmt(a: lifetime, self: &String, f: ^fmt.Formatter(a)) -> Result(void, fmt.FmtErr) {
-    return f.pad(self.as_str());
-}
-
 satisfy fmt.Format(String) {
     const fmt = String.fmt;
 }
@@ -385,7 +381,7 @@ pub comptime fn cstr(s: str) -> CStr(static);
 
 // Expansion target of the `cstr` intrinsic: the compiler builds a fresh
 // string literal with a trailing NUL and splices a call to this helper.
-pub fn cstr_lit(s: str(static)) -> CStr(static) {
+pub unsafe fn cstr_lit(s: str(static)) -> CStr(static) {
     unsafe {
         const b: slice(static, u8) = sc_slice_from_raw_u8(raw_ptr(s) as ptr const u8, s.len + 1);
         return CStr { bytes: b };

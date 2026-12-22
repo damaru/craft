@@ -12,7 +12,7 @@
 //   - Load-factor invariant: len < cap when cap > 0 (guarantees linear probe
 //     loop terminates: decreases(cap - probed)).
 //   - Key uniqueness invariant: no two occupied slots satisfy k1 == k2.
-//   - Drop(Map(K, V)): note spec/proposals/drop-check-soundness.md (may_dangle(K, V)).
+//   - Drop(HashMap(K, V, H)): note spec/proposals/drop-check-soundness.md (may_dangle(K, V)).
 // ============================================================================
 
 use hash = include(std/hash.sc);
@@ -30,15 +30,15 @@ struct Entry(K: type, V: type) {
     val: Option(V),
 }
 
-pub struct Map(K: type, V: type) where hash.Hash(K), Eq(K) {
+pub struct HashMap(K: type, V: type, H: type) where hash.Hash(K), Eq(K), hash.Hasher(H) {
     slots: vec.Vec(Entry(K, V)),
     count: usize,
     k0: u64,
     k1: u64,
 }
 
-pub fn Map(K: type, V: type).new() -> Map(K, V) {
-    return Map {
+pub fn HashMap(K: type, V: type, H: type).new() -> HashMap(K, V, H) {
+    return HashMap {
         slots: vec.Vec.new(),
         count: 0,
         k0: 0x0706050403020100,
@@ -46,22 +46,22 @@ pub fn Map(K: type, V: type).new() -> Map(K, V) {
     };
 }
 
-pub type HashMap(K: type, V: type, H: type) = Map(K, V);
+pub type Map(K: type, V: type) = HashMap(K, V, hash.SipHash13);
 
-pub fn Map(K: type, V: type).len(self: &Map(K, V)) -> usize { return self.count; }
-pub fn Map(K: type, V: type).is_empty(self: &Map(K, V)) -> bool { return self.count == 0; }
+pub fn HashMap(K: type, V: type, H: type).len(self: &HashMap(K, V, H)) -> usize { return self.count; }
+pub fn HashMap(K: type, V: type, H: type).is_empty(self: &HashMap(K, V, H)) -> bool { return self.count == 0; }
 
-fn hash_key(K: type, key: &K, k0: u64, k1: u64) -> u64 where hash.Hash(K) {
-    var h: hash.SipHash24 = hash.SipHash24.new(k0, k1);
-    key.hash(^h);
+fn hash_key(K: type, H: type, key: &K, k0: u64, k1: u64) -> u64 where hash.Hash(K), hash.Hasher(H) {
+    var h: H = H.keyed(k0, k1);
+    hash.Hash.hash(H, key, ^h);
     return h.finish();
 }
 
 // TODO(M7-RULES): Revisit in M7: loop decreases(cap - probed)
-pub fn Map(K: type, V: type).find(a: lifetime, self: ref(a, Map(K, V)), key: &K) -> Option(ref(a, V)) {
+pub fn HashMap(K: type, V: type, H: type).find(a: lifetime, self: ref(a, HashMap(K, V, H)), key: &K) -> Option(ref(a, V)) {
     const cap: usize = self.slots.len();
     if cap == 0 { return None; }
-    const h: u64 = hash_key(key, self.k0, self.k1);
+    const h: u64 = hash_key(K, H, key, self.k0, self.k1);
     var idx: usize = (h as usize) % cap;
     var probed: usize = 0;
     while probed < cap {
@@ -89,10 +89,10 @@ pub fn Map(K: type, V: type).find(a: lifetime, self: ref(a, Map(K, V)), key: &K)
     return None;
 }
 
-pub fn Map(K: type, V: type).find_mut(a: lifetime, self: mut(a, Map(K, V)), key: &K) -> Option(mut(a, V)) {
+pub fn HashMap(K: type, V: type, H: type).find_mut(a: lifetime, self: mut(a, HashMap(K, V, H)), key: &K) -> Option(mut(a, V)) {
     const cap: usize = self.slots.len();
     if cap == 0 { return None; }
-    const h: u64 = hash_key(key, self.k0, self.k1);
+    const h: u64 = hash_key(K, H, key, self.k0, self.k1);
     var idx: usize = (h as usize) % cap;
     var probed: usize = 0;
     while probed < cap {
@@ -120,84 +120,84 @@ pub fn Map(K: type, V: type).find_mut(a: lifetime, self: mut(a, Map(K, V)), key:
     return None;
 }
 
-pub fn Map(K: type, V: type).get(self: ref(Map(K, V)), key: &K) -> V where Copy(V) {
+pub fn HashMap(K: type, V: type, H: type).get(self: ref(HashMap(K, V, H)), key: &K) -> V where Copy(V) {
     match self.find(key) {
         Some(v) => { unsafe { return volatile_read((v as ptr const V) as ptr V); } }
         None => { trap("Map.get: absent key"); }
     }
 }
 
-pub fn Map(K: type, V: type).get_ref(a: lifetime, self: ref(a, Map(K, V)), key: &K) -> ref(a, V) {
+pub fn HashMap(K: type, V: type, H: type).get_ref(a: lifetime, self: ref(a, HashMap(K, V, H)), key: &K) -> ref(a, V) {
     match self.find(key) {
         Some(v) => { return v; }
         None => { trap("Map.get_ref: absent key"); }
     }
 }
 
-pub fn Map(K: type, V: type).get_mut(a: lifetime, self: mut(a, Map(K, V)), key: &K) -> mut(a, V) {
+pub fn HashMap(K: type, V: type, H: type).get_mut(a: lifetime, self: mut(a, HashMap(K, V, H)), key: &K) -> mut(a, V) {
     match self.find_mut(key) {
         Some(v) => { return v; }
         None => { trap("Map.get_mut: absent key"); }
     }
 }
 
-pub fn Map(K: type, V: type).set(self: mut(Map(K, V)), key: K, value: V) -> void {
+pub fn HashMap(K: type, V: type, H: type).set(self: mut(HashMap(K, V, H)), key: K, value: V) -> void {
     const prev = self.insert(key, value);
     drop(prev);
 }
 
-pub fn Map(K: type, V: type).index_has(self: ref(Map(K, V)), key: K) -> bool where Copy(K) {
+pub fn HashMap(K: type, V: type, H: type).index_has(self: ref(HashMap(K, V, H)), key: K) -> bool where Copy(K) {
     return self.contains_key(&key);
 }
 
-pub fn Map(K: type, V: type).index_get(self: ref(Map(K, V)), key: K) -> V where Copy(K), Copy(V) {
+pub fn HashMap(K: type, V: type, H: type).index_get(self: ref(HashMap(K, V, H)), key: K) -> V where Copy(K), Copy(V) {
     return self.get(&key);
 }
 
-pub fn Map(K: type, V: type).index_get_ref(a: lifetime, self: ref(a, Map(K, V)), key: K) -> ref(a, V) where Copy(K) {
+pub fn HashMap(K: type, V: type, H: type).index_get_ref(a: lifetime, self: ref(a, HashMap(K, V, H)), key: K) -> ref(a, V) where Copy(K) {
     return self.get_ref(&key);
 }
 
-pub fn Map(K: type, V: type).index_get_mut(a: lifetime, self: mut(a, Map(K, V)), key: K) -> mut(a, V) where Copy(K) {
+pub fn HashMap(K: type, V: type, H: type).index_get_mut(a: lifetime, self: mut(a, HashMap(K, V, H)), key: K) -> mut(a, V) where Copy(K) {
     return self.get_mut(&key);
 }
 
-pub fn Map(K: type, V: type).contains_key(self: &Map(K, V), key: &K) -> bool {
+pub fn HashMap(K: type, V: type, H: type).contains_key(self: &HashMap(K, V, H), key: &K) -> bool {
     match self.find(key) {
         Some(_) => { return true; }
         None => { return false; }
     }
 }
 
-pub fn Map(K: type, V: type).contains(self: &Map(K, V), key: &K) -> bool {
+pub fn HashMap(K: type, V: type, H: type).contains(self: &HashMap(K, V, H), key: &K) -> bool {
     return self.contains_key(key);
 }
 
-satisfy(K: type, V: type) Index(Map(K, V), K, V) where Copy(K), Copy(V) {
-    const has = Map(K, V).index_has;
-    const get = Map(K, V).index_get;
+satisfy(K: type, V: type, H: type) Index(HashMap(K, V, H), K, V) where Copy(K), Copy(V) {
+    const has = HashMap(K, V, H).index_has;
+    const get = HashMap(K, V, H).index_get;
 }
 
-satisfy(K: type, V: type) IndexRef(Map(K, V), K, V) where Copy(K) {
-    const has = Map(K, V).index_has;
-    const get_ref = Map(K, V).index_get_ref;
+satisfy(K: type, V: type, H: type) IndexRef(HashMap(K, V, H), K, V) where Copy(K) {
+    const has = HashMap(K, V, H).index_has;
+    const get_ref = HashMap(K, V, H).index_get_ref;
 }
 
-satisfy(K: type, V: type) IndexMut(Map(K, V), K, V) where Copy(K) {
-    const has = Map(K, V).index_has;
-    const get_mut = Map(K, V).index_get_mut;
+satisfy(K: type, V: type, H: type) IndexMut(HashMap(K, V, H), K, V) where Copy(K) {
+    const has = HashMap(K, V, H).index_has;
+    const get_mut = HashMap(K, V, H).index_get_mut;
 }
 
-satisfy(K: type, V: type) IndexSet(Map(K, V), K, V) {
-    const set = Map(K, V).set;
+satisfy(K: type, V: type, H: type) IndexSet(HashMap(K, V, H), K, V) {
+    const set = HashMap(K, V, H).set;
 }
 
-pub fn Map(K: type, V: type).clear(self: ^Map(K, V)) -> void {
+pub fn HashMap(K: type, V: type, H: type).clear(self: ^HashMap(K, V, H)) -> void {
     self.slots.clear();
     self.count = 0;
 }
 
-fn map_rehash(K: type, V: type, self: ^Map(K, V), new_cap: usize) -> void where hash.Hash(K), Eq(K) {
+fn map_rehash(K: type, V: type, H: type, self: ^HashMap(K, V, H), new_cap: usize) -> void where hash.Hash(K), Eq(K), hash.Hasher(H) {
     var next_slots: vec.Vec(Entry(K, V)) = vec.Vec.with_capacity(new_cap);
     var i: usize = 0;
     while i < new_cap {
@@ -217,7 +217,7 @@ fn map_rehash(K: type, V: type, self: ^Map(K, V), new_cap: usize) -> void where 
                 Some(k) => {
                     match v_opt {
                         Some(v) => {
-                            const h: u64 = hash_key(&k, self.k0, self.k1);
+                            const h: u64 = hash_key(K, H, &k, self.k0, self.k1);
                             var idx: usize = (h as usize) % new_cap;
                             while true {
                                 const dst: ^Entry(K, V) = self.slots.get_mut(idx);
@@ -241,14 +241,14 @@ fn map_rehash(K: type, V: type, self: ^Map(K, V), new_cap: usize) -> void where 
     }
 }
 
-pub fn Map(K: type, V: type).insert(self: ^Map(K, V), key: K, val: V) -> Option(V) {
+pub fn HashMap(K: type, V: type, H: type).insert(self: ^HashMap(K, V, H), key: K, val: V) -> Option(V) {
     var cap: usize = self.slots.len();
     if cap == 0 || (self.count + 1) * 4 >= cap * 3 {
         const next_cap: usize = if cap == 0 { 8 } else { cap * 2 };
         map_rehash(^(*self), next_cap);
         cap = self.slots.len();
     }
-    const h: u64 = hash_key(&key, self.k0, self.k1);
+    const h: u64 = hash_key(K, H, &key, self.k0, self.k1);
     var idx: usize = (h as usize) % cap;
     var probed: usize = 0;
     var first_del: Option(usize) = None;
@@ -303,10 +303,10 @@ pub fn Map(K: type, V: type).insert(self: ^Map(K, V), key: K, val: V) -> Option(
     }
 }
 
-pub fn Map(K: type, V: type).remove(self: ^Map(K, V), key: &K) -> bool {
+pub fn HashMap(K: type, V: type, H: type).remove(self: ^HashMap(K, V, H), key: &K) -> bool {
     const cap: usize = self.slots.len();
     if cap == 0 { return false; }
-    const h: u64 = hash_key(key, self.k0, self.k1);
+    const h: u64 = hash_key(K, H, key, self.k0, self.k1);
     var idx: usize = (h as usize) % cap;
     var probed: usize = 0;
     while probed < cap {
@@ -342,7 +342,7 @@ pub struct Set(K: type) where hash.Hash(K), Eq(K) {
 }
 
 pub fn Set(K: type).new() -> Set(K) {
-    return Set { inner: Map.new() };
+    return Set { inner: HashMap(K, u8, hash.SipHash13).new() };
 }
 
 pub fn Set(K: type).len(self: &Set(K)) -> usize { return self.inner.len(); }
@@ -367,19 +367,19 @@ pub fn Set(K: type).clear(self: ^Set(K)) -> void {
 // ---- Iterators ----
 
 pub struct MapIter(a: lifetime, K: type, V: type) where hash.Hash(K), Eq(K) {
-    m: ref(a, Map(K, V)),
+    slots: ref(a, vec.Vec(Entry(K, V))),
     idx: usize,
     cap: usize,
 }
 
 pub struct MapKeys(a: lifetime, K: type, V: type) where hash.Hash(K), Eq(K) {
-    m: ref(a, Map(K, V)),
+    slots: ref(a, vec.Vec(Entry(K, V))),
     idx: usize,
     cap: usize,
 }
 
 pub struct MapValues(a: lifetime, K: type, V: type) where hash.Hash(K), Eq(K) {
-    m: ref(a, Map(K, V)),
+    slots: ref(a, vec.Vec(Entry(K, V))),
     idx: usize,
     cap: usize,
 }
@@ -390,16 +390,16 @@ pub struct SetIter(a: lifetime, K: type) where hash.Hash(K), Eq(K) {
     cap: usize,
 }
 
-pub fn Map(K: type, V: type).iter(a: lifetime, self: ref(a, Map(K, V))) -> MapIter(a, K, V) where hash.Hash(K), Eq(K) {
-    return MapIter { m: self, idx: 0, cap: self.slots.len() };
+pub fn HashMap(K: type, V: type, H: type).iter(a: lifetime, self: ref(a, HashMap(K, V, H))) -> MapIter(a, K, V) where hash.Hash(K), Eq(K), hash.Hasher(H) {
+    return MapIter { slots: &self.slots, idx: 0, cap: self.slots.len() };
 }
 
-pub fn Map(K: type, V: type).keys(a: lifetime, self: ref(a, Map(K, V))) -> MapKeys(a, K, V) where hash.Hash(K), Eq(K) {
-    return MapKeys { m: self, idx: 0, cap: self.slots.len() };
+pub fn HashMap(K: type, V: type, H: type).keys(a: lifetime, self: ref(a, HashMap(K, V, H))) -> MapKeys(a, K, V) where hash.Hash(K), Eq(K), hash.Hasher(H) {
+    return MapKeys { slots: &self.slots, idx: 0, cap: self.slots.len() };
 }
 
-pub fn Map(K: type, V: type).values(a: lifetime, self: ref(a, Map(K, V))) -> MapValues(a, K, V) where hash.Hash(K), Eq(K) {
-    return MapValues { m: self, idx: 0, cap: self.slots.len() };
+pub fn HashMap(K: type, V: type, H: type).values(a: lifetime, self: ref(a, HashMap(K, V, H))) -> MapValues(a, K, V) where hash.Hash(K), Eq(K), hash.Hasher(H) {
+    return MapValues { slots: &self.slots, idx: 0, cap: self.slots.len() };
 }
 
 pub fn Set(K: type).iter(a: lifetime, self: ref(a, Set(K))) -> SetIter(a, K) where hash.Hash(K), Eq(K) {
@@ -422,7 +422,7 @@ pub fn MapIter(a: lifetime, K: type, V: type).next(self: ^MapIter(a, K, V)) -> O
     while self.idx < self.cap {
         const i: usize = self.idx;
         self.idx = self.idx + 1;
-        const ent: ref(a, Entry(K, V)) = self.m.slots.get_ref(i);
+        const ent: ref(a, Entry(K, V)) = self.slots.get_ref(i);
         if ent.state == SlotState.Occupied {
             return entry_kv(ent);
         }
@@ -434,7 +434,7 @@ pub fn MapKeys(a: lifetime, K: type, V: type).next(self: ^MapKeys(a, K, V)) -> O
     while self.idx < self.cap {
         const i: usize = self.idx;
         self.idx = self.idx + 1;
-        const ent: ref(a, Entry(K, V)) = self.m.slots.get_ref(i);
+        const ent: ref(a, Entry(K, V)) = self.slots.get_ref(i);
         if ent.state == SlotState.Occupied {
             match &ent.key {
                 Some(ek) => { return Some(ek); }
@@ -449,7 +449,7 @@ pub fn MapValues(a: lifetime, K: type, V: type).next(self: ^MapValues(a, K, V)) 
     while self.idx < self.cap {
         const i: usize = self.idx;
         self.idx = self.idx + 1;
-        const ent: ref(a, Entry(K, V)) = self.m.slots.get_ref(i);
+        const ent: ref(a, Entry(K, V)) = self.slots.get_ref(i);
         if ent.state == SlotState.Occupied {
             match &ent.val {
                 Some(ev) => { return Some(ev); }
@@ -475,7 +475,7 @@ pub fn SetIter(a: lifetime, K: type).next(self: ^SetIter(a, K)) -> Option(ref(a,
     return None;
 }
 
-satisfy(a: lifetime, K: type, V: type) IntoIter(ref(a, Map(K, V)), MapIter(a, K, V)) where hash.Hash(K), Eq(K) {
+satisfy(a: lifetime, K: type, V: type, H: type) IntoIter(ref(a, HashMap(K, V, H)), MapIter(a, K, V)) where hash.Hash(K), Eq(K), hash.Hasher(H) {
     const into_iter = Map.iter;
 }
 

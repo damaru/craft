@@ -2528,3 +2528,17 @@ checks, loops with calls/drops/trapping arithmetic or mutable slice headers,
 and non-straight-line bodies keep their per-access checks.  The obligation
 report records the number of eliminated checks and hoisted guards and states
 that bounds semantics remain checked.
+
+
+## SI-108. Runtime `sc_str.ptr` uses `const char *` instead of `const uint8_t *`
+
+Status: recorded 2026-12-22
+
+Spec: `spec/language.md` §4.4 says `str(a)` lowers to
+`{ const uint8_t *ptr; size_t len; }`, while the native runtime header
+`compiler/runtime/include/safec_str.h` declares `sc_str.ptr` as
+`const char *` (and the compatibility wrapper keeps the same layout).  The
+field is only read through the runtime helpers or cast at the boundary, so the
+ABI is unchanged; the C spelling differs.  `safec_str.h` should either gain a
+`uint8_t`-typed accessor or switch the member spelling together with the
+generated casts when touching the runtime header next.

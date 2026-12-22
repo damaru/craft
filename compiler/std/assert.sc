@@ -55,7 +55,7 @@ pub comptime fn debug_assert_msg(cond: expr, msg: expr) -> stmt {
     };
 }
 
-pub fn loc_make(f: str(static), line_v: u32, col_v: u32) -> meta.Location {
+fn loc_make(f: str(static), line_v: u32, col_v: u32) -> meta.Location {
     return meta.Location { file: f, line: line_v, col: col_v };
 }
 

@@ -122,23 +122,21 @@ satisfy rw.Writer(Stderr) {
 
 pub struct BufReader(R: type) where rw.Reader(R) {
     inner: R,
-    buf: [4096]u8,
+    buf: vec.Vec(u8),
     pos: usize,
     filled: usize,
-    cap_v: usize,
 }
 
 pub fn BufReader(R: type).new(r: R) -> BufReader(R) where rw.Reader(R) {
-    var b: [4096]u8;
-    return BufReader { inner: r, buf: b, pos: 0, filled: 0, cap_v: 4096 };
+    return BufReader.with_capacity(8192, r);
 }
 
 pub fn BufReader(R: type).with_capacity(cap: usize, r: R) -> BufReader(R) where rw.Reader(R) {
     var c: usize = cap;
     if c == 0 { c = 1; }
-    if c > 4096 { c = 4096; }
-    var b: [4096]u8;
-    return BufReader { inner: r, buf: b, pos: 0, filled: 0, cap_v: c };
+    var b: vec.Vec(u8) = vec.Vec.with_capacity(c);
+    b.resize(c, 0);
+    return BufReader { inner: r, buf: b, pos: 0, filled: 0 };
 }
 
 pub fn BufReader(R: type).read(self: ^BufReader(R), dst: ^[]u8) -> Result(usize, rw.IoErr) where rw.Reader(R) {
@@ -146,7 +144,7 @@ pub fn BufReader(R: type).read(self: ^BufReader(R), dst: ^[]u8) -> Result(usize,
     if self.pos >= self.filled {
         self.pos = 0;
         self.filled = 0;
-        const buf_sl: ^[]u8 = ^(*self).buf[0..self.cap_v];
+        const buf_sl: ^[]u8 = self.buf.as_slice_mut();
         match self.inner.read(buf_sl) {
             Err(e) => { return Err(e); }
             Ok(n) => { self.filled = n; }
@@ -173,7 +171,7 @@ pub fn BufReader(R: type).fill_buf(a: lifetime, self: mut(a, BufReader(R))) -> R
     if self.pos >= self.filled {
         self.pos = 0;
         self.filled = 0;
-        const buf_sl: ^[]u8 = ^(*self).buf[0..self.cap_v];
+        const buf_sl: ^[]u8 = self.buf.as_slice_mut();
         match self.inner.read(buf_sl) {
             Err(e) => { return Err(e); }
             Ok(n) => { self.filled = n; }
@@ -214,7 +212,8 @@ pub fn BufReader(R: type).read_line(self: mut(BufReader(R)), out: ^vec.Vec(u8)) 
 }
 
 pub fn BufReader(R: type).into_inner(self: BufReader(R)) -> R where rw.Reader(R) {
-    const BufReader { inner, buf: _, pos: _, filled: _, cap_v: _ } = self;
+    const BufReader { inner, buf, pos: _, filled: _ } = self;
+    drop(buf);
     return inner;
 }
 
@@ -224,29 +223,29 @@ satisfy(R: type) rw.Reader(BufReader(R)) where rw.Reader(R) {
 
 pub struct BufWriter(W: type) where rw.Writer(W) {
     inner: Option(W),
-    buf: [4096]u8,
+    buf: vec.Vec(u8),
     len_v: usize,
-    cap_v: usize,
 }
 
 pub fn BufWriter(W: type).new(w: W) -> BufWriter(W) where rw.Writer(W) {
-    var b: [4096]u8;
-    return BufWriter { inner: Some(w), buf: b, len_v: 0, cap_v: 4096 };
+    return BufWriter.with_capacity(8192, w);
 }
 
 pub fn BufWriter(W: type).with_capacity(cap: usize, w: W) -> BufWriter(W) where rw.Writer(W) {
     var c: usize = cap;
     if c == 0 { c = 1; }
-    if c > 4096 { c = 4096; }
-    var b: [4096]u8;
-    return BufWriter { inner: Some(w), buf: b, len_v: 0, cap_v: c };
+    var b: vec.Vec(u8) = vec.Vec.with_capacity(c);
+    b.resize(c, 0);
+    return BufWriter { inner: Some(w), buf: b, len_v: 0 };
 }
 pub fn BufWriter(W: type).flush(self: ^BufWriter(W)) -> Result(void, rw.IoErr) where rw.Writer(W) {
     var off: usize = 0;
     while off < self.len_v {
         match ^self.inner {
             Option.Some(win) => {
-                match rw.Writer.write(^win, self.buf[off..self.len_v]) {
+                const all: []u8 = self.buf.as_slice();
+                const chunk: []u8 = all[off..self.len_v];
+                match rw.Writer.write(^win, chunk) {
                     Err(e) => {
                         if e.kind == rw.IoErrKind.Interrupted { continue; }
                         if off > 0 {
@@ -300,10 +299,11 @@ satisfy(W: type) Drop(BufWriter(W)) where rw.Writer(W) {
 }
 
 pub fn BufWriter(W: type).write(self: ^BufWriter(W), src: []u8) -> Result(usize, rw.IoErr) where rw.Writer(W) {
-    if src.len > self.cap_v - self.len_v {
+    const cap: usize = self.buf.len();
+    if src.len > cap - self.len_v {
         match self.flush() { Err(e) => { return Err(e); } Ok(_) => { } }
     }
-    if src.len >= self.cap_v {
+    if src.len >= cap {
         match ^self.inner {
             Option.Some(win) => { return rw.Writer.write(win, src); }
             Option.None => { return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 }); }

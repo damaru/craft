@@ -44,7 +44,11 @@ static bool foreign_def(const HirDef *d) {
         return true;
     if ((d->flags & DF_FOREIGN) != 0)
         return true;
-    if (d->kind == DK_FN && !lv_fn_body(d) && (d->flags & DF_UNSAFE))
+    /* A hand-written or prelude bodyless unsafe declaration names a C
+       function; an imported module stub has no source AST and its unit owns
+       the SafeC definition (or an intrinsic). */
+    if (d->kind == DK_FN && !lv_fn_body(d) && (d->flags & DF_UNSAFE) &&
+        d->ast != NULL)
         return true;
     return false;
 }

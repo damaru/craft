@@ -160,6 +160,7 @@ int sc_fs_realpath(const uint8_t *p, size_t n, uint8_t *buf, size_t cap, size_t 
 int sc_fs_chmod(const uint8_t *p, size_t n, unsigned mode);
 
 int sc_proc_spawn(const sc_proc_spec *spec, sc_child_t *c, sc_handle_t pipes[3], uint32_t *pid);
+int sc_proc_from_raw(uint32_t pid, sc_child_t *c);
 int sc_proc_wait(sc_child_t *c, uint64_t timeout_ms, int has_timeout, int cancellable, int *raw, int *signaled);
 int sc_proc_try_wait(sc_child_t *c, int *done, int *raw, int *signaled);
 int sc_proc_kill(sc_child_t *c, int force);

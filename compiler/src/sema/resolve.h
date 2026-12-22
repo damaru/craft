@@ -7,6 +7,7 @@ typedef struct ResolvedPath { HirDef *def; HirDef *via_alias; HirDef *base; uint
 
 int  resolve_path(Sema *, HirScope *, uint32_t seq, const Node *path, ResolvedPath *out);
 HirDef *res_assoc(Sema *, const HirTy *head, Sym name);
+HirDef *resolve_ctor_member(Sema *, Sym ctor_name, Sym name);
 int resolve_member(Sema *, HirDef *base, Sym name, Pos at, ResolvedPath *out);
 int  unit_process(Sema *, HirUnit *);
 HirTy   *hir_type(Sema *, HirScope *, const Node *);

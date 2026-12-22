@@ -128,6 +128,9 @@ fn check_atomic_size(sz: usize) -> void {
     }
 }
 
+requirement AtomicBool(T: type) { }
+satisfy AtomicBool(bool) { }
+
 pragma(no_copy)
 pub struct Atomic(T: type) where Copy(T) {
     val: u64,
@@ -536,7 +539,7 @@ fn atomic_fetch_extreme(T: type, self: ref(Atomic(T)), val: T, ord: Ordering, wa
             while again {
                 const curp: ptr const T = ((&raw as ptr const u8) as ptr const void) as ptr const T;
                 const cur: T = *curp;
-                if want_min { if val >= cur { return cur; } } else { if val <= cur { return cur; } }
+                if (want_min && val >= cur) || (!want_min && val <= cur) { sc_atomic_fence(ord_code(ord)); return cur; }
                 var des: u8 = 0;
                 const desp: ptr T = ((&des as ptr const u8) as ptr void) as ptr T;
                 *desp = val;
@@ -556,7 +559,7 @@ fn atomic_fetch_extreme(T: type, self: ref(Atomic(T)), val: T, ord: Ordering, wa
             while again {
                 const curp: ptr const T = ((&raw as ptr const u16) as ptr const void) as ptr const T;
                 const cur: T = *curp;
-                if want_min { if val >= cur { return cur; } } else { if val <= cur { return cur; } }
+                if (want_min && val >= cur) || (!want_min && val <= cur) { sc_atomic_fence(ord_code(ord)); return cur; }
                 var des: u16 = 0;
                 const desp: ptr T = ((&des as ptr const u16) as ptr void) as ptr T;
                 *desp = val;
@@ -576,7 +579,7 @@ fn atomic_fetch_extreme(T: type, self: ref(Atomic(T)), val: T, ord: Ordering, wa
             while again {
                 const curp: ptr const T = ((&raw as ptr const u32) as ptr const void) as ptr const T;
                 const cur: T = *curp;
-                if want_min { if val >= cur { return cur; } } else { if val <= cur { return cur; } }
+                if (want_min && val >= cur) || (!want_min && val <= cur) { sc_atomic_fence(ord_code(ord)); return cur; }
                 var des: u32 = 0;
                 const desp: ptr T = ((&des as ptr const u32) as ptr void) as ptr T;
                 *desp = val;
@@ -596,7 +599,7 @@ fn atomic_fetch_extreme(T: type, self: ref(Atomic(T)), val: T, ord: Ordering, wa
             while again {
                 const curp: ptr const T = ((&raw as ptr const u64) as ptr const void) as ptr const T;
                 const cur: T = *curp;
-                if want_min { if val >= cur { return cur; } } else { if val <= cur { return cur; } }
+                if (want_min && val >= cur) || (!want_min && val <= cur) { sc_atomic_fence(ord_code(ord)); return cur; }
                 var des: u64 = 0;
                 const desp: ptr T = ((&des as ptr const u64) as ptr void) as ptr T;
                 *desp = val;
@@ -619,8 +622,7 @@ pub fn Atomic(T: type).fetch_max(self: ref(Atomic(T)), val: T, ord: Ordering) ->
     return atomic_fetch_extreme(T, self, val, ord, false);
 }
 
-pub fn Atomic(T: type).fetch_not(self: ref(Atomic(T)), ord: Ordering) -> T {
-    if sizeof(T) != 1 { trap("Atomic.fetch_not: only bool is supported"); }
+pub fn Atomic(T: type).fetch_not(self: ref(Atomic(T)), ord: Ordering) -> T where AtomicBool(T) {
     var raw: u8 = 1;
     unsafe {
         const prev: u8 = sc_atomic8_fetch_xor((&self.val as ptr const u64) as ptr sc_atomic8_t, raw, ord_code(ord));

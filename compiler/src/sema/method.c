@@ -463,29 +463,9 @@ static const Type *str_associated(Tc *tc, HirExpr *e, HirDef *head, Sym name) {
 }
 
 static HirDef *ctor_associated(Tc *tc, HirDef *head, Sym name) {
-    uint32_t mi, i;
-
     if (!tc || !head || head->kind != DK_CTOR || !tc->sema)
         return NULL;
-    for (mi = 0; mi < tc->sema->nmods; mi++) {
-        Module *mod = tc->sema->mods[mi];
-        HirUnit *u;
-
-        if (!mod || !mod->provided || !mod->unit)
-            continue;
-        u = mod->unit;
-        for (i = 0; i < u->items.n; i++) {
-            HirDef *d = u->items.v[i];
-
-            if (!d || d->kind != DK_METHOD || d->name != name)
-                continue;
-            if (d->ast && d->ast->kind == NK_FN && d->ast->a &&
-                d->ast->a->kind == NK_TYPE_HEAD &&
-                d->ast->a->name == head->name)
-                return d;
-        }
-    }
-    return NULL;
+    return resolve_ctor_member(tc->sema, head->name, name);
 }
 
 /* ---- the call ---- */
@@ -592,10 +572,19 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
                 const TargetCfg *cfg = tc->sema ? tc->sema->opts.tcfg : NULL;
 
                 snprintf(qname, sizeof qname, "%s.%s", hn ? hn : "?", mn ? mn : "?");
+                (void)sig_callee(tc, m, e->pos);
                 rewrite(tc, e, m, NULL);
-                if (cfg && !target_cap(cfg, "HAS_GC"))
+                if (hn && strcmp(hn, "gc") == 0 && cfg &&
+                    !target_cap(cfg, "HAS_GC"))
                     capmsg_e214(tc->diags, e->pos, qname,
                                 CAPB(CAP_GC), cfg);
+                if (app && tc->gen && tc->gen->type_app_call) {
+                    const Type *tr = tc->gen->type_app_call(tc->gen->self, tc,
+                                                            e, tt, ex);
+
+                    if (tr)
+                        return tr;
+                }
                 return check_call(tc, e, ex);
             }
         }

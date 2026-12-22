@@ -68,12 +68,27 @@ static const char *alloc_own_ctype(Emit *e, const Type *elem) {
     if (!e || !e->cw || !elem || !e->tc)
         return NULL;
     own_ty = ty_own(e->tc, elem);
-    return own_ty ? ctype_of(e->cw, own_ty) : NULL;
+    return own_ty ? cty_name(e->cw, own_ty) : NULL;
 }
 
 static void alloc_fail(Emit *e) {
     if (e)
         e->failed = true;
+}
+
+static bool alloc_is_array(const Type *t) {
+    t = ty_prune(t);
+    return t && t->kind == TY_ARRAY;
+}
+
+static void alloc_emit_store(Emit *e, const Type *elem, const char *dst,
+                             const char *src) {
+    if (alloc_is_array(elem)) {
+        cw_include(e->cw, "string.h", true);
+        em_printf(e, "memcpy(%s, &(%s), sizeof(*%s));", dst, src, dst);
+    } else {
+        em_printf(e, "*%s = %s;", dst, src);
+    }
 }
 
 void intrin_alloc_box(Emit *e, const SirCall *c, const char *dst) {
@@ -237,7 +252,7 @@ void intrin_alloc_unbox(Emit *e, const SirCall *c, const char *dst) {
     }
     n = e->ntmp++;
     snprintf(tmp, sizeof tmp, "sc_ub%u", n);
-    decl = ctype_of_decl(e->cw, elem, tmp);
+    decl = cty_decl(e->cw, elem, tmp);
     if (!decl) {
         alloc_fail(e);
         return;
@@ -256,7 +271,7 @@ static const char *gc_ptr_decl(Emit *e, const Type *elem, char *name) {
     if (!e || !e->tc || !elem || !name)
         return NULL;
     gcty = ty_gc(e->tc, elem);
-    return gcty ? ctype_of_decl(e->cw, gcty, name) : NULL;
+    return gcty ? cty_decl(e->cw, gcty, name) : NULL;
 }
 
 void intrin_gc_new(Emit *e, const SirCall *c, const char *dst) {
@@ -266,7 +281,7 @@ void intrin_gc_new(Emit *e, const SirCall *c, const char *dst) {
     char tmp[32];
     uint32_t n;
 
-    if (!e || !e->cw || !c || !dst) {
+    if (!e || !e->cw || !c) {
         alloc_fail(e);
         return;
     }
@@ -288,8 +303,11 @@ void intrin_gc_new(Emit *e, const SirCall *c, const char *dst) {
     cw_include(e->cw, "safec_gc.h", false);
     em_printf(e, "{");
     em_printf(e, "%s = sc_gc_alloc(sizeof(*%s));", decl, tmp);
-    em_printf(e, "*%s = %s;", tmp, val);
-    em_printf(e, "%s = %s;", dst, tmp);
+    alloc_emit_store(e, elem, tmp, val);
+    if (dst)
+        em_printf(e, "%s = %s;", dst, tmp);
+    else
+        em_printf(e, "(void)%s;", tmp);
     em_printf(e, "}");
 }
 
@@ -299,7 +317,7 @@ void intrin_gc_zeroed(Emit *e, const SirCall *c, const char *dst) {
     char tmp[32];
     uint32_t n;
 
-    if (!e || !e->cw || !c || !dst) {
+    if (!e || !e->cw || !c) {
         alloc_fail(e);
         return;
     }
@@ -319,7 +337,10 @@ void intrin_gc_zeroed(Emit *e, const SirCall *c, const char *dst) {
     cw_include(e->cw, "safec_gc.h", false);
     em_printf(e, "{");
     em_printf(e, "%s = sc_gc_alloc(sizeof(*%s));", decl, tmp);
-    em_printf(e, "%s = %s;", dst, tmp);
+    if (dst)
+        em_printf(e, "%s = %s;", dst, tmp);
+    else
+        em_printf(e, "(void)%s;", tmp);
     em_printf(e, "}");
 }
 
@@ -352,12 +373,22 @@ void intrin_gc_try_new(Emit *e, const SirCall *c, const char *dst) {
     cw_include(e->cw, "safec_gc.h", false);
     em_printf(e, "{");
     em_printf(e, "%s = sc_gc_try_alloc(sizeof(*%s));", decl, tmp);
-    em_printf(e, "if (%s == 0) { %s.tag = (uint8_t)1; "
-                 "%s.payload.Err = %s; }",
-              tmp, dst, dst, val);
-    em_printf(e, "else { *%s = %s; %s.tag = (uint8_t)0; "
-                 "%s.payload.Ok = %s; }",
-              tmp, val, dst, dst, tmp);
+    if (alloc_is_array(elem)) {
+        cw_include(e->cw, "string.h", true);
+        em_printf(e, "if (%s == 0) { %s.tag = (uint8_t)1; "
+                     "memcpy(&%s.payload.Err, &(%s), sizeof(%s.payload.Err)); }",
+                  tmp, dst, dst, val, dst);
+        em_printf(e, "else { memcpy(%s, &(%s), sizeof(*%s)); %s.tag = (uint8_t)0; "
+                     "%s.payload.Ok = %s; }",
+                  tmp, val, tmp, dst, dst, tmp);
+    } else {
+        em_printf(e, "if (%s == 0) { %s.tag = (uint8_t)1; "
+                     "%s.payload.Err = %s; }",
+                  tmp, dst, dst, val);
+        em_printf(e, "else { *%s = %s; %s.tag = (uint8_t)0; "
+                     "%s.payload.Ok = %s; }",
+                  tmp, val, dst, dst, tmp);
+    }
     em_printf(e, "}");
 }
 
@@ -368,7 +399,7 @@ void intrin_gc_from_box(Emit *e, const SirCall *c, const char *dst) {
     char tmp[32], itmp[32];
     uint32_t n;
 
-    if (!e || !e->cw || !c || !dst) {
+    if (!e || !e->cw || !c) {
         alloc_fail(e);
         return;
     }
@@ -384,7 +415,7 @@ void intrin_gc_from_box(Emit *e, const SirCall *c, const char *dst) {
     snprintf(itmp, sizeof itmp, "sc_in%u", n);
     decl = gc_ptr_decl(e, elem, tmp);
     own_ty = e->tc ? ty_own(e->tc, elem) : NULL;
-    indecl = own_ty ? ctype_of_decl(e->cw, own_ty, itmp) : NULL;
+    indecl = own_ty ? cty_decl(e->cw, own_ty, itmp) : NULL;
     if (!decl || !indecl) {
         alloc_fail(e);
         return;
@@ -395,8 +426,16 @@ void intrin_gc_from_box(Emit *e, const SirCall *c, const char *dst) {
     em_printf(e, "{");
     em_printf(e, "%s = %s;", indecl, ptr);
     em_printf(e, "%s = sc_gc_alloc(sizeof(*%s));", decl, tmp);
-    em_printf(e, "*%s = *%s;", tmp, itmp);
+    if (alloc_is_array(elem)) {
+        cw_include(e->cw, "string.h", true);
+        em_printf(e, "memcpy(%s, %s, sizeof(*%s));", tmp, itmp, tmp);
+    } else {
+        em_printf(e, "*%s = *%s;", tmp, itmp);
+    }
     em_printf(e, "free((void *)%s);", itmp);
-    em_printf(e, "%s = %s;", dst, tmp);
+    if (dst)
+        em_printf(e, "%s = %s;", dst, tmp);
+    else
+        em_printf(e, "(void)%s;", tmp);
     em_printf(e, "}");
 }

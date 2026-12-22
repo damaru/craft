@@ -537,16 +537,6 @@ satisfy(a: lifetime, T: type) IntoIter(mut(a, Vec(T)), VecIterMut(a, T)) {
     const into_iter = Vec.iter_mut;
 }
 
-// rw.Writer for Vec(u8) (Q171)
-pub fn vec_u8_write(self: mut(Vec(u8)), buf: []u8) -> Result(usize, rw.IoErr) {
-    self.extend_from_slice(buf);
-    return Ok(buf.len);
-}
-
-pub fn vec_u8_flush(self: mut(Vec(u8))) -> Result(void, rw.IoErr) {
-    return Ok();
-}
-
 pub fn Vec(T: type).write_bytes(self: mut(Vec(T)), buf: []T) -> Result(usize, rw.IoErr) where Copy(T) {
     self.extend_from_slice(buf);
     return Ok(buf.len);

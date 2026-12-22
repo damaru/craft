@@ -37,6 +37,7 @@ extern "C" {
     fn sc_proc_try_wait(child: ptr void, done: ptr c_int, raw: ptr i32, signaled: ptr i32) -> c_int;
     fn sc_proc_kill(child: ptr void, force: c_int) -> c_int;
     fn sc_proc_detach(child: ptr void) -> void;
+    fn sc_proc_from_raw(pid: u32, child: ptr void) -> c_int;
 
     fn sc_fs_read(h: isize, buf: ptr u8, cap: usize, got: ptr usize, cancellable: c_int) -> c_int;
     fn sc_fs_write(h: isize, buf: ptr u8, len: usize, sent: ptr usize, cancellable: c_int) -> c_int;
@@ -185,9 +186,10 @@ fn make_exit_status(raw: i32, signaled: i32) -> ExitStatus {
 
 pub unsafe fn Child.from_raw(pid: u32) -> Child {
     var buf: [8]u64;
-    var i: usize = 0;
-    while i < 8 { buf[i] = 0; i = i + 1; }
-    buf[0] = pid as u64;
+    unsafe {
+        const rc: c_int = sc_proc_from_raw(pid, (^buf) as ptr void);
+        if rc != 0 { trap("Child.from_raw: invalid pid"); }
+    }
     return Child {
         child_buf: buf,
         has_child: true,
