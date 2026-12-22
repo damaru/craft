@@ -8,4 +8,5 @@
 # Built binaries and generated C for examples with build scripts.
 /srg/build/
 /dynamic/build/
-/dynamic/dynamic-demo
+/dynamic/dynamic-demo/3dbox/3dbox
+/3dbox/build/
