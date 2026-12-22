@@ -16,6 +16,7 @@
 
 #include "lower/emit_int.h"
 #include "lower/closure.h"
+#include "sir/bounds.h"
 
 #include <string.h>
 
@@ -197,8 +198,11 @@ void emit_fn_analyze(Emit *e, const SirBody *b) {
     if (e->label_used)
         memset(e->label_used, 0, nb);
     e->fn_volatile = false;
+    e->bounds = NULL;
     if (!b)
         return;
+    if (e->bounds_checks)
+        e->bounds = sir_bounds_analyze((SirBody *)(uintptr_t)b, a, true);
     for (bi = 0; bi < nb; bi++) {
         uint32_t ns = lv_block_nstmt(b, bi);
 

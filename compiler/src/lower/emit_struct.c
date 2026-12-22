@@ -30,7 +30,8 @@ typedef struct Cond {
 /* ---- structured node tree ---- */
 
 typedef enum {
-    SN_STMTS, SN_IF, SN_LOOP, SN_CALL, SN_TERM, SN_BREAK, SN_CONTINUE
+    SN_STMTS, SN_IF, SN_LOOP, SN_CALL, SN_TERM, SN_BREAK, SN_CONTINUE,
+    SN_GUARDS
 } SNodeKind;
 typedef struct SNode {
     uint8_t kind;
@@ -1499,6 +1500,12 @@ static SNode *build_if_region(StructCtx *sc, SirBlock blk, const SirRegion *reg,
         st->blk = blk;
         seq_push(sc, &seq, st);
     }
+    {
+        SNode *g = node_new(sc, SN_GUARDS);
+
+        g->blk = blk;
+        seq_push(sc, &seq, g);
+    }
     sc->consumed[blk] = 1;
     cond = extract_condition(sc, blk, t, f, SW_IF, true);
     if (!cond) {
@@ -1725,6 +1732,12 @@ static SNode *build_region(StructCtx *sc, SirBlock entry, uint64_t *stop,
 
             st->blk = cur;
             seq_push(sc, &seq, st);
+        }
+        {
+            SNode *g = node_new(sc, SN_GUARDS);
+
+            g->blk = cur;
+            seq_push(sc, &seq, g);
         }
         t = lv_block_term(sc->b, cur);
         if (!t) {
@@ -1958,6 +1971,9 @@ static bool emit_tree(StructCtx *sc, SNode *n) {
         case SN_STMTS:
             if (!emit_statements(sc, n->blk))
                 return false;
+            break;
+        case SN_GUARDS:
+            emit_bounds_guards(e, n->blk);
             break;
         case SN_CALL: {
             const SirTerm *t = lv_block_term(sc->b, n->blk);
