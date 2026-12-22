@@ -21,5 +21,6 @@ build-ci/
 
 # Generated Craft interface caches and test objects
 *.crafti
+!compiler/tests/sci/err_malformed/dep.crafti
 compiler/tests/**/*.o
 ext-tests/**/*.o
