@@ -57,6 +57,26 @@ next to the sources and passing `--force`.
 **Workaround used.** `rm -rf build examples/3dbox/*.sci` and
 `safec --force build ...` for every iteration. See `build.sh`.
 
+## SI-3dbox-4: `meta.embed` (CV_BYTES) lowers incorrectly for `[]u8` and `[N]u8`
+
+**Symptom.** `const X: []u8 = meta.embed("file")` generated a top-level
+`static const sc_H5sliceGP2u8E X = { 0x03, 0x02, ... };` (byte list used
+as a pointer+length struct initializer), and an inferred local
+`const raw = meta.embed("file")` generated
+`((sc_H5arrayGP2u8C1324E){ (const uint8_t *)"\x03\x02..." })` (string
+pointer initializing an array struct). Both fail C compilation (`E405`).
+
+**Fix applied in the compiler** (`compiler/src/lower/`):
+- `emit_operand.c`: `string_const` emits `.a = { 0x.. }` for `TY_ARRAY`.
+- `emit_sir_stmt.c`: `const_expr` handles `CV_BYTES` for `TY_ARRAY`
+  (byte initializer) and `TY_SLICE`/`TY_SLICE_MUT` (static byte array +
+  `.ptr`/`.len`).
+- `consts.c`: `cval_bytes_init` handles `TY_SLICE`/`TY_SLICE_MUT` via
+  `bytes_static`.
+
+`examples/3dbox/main.sc` now uses top-level
+`const VERT_SPV: []u8 = meta.embed("shaders/vert.spv");`.
+
 ## Non-issues (not compiler bugs, recorded to avoid re-investigation)
 
 - `vkCmdBegin` / `vkCmdEnd` are macros in `<vulkan_core.h>` expanding to

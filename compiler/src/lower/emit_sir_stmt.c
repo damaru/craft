@@ -504,6 +504,35 @@ static const char *const_expr(Emit *e, const SirConst k, const Type *ty) {
 
         if (!w)
             return "0";
+        if (t && t->kind == TY_ARRAY) {
+            uint64_t alen = (t->len && t->len->k == CONST_VAL) ? t->len->val : 0;
+            const char *ct = em_type_name(e, t);
+            Sb b = { 0 };
+            size_t i;
+            const char *body;
+
+            if (!ct)
+                return "0";
+            if (alen == 0)
+                return em_fmt(e, "((%s){ ._dummy = 0 })", ct);
+            sb_puts(&b, "{ .a = {");
+            for (i = 0; i < n && i < (size_t)alen; i++)
+                sb_printf(&b, "%s0x%02x", i ? ", " : " ", (unsigned)(p ? p[i] : 0));
+            sb_puts(&b, " } }");
+            body = dup_arena(e, sb_str(&b), sb_len(&b));
+            sb_free(&b);
+            buf = em_fmt(e, "((%s)%s)", ct, body);
+            return buf ? buf : "0";
+        }
+        if (t && (t->kind == TY_SLICE || t->kind == TY_SLICE_MUT)) {
+            const char *ct = em_type_name(e, t);
+            const char *nm = const_bytes_static(w, p ? p : (const uint8_t *)"", n, false);
+
+            if (!ct || !nm)
+                return "0";
+            buf = em_fmt(e, "((%s){ (uint8_t *)%s, (size_t)%zu })", ct, nm, n);
+            return buf ? buf : "0";
+        }
         if (t && t->kind == TY_STR)
             (void)em_type_name(e, t);
         lit = cstr_bytes(w, p ? p : (const uint8_t *)"", n);

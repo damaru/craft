@@ -7,7 +7,6 @@
 // results are checked into `VkErr`, and no caller ever touches a Vulkan
 // struct directly. main.sc contains no `unsafe` at all.
 
-use io = include(std/io.sc);
 use math = include(std/math.sc);
 use text = include(std/str.sc);
 use vec = include(std/vec.sc);
@@ -995,13 +994,8 @@ fn create_image(app: ^App, format: u32, usage: u32, out_image: ptr ptr VkImage, 
     return Ok();
 }
 
-fn create_shader_module(app: ^App, path: str, out: ptr ptr VkShaderModule) -> Result(void, VkErr) {
-    var bytes: vec.Vec(u8) = vec.Vec.new();
-    match io.read_file_bytes(path) {
-        Ok(v) => { bytes = v; }
-        Err(e) => { return Err(VkErr { code: -4 }); }
-    }
-    const slice: []u8 = bytes.as_slice();
+fn create_shader_module(app: ^App, slice: []u8, out: ptr ptr VkShaderModule) -> Result(void, VkErr) {
+    if slice.len == 0 || slice.len % 4 != 0 { return Err(VkErr { code: -4 }); }
     var create: VkShaderModuleCreateInfo = VkShaderModuleCreateInfo {
         sType: VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, pNext: null, flags: 0,
         codeSize: slice.len, pCode: null,
@@ -1042,7 +1036,7 @@ fn make_cstr(s: str) -> Result(text.CString, VkErr) {
 // Safe public API.
 // ---------------------------------------------------------------------------
 
-pub fn App.create(vert_path: str, frag_path: str, vertices: []f32, indices: []u32) -> Result(App, VkErr) {
+pub fn App.create(vert_code: []u8, frag_code: []u8, vertices: []f32, indices: []u32) -> Result(App, VkErr) {
     if vertices.len != 144 || indices.len != 36 { return Err(VkErr { code: -1 }); }
     var app: App = app_zero();
     app.width = 800;
@@ -1259,13 +1253,13 @@ pub fn App.create(vert_path: str, frag_path: str, vertices: []f32, indices: []u3
     app.uniform_memory = umem;
 
     var vm: ptr VkShaderModule = null;
-    match create_shader_module(^app, vert_path, ^vm as ptr ptr VkShaderModule) {
+    match create_shader_module(^app, vert_code, ^vm as ptr ptr VkShaderModule) {
         Err(e) => { return Err(e); }
         Ok(_) => { }
     }
     app.vert_module = vm;
     var fm: ptr VkShaderModule = null;
-    match create_shader_module(^app, frag_path, ^fm as ptr ptr VkShaderModule) {
+    match create_shader_module(^app, frag_code, ^fm as ptr ptr VkShaderModule) {
         Err(e) => { return Err(e); }
         Ok(_) => { }
     }

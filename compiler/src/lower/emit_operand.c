@@ -10,6 +10,7 @@
 
 #include "lower/emit_int.h"
 #include "lower/mono.h"
+#include "base/strbuf.h"
 
 #include <inttypes.h>
 #include <math.h>
@@ -321,6 +322,24 @@ static const char *string_const(Emit *e, const uint8_t *p, size_t n, const Type 
     if (t && t->kind == TY_STR) {
         (void)em_type_name(e, t);
         ptr_ty = "const char *";
+    }
+    if (t && t->kind == TY_ARRAY) {
+        uint64_t alen = (t->len && t->len->k == CONST_VAL) ? t->len->val : 0;
+        Sb b = { 0 };
+        size_t i;
+        const char *body;
+
+        if (!ct)
+            return zero_const(e, ty);
+        if (alen == 0)
+            return em_fmt(e, "((%s){ ._dummy = 0 })", ct);
+        sb_puts(&b, "{ .a = {");
+        for (i = 0; i < n && i < (size_t)alen; i++)
+            sb_printf(&b, "%s0x%02x", i ? ", " : " ", (unsigned)(p ? p[i] : 0));
+        sb_puts(&b, " } }");
+        body = arena_strndup(e->a, sb_str(&b), sb_len(&b));
+        sb_free(&b);
+        return em_fmt(e, "((%s)%s)", ct, body);
     }
     lit = cstr_bytes(e->cw, p, n);
     if (t && (t->kind == TY_SLICE || t->kind == TY_SLICE_MUT) && t->elem) {

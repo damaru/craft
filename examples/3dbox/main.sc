@@ -6,6 +6,7 @@
 // and indices) and computes the model-view-projection matrix.
 
 use io = include(std/io.sc);
+use meta = include(meta.sc);
 use math = include(std/math.sc);
 use time = include(std/time.sc);
 use vk = include("vulkan.sc");
@@ -102,10 +103,14 @@ fn translate(z: f32) -> [16]f32 {
     return [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, z, 1.0];
 }
 
+// Shader SPIR-V is embedded at compile time; build.sh compiles the GLSL first.
+const VERT_SPV: []u8 = meta.embed("shaders/vert.spv");
+const FRAG_SPV: []u8 = meta.embed("shaders/frag.spv");
+
 fn main() -> i32 {
     const vertices: [144]f32 = cube_vertices();
     const indices: [36]u32 = cube_indices();
-    var app: vk.App = match vk.App.create("shaders/vert.spv", "shaders/frag.spv", vertices[0..144], indices[0..36]) {
+    var app: vk.App = match vk.App.create(VERT_SPV, FRAG_SPV, vertices[0..144], indices[0..36]) {
         Ok(v) => { v }
         Err(e) => {
             io.eprintln("3dbox: failed to create Vulkan app:", e.code as i32, e.message());

@@ -332,6 +332,15 @@ static const char *cval_bytes_init(Cw *w, const uint8_t *p, size_t n, const Type
         sb_printf(&b, "{ .ptr = (const char *)%s, .len = %zu }", nm, n);
         return dup_sb(w, &b);
     }
+    if (ty && (ty->kind == TY_SLICE || ty->kind == TY_SLICE_MUT)) {
+        const char *nm = bytes_static(w, p, n, false);
+        Sb b = { 0 };
+
+        if (!nm)
+            return NULL;
+        sb_printf(&b, "{ .ptr = (uint8_t *)%s, .len = %zu }", nm, n);
+        return dup_sb(w, &b);
+    }
     if (ty && ty->kind == TY_ARRAY) {
         uint64_t alen = (ty->len && ty->len->k == CONST_VAL) ? ty->len->val : 0;
         Sb b = { 0 };

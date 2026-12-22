@@ -22,8 +22,13 @@ GLFW 3, and `glslc`.
 
 ```sh
 sh build.sh        # compiles shaders, then safec --force build
-./3dbox            # run from this directory (shaders are loaded by path)
+./3dbox            # shaders are embedded in the binary; any cwd works
 ```
+
+The SPIR-V bytes are embedded at compile time with `meta.embed`, so the
+binary has no runtime dependency on the `.spv` files or the working
+directory. `build.sh` runs `glslc` before `safec build` so the embedded
+bytes reflect the current GLSL sources.
 
 Close the window to exit. On a headless machine with no GPU/WSI surface
 (e.g. Xvfb + proprietary driver), creation fails cleanly with
