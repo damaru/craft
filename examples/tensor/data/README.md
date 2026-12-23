@@ -19,7 +19,8 @@ sh examples/tensor/build_llm_train.sh          # builds llm-train + make_tokens
 sh examples/tensor/data/rebuild.sh
 ```
 
-The tokenizer's `encode` is greedy longest-match over the tokenizer decode
-table because the checked-in `gpt2_tokenizer.bin` has no BPE merge-rank table
-(see `examples/tensor/issues/003`). Decode is exact; tokenization is
-consistent between training and generation.
+Tokenization uses GPT-2 byte-level BPE in `examples/tensor/tokenizer.craft`:
+byte ids from the token table, tiktoken-style lowest-rank merges, GPT-2
+pre-tokenization, and `<|endoftext|>` mapped to the EOT token id. Shards were
+regenerated with this canonical tokenizer; `Hello world` encodes to
+`[15496, 995]`.

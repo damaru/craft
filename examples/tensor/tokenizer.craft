@@ -3,10 +3,16 @@
 // token byte strings).
 //
 // - decode/decode_all read the exact token table examples/llm uses.
-// - encode maps text bytes to token ids by greedy longest-match over the same
-//   vocabulary bytes (the .bin file stores only the decode table, no BPE merge
-//   ranks; every multi-byte token in the table is still considered, so the
-//   result decodes back to exactly the input bytes).
+// - encode implements GPT-2 byte-level BPE over that table:
+//   1. split text with the GPT-2 pre-tokenizer pattern
+//      ('s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+),
+//   2. map each byte to its single-byte token rank,
+//   3. repeatedly merge the adjacent pair whose concatenated bytes exist in
+//      the vocabulary with the lowest token id (rank), matching tiktoken's
+//      byte-pair merge algorithm.
+// Token ids in gpt2_tokenizer.bin are the BPE ranks themselves, so no
+// separate merge table is needed. ASCII classification is exact; non-ASCII
+// \p{L}/\p{N} classification uses broad Unicode ranges.
 
 use io = include(std/io.craft);
 use vec = include(std/vec.craft);
@@ -19,6 +25,7 @@ pub struct Tokenizer {
     eot_token: u32,
     bucket_off: [257]usize,
     order: vec.Vec(usize),
+    byte_id: [256]usize,
 }
 
 fn tok_u32le(buf: []u8, off: usize) -> u32 {
@@ -75,18 +82,32 @@ pub fn load(path: str) -> Tokenizer {
         i = i + 1;
     }
 
-    // Bucket token ids by their first byte for fast greedy encoding.
+    // Bucket token ids by their first byte for combined-token lookup.
     var counts: [256]usize = [0, ..];
+    var byte_id: [256]usize = [0, ..];
+    var seen: [256]bool = [false, ..];
     i = 0;
     while i < vocab_size {
         const off: usize = offsets[i];
         const first: usize = bytes[off] as usize;
         counts[first] = counts[first] + 1;
+        if lens[i] == 1 {
+            byte_id[first] = i;
+            seen[first] = true;
+        }
         i = i + 1;
     }
+    var b: usize = 0;
+    while b < 256 {
+        if !seen[b] {
+            trap("tokenizer: missing single-byte token");
+        }
+        b = b + 1;
+    }
+
     var bo: [257]usize = [0, ..];
     var acc: usize = 0;
-    var b: usize = 0;
+    b = 0;
     while b < 256 {
         bo[b] = acc;
         acc = acc + counts[b];
@@ -124,6 +145,7 @@ pub fn load(path: str) -> Tokenizer {
         eot_token: eot_token,
         bucket_off: bo,
         order: order,
+        byte_id: byte_id,
     };
 }
 
@@ -171,43 +193,308 @@ pub fn Tokenizer.decode_bytes(self: ref(Tokenizer), tokens: []u32) -> vec.Vec(u8
     return out;
 }
 
-// Greedy longest-match encoding over the token table.
-pub fn Tokenizer.encode(self: ref(Tokenizer), text: str) -> vec.Vec(u32) {
-    var out: vec.Vec(u32) = vec.Vec(u32).with_capacity(text.len + 1);
-    var i: usize = 0;
-    while i < text.len {
-        const b: u8 = text[i];
-        const bucket: usize = b as usize;
-        var best_id: usize = 0;
-        var best_len: usize = 0;
-        var k: usize = self.bucket_off[bucket];
-        const end: usize = self.bucket_off[bucket + 1];
-        while k < end {
-            const tid: usize = self.order[k];
-            const tlen: usize = self.lens[tid] as usize;
-            if tlen > best_len && i + tlen <= text.len {
-                const off: usize = self.offsets[tid];
-                var j: usize = 0;
-                var ok: bool = true;
-                while j < tlen {
-                    if text[i + j] != self.bytes[off + j] {
+// Look up a token whose bytes are exactly bytes[a] ++ bytes[b].
+fn Tokenizer.find_combined(self: ref(Tokenizer), a: usize, b: usize) -> Option(usize) {
+    const offa: usize = self.offsets[a];
+    const la: usize = self.lens[a] as usize;
+    const offb: usize = self.offsets[b];
+    const lb: usize = self.lens[b] as usize;
+    const total: usize = la + lb;
+    if total > 255 {
+        return None;
+    }
+    const first: usize = self.bytes[offa] as usize;
+    var k: usize = self.bucket_off[first];
+    const end: usize = self.bucket_off[first + 1];
+    while k < end {
+        const tid: usize = self.order[k];
+        if (self.lens[tid] as usize) == total {
+            const toff: usize = self.offsets[tid];
+            var ok: bool = true;
+            var j: usize = 0;
+            while j < la {
+                if self.bytes[toff + j] != self.bytes[offa + j] {
+                    ok = false;
+                    break;
+                }
+                j = j + 1;
+            }
+            if ok {
+                j = 0;
+                while j < lb {
+                    if self.bytes[toff + la + j] != self.bytes[offb + j] {
                         ok = false;
                         break;
                     }
                     j = j + 1;
                 }
-                if ok {
-                    best_id = tid;
-                    best_len = tlen;
+            }
+            if ok {
+                return Some(tid);
+            }
+        }
+        k = k + 1;
+    }
+    return None;
+}
+
+// ---- GPT-2 pre-tokenization -------------------------------------------------
+
+fn utf8_width(b: u8) -> usize {
+    if b < 0x80 { return 1; }
+    if (b & 0xE0) == 0xC0 { return 2; }
+    if (b & 0xF0) == 0xE0 { return 3; }
+    if (b & 0xF8) == 0xF0 { return 4; }
+    return 1;
+}
+
+fn utf8_width_at(text: str, pos: usize) -> usize {
+    const w: usize = utf8_width(text[pos]);
+    if pos + w <= text.len {
+        return w;
+    }
+    return 1;
+}
+
+fn utf8_cp(text: str, pos: usize, w: usize) -> u32 {
+    const b0: u8 = text[pos];
+    if w == 1 { return b0 as u32; }
+    if w == 2 {
+        return (((b0 & 0x1F) as u32) << 6) | ((text[pos + 1] & 0x3F) as u32);
+    }
+    if w == 3 {
+        return (((b0 & 0x0F) as u32) << 12)
+            | (((text[pos + 1] & 0x3F) as u32) << 6)
+            | ((text[pos + 2] & 0x3F) as u32);
+    }
+    return (((b0 & 0x07) as u32) << 18)
+        | (((text[pos + 1] & 0x3F) as u32) << 12)
+        | (((text[pos + 2] & 0x3F) as u32) << 6)
+        | ((text[pos + 3] & 0x3F) as u32);
+}
+
+fn is_ws_cp(cp: u32) -> bool {
+    if cp == 0x20 || (cp >= 0x09 && cp <= 0x0D) { return true; }
+    if cp == 0x85 || cp == 0xA0 || cp == 0x1680 { return true; }
+    if cp >= 0x2000 && cp <= 0x200A { return true; }
+    if cp == 0x2028 || cp == 0x2029 || cp == 0x202F || cp == 0x205F || cp == 0x3000 {
+        return true;
+    }
+    return false;
+}
+
+fn is_num_cp(cp: u32) -> bool {
+    if cp >= 48 && cp <= 57 { return true; }
+    if cp >= 0x0660 && cp <= 0x0669 { return true; }
+    if cp >= 0x06F0 && cp <= 0x06F9 { return true; }
+    if cp >= 0x0966 && cp <= 0x096F { return true; }
+    if cp >= 0x09E6 && cp <= 0x09EF { return true; }
+    if cp >= 0x0A66 && cp <= 0x0A6F { return true; }
+    if cp >= 0x0AE6 && cp <= 0x0AEF { return true; }
+    if cp >= 0x0B66 && cp <= 0x0B6F { return true; }
+    if cp >= 0x0BE6 && cp <= 0x0BEF { return true; }
+    if cp >= 0x0C66 && cp <= 0x0C6F { return true; }
+    if cp >= 0x0CE6 && cp <= 0x0CEF { return true; }
+    if cp >= 0x0D66 && cp <= 0x0D6F { return true; }
+    if cp >= 0x0E50 && cp <= 0x0E59 { return true; }
+    if cp >= 0x0ED0 && cp <= 0x0ED9 { return true; }
+    if cp >= 0x0F20 && cp <= 0x0F29 { return true; }
+    if cp >= 0xFF10 && cp <= 0xFF19 { return true; }
+    return false;
+}
+
+fn is_letter_cp(cp: u32) -> bool {
+    if is_num_cp(cp) || is_ws_cp(cp) { return false; }
+    if (cp >= 65 && cp <= 90) || (cp >= 97 && cp <= 122) { return true; }
+    if cp == 0xAA || cp == 0xB5 || cp == 0xBA { return true; }
+    if cp >= 0xC0 && cp <= 0x2FF {
+        if cp == 0xD7 || cp == 0xF7 { return false; }
+        return true;
+    }
+    if cp >= 0x370 && cp <= 0x52F { return true; } // Greek/Cyrillic
+    if cp >= 0x531 && cp <= 0x58F { return true; } // Armenian
+    if cp >= 0x5D0 && cp <= 0x5EA { return true; } // Hebrew
+    if cp >= 0x620 && cp <= 0x64A { return true; } // Arabic
+    if cp >= 0x900 && cp <= 0xDFF { return true; } // Indic blocks
+    if cp >= 0xE01 && cp <= 0xE5B { return true; } // Thai
+    if cp >= 0x10A0 && cp <= 0x1FFF { return true; } // Georgian..Greek extended
+    if cp >= 0x2C00 && cp <= 0xD7FF { return true; } // scripts/CJK/Hangul
+    if cp >= 0xF900 && cp <= 0xFDCF { return true; }
+    if cp >= 0xFDF0 && cp <= 0xFFEF { return true; }
+    if cp >= 0x10000 && cp <= 0x1FFFF { return true; } // supplementary letters
+    return false;
+}
+
+// Scan a run of one GPT-2 regex class starting at `begin` (class: 1=letter,
+// 2=number, 3=other i.e. non-space/non-letter/non-number).
+fn scan_class(text: str, begin: usize, kind: u32) -> usize {
+    var cur: usize = begin;
+    while cur < text.len {
+        const w: usize = utf8_width_at(text, cur);
+        const cp: u32 = utf8_cp(text, cur, w);
+        var ok: bool = false;
+        if kind == 1 {
+            ok = is_letter_cp(cp);
+        } else if kind == 2 {
+            ok = is_num_cp(cp);
+        } else {
+            ok = !is_ws_cp(cp) && !is_letter_cp(cp) && !is_num_cp(cp);
+        }
+        if !ok {
+            break;
+        }
+        cur = cur + w;
+    }
+    return cur;
+}
+
+// Byte-level BPE for one pre-tokenized piece text[begin..end].
+fn Tokenizer.bpe_piece(self: ref(Tokenizer), text: str, begin: usize, end: usize,
+                       out: ^vec.Vec(u32)) -> void {
+    var parts: vec.Vec(usize) = vec.Vec(usize).with_capacity(end - begin + 1);
+    var pos: usize = begin;
+    while pos < end {
+        const b: u8 = text[pos];
+        parts.push(self.byte_id[b as usize]);
+        pos = pos + 1;
+    }
+    while parts.len() > 1 {
+        var found: bool = false;
+        var best_i: usize = 0;
+        var best_rank: usize = 0;
+        var i: usize = 0;
+        while i + 1 < parts.len() {
+            const a: usize = parts[i];
+            const b: usize = parts[i + 1];
+            match self.find_combined(a, b) {
+                Some(rank) => {
+                    if !found || rank < best_rank {
+                        found = true;
+                        best_i = i;
+                        best_rank = rank;
+                    }
+                }
+                None => { }
+            }
+            i = i + 1;
+        }
+        if !found {
+            break;
+        }
+        parts[best_i] = best_rank;
+        const _ = parts.remove(best_i + 1);
+    }
+    var j: usize = 0;
+    while j < parts.len() {
+        out.push(parts[j] as u32);
+        j = j + 1;
+    }
+}
+
+// GPT-2 byte-level BPE encoding, matching tiktoken's gpt2 encoder for the
+// token ranks stored in gpt2_tokenizer.bin.
+pub fn Tokenizer.encode(self: ref(Tokenizer), text: str) -> vec.Vec(u32) {
+    var out: vec.Vec(u32) = vec.Vec(u32).with_capacity(text.len + 1);
+    var pos: usize = 0;
+    while pos < text.len {
+        // Recognize the EOT special token spelling before ordinary BPE.
+        const eidx: usize = self.eot_token as usize;
+        if eidx < self.vocab_size {
+            const eoff: usize = self.offsets[eidx];
+            const elen: usize = self.lens[eidx] as usize;
+            if pos + elen <= text.len {
+                var eok: bool = true;
+                var ej: usize = 0;
+                while ej < elen {
+                    if text[pos + ej] != self.bytes[eoff + ej] {
+                        eok = false;
+                        break;
+                    }
+                    ej = ej + 1;
+                }
+                if eok {
+                    out.push(self.eot_token);
+                    pos = pos + elen;
+                    continue;
                 }
             }
-            k = k + 1;
         }
-        if best_len == 0 {
-            trap("tokenizer: no matching token for byte");
+        var end: usize = 0;
+
+        // 1. Contractions: 's|'t|'re|'ve|'m|'ll|'d
+        if text[pos] == 39 {
+            if pos + 1 < text.len {
+                const c1: u8 = text[pos + 1];
+                if c1 == 115 || c1 == 116 || c1 == 109 || c1 == 100 { // s t m d
+                    end = pos + 2;
+                } else if pos + 2 < text.len {
+                    const c2: u8 = text[pos + 2];
+                    if (c1 == 114 && c2 == 101)      // re
+                        || (c1 == 118 && c2 == 101)  // ve
+                        || (c1 == 108 && c2 == 108) { // ll
+                        end = pos + 3;
+                    }
+                }
+            }
         }
-        out.push(best_id as u32);
-        i = i + best_len;
+
+        // 2-4. Optional single ASCII space + letters/numbers/other.
+        if end == 0 {
+            var p: usize = pos;
+            if text[p] == 32 {
+                p = p + 1;
+            }
+            if p < text.len {
+                const w: usize = utf8_width_at(text, p);
+                const cp: u32 = utf8_cp(text, p, w);
+                var kind: u32 = 0;
+                if is_letter_cp(cp) {
+                    kind = 1;
+                } else if is_num_cp(cp) {
+                    kind = 2;
+                } else if !is_ws_cp(cp) {
+                    kind = 3;
+                }
+                if kind != 0 {
+                    end = scan_class(text, p, kind);
+                }
+            }
+        }
+
+        // 5-6. Whitespace runs, with \s+(?!\S) taking precedence over \s+.
+        if end == 0 {
+            const w0: usize = utf8_width_at(text, pos);
+            const cp0: u32 = utf8_cp(text, pos, w0);
+            if is_ws_cp(cp0) {
+                var cur: usize = pos;
+                var last_start: usize = pos;
+                var count: usize = 0;
+                while cur < text.len {
+                    const w: usize = utf8_width_at(text, cur);
+                    const cp: u32 = utf8_cp(text, cur, w);
+                    if !is_ws_cp(cp) {
+                        break;
+                    }
+                    last_start = cur;
+                    cur = cur + w;
+                    count = count + 1;
+                }
+                if cur == text.len {
+                    end = cur;
+                } else if count >= 2 {
+                    end = last_start;
+                } else {
+                    end = cur;
+                }
+            } else {
+                // Should not be reachable for valid class coverage; consume
+                // one codepoint so encoding always terminates.
+                end = pos + w0;
+            }
+        }
+
+        self.bpe_piece(text, pos, end, ^out);
+        pos = end;
     }
     return out;
 }

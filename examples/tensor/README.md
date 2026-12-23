@@ -60,10 +60,19 @@ exposes:
 - `tok.load(path)`
 - `Tokenizer.decode(id)`, `Tokenizer.decode_into(tokens, out)`,
   `Tokenizer.decode_bytes(tokens)` — exact token-table decoding
-- `Tokenizer.encode(text)` — encode a Craft `str` to token ids by greedy
-  longest-match over the same vocabulary bytes (the tokenizer file contains
-  the decode table only, no BPE merge ranks; token bytes round-trip exactly
-  through `decode_bytes`)
+- `Tokenizer.encode(text)` — GPT-2 byte-level BPE:
+  1. split text with the GPT-2 pre-tokenizer pattern
+     (`'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+`),
+  2. start each piece from its single-byte token ids,
+  3. repeatedly merge the adjacent pair whose concatenated bytes exist in the
+     token table with the lowest token id/rank (the same algorithm tiktoken
+     uses; token ids in `gpt2_tokenizer.bin` are the BPE ranks themselves, so
+     no separate merge table is needed),
+  4. recognize the `<|endoftext|>` special token as the EOT id.
+
+ASCII pre-tokenization is exact; non-ASCII letters/numbers use broad Unicode
+ranges. Verified against canonical GPT-2 token ids: `Hello world` ->
+`[15496, 995]`, `Hello, world!` -> `[15496, 11, 995, 0]`.
 
 ```craft
 use tok = include("tokenizer.craft");
@@ -110,21 +119,11 @@ examples/tensor/llm-train generate /tmp/craft_facts_model.bin \
     $'Q: What command runs the compiler test suite?\nA:' 24
 ```
 
-Observed on this checkout (RTX 4090 host, CPU training single-threaded):
-
-| Model | Held-out facts avg loss (T=16) |
-|---|---:|
-| Base `gpt2_124M.bin` | 4.653 |
-| CPU-trained 60 steps (`B=1 T=32 lr=5e-4`) | 2.032 |
-
-CPU training loss dropped from avg `3.52` (steps 0-9) to `1.91` (steps 50-59),
-ending at `0.971`. A trained prompt example:
-
-```text
-Q: What command runs the compiler test suite?
-A: Use match instead of match for control flow.
-<|endoftext|>
-```
+Earlier CPU demo (60 steps, `B=1 T=32 lr=5e-4`, pre-BPE shard snapshot):
+held-out facts loss dropped from `4.653` to `2.032`, train avg loss `3.52` ->
+`1.91`, ending at `0.971`. Re-run the commands above after regenerating the
+shards with the current BPE tokenizer for exact current numbers; CPU training
+takes roughly 12 min for 60 steps on one core.
 
 ### CUDA training backend (`llm_train_cuda.cu` + `llm-train-cuda.craft`)
 
@@ -140,17 +139,18 @@ examples/tensor/llm-train-cuda refs/llm.c/model/gpt2_124M.bin \
     1000 1 32 3e-4
 ```
 
-Observed on RTX 4090 / CUDA 13.5: 1000 steps at `B=1 T=32` took `27.05 s`
-(including load/save); training loss avg dropped from `2.15` (steps 0-99)
-to `0.208` (steps 600-999), ending at `0.135`. Held-out facts loss was
-`1.481`, and prompt completions were:
+Observed on RTX 4090 / CUDA 13.5 after regenerating the shards with the
+canonical BPE tokenizer: 1000 steps at `B=1 T=32` took `27.35 s` (including
+load/save); training loss avg dropped from `2.12` (steps 0-99) to `0.386`
+(steps 600-999), ending at `0.242`. Held-out facts loss was `1.654` vs
+`4.335` for base `gpt2_124M.bin` (`T=16`), and prompt completions were:
 
 ```text
 Q: What does comptime fn define?
 A: comptime fn defines a compile-time function that is used as a macro.
 
 Q: What kind of string is String?
-A: String is a byte string slice and String is an owned growable string.
+A: str is a byte string slice and String is an owned growable string.
 
 Q: What command runs the compiler test suite?
 A: make -C compiler test runs the compiler test suite.
