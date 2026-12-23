@@ -51,7 +51,7 @@ Every module file MUST begin with this banner at the top of the file:
 M7 (proofs, contracts, `decreases`, `law`/`theorem` verification) is not yet implemented. Rather than silently omitting contracts, laws, and theorems—or writing unchecked placeholders that fail today—**every agent implementing a module MUST**:
 
 1. **Summarize M7 revisit items in the file header** under a `// REVISIT-M7-RULES:` block listing every `requires`, `ensures`, `decreases`, `satisfy` law line, and `theorem` specified by `spec/lib/<module>.md` or implied by `spec/rules.md`.
-2. **Place inline `// TODO(M7-RULES):` comments immediately above each affected function, loop, or `satisfy` block**, giving the exact proposed SafeC contract/law/theorem syntax as a reference for the later M7 agent. Example:
+2. **Place inline `// TODO(M7-RULES):` comments immediately above each affected function, loop, or `satisfy` block**, giving the exact proposed Craft contract/law/theorem syntax as a reference for the later M7 agent. Example:
 
 ```safec
 // TODO(M7-RULES): Revisit in M7 to attach contract and verify discharge:

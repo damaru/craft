@@ -184,7 +184,7 @@ survive into the full M6 backend.
 The slice's emitter reads typed HIR directly rather than SIR because SIR does not exist yet. It is
 still "a backend": it consumes a lowered, resolved, typed representation and produces one translation
 unit. Nothing above it learns about C — `view.h` is a read-only projection of typed HIR, `ctype.h`
-spells SafeC *types*, not C decisions made elsewhere. When M5 lands, the SIR backend (M6c proper)
+spells Craft *types*, not C decisions made elsewhere. When M5 lands, the SIR backend (M6c proper)
 becomes the reference emitter and the HIR slice becomes either a second backend or a differential
 oracle: two independent lowerings of the same program, compared on behaviour.
 
@@ -209,7 +209,7 @@ That reuse is the strongest evidence the boundary is in the right place: the sli
 
 ### 10.3 Emitted C is a debugging surface, not a contract
 
-The slice emits C as a build artefact. Programs may rely on SafeC semantics only; the C text is
+The slice emits C as a build artefact. Programs may rely on Craft semantics only; the C text is
 allowed to change between versions. Concretely:
 
 - golden tests of emitted C exist (`tests/native/golden/`) but they are **C-backend tests**, exactly

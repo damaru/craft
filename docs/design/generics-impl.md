@@ -1,4 +1,4 @@
-# Generics in the SafeC compiler: what M4 implements
+# Generics in the Craft compiler: what M4 implements
 
 Status: M4d (D15). Companion to `docs/plans/compiler-m4-generics-requirements.md`
 and the reviews `docs/reviews/m4b-sat-wf.md`, `docs/reviews/m4b-calls-bodies.md`
@@ -78,7 +78,7 @@ keys by name. `Hash` is no longer declared in `prelude/core.sc` (Q156 places it
 in `std/hash`), and the Eq/Ord symmetric/transitive laws are enabled through
 the rules.md B.2 hypothesis parameter spelling.
 
-**The prelude** (`compiler/prelude/*.sc`, 9 units + `c99.sc`). Real SafeC
+**The prelude** (`compiler/prelude/*.sc`, 9 units + `c99.sc`). Real Craft
 compiled like any unit, with intrinsic declarations legal only in
 compiler-provided units (Q147). M4d unblocked the generic satisfactions of
 `cmp.sc` (slices, arrays, tuples 2..8, `Option`, `Result`), `index.sc` (arrays,

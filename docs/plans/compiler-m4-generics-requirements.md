@@ -1,4 +1,4 @@
-# PRD: SafeC compiler M4, generics and requirements: generic items checked once, requirement tables, coherence, dispatch, trait objects, the real prelude
+# PRD: Craft compiler M4, generics and requirements: generic items checked once, requirement tables, coherence, dispatch, trait objects, the real prelude
 
 Status: draft
 Workspace: existing (`compiler/` on master; M0 base layer present; M0 scaffold and M1–M3 planned; reconciled with the M0–M3 plans and reviews R1–R5, 2026-12-07)
@@ -16,7 +16,7 @@ After M3 the compiler types non-generic code. M4 must add the part of the spec t
 - **Requirements and satisfactions.** Tables with prerequisites (Q94), operations with their own type parameters (Q175), lifetime elision in signatures (Q154), laws (parsed only), placement by the orphan rule with wrapper stripping (H.3, Q138), coherence by unification (H.2, Q97), determining requirements (Q85, Q95, Q155, Q139), dispatch by one-way matching (H.4) with the one non-fatal exception (§8.5, Q185).
 - **Compiler-provided satisfactions and operator resolution.** `Copy`, `Zeroable`, `Integer`, plain-enum `PartialEq`/`Eq`; the satisfaction answers M3's lowering of `==`, `<`, indexing, `for` and `Deref` needs as soon as a program uses a non-primitive operand (M3 owns the lowering; M4 supplies the `SatHost`).
 - **Trait objects (Q135, Q154).** Object safety, call modes, coercions, bounds and the vtable descriptor.
-- **A real prelude.** `prelude/*.sc` is real SafeC with intrinsic declarations (Q147), not a compiler table. It does not exist yet.
+- **A real prelude.** `prelude/*.sc` is real Craft with intrinsic declarations (Q147), not a compiler table. It does not exist yet.
 
 ## Goal
 
@@ -87,7 +87,7 @@ M3 owns the desugaring of `==`/`<`, indexing, `for` and `Deref` (Q140, §7.1, §
 ### Interfaces and prelude
 
 27. Each unit's interface records every satisfaction it writes with requirement, full argument tuple, parameters, `where`, `unsafe` flag and unit; importing a unit loads them into the table before the unit's own coherence check (language §2.1, Q98). M4 writes and reads two `.sci` sections of M2's registry (decisions R3-6, R4-3; `iface_register_kind`): `@sats` (`iface_sats.c`) and `@inline` (`iface_inline.c`: the bodies of exported generic functions and of functions whose bodies importers unfold under C.5, written with M2's HIR s-expression serialiser). M6 reads both through M4's readers; nobody else writes them.
-28. `prelude/*.sc` is real parsed SafeC compiled like any unit, with intrinsic declarations (`fn name(...) -> R;`, legal only in compiler-provided units, E116 elsewhere, Q147). It declares: `Option`, `Result`, `Copy`, `Zeroable`, `Drop`, `Send`, `Sync`, `Integer`, `ErrFrom`, `AtomicValue` (spec/lib/atomic.md), `Task(s: lifetime, R: type)` (opaque) and `Cancelled` (Q142), `PartialEq`, `Eq`, `PartialOrd`, `Ord` (with the laws of generics.md §4), `Add Sub Mul Div Rem`, `Index IndexRef IndexMut IndexSet`, `AsSlice AsSliceMut AsStr`, `Deref DerefMut`, `Iterator IntoIter`, the builtin table of language §13.1, the integer methods of Q179, the float `max`/`min`/`total_lt`, and every satisfaction of generics.md §4 and §7.1 (primitives, `str`, slices, arrays, tuples, `Option`, `Result`, `Iterator(mut(a, I), T)`, array/slice/`str` indexing). Every prelude item that states a law (requirements with laws, satisfactions with law lines, the B.9 entries) is in `prelude/laws.sc`, generated from `tools/laws.tab` with a reason on each `by assume` (rules.md B.9 read literally, decision R3-3); no other prelude file states a law. Each prelude name is declared in exactly one prelude file (`docs/prelude.md` maps name to file).
+28. `prelude/*.sc` is real parsed Craft compiled like any unit, with intrinsic declarations (`fn name(...) -> R;`, legal only in compiler-provided units, E116 elsewhere, Q147). It declares: `Option`, `Result`, `Copy`, `Zeroable`, `Drop`, `Send`, `Sync`, `Integer`, `ErrFrom`, `AtomicValue` (spec/lib/atomic.md), `Task(s: lifetime, R: type)` (opaque) and `Cancelled` (Q142), `PartialEq`, `Eq`, `PartialOrd`, `Ord` (with the laws of generics.md §4), `Add Sub Mul Div Rem`, `Index IndexRef IndexMut IndexSet`, `AsSlice AsSliceMut AsStr`, `Deref DerefMut`, `Iterator IntoIter`, the builtin table of language §13.1, the integer methods of Q179, the float `max`/`min`/`total_lt`, and every satisfaction of generics.md §4 and §7.1 (primitives, `str`, slices, arrays, tuples, `Option`, `Result`, `Iterator(mut(a, I), T)`, array/slice/`str` indexing). Every prelude item that states a law (requirements with laws, satisfactions with law lines, the B.9 entries) is in `prelude/laws.sc`, generated from `tools/laws.tab` with a reason on each `by assume` (rules.md B.9 read literally, decision R3-3); no other prelude file states a law. Each prelude name is declared in exactly one prelude file (`docs/prelude.md` maps name to file).
 29. Only prelude units may satisfy prelude requirements for primitives; `f32`/`f64` satisfy `PartialEq`/`PartialOrd` and never `Eq`/`Ord` (generics.md §4, Q94); `bool` satisfies `PartialEq`/`Eq` and has no `PartialOrd`/`Ord` and no `<` (generics.md §4, language §7.1, decision R3-5); a user `satisfy PartialEq([]Point)` is E506 (overlaps the prelude's).
 
 ### Quality
@@ -127,7 +127,7 @@ M4 is three layers, so most of it is testable without a front end and can be bui
   req_builtin           scheme, alias, solve_req
   sat_host  ───────────▶ installed into M3's typer (tc_set_sat_host)
         ▲
-        └── prelude/*.sc  [M4p]  real SafeC, loaded by M2's prelude loader, binds PreludeReq ids
+        └── prelude/*.sc  [M4p]  real Craft, loaded by M2's prelude loader, binds PreludeReq ids
 ```
 
 **The seam to M2/M3 is narrow and explicit.** M4a does not include HIR headers. It sees the world through `TyCtx`/`TyHost` (M3) and a `GenHost` table of seven callbacks (unit, class and name of a declaration, "is this unit a prelude unit", transitive import, the declaration of a prelude name through M2's `wk_get`, and the printable name of a unit for the E506/E507 notes - the last added by M4a A17, see "Stage M4a as built" below; a NULL keeps the declaration-naming fallback). Unit tests supply fakes (`tests/unit/gfix.h`, built on M3's `tests/unit/tyfix.h`). Only `collect_*.c`, `check_body.c`, `iface_sats.c`, `iface_inline.c`, `gen_hooks.c` and `gen_driver.c` read HIR or call M3's checker, so a signature change in M2/M3 costs six files, and scaffold task B01 absorbs it.

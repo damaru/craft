@@ -1,4 +1,4 @@
-# PRD: M7 of the SafeC compiler, proofs and contracts (`compiler/src/proof/`, `compiler/judge/`)
+# PRD: M7 of the Craft compiler, proofs and contracts (`compiler/src/proof/`, `compiler/judge/`)
 
 Status: draft
 Workspace: existing. Stage prerequisites are exact (see Execution plan): M7a needs M0c, M2g, M3e, M4d and M6a (`unit_pipe.h` stub, `layout_type`); M7b and M7c need M7a; M7d needs only a06, a07 and a09; M7e needs M7a–M7d, M5e and M6e. Before M5e the borrow check is M5's stub, so M7a–M7c test laws and proofs only; C.3a and contracts are M7e's.

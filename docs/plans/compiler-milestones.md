@@ -1,4 +1,4 @@
-# SafeC compiler: milestone plans index
+# Craft compiler: milestone plans index
 
 Status: draft (reconciled 2026-12-07; reviews R1–R5 applied)
 Parent: `docs/plans/safec-compiler.md` (milestones M0–M10)
@@ -216,7 +216,7 @@ Computed from the "Needs" column: a stage's wave is one more than the latest wav
 - R5-2 scope/task/join/sleep/checkpoint are intrinsic calls plus `bld_scope_pre_exit`.
 - R5-3 parent requirement 30 split: library-dependent examples go to `tests/examples/DEFERRED`.
 - R5-4 `std/atomic.sc`, `std/sync.sc` (M9) and minimal `std/dyn.sc`, `std/json.sc`, `std/test.sc` (M10) ship with the compiler; `std/assert` goes to the library plan.
-- R5-5 `json.lit` is a SafeC `fn @`.
+- R5-5 `json.lit` is a Craft `fn @`.
 - R5-6 `spec/examples/json_rpc.sc:45` fixed (Q196).
 - R5-7 `ScDyn` has a 32-bit inline length (Q196).
 - R5-8 no `requires` on `Dyn.get`/`insert_at`; they trap.

@@ -1,4 +1,4 @@
-# PRD: SafeC compiler (`safec`), a spec-compliant replacement for the prototype
+# PRD: Craft compiler (`safec`), a spec-compliant replacement for the prototype
 
 Status: draft
 Workspace: existing (new top-level `compiler/` beside the frozen `experiments/prototype/`; C11; both decided 2026-12-06)
@@ -38,7 +38,7 @@ The work proceeds in milestones, each ending with a runnable compiler and a grow
 - **Not a production optimiser.** Output is straightforward C99; optimisation is the C compiler's job.
 - **No IDE or LSP server, no package manager, no build-system integration** beyond `safec build`/`link`/`test`.
 - **The prototype is not extended.** It stays frozen as a reference and keeps its tests. The small prototype catch-up items (g11–g13) are not required by this plan.
-- **No self-hosting** in this plan. The compiler is written so that a later SafeC port is possible (see Open questions), but that is not a milestone.
+- **No self-hosting** in this plan. The compiler is written so that a later Craft port is possible (see Open questions), but that is not a milestone.
 - **The standard library is not written in full here.** The compiler ships the prelude and the compiler-provided units (`prelude/*`, `std/meta`, `std/target`, `std/setjmp`) and the libsafec C runtime. It also ships the first library modules that its own milestones need (R5-4): `std/atomic.sc` and `std/sync.sc` (M9), and minimal `std/dyn.sc`, `std/json.sc` (parse side and `json.lit`) and `std/test.sc` (M10). Every other module, including `std/assert` and the `expect*` family, is built on top as a separate plan, once M6 exists.
 
 ## Requirements
@@ -68,7 +68,7 @@ The work proceeds in milestones, each ending with a runnable compiler and a grow
 12. Generic functions, types (with `where`, Q156), methods and associated functions are checked once at the definition (Q99). Implied bounds hold only in the type's own methods and satisfactions (Q156).
 13. Requirements, satisfactions, laws in requirements, coherence (H.2, overlap by unification, determining requirements), the orphan rule with wrapper stripping (H.3, Q138), dispatch (H.4) including the §8.5 query exception (Q185) and generic requirement operations (Q175) are implemented. Coherence is checked per unit and again at link.
 14. Monomorphisation produces one C definition per instantiation, with the linkage rule of generics.md §1 (Q71) across units.
-15. The prelude (`prelude/*.sc`) is real SafeC, compiled by the compiler with intrinsic declarations (Q147) and checked like any unit. It holds every prelude requirement and builtin named in §13.1 and Annex A.
+15. The prelude (`prelude/*.sc`) is real Craft, compiled by the compiler with intrinsic declarations (Q147) and checked like any unit. It holds every prelude requirement and builtin named in §13.1 and Annex A.
 
 ### Ownership, borrows and drops (M5)
 

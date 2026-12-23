@@ -1,4 +1,4 @@
-# Plan: Rename Language from SafeC to Craft
+# Plan: Rename Language from Craft to Craft
 
 **Status:** Proposed execution plan
 **Scope:** Compiler binary & internals, runtime headers/archives, prelude & stdlib, conformance/unit/CLI tests, `ext-tests/`, `examples/`, `book/`, `spec/`, `docs/`, and top-level repo metadata.
@@ -9,9 +9,9 @@
 
 Confirm these 4 naming choices before running Phase 1 (defaults recommended below):
 
-| Surface | Current (`SafeC`) | Recommended (`Craft`) | Alternatives |
+| Surface | Current (`Craft`) | Recommended (`Craft`) | Alternatives |
 |---|---|---|---|
-| **Language name** | `SafeC` | `Craft` | — |
+| **Language name** | `Craft` | `Craft` | — |
 | **CLI binary & tools** | `safec`, `scparse` | `craft`, `craftparse` | `craftc` |
 | **Source / interface extensions** | `.sc`, `.sci` | **`.craft`, `.crafti`** *(locked)* | — |
 | **Runtime archive & headers** | `libsafec.a`, `safec_*.h`, `libsc_*.a` | `libcraft.a`, `craft_*.h`, `libcraft_*.a` | — |
@@ -24,7 +24,7 @@ Confirm these 4 naming choices before running Phase 1 (defaults recommended belo
 
 ## 2. Repository Blast Radius (Surveyed)
 
-| Area | Files with `safec`/`SafeC` | `.sc` / `.sci` files | Notes |
+| Area | Files with `safec`/`Craft` | `.sc` / `.sci` files | Notes |
 |---|---:|---:|---|
 | `compiler/` | ~1,166 | ~1,800 `.sc` + ~226 `.sci` | Binary, `Makefile`, `mk/*.mk`, `ci.sh`, runtime headers, prelude, stdlib, tests |
 | `spec/` | 53 | — | Normative language/grammar/lib specs & proposals |
@@ -89,17 +89,17 @@ Make the compiler and build system understand both old and new names simultaneou
    - Build & run key examples (`examples/hello`, `examples/print`, `examples/json_rpc`, `examples/3dbox`).
 2. **`book/`:**
    - `git mv` `book/examples/**/*.sc` -> `*.craft`.
-   - Update `book/book.toml`, `book/*.md`, `book/llm-guide.md` (`SafeC` -> `Craft`, `safec` -> `craft`, ```` ```safec ```` -> ```` ```craft ````, `.sc` -> `.craft`).
+   - Update `book/book.toml`, `book/*.md`, `book/llm-guide.md` (`Craft` -> `Craft`, `safec` -> `craft`, ```` ```safec ```` -> ```` ```craft ````, `.sc` -> `.craft`).
    - Update `book/verify.sh` and run `bash book/verify.sh` until 100% green.
 3. **`ext-tests/`:**
    - Batch `git mv` of `.sc` -> `.craft` across `ext-tests/` and update `ext-tests/run.sh` (`SAFEC` -> `CRAFT`, `.sc` -> `.craft`).
    - Run `sh ext-tests/run.sh -j 8` and confirm parity with pre-rename pass counts.
 
 ### Phase 5 — Specification, Docs, Proposals, and Repo Metadata
-1. **`spec/`:** Update `spec/*.md`, `spec/lib/*.md`, and `spec/proposals/*.md` (`SafeC` -> `Craft`, `safec` -> `craft`, `.sc`/`.sci` -> `.craft`/`.crafti`, ```` ```safec ```` -> ```` ```craft ````).
+1. **`spec/`:** Update `spec/*.md`, `spec/lib/*.md`, and `spec/proposals/*.md` (`Craft` -> `Craft`, `safec` -> `craft`, `.sc`/`.sci` -> `.craft`/`.crafti`, ```` ```safec ```` -> ```` ```craft ````).
 2. **`compiler/docs/`:** Update `architecture.md`, `testing.md`, `spec-issues.md`, `*-progress.md`, and `mk/README`.
 3. **Top-level:** Update `README.md` and `AGENTS.md`.
-4. **Historical `docs/plans/compiler-m*.md`:** Add a short header note (*"Historical milestone plan written under the working name SafeC, now Craft"*) rather than rewriting ~1 MB of archival milestone plans; update active forward-looking plans (`syntax-lib-and-dyn-vm.md`, `multi-backend-codegen.md`).
+4. **Historical `docs/plans/compiler-m*.md`:** Add a short header note (*"Historical milestone plan written under the working name Craft, now Craft"*) rather than rewriting ~1 MB of archival milestone plans; update active forward-looking plans (`syntax-lib-and-dyn-vm.md`, `multi-backend-codegen.md`).
 
 ### Phase 6 — Remove Transition Shims & Full Audit
 1. **Remove compatibility shims:**
@@ -128,6 +128,6 @@ Make the compiler and build system understand both old and new names simultaneou
 |---|---|
 | **Accidental modification of `refs/`** | Always pass explicit directory lists (`compiler/ spec/ book/ examples/ ext-tests/`) to rename scripts; never run blind repo-wide `sed`. |
 | **Breaking git rename detection** | Commit pure `git mv` file renames separately from content edits when touching large trees (`ext-tests/`, `compiler/tests/`) so `git log --follow` stays intact. |
-| **Corrupting string literals or C identifiers containing `sc`** | Never blindly replace `sc` — only replace bounded tokens (`SafeC`, `safec`, `SAFEC`, `.sc\b`, `.sci\b`, `safec_`). |
+| **Corrupting string literals or C identifiers containing `sc`** | Never blindly replace `sc` — only replace bounded tokens (`Craft`, `safec`, `SAFEC`, `.sc\b`, `.sci\b`, `safec_`). |
 | **Stale `.sci` / `build/` caches during transition** | Run `make -C compiler clean` and purge stray `.sci` files at Phase 2 and Phase 6 boundaries. |
 | **Concurrent work by another agent** | Execute the rename in a dedicated git worktree (`git worktree add ../craft-rename -b feat/rename-to-craft`) and rebase/merge once active feature branches land. |

@@ -21,7 +21,7 @@ than the milestone order allows.
 
 ## Goal
 
-A SafeC program that is semantically C-like — C-level types plus SafeC's
+A Craft program that is semantically C-like — C-level types plus Craft's
 declaration syntax, `const`/`var`, `if`, `while`, `for`, `match`, integer and
 float arithmetic, arrays, structs, function calls, `include` — compiles to C
 and runs, produced by the native C compiler.
@@ -80,16 +80,16 @@ and a `safec run` that builds into a temp dir and executes.
    `match` (as a labelled `if`/`switch` chain — no SIR needed), `return`,
    `break`/`continue` with labels, blocks with tail expressions, calls,
    struct literals, tuple fields, array literals, indexing and range views.
-   Every emitted statement carries `#line` back to the SafeC source.
+   Every emitted statement carries `#line` back to the Craft source.
 
 4. **Function and item emission.** `src/lower/emit_fn.c`, `emit_item.c`:
    prototypes from declarations (so call order does not matter), definitions
    from bodies, `extern "C"` declarations as C prototypes, top-level
    `const`/`var` as C globals with static initialisers from the constant
    evaluator, struct/union/enum definitions from layout, and `main` as
-   `int main(void)` calling the SafeC `main` and returning its `i32`.
+   `int main(void)` calling the Craft `main` and returning its `i32`.
 
-5. **`cinclude` subset: emit `#include`, translate only for SafeC's own
+5. **`cinclude` subset: emit `#include`, translate only for Craft's own
    typing.** `cinclude` is lowered in two halves, and only one of them
    produces C text.
 
@@ -104,10 +104,10 @@ and a `safec run` that builds into a temp dir and executes.
    definitions. Emitting the include is also the only way a `FILE *` obtained
    from one header stays compatible with a function declared in another.
 
-   **b. To SafeC's checker: a declaration table, not a parser.** The slice
+   **b. To Craft's checker: a declaration table, not a parser.** The slice
    does **not** write a C declaration parser. The specification already
    mandates the artefact needed: `prelude/c99.sc` (Q73, **C99 library table**)
-   holds "one SafeC foreign declaration for each function that C99 clause 7
+   holds "one Craft foreign declaration for each function that C99 clause 7
    declares in a standard header, with the name of that header", and is
    "exactly what `cinclude` produces for the C99 standard headers, written out
    once". The slice ships the subset of that table its whitelisted headers
@@ -146,23 +146,23 @@ and a `safec run` that builds into a temp dir and executes.
    whitelist the slice asks the configured C preprocessor once per header
    (`cc -E -dM header`, the same probe machinery `ccprobe.c` already uses) and
    admits the macros whose replacement list is an integer or a string literal
-   as SafeC `const`; anything with parameters or a non-literal body is
+   as Craft `const`; anything with parameters or a non-literal body is
    skipped. Asking the compiler beats parsing `#if` chains, and it keeps the
    admitted values exactly what the C compiler will use.
 
    **d. The whitelist** (`stdio.h`, `stdlib.h`, `string.h`, `math.h`,
    `stdint.h`, `stdbool.h`, `stddef.h`, `limits.h`, `ctype.h`) bounds (b) and
    (c), not (a): any header may be included into the C, but a header the
-   translator cannot handle yields SafeC-visible declarations only for what it
+   translator cannot handle yields Craft-visible declarations only for what it
    did translate, and anything it could not parse is skipped with a note
    recorded in the emitted C, never a hard error. `cinclude` of a header
    outside the whitelist is `E600-slice: cinclude of this header is not
-   supported yet`, so an unhandled header fails loudly at the SafeC level while
+   supported yet`, so an unhandled header fails loudly at the Craft level while
    the whitelisted ones degrade gracefully.
 
    Consequence for `printf`: the call is checked against the translated
    `int printf(const char *, ...)`, and the emitted C is
-   `printf(sc_cstr(s), sc_cstr(arg0), ...)` — each SafeC `str` argument is
+   `printf(sc_cstr(s), sc_cstr(arg0), ...)` — each Craft `str` argument is
    converted at the call site because the real prototype expects
    `const char *`. See requirement 9.
 
@@ -177,12 +177,12 @@ and a `safec run` that builds into a temp dir and executes.
    resolve → type-check → (`cinclude` translation) → emit C into the build
    dir (or a temp dir for `run`) → `cc -c` each unit → link with
    `libsafec.a` → report the C compiler's diagnostics mapped back through
-   `#line`, with the SafeC exit convention (0 ok, 1 SafeC diagnostic, 2
+   `#line`, with the Craft exit convention (0 ok, 1 Craft diagnostic, 2
    input error, and the program's own status for `run`). `--emit-c` keeps
    the generated C; `--keep-c` implies it.
 
 8. **`include` and multi-unit programs.** `include("math.sc")` with `pub`
-   functions is emitted as one C translation unit per SafeC unit, then
+   functions is emitted as one C translation unit per Craft unit, then
    linked, using the existing `.sci` interfaces for signatures and the
    mangler for symbol names. This reuses M2c unchanged; no interface change.
 
@@ -270,7 +270,7 @@ Stage **N2 — foreign calls, headers, printf**
 |---|---|
 | n20 | `extern "C"` declarations emitted as C prototypes; varargs support |
 | n21 | `compiler/std/c99.sc` (or `prelude/c99.sc`): the hand-written subset of the Q73 C99 library table for the nine whitelisted headers; `cinclude` resolves names through it |
-| n22 | `cinclude`/`use c = cinclude(...)` wired through M2c's resolver: table lookup for the SafeC-visible declarations, `cw_include` for the emitted `#include`, qualified-only visibility (Q86) |
+| n22 | `cinclude`/`use c = cinclude(...)` wired through M2c's resolver: table lookup for the Craft-visible declarations, `cw_include` for the emitted `#include`, qualified-only visibility (Q86) |
 | n23 | `cinclude(stdio.h)` → `printf`; `examples/printf_demo.sc` |
 | n24 | `str` as `{const char*, usize}` with literal and `cinclude` interop |
 | n25 | `tests/native` cases per included header (a call through each of the nine), plus an `E600-slice` case for an unwhitelisted header |
@@ -281,9 +281,9 @@ Stage **N3 — multi-unit and hardening**
 
 | id | task |
 |---|---|
-| n30 | `include` across units: one C translation unit per SafeC unit, linked |
+| n30 | `include` across units: one C translation unit per Craft unit, linked |
 | n31 | two-unit example and a `tests/native/two_unit` case |
-| n32 | diagnostics from `cc` mapped back through `#line` to SafeC positions |
+| n32 | diagnostics from `cc` mapped back through `#line` to Craft positions |
 | n33 | `ci.sh` covers the native area; `--emit-c` goldens so emitted C is reviewed |
 | n34 | documentation: `compiler/docs/native.md` — what the slice supports, what it rejects, and the E600-slice list |
 
@@ -326,8 +326,8 @@ Gate for N3: `ci.sh` green on gcc/clang × debug/opt with the native area enable
    `const char *` are wrapped with **`sc_str_from_c`**, which computes the
    length at the FFI boundary.
 
-3. **`printf` varargs:** each SafeC `str` argument at a variadic foreign call
+3. **`printf` varargs:** each Craft `str` argument at a variadic foreign call
    is converted with `sc_cstr`; integer arguments are cast to the promoted C
-   type the prototype implies (`%d` reads an `int`, whatever the SafeC width),
+   type the prototype implies (`%d` reads an `int`, whatever the Craft width),
    and the emitter inserts that cast rather than relying on default
    promotions. The same rule applies to the format-string argument.

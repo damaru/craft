@@ -29,7 +29,7 @@ Its entire view of the checked program is `src/lower/view.h`.
 | File | Owns | Reads |
 |---|---|---|
 | `view.{h,c}` | the read-only `lv_*` projection of typed HIR | `sema/hir.h` (only here) |
-| `ctype.{h,c}` | SafeC type → C spelling and layout assertions | `view.h`, `sema/types.h`, `layout*.c` |
+| `ctype.{h,c}` | Craft type → C spelling and layout assertions | `view.h`, `sema/types.h`, `layout*.c` |
 | `emit.h` | `EmitCx` and the emitter entry points | `view.h`, `ctype.h`, `cwriter.h` |
 | `emit_expr.c` | expressions | `emit.h`, `cconst.h`, `chelp*.c` |
 | `emit_stmt.c` | statements, blocks, block values | `emit.h` |
@@ -74,7 +74,7 @@ deterministic.
 
 ## 4. Naming
 
-C names are derived from interned `Sym` text, never from the SafeC path, so a rename in the source
+C names are derived from interned `Sym` text, never from the Craft path, so a rename in the source
 changes names but a reorganisation of `include`s does not:
 
 | Def kind | Pattern | Example |
@@ -104,7 +104,7 @@ ctype_of_decl(w, ty, "p")          -> "int32_t (*p)(int32_t, double)"
 
 Mapping choices worth remembering:
 
-| SafeC | C | Why |
+| Craft | C | Why |
 |---|---|---|
 | `char` | `uint32_t` | §4.4: a Unicode scalar, distinct from C `char` |
 | `ref`/`mut` | `T *` | no added `const`: adding it would reject programs M3 accepts |
@@ -113,7 +113,7 @@ Mapping choices worth remembering:
 | `[N]T` | `T name[N]` | declarator position |
 | `fn(A)->R` | `R (*name)(A)` | declarator position |
 | tuple | inline `struct { … }`, or `sc_tuple_<n>_<suffix>` when a name is needed | C has no tuple type |
-| ADT | mangled tag | one tag per SafeC type, shared across units |
+| ADT | mangled tag | one tag per Craft type, shared across units |
 | slice | `sc_slice_<suffix>` typedef, emitted once via `cw_once` | keeps declarators readable |
 | `vec`/`mask` | **deferred** — `ctype_of` returns NULL | the target's SIMD state is not reachable through `Cw` yet |
 
@@ -225,7 +225,7 @@ The four declaration sources of `spec/language.md` §13.3 (Q65) are kept strictl
 | 1. `cinclude` of a header the toolchain provides | emits `#include`, **no prototype** |
 | 2. `cinclude` of a system header | emits `#include`, **no prototype** |
 | 3. the program's own `extern "C"` / bodiless `unsafe fn` | emits the C prototype |
-| 4. SafeC declarations | emits normally |
+| 4. Craft declarations | emits normally |
 
 Re-emitting a prototype for sources 1/2 is exactly what Q65 forbids, because a translated `struct
 FILE` would then disagree with the one from `stdio.h`. `emit_foreign_protos` distinguishes source 3
@@ -234,14 +234,14 @@ prelude's `c99.sc`, everything else is the user's own declaration.
 
 Variadic calls insert C's default promotions explicitly, with a comment in the generated C:
 
-| SafeC argument | cast |
+| Craft argument | cast |
 |---|---|
 | `bool`, `i8`, `i16`, `u8`, `u16`, `c_char`, `c_schar`, `c_uchar`, `c_short`, `c_ushort` | `(int)` |
 | `f32` | `(double)` |
 | everything else | none |
 
 `emit_cinclude.c` emits `cw_include(name, bare)` in **call order** (deduped by the writer), and makes
-the header's SafeC-visible names reachable only through the `use` alias (Q86) by scanning the
+the header's Craft-visible names reachable only through the `use` alias (Q86) by scanning the
 `c99.sc` module's unit scope for each declaration's `// header:` comment. A `cinclude` of a header
 outside the nine supported ones is a hard `E600-slice` failure.
 

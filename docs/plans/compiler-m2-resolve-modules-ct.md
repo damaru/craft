@@ -1,4 +1,4 @@
-# PRD: SafeC compiler M2, name resolution, modules, interfaces and the compile-time interpreter
+# PRD: Craft compiler M2, name resolution, modules, interfaces and the compile-time interpreter
 
 Status: draft
 Workspace: existing (`compiler/` on master at 96188d7 holds `src/base/` only)
@@ -169,7 +169,7 @@ Everything an expansion creates (HIR, scopes, tokens, values) lives in the unit 
 
 Lookup walks block, function, unit, imports, prelude. The no-shadowing rule applies to the whole chain, including prelude names for locals (Open question 5). `scope_declare` returns the clashing def so the caller reports E201 with a note at the first declaration.
 
-Private items reached by a quote of an imported `fn @` (Requirement 24, decision R2-2): while writing the interface, `sci_write_ct.c` walks the quotes of every `pub fn @` and records each private item they name freely as a hidden export (`(hidden-export NAME KIND SIG (cname "…"))` in `@decls`); `exports.c` binds such names in the definition-site scope of the imported macro and nowhere else. The C name is mangled with a reserved prefix that cannot be written in SafeC, and M6 gives these items external linkage instead of `static`.
+Private items reached by a quote of an imported `fn @` (Requirement 24, decision R2-2): while writing the interface, `sci_write_ct.c` walks the quotes of every `pub fn @` and records each private item they name freely as a hidden export (`(hidden-export NAME KIND SIG (cname "…"))` in `@decls`); `exports.c` binds such names in the definition-site scope of the imported macro and nowhere else. The C name is mangled with a reserved prefix that cannot be written in Craft, and M6 gives these items external linkage instead of `static`.
 
 Hygiene is a stamp derived from M1's origins. Every expansion creates one `Origin` (`ast_origin_new`: quote span, call span, parent origin, macro name) and one `HygEntry` side record keyed by the same `OriginId` (the `fn @` def, its definition-site scope, the outermost run-time call position, a serial). Nodes copied from a quote get that `org`; nodes spliced from the call site keep their own. `hyg_of(sema, node)` returns the stamp: walk the chain `org, parent, …` and return the first origin whose `quote` span contains the node's span (the node was written by that quote); if none does, the node was written in source or came from a splice and the stamp is 0. The stamp is cached per `NodeId` and stored as `hyg` in `HirDef`, `HirExpr`, `HirTy`, `HirPat`, `HirStmt`. Nested expansions work because an argument token written in an outer quote is still contained in the outer quote's span. Rules, all implemented in `scope.c` and `resolve_path.c`:
 

@@ -1,4 +1,4 @@
-# PRD: SafeC compiler M10, dynamic files, `safec test`, Q-row conformance
+# PRD: Craft compiler M10, dynamic files, `safec test`, Q-row conformance
 
 Status: draft (reviews R1 and R5 applied, decisions R5-1 to R5-12)
 Workspace: existing (`compiler/`, C11; M0 done, M1-M9 planned)
@@ -49,7 +49,7 @@ Numbered, each checkable with yes/no.
 8. `<safec_dyn.h>` provides exactly the host API of `dyn.md` §4 (`sc_vm_new`, `sc_vm_free`, `sc_dyn_int`, `sc_dyn_float`, `sc_dyn_str`, `sc_dyn_map`, `sc_dyn_list`, `sc_dyn_host`, `sc_vm_call`); `sc_vm_call` finds a function in the name tables registered by dynamic units and traps on an unknown name. A host finalizer is recorded and never run synchronously by the runtime (`dyn.md` §4).
 9. All runtime C is C99 (`-std=c99 -Wall -Wextra -pedantic -Werror`), one function per object file (`bindings.md` §1.6), built with M6's `sc_rt_archive` into `$(B)/rt/libsc_dyn.a`, `libsc_json.a` and `libsc_testrun.a` (decision R4-11); the C unit tests in `tests/runtime/` are clean under ASan and UBSan. Allocation goes through `sc_gc_alloc` of M6's `safec_gc.h` (M8 implements it); the runtime tests link a calloc shim instead. Traps go through M6's `sc_trap_explicit` (decision R4-6), so the line format is libsafec's.
 10. `sc_json_parse` implements `lib/json.md` §5-§6.1: RFC 8259 grammar, no BOM skipping (`UnexpectedChar` at offset 0), surrogate pairs combined and lone surrogates `BadSurrogate`, raw bytes UTF-8-validated (`BadUtf8`), depth limit (`max_depth == 0` means 1, `TooDeep`), integers outside `i64` become `Float` or `BadNumber` by `int_overflow`, a number that overflows to infinity is `BadNumber`, duplicate keys keep the last value at the first position, empty input is `UnexpectedEof`, trailing data is `TrailingData`. Errors carry 0-based `offset` and 1-based byte `line`/`col`. It never traps on malformed input.
-11. `sc_json_write` implements `lib/json.md` §6.2: compact and pretty (`indent` spaces, `": "` after keys, `[]`/`{}` for empty, no trailing newline); `Int` in decimal; `Float` as the shortest decimal that parses back to the same `f64`, fixed notation for `1e-6 <= |x| < 1e21`, lowercase exponent form without `+` or leading zeros outside it, `.0` appended to integral values, `-0.0` prints `-0.0`, locale independent; non-finite `Float`, `Fn`, `Host` give `NotSerializable`; a list or map that contains itself on the current path gives `Cycle`; strings use the JSON escapes with `\u00XX` below 0x20 and `\ufffd` for invalid UTF-8; members in `DynMap` order. (The SafeC `stringify` wrappers over it are the library plan's.)
+11. `sc_json_write` implements `lib/json.md` §6.2: compact and pretty (`indent` spaces, `": "` after keys, `[]`/`{}` for empty, no trailing newline); `Int` in decimal; `Float` as the shortest decimal that parses back to the same `f64`, fixed notation for `1e-6 <= |x| < 1e21`, lowercase exponent form without `+` or leading zeros outside it, `.0` appended to integral values, `-0.0` prints `-0.0`, locale independent; non-finite `Float`, `Fn`, `Host` give `NotSerializable`; a list or map that contains itself on the current path gives `Cycle`; strings use the JSON escapes with `\u00XX` below 0x20 and `\ufffd` for invalid UTF-8; members in `DynMap` order. (The Craft `stringify` wrappers over it are the library plan's.)
 
 ### `std/dyn`, `std/json`, `json.lit` (stage M10b)
 
@@ -105,7 +105,7 @@ Numbered, each checkable with yes/no.
 
 ```
  runtime/dyn/, runtime/json/  C99, one function per file; scd_* internal API, sc_dyn_*/sc_vm_* host API (M10a)
- std/dyn.sc, std/json.sc      SafeC: Dyn struct + extern "C" scd_*/sc_json_* + satisfactions; json.lit fn @ (M10b)
+ std/dyn.sc, std/json.sc      Craft: Dyn struct + extern "C" scd_*/sc_json_* + satisfactions; json.lit fn @ (M10b)
  src/dyn/                     m10 plugin; DynHooks rules 1-4; ext kinds for list/map; @dyn; name table (M10b scaffold, M10c)
  runtime/testrun/             runner: record, TAP, isolation, in-process, trap hook objects                    (M10d)
  src/testmode/                collect DK_TEST, test-mode main emitter, cmd_test body                            (M10d)
@@ -130,7 +130,7 @@ typedef struct ScDyn {
 } ScDyn;
 ```
 
-A static string longer than 2^32-1 bytes traps at boxing ("string too long"); the spec pass records this in `spec/dyn.md`. `Bool` stores 0/1 in `as.i`. The all-zero value is `Null` (`Zeroable`). `std/dyn.sc` declares `pub struct Dyn` with the same field layout and a `sc_layout_chk` (Q158) ties it to `sizeof(ScDyn)`. Generated C passes it by value to the `extern "C"` declarations of `std/dyn.sc`, which M6 emits with the SafeC struct's C name; generated C never includes `<safec_dyn.h>`, so the two struct types never meet in one translation unit, and the layout check guarantees the ABI (both eightbytes are INTEGER class on x86-64 SysV and aarch64). Hosts use `<safec_dyn.h>` only.
+A static string longer than 2^32-1 bytes traps at boxing ("string too long"); the spec pass records this in `spec/dyn.md`. `Bool` stores 0/1 in `as.i`. The all-zero value is `Null` (`Zeroable`). `std/dyn.sc` declares `pub struct Dyn` with the same field layout and a `sc_layout_chk` (Q158) ties it to `sizeof(ScDyn)`. Generated C passes it by value to the `extern "C"` declarations of `std/dyn.sc`, which M6 emits with the Craft struct's C name; generated C never includes `<safec_dyn.h>`, so the two struct types never meet in one translation unit, and the layout check guarantees the ABI (both eightbytes are INTEGER class on x86-64 SysV and aarch64). Hosts use `<safec_dyn.h>` only.
 
 ### D3. Internal API versus host API
 
@@ -148,13 +148,13 @@ Decisions the plan fixes (each listed in Open questions): `d.m(args)` resolves a
 
 For every dynamic unit `dyn_emit_unit` (registered with M6's `unit_pipe_hook(UP_AFTER_LOWER, …)`) appends to the lowered C `static const ScDynEntry <unit>_dyn_tab[]` with `{ "name", argc, trampoline }` and an external `ScDynUnit <mangled-unit>_dyn` descriptor, and writes the descriptor's C name into the unit's `@dyn` section. The link step is M6's; task C21 is M10's one edit of it (after M8h, which also edits these files): `link_set.c` collects the `@dyn` names of the program's units and marks the program as using the `dyn`/`json` archives when the toolchain `std/dyn`/`std/json` unit is in the closure; `link_init.c` emits one `sc_dyn_register_unit(&X)` per name in `sc_program_init`; `link_run.c` puts `libsc_json.a` and `libsc_dyn.a` after the program objects and before the thread, GC, OS, math, trap, platform and mem archives (both use GC and trap names), and in test mode passes the runner's hook objects `$(B)/rt/obj/testrun/test_trap.o` and `test_abort.o` as objects before every archive. Trampolines unbox each argument with the checked `scd_as_*` and box the result. `sc_vm_call(vm, "f", args, argc)` looks the name up, checks arity (traps on mismatch) and calls. The runtime does not catch traps: a trap is `abort` (`language.md` §14.4); `book/ch12-unsafe-ffi-and-dynamic.md:95` contradicts that (Open question 9).
 
-### D6. `json.lit` as a SafeC `fn @` (decision R5-5)
+### D6. `json.lit` as a Craft `fn @` (decision R5-5)
 
 `std/json.sc` defines `pub fn @lit(text: str) -> expr { ... }` with a body: a recursive-descent JSON parser over the compile-time string (byte positions, the RFC grammar, depth counted against fuel) written with Q168's facilities (`meta.bytes`, `meta.concat`, `meta.to_text`), and an emitter that builds the expansion with `quote` and splices: a block that creates `Dyn.map()`/`Dyn.list()` temporaries (hygienic, Q113), one `set`/`push` per member in source order, `Dyn.from(true|false)`, `Dyn.null()`, `Dyn.from(<integer constant>)` for integers that fit `i64`, `Dyn.str_copy(<compile-time string>)` for strings (materialised as `str(static)`, Q168), and `Dyn.float_text(<compile-time string>)` for every other number, because compile-time code has no floats (Q46 unchanged). An error raises the compile-time error of `meta.md` (E601) at the call, naming the line and column inside the text. The runtime parser stays the C one; a shared corpus in `tests/json/corpus/` is run through both (B40): the C parser directly, `json.lit` through one generated test program per corpus file.
 
-### D7. Test runner in C, `std/test` as a thin SafeC layer
+### D7. Test runner in C, `std/test` as a thin Craft layer
 
-`lib/test.md` §9 describes the runner as SafeC over `std/process`. M10 implements it in libsafec C (`runtime/testrun/`, POSIX `fork`/`execv`/`pipe`/`poll`/`waitpid`, guarded by `SC_HAS_PROCESS` from M6's `safec_os.h`) and `std/test.sc` declares the `extern "C"` bridge. Reasons: the library plan's `std/process` does not exist yet and exposes no `fork`/`exec`/`poll`, and the trap hook must be replaced at link time (Open question 11).
+`lib/test.md` §9 describes the runner as Craft over `std/process`. M10 implements it in libsafec C (`runtime/testrun/`, POSIX `fork`/`execv`/`pipe`/`poll`/`waitpid`, guarded by `SC_HAS_PROCESS` from M6's `safec_os.h`) and `std/test.sc` declares the `extern "C"` bridge. Reasons: the library plan's `std/process` does not exist yet and exposes no `fork`/`exec`/`poll`, and the trap hook must be replaced at link time (Open question 11).
 
 How a trap becomes a "fail with message" and not a "crash": the runner's `test_trap.o` and `test_abort.o` define `sc_platform_trap` and `sc_platform_abort` (`bindings.md` §6.1) and are linked as objects before the archives (D5), so the hosted defaults are never pulled. In a child the hook writes a `T` record (message) to the record pipe, then aborts; the parent sees SIGABRT plus a `T` record and reports Failed with the message. Any other signal, SIGABRT without a record, or a timeout kill is Crashed. In-process mode, the same hook prints the failing test's record, then `not ok N - name # NOT RUN` for each later test and the summary line, flushes, and aborts.
 
@@ -315,7 +315,7 @@ size_t testmode_collect(const HirUnit *u, const HirDef ***items);    /* DK_TEST 
    unit main as sc_unit_main; normal mode -> M6's default main */
 ```
 
-**New SafeC units** in the toolchain std directory `compiler/std/` (ordinary units, not compiler-provided: no intrinsic declarations): `dyn.sc`, `json.sc`, `test.sc`.
+**New Craft units** in the toolchain std directory `compiler/std/` (ordinary units, not compiler-provided: no intrinsic declarations): `dyn.sc`, `json.sc`, `test.sc`.
 
 **Driver (task B04, M10's one designated driver task):** `src/driver/options.h` (M10's marked `Options` section: `filter`, `list_only`, `no_isolate`, `test_timeout_ms`), `options.c` rows `--filter=`, `--list`, `--no-isolate`, `--test-timeout=` (`--test-seed` is M7's row, `--test-mode` M2's), `pipeline.c` Stage row `m10` naming `m10_plugin_install` (after M3's `typeck` plugin row and before M5's `borrowck`). The `test` command row in `cmds.c` is M6's; M10 fills `cmd_test.c` (D18). `main.c` is not edited.
 

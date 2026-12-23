@@ -1,6 +1,6 @@
-# The SafeC prelude (M4p)
+# The Craft prelude (M4p)
 
-`compiler/prelude/*.sc` is the prelude: nine real SafeC units, parsed and
+`compiler/prelude/*.sc` is the prelude: nine real Craft units, parsed and
 resolved like any other unit, loaded first by `prelude_load` and marked
 compiler-provided. Because they are compiler-provided, a bodiless `fn` is a
 legal intrinsic declaration with a normative signature (language §3.1, §13.1,

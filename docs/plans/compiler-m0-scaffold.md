@@ -1,4 +1,4 @@
-# PRD: SafeC compiler M0, the rest of the scaffold: conformance runner, CI, docs, base containers, diagnostic notes/fixes/lints, and the `safec` driver
+# PRD: Craft compiler M0, the rest of the scaffold: conformance runner, CI, docs, base containers, diagnostic notes/fixes/lints, and the `safec` driver
 
 Status: draft
 Workspace: existing (`compiler/`, commit 96188d7 holds `src/base/{base,arena,intern,srcmap,diag}` and `tests/unit/`)

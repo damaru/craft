@@ -466,7 +466,7 @@ Width: scaffold 1, code-1 13, test 5.
 
 ### Stage M9f: library modules (pool 4)
 
-Files are SafeC under `std/` (toolchain std directory, so compiler-provided, decision R2-3). Each is checked by `safec check` and by emitting C that is syntax-checked as C99. All use `cinclude(safec_thread.h)` (D11) and mark the unsafe surface (`spec/lib/sync.md` §8). Whether an included part re-exports its `pub` items through the module is Open question 14.
+Files are Craft under `std/` (toolchain std directory, so compiler-provided, decision R2-3). Each is checked by `safec check` and by emitting C that is syntax-checked as C99. All use `cinclude(safec_thread.h)` (D11) and mark the unsafe surface (`spec/lib/sync.md` §8). Whether an included part re-exports its `pub` items through the module is Open question 14.
 
 | id | batch | files | depends on | done when |
 |---|---|---|---|---|

@@ -7,7 +7,7 @@ Related: `spec/language.md` §13.3 (foreign functions) and §13.4 (safe wrappers
 
 ## Problem
 
-`examples/` currently demonstrates individual pieces of SafeC—`cat` (files/IO), `print`/`print-types` (fmt/trait objects), `map` (generics), `tensor` (const generics), `json_rpc` (dynamic `Dyn` + networking), and `srg` (ripgrep port)—but there is no realistic, multi-layer application that combines networking, structured concurrency, lifecycle safety, dynamic configuration/apps, C interop, and contracts/proofs in one place.
+`examples/` currently demonstrates individual pieces of Craft—`cat` (files/IO), `print`/`print-types` (fmt/trait objects), `map` (generics), `tensor` (const generics), `json_rpc` (dynamic `Dyn` + networking), and `srg` (ripgrep port)—but there is no realistic, multi-layer application that combines networking, structured concurrency, lifecycle safety, dynamic configuration/apps, C interop, and contracts/proofs in one place.
 
 Specifically, from the current tree:
 
@@ -15,13 +15,13 @@ Specifically, from the current tree:
 - `std/poll.sc` (`Poller.register`/`wait`, lines 84-155) takes a raw `PollFd.handle: i64`, but `TcpStream` does not expose a safe handle; using it from an example would require either an `unsafe`/private-field escape or new safe `std/net` API.
 - Dynamic-file lowering currently has gaps for general dynamic method/index/operator lowering and dynamic integer-key boxing (see the status notes in `compiler/docs/stdlib-v3-issues.md`, and the `E600-slice` observed when building dynamic operator/index probes). A dynamic app layer therefore cannot be claimed until those lowering paths work safely.
 - `Task.join` result lowering and opaque `Task` handle storage are incomplete (documented in `examples/BUGS.md` and the stdlib status notes); concurrency code must not depend on that gap or paper over it with unsafe code.
-- There is no example showing how to wrap external C protocol libraries (TLS/HTTP2/HTTP3) behind narrow safe SafeC APIs, nor one showing contracts/laws/proofs on a realistic request parser and router.
+- There is no example showing how to wrap external C protocol libraries (TLS/HTTP2/HTTP3) behind narrow safe Craft APIs, nor one showing contracts/laws/proofs on a realistic request parser and router.
 
 The goal is to make these gaps visible and drive them to real fixes, rather than shipping an example that hides them with unsafe code or silent shortcuts.
 
 ## Goal
 
-Build `examples/httpd/` as a complete, runnable SafeC HTTP server demonstrating:
+Build `examples/httpd/` as a complete, runnable Craft HTTP server demonstrating:
 
 1. A safe HTTP/1.1 core (parser, request/response model, routing, static files, JSON endpoints, limits, keep-alive, chunked transfer, timeouts, graceful shutdown).
 2. Structured concurrency and synchronization using `scope`, `start`/`spawn`, `Channel`, `Mutex`/`RwLock`, `Atomic`, `select`, and cancellation/timeouts, with deterministic cleanup.
@@ -31,17 +31,17 @@ Build `examples/httpd/` as a complete, runnable SafeC HTTP server demonstrating:
    - `nghttp2` for HTTP/2,
    - `ngtcp2` + `nghttp3` (with TLS 1.3 crypto from OpenSSL/quictls-compatible APIs) for HTTP/3,
    - optional `brotli`/compression helper.
-   Safe application/core code uses 100% safe SafeC; `unsafe`/foreign calls exist only inside documented, audited FFI adapter modules and never leak raw pointers into the core.
+   Safe application/core code uses 100% safe Craft; `unsafe`/foreign calls exist only inside documented, audited FFI adapter modules and never leak raw pointers into the core.
 5. A proof/safety showcase: bounds- and resource-safe parser, contracts/laws for routing and HTTP semantics, and `Drop`/ownership cleanup for sockets, buffers, tasks, and FFI handles.
 
-The example must build in a dependency-free HTTP/1.1 mode by default, with TLS/HTTP2/HTTP3 variants built and tested when the corresponding system C libraries are present. It must report missing SafeC features as blockers rather than working around them.
+The example must build in a dependency-free HTTP/1.1 mode by default, with TLS/HTTP2/HTTP3 variants built and tested when the corresponding system C libraries are present. It must report missing Craft features as blockers rather than working around them.
 
 ## Non-goals
 
 - **No reimplementation of nginx configuration language, module ABI, caching subsystem, rewrite/PCRE engine, upstream balancing, FastCGI/uwsgi, mail proxy, or stream proxy.** External protocol libraries provide protocol mechanics; this example owns a small, well-tested HTTP server and adapter layer, not an nginx clone.
 - **No unsafe code in the core**: `http`, `router`, `server`, `config`, `apps/`, and tests must contain no `unsafe` blocks, raw-pointer casts, or unisolated `cinclude`/foreign calls. Only `examples/httpd/ffi/*` may use `cinclude`/`extern "C"`/`unsafe`, and those files must expose safe APIs and document every invariant.
-- **No silent fallback for broken SafeC features.** If `Task.join`, dynamic lowering, safe `std/net` readiness/timeouts, `std/io`/`std/fs` lowering, or a proof feature is required and broken, record a minimal repro and stop that path; do not replace it with `unsafe`, C stdio, a stub handler, or a test that skips without reporting.
-- **No runtime evaluation of SafeC source / hot code reload.** “Dynamic scriptable app” means compile-time `pragma(dynamic)` modules and `Dyn` values/config, not an embedded interpreter or live source loader.
+- **No silent fallback for broken Craft features.** If `Task.join`, dynamic lowering, safe `std/net` readiness/timeouts, `std/io`/`std/fs` lowering, or a proof feature is required and broken, record a minimal repro and stop that path; do not replace it with `unsafe`, C stdio, a stub handler, or a test that skips without reporting.
+- **No runtime evaluation of Craft source / hot code reload.** “Dynamic scriptable app” means compile-time `pragma(dynamic)` modules and `Dyn` values/config, not an embedded interpreter or live source loader.
 - **No promise of full nginx feature parity.** The acceptance target is protocol interoperability (HTTP/1.1, TLS, HTTP/2, HTTP/3 where libraries exist) and the defined server features, not every nginx directive or module.
 - **No TLS/HTTP2/HTTP3 required for the base example.** The base HTTP/1.1 server must build/run without any external C library; protocol variants are capability-gated and reported in the build matrix.
 - **No changes to `refs/` or compiler internals under this example plan.** Compiler/stdlib fixes needed to remove blockers should be separate tracked changes (with minimal repros in `examples/BUGS.md` / `compiler/docs/spec-issues.md` if needed); this example consumes them once fixed.
@@ -59,7 +59,7 @@ The example must build in a dependency-free HTTP/1.1 mode by default, with TLS/H
 4. **Request/core model is transport-independent.** `HttpRequest`/`HttpResponse`/`Handler` types are independent of HTTP version and socket implementation so the same router/apps run on HTTP/1.1, HTTP/2 streams, and HTTP/3 streams.
 5. **Router and handler API are typed and safe.** `router.sc` provides `Router.register(method, path_pattern, Handler)` and `Router.dispatch(&Request) -> Response` (or typed error), supports path params and exact/prefix/static routes, has deterministic conflict detection (first/priority rule documented), and returns 404/405/400 with typed errors. No route/handler code uses `unsafe`.
 6. **Static files and JSON endpoints.** `static_files.sc` serves files under a configured root with safe path resolution (reject `..`, absolute escapes, symlink policy documented), MIME types, ETag/Last-Modified where implemented, `HEAD`, `Range` if implemented, and structured `IoErr` mapping. `apps/hello.sc` and `apps/api.sc` demonstrate JSON responses/requests via `std/json` and `Dyn` conversions.
-7. **Concurrency and shutdown use SafeC structured concurrency.** `server.sc` runs accept/worker loops using `scope`, `start`/`spawn` (or bounded worker tasks with `Channel`), `Mutex`/`RwLock` for shared state, `Atomic` counters, `Condvar`/`select` for shutdown, and `scope timeout(...)`/cancellation for per-connection and idle timeouts. Shutdown is deterministic: stop accepting, cancel or join workers, close sockets, flush/log, and return a `Result`/exit status with no leaked tasks.
+7. **Concurrency and shutdown use Craft structured concurrency.** `server.sc` runs accept/worker loops using `scope`, `start`/`spawn` (or bounded worker tasks with `Channel`), `Mutex`/`RwLock` for shared state, `Atomic` counters, `Condvar`/`select` for shutdown, and `scope timeout(...)`/cancellation for per-connection and idle timeouts. Shutdown is deterministic: stop accepting, cancel or join workers, close sockets, flush/log, and return a `Result`/exit status with no leaked tasks.
 8. **Safe `std/net` prerequisites are used, not bypassed.** If `std/net` cannot provide safe nonblocking/readiness (`poll` handle or accept/read/write timeouts) and safe close/shutdown semantics needed by the chosen architecture, implementation adds/reuses safe APIs in `std/net` (or another safe binding) and tests them; it must not reach into private fields or use `unsafe`/raw syscalls in `examples/httpd` core. If the required stdlib change is blocked, report the exact missing API and repro.
 9. **Dynamic app layer.** `apps/dynamic_app.sc` uses `pragma(dynamic);` and `include(std/dyn.sc)` to read dynamic JSON config and register routes/handlers through a documented dynamic API. It must build and run with the same router semantics as static apps. If current dynamic method/index/operator lowering prevents this, the plan requires fixing those lowering paths first (with tests) or reporting the `E600-slice`/mis-typing blocker; no static-only workaround may be presented as the final dynamic deliverable.
 10. **Safe FFI boundary for TLS/HTTP2/HTTP3.**
@@ -75,7 +75,7 @@ The example must build in a dependency-free HTTP/1.1 mode by default, with TLS/H
     - Each protocol test is deterministic, uses ephemeral ports and temp directories, has timeouts, and asserts status/headers/body/exit codes.
 12. **Safety/proof showcase.**
     - Core parser/router/server/apps pass a repository check verifying zero `unsafe` blocks/unsafe intrinsics/foreign calls outside `ffi/`.
-    - Add `requires`/`ensures` and `law` declarations where the current SafeC proof implementation supports them: parser input bounds/progress and limits; router matching determinism/conflict laws; `HttpResponse` framing invariants; cleanup/cancellation invariants. Document status with `--proof-report`/test evidence where available.
+    - Add `requires`/`ensures` and `law` declarations where the current Craft proof implementation supports them: parser input bounds/progress and limits; router matching determinism/conflict laws; `HttpResponse` framing invariants; cleanup/cancellation invariants. Document status with `--proof-report`/test evidence where available.
     - If a planned proof construct (e.g. `derive`/`induct` or advanced `by proof` machinery) is unavailable, implement the supported subset and record the blocker with a minimal repro; do not weaken safety checks or delete proof tests silently.
 13. **Documentation and status reporting.** `examples/httpd/README.md` documents architecture, threat model, supported protocol matrix, build flags/dependencies, route API, dynamic app contract, FFI safety boundary, limits, and known gaps. `examples/httpd/PORTING-REPORT.md` (or an update to `examples/BUGS.md` where appropriate) records every compiler/stdlib feature blocker with minimal `.sc` repro, diagnostic, and required feature; final acceptance is not claimed while required paths are blocked.
 
@@ -123,14 +123,14 @@ For TLS/HTTP2/HTTP3, the FFI adapters need a readiness/event loop (`std/poll.sc`
 
 ### Safe wrapper and FFI rules
 
-- `examples/httpd/core` (`main.sc`, `server.sc`, `router.sc`, `http/`, `static_files.sc`, `apps/`) is **100% safe SafeC**: no `unsafe`, no `cinclude`, no `extern "C"` calls, no raw-pointer escape.
+- `examples/httpd/core` (`main.sc`, `server.sc`, `router.sc`, `http/`, `static_files.sc`, `apps/`) is **100% safe Craft**: no `unsafe`, no `cinclude`, no `extern "C"` calls, no raw-pointer escape.
 - `examples/httpd/ffi/` is the only place with foreign declarations, `cinclude`, raw pointers, and `unsafe`. Each module exposes:
-  - opaque SafeC handle structs with private fields and `Drop` implementations;
+  - opaque Craft handle structs with private fields and `Drop` implementations;
   - `Result`-returning constructors/operations with mapped error types;
   - `pub extern "C" fn` callback thunks where C libraries need callbacks, converting into safe callback interfaces (e.g. `RequestHandler` trait object/reference) and catching/recording errors;
   - documented ownership/lifetime, thread-safety (`Send`/`Sync`), and shutdown rules.
 - Compile-time C-interop model: `cinclude("openssl/ssl.h")`, `cinclude("nghttp2/nghttp2.h")`, `cinclude("ngtcp2/ngtcp2.h")`, `cinclude("nghttp3/nghttp3.h")` (or hand-written `extern "C"` opaque declarations when headers expose unsupported macros/types). `build.sh` probes `pkg-config` and passes `--cc-flag`/`--ld-flag`; no external C library is required for the base binary.
-- Memory rule: C-allocated objects are owned by a SafeC wrapper, freed exactly once in `Drop`/`close`; borrowed C buffers are copied into safe `str`/`[]u8`/`Vec(u8)` before escaping an FFI call; callbacks never retain pointers to stack temporaries.
+- Memory rule: C-allocated objects are owned by a Craft wrapper, freed exactly once in `Drop`/`close`; borrowed C buffers are copied into safe `str`/`[]u8`/`Vec(u8)` before escaping an FFI call; callbacks never retain pointers to stack temporaries.
 
 ### HTTP core, routing, and apps
 
@@ -168,7 +168,7 @@ HTTP/3 adapter: ngtcp2 + nghttp3 maps streams to Request/Response through Handle
 
 ### Failure/blocker policy (must be enforced during implementation)
 
-Whenever a required SafeC feature fails:
+Whenever a required Craft feature fails:
 
 - record a minimal `.sc` repro under `examples/httpd/repros/` or in `examples/BUGS.md`;
 - include the exact `safec check`/`build` diagnostic and whether it is a typecheck, SIR lowering, codegen, or runtime issue;
