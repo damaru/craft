@@ -10,8 +10,8 @@ TOK_BUILD_DIR=${TMPDIR:-/tmp}/make-tokens-build
 
 rm -rf "$BUILD_DIR" "$TOK_BUILD_DIR"
 "$CRAFT" build --target linux-x86_64 --release --build-dir "$BUILD_DIR" \
-    llm-train.sc -o "$OUT"
+    llm-train.craft -o "$OUT"
 "$CRAFT" build --target linux-x86_64 --release --build-dir "$TOK_BUILD_DIR" \
-    make_tokens.sc -o make_tokens
+    make_tokens.craft -o make_tokens
 rm -rf "$BUILD_DIR" "$TOK_BUILD_DIR"
 echo "built $OUT and make_tokens"

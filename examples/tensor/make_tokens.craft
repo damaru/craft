@@ -1,9 +1,9 @@
-// make_tokens.sc: encode a UTF-8 text file with tokenizer.sc and write an
+// make_tokens.craft: encode a UTF-8 text file with tokenizer.craft and write an
 // llm.c token shard (magic 20240520, version 1, u16 little-endian tokens).
 //
 // Build:
 //   compiler/build/craft build --target linux-x86_64 --release \
-//       --build-dir /tmp/make-tokens-build examples/tensor/make_tokens.sc \
+//       --build-dir /tmp/make-tokens-build examples/tensor/make_tokens.craft \
 //       -o examples/tensor/make_tokens
 // Run:
 //   examples/tensor/make_tokens <tokenizer.bin> <text.txt> <tokens.bin>
@@ -13,7 +13,7 @@ use io = include(std/io.craft);
 use os = include(std/os.craft);
 use rw = include(std/rw.craft);
 use vec = include(std/vec.craft);
-use tok = include("tokenizer.sc");
+use tok = include("tokenizer.craft");
 
 fn put_u32le(buf: ^[]u8, off: usize, v: u32) -> void {
     buf[off] = (v & 0xFF) as u8;

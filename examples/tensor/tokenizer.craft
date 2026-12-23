@@ -1,4 +1,4 @@
-// tokenizer.sc: GPT-2 tokenizer for the gpt2_tokenizer.bin format used by
+// tokenizer.craft: GPT-2 tokenizer for the gpt2_tokenizer.bin format used by
 // examples/llm (magic 20240328, version 2, vocab table of length-prefixed
 // token byte strings).
 //

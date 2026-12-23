@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build examples/tensor/llm-train-cuda.sc with llm_train_cuda.cu (nvcc + cuBLAS).
+# Build examples/tensor/llm-train-cuda.craft with llm_train_cuda.cu (nvcc + cuBLAS).
 # Usage: sh examples/tensor/build_llm_train_cuda.sh [output-path]
 set -e
 cd "$(dirname "$0")"
@@ -17,6 +17,6 @@ rm -rf "$BUILD_DIR"
     --ld-flag "-L$CUDA_HOME/lib64" \
     --ld-flag -lcudart --ld-flag -lcublas --ld-flag -lm --ld-flag -lstdc++ \
     --ld-flag "-Wl,-rpath,$CUDA_HOME/lib64" \
-    llm-train-cuda.sc -o "$OUT"
+    llm-train-cuda.craft -o "$OUT"
 rm -f "$OBJ"
 echo "built $OUT"

@@ -51,9 +51,9 @@ examples/tensor/nn gradcheck              # finite-difference check on the model
 examples/tensor/nn optest                 # per-op finite-difference backward checks
 ```
 
-## Craft tokenizer (`tokenizer.sc`)
+## Craft tokenizer (`tokenizer.craft`)
 
-`tokenizer.sc` loads the same `gpt2_tokenizer.bin` file used by
+`tokenizer.craft` loads the same `gpt2_tokenizer.bin` file used by
 `examples/llm` (magic `20240328`, version 2, length-prefixed token bytes) and
 exposes:
 
@@ -66,15 +66,15 @@ exposes:
   through `decode_bytes`)
 
 ```craft
-use tok = include("tokenizer.sc");
+use tok = include("tokenizer.craft");
 const t = tok.load("refs/llm.c/model/gpt2_tokenizer.bin");
 const ids = t.encode("Craft is a systems language.");
 const bytes = t.decode_bytes(ids[..]);
 ```
 
-## LLM training examples (`llm-train.sc`, CUDA backend)
+## LLM training examples (`llm-train.craft`, CUDA backend)
 
-`llm-train.sc` is a standalone CPU fp32 port of `refs/llm.c/train_gpt2.c` for
+`llm-train.craft` is a standalone CPU fp32 port of `refs/llm.c/train_gpt2.c` for
 the GPT-2 version-3 checkpoint format used by `examples/llm`. It loads the
 same model files, trains with AdamW, and writes a new version-3 checkpoint
 that `examples/llm` can load and generate from. It is independent of the thin
@@ -126,7 +126,7 @@ A: Use match instead of match for control flow.
 <|endoftext|>
 ```
 
-### CUDA training backend (`llm_train_cuda.cu` + `llm-train-cuda.sc`)
+### CUDA training backend (`llm_train_cuda.cu` + `llm-train-cuda.craft`)
 
 `llm-train-cuda` loads the same GPT-2 checkpoint and token shard, runs
 forward/backward with cuBLAS + CUDA kernels, AdamW, and saves the same

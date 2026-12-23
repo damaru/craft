@@ -1,10 +1,10 @@
 // llm_train_cuda.cu: CUDA GPT-2 fp32 training backend for examples/tensor.
 //
 // Loads the same GPT-2 version-3 checkpoint and llm.c token shard format as
-// llm-train.sc, trains with cuBLAS matmuls + custom CUDA forward/backward
+// llm-train.craft, trains with cuBLAS matmuls + custom CUDA forward/backward
 // kernels + AdamW, and writes a version-3 checkpoint back.
 //
-// Exposed through a small C ABI for llm-train-cuda.sc.
+// Exposed through a small C ABI for llm-train-cuda.craft.
 
 #include <cuda_runtime.h>
 #include <cublas_v2.h>

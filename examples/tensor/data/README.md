@@ -9,7 +9,7 @@ Synthetic Q&A facts about Craft for the CPU/CUDA GPT-2 training examples.
 - `heldout_facts.txt` — held-out Q&A facts (answers present, not verbatim in training)
 - `heldout_facts.bin` — tokenized held-out Q&A shard for loss evaluation
 
-Tokenized with `examples/tensor/make_tokens.sc` + `tokenizer.sc`, which load
+Tokenized with `examples/tensor/make_tokens.craft` + `tokenizer.craft`, which load
 the same `gpt2_tokenizer.bin` decode table as `examples/llm`.
 
 Rebuild shards:

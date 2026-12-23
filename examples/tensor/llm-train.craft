@@ -1,4 +1,4 @@
-// llm-train.sc: CPU fp32 GPT-2 training/finetuning in Craft, ported from
+// llm-train.craft: CPU fp32 GPT-2 training/finetuning in Craft, ported from
 // refs/llm.c/train_gpt2.c.
 //
 // Loads the version-3 GPT-2 checkpoint format used by examples/llm
@@ -12,7 +12,7 @@
 //
 // Build:
 //   compiler/build/craft build --target linux-x86_64 --release \
-//       --build-dir /tmp/llm-train-build examples/tensor/llm-train.sc -o llm-train
+//       --build-dir /tmp/llm-train-build examples/tensor/llm-train.craft -o llm-train
 // Run:
 //   llm-train <model_in.bin> <model_out.bin> [tokens.bin|-] [steps] [B] [T] [lr]
 //   llm-train eval <model.bin> <tokens.bin> [B] [T]
@@ -26,7 +26,7 @@ use os = include(std/os.craft);
 use rw = include(std/rw.craft);
 use text = include(std/str.craft);
 use vlib = include(std/vec.craft);
-use tk = include("tokenizer.sc");
+use tk = include("tokenizer.craft");
 
 struct GPT2Config {
     max_seq_len: usize,
