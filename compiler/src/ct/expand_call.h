@@ -43,3 +43,9 @@ bool ct_expand_ctfn_active(void);
 bool ct_arg_is_syntax(Sema *s, const HirDef *fn, uint32_t i);
 
 #endif
+
+/* Expand one attached item attribute (`path!(...)` before an item). The
+ * target item arrives as the macro's final `item` syntax argument; the
+ * instantiated AST item list is returned through *OUT_NODE. */
+int ct_expand_attr_item(Sema *, HirUnit *, HirScope *, const Node *, const Node *,
+                        const Node **);

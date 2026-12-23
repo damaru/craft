@@ -55,6 +55,7 @@ static HirGenerics build_generics(Sema *s, HirScope *sc, const Node *gen) {
         else if (gp->aux == GP_LIFETIME)
             kind = DK_LPARAM;
         gd = hdef_new(s, kind, gp->name, node_pos(gp), sc->unit);
+        hdef_hyg(s, gd, gp);
 
         if (gp->a)
             gd->as.local.ty = hir_type(s, sc, gp->a);
@@ -145,6 +146,7 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                 else
                     k = DK_LPARAM;
                 pd = hdef_new(s, k, p->name, node_pos(p), sc->unit);
+                hdef_hyg(s, pd, (p->e && p->e->kind == NK_IDENT) ? p->e : p);
                 pd->ast = p;
                 pd->parent = d;
                 /* #4: every compile-time parameter of a function's
@@ -160,7 +162,7 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                 bool declared = false;
 
                 pd = hdef_new(s, DK_PARAM, p->name, node_pos(p), sc->unit);
-                hdef_hyg(s, pd, p);   /* Q152: a parameter from a splice */
+                hdef_hyg(s, pd, (p->e && p->e->kind == NK_IDENT) ? p->e : p);   /* Q152: a parameter from a splice */
                 pd->ast = p;
                 pd->flags |= (p->flags & NF_REST) ? DF_REST : 0;
                 pd->flags |= (p->flags & NF_VAR) ? DF_MUTABLE : 0;

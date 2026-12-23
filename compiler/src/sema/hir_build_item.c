@@ -9,6 +9,7 @@
 #include "ast_view.h"
 #include "ct/ct.h"
 #include "ct/expand_call.h"
+#include "ct/hyg_stamp.h"
 #include "syntax/parser.h"
 
 static HirDef *declare(Sema *s, HirScope *sc, HirDef *d) {
@@ -404,6 +405,222 @@ static void push(Sema *s, HirDefs *ds, uint32_t *cap, HirDef *d) {
     ds->v[ds->n++] = d;
 }
 
+static bool is_item_attr_node(const Node *p) {
+    return p && (p->kind == NK_DERIVE || p->kind == NK_ITEM_ATTR);
+}
+
+static bool node_has_item_attrs(const Node *n) {
+    for (uint32_t i = 0; n && i < n->pragmas.n; i++)
+        if (is_item_attr_node(n->pragmas.v[i]))
+            return true;
+    return false;
+}
+
+/* Split the item attributes (derive / attached macros) from the real
+ * `pragma(...)` nodes, returning a shallow copy of N without the attributes. */
+static const Node *strip_item_attrs(Sema *s, const Node *n, const Node ***attrs,
+                                    uint32_t *nattrs) {
+    const Node **av;
+    uint32_t na = 0, np = 0;
+
+    for (uint32_t i = 0; i < n->pragmas.n; i++)
+        if (is_item_attr_node(n->pragmas.v[i]))
+            na++;
+    if (na == 0) {
+        *attrs = NULL;
+        *nattrs = 0;
+        return n;
+    }
+    av = arena_alloc(s->arena, na * sizeof *av);
+    {
+        const Node **pv = arena_alloc(s->arena, (n->pragmas.n ? n->pragmas.n : 1) *
+                                                    sizeof *pv);
+        Node *cp = arena_alloc(s->arena, sizeof *cp);
+
+        na = 0;
+        for (uint32_t i = 0; i < n->pragmas.n; i++) {
+            const Node *p = n->pragmas.v[i];
+
+            if (is_item_attr_node(p))
+                av[na++] = p;
+            else
+                pv[np++] = p;
+        }
+        *cp = *n;
+        cp->pragmas = (NodeList){ pv, np };
+        *attrs = av;
+        *nattrs = na;
+        return cp;
+    }
+}
+
+/* M(T): a derive path applied to the declared type's name as a type
+ * argument. The path tokens keep their source spans so resolution and the
+ * macro's definition-site hygiene work as for any item-level macro call. */
+static const Node *derive_call_node(Sema *s, const Node *path, const Node *item) {
+    Node *arg = arena_alloc(s->arena, sizeof *arg);
+    Node *call = arena_alloc(s->arena, sizeof *call);
+
+    memset(arg, 0, sizeof *arg);
+    memset(call, 0, sizeof *call);
+    arg->kind = NK_IDENT;
+    arg->name = item->name;
+    arg->span = item->span;
+    call->kind = NK_CALL;
+    call->a = path;
+    call->span = item->span;
+    call->org = path->org;
+    {
+        const Node **v = arena_alloc(s->arena, sizeof *v);
+
+        v[0] = arg;
+        call->list = (NodeList){ v, 1 };
+    }
+    return call;
+}
+
+static void attr_name_text(Sema *s, const Node *path, char *buf, size_t cap) {
+    const char *t = path && path->name ? intern_str(s->in, path->name, NULL) : "?";
+
+    if (!cap)
+        return;
+    if (strlen(t) + 1 > cap)
+        t = "?";
+    strncpy(buf, t, cap - 1);
+    buf[cap - 1] = 0;
+}
+
+static int expand_derive_path(Sema *s, HirUnit *u, HirScope *sc, const Node *path,
+                              const Node *item, uint32_t *cap) {
+    const Node *call = derive_call_node(s, path, item);
+    HirDef *callee = ct_ctfn_callee(s, sc, call->a);
+    Expansion x;
+    char nm[96];
+
+    attr_name_text(s, path, nm, sizeof nm);
+    if (!callee || callee->kind != DK_CTFN) {
+        sema_diag(s, SEV_ERROR, 601, node_pos(path), 0,
+                  "derive target '%s' is not a compile-time function", nm);
+        return 1;
+    }
+    memset(&x, 0, sizeof x);
+    x.pos_kind = CT_POS_ITEM;
+    x.call = call;
+    x.fn = callee;
+    x.scope = sc;
+    x.seq = UINT32_MAX;
+    x.unit = u;
+    if (s->hooks.expand(s, &x) != 0)
+        return 1;
+    for (uint32_t i = 0; i < x.out_items.n; i++)
+        push(s, &u->items, cap, x.out_items.v[i]);
+    return 0;
+}
+
+/* Build one item carrying attributes. Macro attributes expand inner-to-outer
+ * into AST (so they can stack), then derives expand in source order after the
+ * transformed declaration has been built (so reflection sees its fields). */
+static int build_attributed_item(Sema *s, HirUnit *u, HirScope *sc, const Node *node,
+                                 uint32_t *cap) {
+    const Node **attrs = NULL;
+    uint32_t nattrs = 0;
+    const Node *cur;
+
+    (void)strip_item_attrs(s, node, &attrs, &nattrs);
+    cur = node;
+    const Node *const *finals = NULL;
+    const Node *one = NULL;
+    uint32_t nfin = 0;
+    for (int i = (int)nattrs - 1; i >= 0; i--) {
+        const Node *a = attrs[i];
+        const Node *res = NULL;
+        bool outer = false;
+
+        if (a->kind != NK_ITEM_ATTR)
+            continue;
+        if (!cur) {
+            sema_diag(s, SEV_ERROR, 601, node_pos(a), 0,
+                      "an item attribute cannot follow an attribute that removed the item");
+            return 1;
+        }
+        if (ct_expand_attr_item(s, u, sc, a->a, cur, &res))
+            return 1;
+        if (!res) {
+            cur = NULL;
+            continue;
+        }
+        if (res->kind == NK_SEQ) {
+            if (res->list.n == 0) {
+                cur = NULL;
+                continue;
+            }
+            if (res->list.n == 1) {
+                cur = res->list.v[0];
+                continue;
+            }
+            for (uint32_t j = 0; j < (uint32_t)i; j++)
+                if (attrs[j]->kind == NK_ITEM_ATTR || attrs[j]->kind == NK_DERIVE)
+                    outer = true;
+            if (outer) {
+                sema_diag(s, SEV_ERROR, 601, node_pos(a), 0,
+                          "an item attribute produced several items before another attribute");
+                return 1;
+            }
+            finals = res->list.v;
+            nfin = res->list.n;
+            cur = NULL;
+            break;
+        }
+        cur = res;
+    }
+    if (nfin == 0 && cur) {
+        one = cur;
+        finals = &one;
+        nfin = 1;
+    }
+    if (nfin == 0)
+        return 1;                       /* removed by an attribute: handled */
+    for (uint32_t fi = 0; fi < nfin; fi++) {
+        const Node *it = finals[fi];
+        bool has_derive = false;
+
+        for (uint32_t i = 0; i < nattrs; i++)
+            if (attrs[i]->kind == NK_DERIVE)
+                has_derive = true;
+        if (has_derive && it->kind != NK_STRUCT && it->kind != NK_ENUM) {
+            sema_diag(s, SEV_ERROR, 601, node_pos(node), 0,
+                      "derive is only valid on a struct or enum");
+            continue;
+        }
+        {
+            HirDef *d = hir_item(s, sc, it);
+
+            if (d) {
+                uint32_t h = hyg_key(s, it);
+                bool spliced = (it->kind == NK_FN && it->e && it->e->kind == NK_IDENT);
+
+                if (h == 0 && !(it->kind == NK_FN && it->e))
+                    spliced = true;
+                if (spliced)
+                    d->hyg = 0;
+                else if (h)
+                    d->hyg = h;
+                push(s, &u->items, cap, d);
+            }
+        }
+        for (uint32_t i = 0; i < nattrs; i++) {
+            const Node *a = attrs[i];
+            uint32_t pi;
+
+            if (a->kind != NK_DERIVE)
+                continue;
+            for (pi = 0; pi < a->list.n; pi++)
+                (void)expand_derive_path(s, u, sc, a->list.v[pi], it, cap);
+        }
+    }
+    return 1;
+}
+
 /* An item-level call expands where it stands when its callee is a `comptime fn`:
  * a registered intrinsic (`meta.static_assert(...);`) or an ordinary macro
  * returning a `decl` quote. Returns 1 when expanded (DST receives the
@@ -493,6 +710,10 @@ void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
             }
             if (r < 0)
                 continue;
+        }
+        if (node_has_item_attrs(node)) {
+            (void)build_attributed_item(s, u, u->scope, node, &cap);
+            continue;
         }
         d = hir_item(s, u->scope, node);
         if (d)

@@ -11,7 +11,10 @@ typedef struct CtArg CtArg;
 typedef struct Expansion { int pos_kind; int speculative;
                            const Node *call; HirDef *fn;
                            HirScope *scope; uint32_t seq; HirUnit *unit; HirExpr *out_expr; HirTy *out_ty;
-                           HirStmts out_stmts; HirDefs out_items; } Expansion;
+                           HirStmts out_stmts; HirDefs out_items;
+                           const Node *target;       /* item attribute target, passed as final syntax arg */
+                           const Node *out_node;     /* AST result when want_ast is set */
+                           uint8_t want_ast; } Expansion;
 typedef struct CtIntrinsic { const char *unit, *name; int (*fn)(CtCtx *, const CtCall *, struct CtVal *out); } CtIntrinsic;
 
 void ct_install(Sema *);

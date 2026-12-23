@@ -1,0 +1,20 @@
+// mode: check
+use meta = include("../../std/meta.craft");
+
+macro check(label: expr, target: item) -> item {
+    const nm = meta.item_name(target);
+    if meta.ident_text(nm) != "handle" { error("item_name mismatch"); }
+    if meta.item_vis(target) != meta.Vis.Public { error("item_vis mismatch"); }
+    const ps = meta.fn_params(target);
+    if ps.len != 1 { error("fn_params count"); }
+    if meta.ident_text(ps[0].name) != "x" { error("fn_params name"); }
+    if meta.ident_text(ps[0].ty) != "i32" { error("fn_params type"); }
+    if meta.ident_text(meta.fn_ret(target)) != "i32" { error("fn_ret mismatch"); }
+    if meta.category(meta.fn_body(target)) != meta.Cat.Block { error("fn_body cat"); }
+    return target;
+}
+
+check!("handle")
+pub fn handle(x: i32) -> i32 { return x + 1; }
+
+fn main() -> i32 { return handle(4) - 5; }

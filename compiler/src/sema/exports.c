@@ -1012,6 +1012,11 @@ static HirDef *make_stub(ExpCtx *e, const SexpNode *rec, const char *tag) {
         const SexpNode *nm = rec->kids ? rec->kids->next : NULL;
 
         kind = kind_from(atom_of(nm ? nm->next : NULL));
+        /* An import alias is not a declaration: item 2 restores it from
+           @imports with its module pointer. Leaving a null stub here would
+           shadow that alias in the definition-site scope. */
+        if (kind == DK_MODULE)
+            return NULL;
         if (strcmp(tag, "hidden-export") == 0) {
             HirDef *ex = reuse_scoped(e, kind, rec_sym(e, rec), false);
 

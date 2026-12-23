@@ -484,7 +484,7 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
                      const CtVal ***out, uint32_t *nout) {
     HirDefs *ps = &x->fn->as.fn.params;
     const CtVal **argv;
-    uint32_t nargs = call->list.n, i = 0, ai = 0;
+    uint32_t nargs = call->list.n + (x->target ? 1u : 0u), i = 0, ai = 0;
     bool rest = ps->n && ct_rest_is(ps->v[ps->n - 1]);
     uint32_t fixed = rest ? ps->n - 1 : ps->n;
 
@@ -503,7 +503,9 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
     }
     for (i = 0; i < fixed; i++, ai++) {
         HirDef *p = ps->v[i];
-        const Node *an = arg_node(call->list.v[ai]);
+        bool is_target = x->target && ai >= call->list.n;
+        const Node *an = is_target ? x->target
+                                   : arg_node(call->list.v[ai]);
         int cat = param_cat(s, p);
         const char *fnm = x->fn->name ? intern_str(s->in, x->fn->name, NULL) : NULL;
         bool val = ct_intrinsic_value_arg(fnm, i, rest);
@@ -513,6 +515,11 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
            boundary charges for it (see charge_expansion). */
         if (ct_step(cx, an ? node_pos(an) : at_of(x)))
             return 1;
+        if (is_target) {
+            argv[i] = ct_syntax_tok(cx, x->target, PC_ITEM, 0, node_pos(x->target));
+            continue;
+        }
+
 
         /* No AST and no type: a provided-unit intrinsic declaration. */
         if (cat == CT_REST_NONE && !p->ast && !val &&
@@ -581,10 +588,15 @@ static int bind_args(Sema *s, CtCtx *cx, Expansion *x, const Node *call,
         CtVal *elems = arena_alloc(s->arena, (nrem ? nrem : 1) * sizeof *elems);
 
         for (uint32_t k = 0; k < nrem; k++, ai++) {
-            const Node *an = arg_node(call->list.v[ai]);
+            bool is_target = x->target && ai >= call->list.n;
+            const Node *an = is_target ? x->target : arg_node(call->list.v[ai]);
 
             if (ct_step(cx, an ? node_pos(an) : at_of(x)))
                 return 1;
+            if (is_target) {
+                elems[k] = *ct_syntax_tok(cx, x->target, PC_ITEM, 0, node_pos(x->target));
+                continue;
+            }
 
             if (ct_intrinsic_value_arg(fnm, k, true)) {
                 const CtVal *v = NULL;
@@ -955,6 +967,7 @@ static int build_token_result(Sema *s, Expansion *x, const CtVal *v, int want, i
         }
         if (x->pos_kind == CT_POS_ITEM) {
             x->out_items = (HirDefs){ NULL, 0 };
+            x->out_node = NULL;
             return 0;
         }
         sema_diag(s, SEV_ERROR, 605, at, 0,
@@ -980,6 +993,10 @@ static int build_token_result(Sema *s, Expansion *x, const CtVal *v, int want, i
        it later hits the same budget (see charge_expansion). */
     if (charge_expansion(s, x->fn, at, count_nodes(n)))
         return 1;
+    if (x->want_ast) {
+        x->out_node = n;
+        return 0;
+    }
     switch ((CtPos)x->pos_kind) {
     case CT_POS_EXPR: return build_expr(s, x, n, at);
     case CT_POS_TYPE: return build_type(s, x, n, at);
@@ -1232,4 +1249,40 @@ int ct_expand_call(Sema *s, Expansion *x) {
         g_expand_steps = 0;
     }
     return rc;
+}
+
+/* Expand an attached item attribute macro. The macro's declared parameters
+ * receive the attribute's explicit arguments followed by the target item as a
+ * final `item` syntax token (null-before-use in the parser's own span). The
+ * instantiated AST is returned in *OUT_NODE instead of being built into HIR so
+ * the caller can stack attributes and apply derives to the final item. */
+int ct_expand_attr_item(Sema *s, HirUnit *u, HirScope *sc, const Node *call,
+                        const Node *target, const Node **out_node) {
+    Expansion x;
+    HirDef *callee;
+
+    if (out_node)
+        *out_node = NULL;
+    if (!s || !sc || !call || call->kind != NK_CALL || !s->hooks.expand)
+        return 1;
+    callee = ct_ctfn_callee(s, sc, call->a);
+    if (!callee || callee->kind != DK_CTFN) {
+        sema_diag(s, SEV_ERROR, 601, node_pos(call), 0,
+                  "an item attribute macro must be a compile-time function");
+        return 1;
+    }
+    memset(&x, 0, sizeof x);
+    x.pos_kind = CT_POS_ITEM;
+    x.call = call;
+    x.fn = callee;
+    x.scope = sc;
+    x.seq = UINT32_MAX;
+    x.unit = u;
+    x.target = target;
+    x.want_ast = 1;
+    if (s->hooks.expand(s, &x) != 0)
+        return 1;
+    if (out_node)
+        *out_node = x.out_node;
+    return 0;
 }

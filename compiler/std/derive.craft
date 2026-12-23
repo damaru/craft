@@ -1,0 +1,25 @@
+// std/derive: structural derives built with std/meta and quotes.
+//
+// Item-level macro functions (`derive.derive_eq(Point);`) and the item
+// attribute names of spec/proposals/item-and-derive-macros.md
+// (`derive(derive.Eq, derive.Hash) struct Point { ... }`) call the functions
+// below.  The implementations live in std/derive_impl so the aliases here do
+// not shadow the prelude requirements the generated quotes name.
+
+use impl = include("derive_impl.craft");
+
+pub comptime fn derive_eq(T: type) -> decl { return impl.derive_eq(T); }
+pub comptime fn derive_partial_eq(T: type) -> decl { return impl.derive_partial_eq(T); }
+pub comptime fn derive_hash(T: type) -> decl { return impl.derive_hash(T); }
+pub comptime fn derive_format(T: type) -> decl { return impl.derive_format(T); }
+pub comptime fn derive_clone(T: type) -> decl { return impl.derive_clone(T); }
+pub comptime fn derive_default(T: type) -> decl { return impl.derive_default(T); }
+
+pub comptime fn Eq(T: type) -> decl { return impl.derive_eq(T); }
+pub comptime fn PartialEq(T: type) -> decl { return impl.derive_partial_eq(T); }
+pub comptime fn Hash(T: type) -> decl { return impl.derive_hash(T); }
+pub comptime fn Debug(T: type) -> decl { return impl.derive_format(T); }
+pub comptime fn Display(T: type) -> decl { return impl.derive_format(T); }
+pub comptime fn Format(T: type) -> decl { return impl.derive_format(T); }
+pub comptime fn Clone(T: type) -> decl { return impl.derive_clone(T); }
+pub comptime fn Default(T: type) -> decl { return impl.derive_default(T); }

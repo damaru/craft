@@ -17,6 +17,7 @@ static bool is_type_node(const Node *n) {
     if (!n)
         return false;
     switch (n->kind) {
+    case NK_IDENT:
     case NK_PATH:
     case NK_TY_APP:
     case NK_TY_PREFIX:
@@ -83,6 +84,7 @@ HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
         return NULL;
     pos = node_pos(n);
     switch (n->kind) {
+    case NK_IDENT:
     case NK_PATH: {
         ResolvedPath rp;
         HirDef *d;

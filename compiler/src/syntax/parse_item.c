@@ -40,12 +40,25 @@ NodeList p_param_list(Parser *p) {
     if (!p_at(p, P_RPAREN) && p_peek(p)->kind != TK_EOF)
         for (;;) {
             const Token *t = p_peek(p);
-            Node *pa = p_node(p, NK_PARAM, t);
+            Node *pa;
 
+            if (t->kind == TK_SPLICE &&
+                !(p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_COLON)) {
+                Node *sp = (Node *)p_splice(p);
+
+                p_buf_push(p, &out, p_end(p, sp));
+                if (!p_accept(p, P_COMMA))
+                    break;
+                continue;
+            }
+            pa = p_node(p, NK_PARAM, t);
             if (p_accept_kw(p, KW_CONST)) {
                 pa->kind = NK_GPARAM;
                 pa->aux = GP_CONST;
-                pa->name = p_ident(p);
+                if (p_peek(p)->kind == TK_SPLICE)
+                    pa->e = p_splice(p);
+                else
+                    pa->name = p_ident(p);
                 p_expect(p, P_COLON);
                 pa->a = p_type(p);
                 p_buf_push(p, &out, p_end(p, pa));
@@ -55,7 +68,10 @@ NodeList p_param_list(Parser *p) {
             }
             if (p_accept_kw(p, KW_VAR))
                 pa->flags |= NF_VAR;
-            if (p_peek(p)->kind == TK_IDENT)
+            if (p_peek(p)->kind == TK_SPLICE && p_peekn(p, 1)->kind == TK_PUNCT &&
+                p_peekn(p, 1)->id == P_COLON)
+                pa->e = p_splice(p);
+            else if (p_peek(p)->kind == TK_IDENT)
                 pa->name = p_ident(p);
             else if (!p_at(p, P_COMMA) && !p_at(p, P_RPAREN))
                 p_unexpected(p, "a parameter");
@@ -677,7 +693,8 @@ const Node *p_item_body(Parser *p, bool pub) {
     if (p_at(p, P_AT))
         p_fail(p, E_112, p_peek(p), "'@' is only valid in 'fn @name' (the deprecated alias for 'comptime fn')");
     if (p_peek(p)->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
-        (p_peekn(p, 1)->id == P_LPAREN || p_peekn(p, 1)->id == P_DOT)) {
+        (p_peekn(p, 1)->id == P_LPAREN || p_peekn(p, 1)->id == P_DOT ||
+         p_peekn(p, 1)->id == P_BANG)) {
         const Token *t = p_peek(p);
         Node *n = p_node(p, NK_ITEM_CALL, t);
 
@@ -687,6 +704,120 @@ const Node *p_item_body(Parser *p, bool pub) {
     }
     p_unexpected(p, "an item");
 }
+static bool attr_group_attached(Parser *p, uint32_t open) {
+    uint32_t cl = p->close ? p->close[open] : UINT32_MAX;
+
+    if (cl == UINT32_MAX || cl + 1 >= p->n)
+        return false;
+    return !(p->t[cl + 1].kind == TK_PUNCT && p->t[cl + 1].id == P_SEMI);
+}
+
+/* `path!(...)` / `path!{...}` / `path![...]` before an item, with no `;`. */
+static bool item_macro_attr_ahead(Parser *p) {
+    uint32_t j = p->i;
+
+    if (j >= p->n || p->t[j].kind != TK_IDENT)
+        return false;
+    j++;
+    while (j + 1 < p->n && p->t[j].kind == TK_PUNCT && p->t[j].id == P_DOT &&
+           p->t[j + 1].kind == TK_IDENT)
+        j += 2;
+    if (j + 1 >= p->n || p->t[j].kind != TK_PUNCT || p->t[j].id != P_BANG)
+        return false;
+    j++;
+    if (p->t[j].kind != TK_PUNCT ||
+        (p->t[j].id != P_LPAREN && p->t[j].id != P_LBRACE && p->t[j].id != P_LBRACK))
+        return false;
+    return attr_group_attached(p, j);
+}
+
+/* Contextual `derive(p1, p2, ...)` with no `;` before an item. */
+static bool derive_attr_ahead(Parser *p) {
+    uint32_t j = p->i;
+
+    if (j + 1 >= p->n || p->t[j].kind != TK_IDENT ||
+        strcmp(node_text(p->ast, p->t[j].sym), "derive") != 0)
+        return false;
+    if (p->t[j + 1].kind != TK_PUNCT || p->t[j + 1].id != P_LPAREN)
+        return false;
+    return attr_group_attached(p, j + 1);
+}
+
+static const Node *parse_derive_attr(Parser *p) {
+    const Token *t = p_take(p);
+    Node *n = p_node(p, NK_DERIVE, t);
+    NodeBuf paths = { 0 };
+
+    p_expect(p, P_LPAREN);
+    if (p_at(p, P_RPAREN))
+        p_fail(p, E_114, p_peek(p), "derive needs at least one path");
+    for (;;) {
+        p_buf_push(p, &paths, p_path(p));
+        if (!p_accept(p, P_COMMA))
+            break;
+        if (p_at(p, P_RPAREN))
+            break;
+    }
+    p_expect(p, P_RPAREN);
+    n->list = p_freeze(p, &paths);
+    return p_end(p, n);
+}
+
+static const Node *parse_item_attr(Parser *p) {
+    const Token *t = p_peek(p);
+    Node *callee;
+    Node *n;
+
+    if (t->kind != TK_IDENT)
+        p_unexpected(p, "an item attribute macro path");
+    p_take(p);
+    callee = p_node(p, NK_IDENT, t);
+    callee->name = t->sym;
+    (void)p_end(p, callee);
+    while (p_at(p, P_DOT) && p_peekn(p, 1)->kind == TK_IDENT) {
+        const Token *dt = p_take(p);
+        Node *d = p_node(p, NK_DOT, dt);
+
+        d->a = callee;
+        d->name = p_take(p)->sym;
+        callee = (Node *)p_end(p, d);
+    }
+    {
+        const Token *bt = p_expect(p, P_BANG);
+        Node *call = p_node(p, NK_CALL, bt);
+
+        call->a = callee;
+        if (p_at(p, P_LPAREN)) {
+            NodeBuf args = { 0 };
+
+            p_take(p);
+            if (!p_at(p, P_RPAREN))
+                for (;;) {
+                    p_buf_push(p, &args, p_expr(p));
+                    if (!p_accept(p, P_COMMA))
+                        break;
+                }
+            p_expect(p, P_RPAREN);
+            call->list = p_freeze(p, &args);
+        } else if (p_at(p, P_LBRACE) || p_at(p, P_LBRACK)) {
+            Punct open = p_at(p, P_LBRACE) ? P_LBRACE : P_LBRACK;
+            const Node **arg = arena_alloc(ast_arena(p->ast), sizeof *arg);
+            Node *q = p_node(p, NK_QUOTE, bt);
+
+            q->a = p_toktree_delim(p, open);
+            (void)p_end(p, q);
+            call->flags |= NF_MACRO_CALL;
+            arg[0] = q;
+            call->list = (NodeList){ arg, 1 };
+        } else {
+            p_unexpected(p, "an attribute macro argument list");
+        }
+        n = p_node(p, NK_ITEM_ATTR, t);
+        n->a = p_end(p, call);
+    }
+    return p_end(p, n);
+}
+
 
 static const Node *pragma_item(Parser *p) {
     const Token *pt = p_take(p);
@@ -708,18 +839,32 @@ static const Node *pragma_item(Parser *p) {
 }
 
 const Node *p_item(Parser *p) {
-    bool pub = p_accept_kw(p, KW_PUB);
-    bool unsafe = p_accept_kw(p, KW_UNSAFE);
+    bool pub;
+    bool unsafe;
     const Node *n;
     NodeBuf pragmas = { 0 };
 
-    while (p_at_word(p, ast_words(p->ast)->pragma)) {
-        const Node *pr = pragma_item(p);
+    for (;;) {
+        if (p_at_word(p, ast_words(p->ast)->pragma)) {
+            const Node *pr = pragma_item(p);
 
-        if (p_accept(p, P_SEMI))
-            return p_end(p, (Node *)pr);
-        p_buf_push(p, &pragmas, pr);
+            if (p_accept(p, P_SEMI))
+                return p_end(p, (Node *)pr);
+            p_buf_push(p, &pragmas, pr);
+            continue;
+        }
+        if (derive_attr_ahead(p)) {
+            p_buf_push(p, &pragmas, parse_derive_attr(p));
+            continue;
+        }
+        if (item_macro_attr_ahead(p)) {
+            p_buf_push(p, &pragmas, parse_item_attr(p));
+            continue;
+        }
+        break;
     }
+    pub = p_accept_kw(p, KW_PUB);
+    unsafe = p_accept_kw(p, KW_UNSAFE);
 
     /* `pub` and `unsafe` may follow the item pragmas, so they are accepted
        again here before the item form is chosen: `pragma(cold) pub extern
@@ -901,7 +1046,13 @@ const Node *p_where(Parser *p) {
         return NULL;
     t = p_take(p);
     for (;;) {
-        p_buf_push(p, &cs, p_constraint(p));
+        if (p_peek(p)->kind == TK_SPLICE) {
+            Node *sp = (Node *)p_splice(p);
+
+            p_buf_push(p, &cs, p_end(p, sp));
+        } else {
+            p_buf_push(p, &cs, p_constraint(p));
+        }
         if (!p_accept(p, P_COMMA))
             break;
     }
@@ -917,7 +1068,13 @@ const Node *p_generics(Parser *p) {
 
     if (!p_at(p, P_RPAREN))
         for (;;) {
-            p_buf_push(p, &gs, p_gparam(p));
+            if (p_peek(p)->kind == TK_SPLICE) {
+                Node *sp = (Node *)p_splice(p);
+
+                p_buf_push(p, &gs, p_end(p, sp));
+            } else {
+                p_buf_push(p, &gs, p_gparam(p));
+            }
             if (!p_accept(p, P_COMMA))
                 break;
         }

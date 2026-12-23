@@ -1,0 +1,12 @@
+use meta = include("../../../std/meta.craft");
+use hash = include("../../../std/hash.craft");
+pub comptime fn gen(T: type) -> decl {
+    const n = meta.ident(meta.concat(meta.type_name(T), "_h"));
+    return quote {
+        fn $n(H: type, x: ref($T), h: ^H) -> void where hash.Hasher(H) {
+            const z: hash.Fnv1a64 = hash.Fnv1a64.new();
+            hash.Hash.hash(H, &x.x, h);
+            const _ = z;
+        }
+    };
+}

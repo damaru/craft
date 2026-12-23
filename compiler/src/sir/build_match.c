@@ -551,9 +551,14 @@ static SirTy mb_pick_scratch_ty(const Bld *b, const HirExpr *e) {
             if (!a->pat || a->pat->kind != HP_VARIANT || !a->pat->def)
                 continue;
             d = a->pat->def->parent;
-            if (d && d->kind == DK_ENUM && d->as.en.underlying &&
-                mb_is_scalar_nodrop(b, d->as.en.underlying->ty))
-                return d->as.en.underlying->ty;
+            if (d && d->kind == DK_ENUM) {
+                if (d->as.en.underlying &&
+                    mb_is_scalar_nodrop(b, d->as.en.underlying->ty))
+                    return d->as.en.underlying->ty;
+                if (b->cx && b->cx->tc)
+                    return (SirTy)ty_prim(b->cx->tc, P_I32);
+                return a->pat->def->ty;
+            }
         }
     }
     if (e->arms) {

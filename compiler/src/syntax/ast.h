@@ -57,6 +57,8 @@ X(NK_SAT_CONTRACT,"sat-contract","discharge","","","","", "","",    AUX_CONTRACT
 X(NK_TEST,       "test",        "name","body","","","", "","",      AUX_NONE) /* name: any expression (normally NK_STRING); sema reports E212/E213 */ \
 X(NK_WHEN,       "when",        "cond","then","else","","", "","",  AUX_CAT) /* then/else: NK_TOKTREE; else may be NK_WHEN */ \
 X(NK_ITEM_CALL,  "item-call",   "call","","","","", "","",          AUX_NONE) /* `postfix_level;` at item level */ \
+X(NK_DERIVE,     "derive",      "","","","","", "paths","",         AUX_NONE) /* `derive(path,...)` item attribute */ \
+X(NK_ITEM_ATTR,  "item-attr",   "call","","","","", "","",          AUX_NONE) /* attached `path!(...)` item macro */ \
 X(NK_TOKTREE,    "toktree",     "","","","","", "","",              AUX_NONE) /* Node.toks */ \
 /* types */ \
 X(NK_PATH,       "path",        "","","","","", "segments","",      AUX_NONE) /* name = "a.b.c"; segments: NK_IDENT */ \
@@ -183,7 +185,8 @@ enum {
     NF_BARE = 1u << 21,     NF_OVERFLOW = 1u << 22,  NF_RAW = 1u << 23,
     NF_TAIL = 1u << 24,     NF_DYNAMIC = 1u << 25,   NF_REST_SPLICE = 1u << 26, /* reserved for sema */
     NF_OUT = 1u << 27, /* NK_GPARAM: `out` output type parameter of a requirement */
-    NF_USING = 1u << 28 /* NK_PARAM / NK_LET: scoped capability parameter or `provide` binding */
+    NF_USING = 1u << 28, /* NK_PARAM / NK_LET: scoped capability parameter or `provide` binding */
+    NF_MACRO_CALL = 1u << 29 /* NK_CALL written with the `callee!(...)` macro-bang sugar */
 };
 
 struct Node {

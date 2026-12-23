@@ -411,7 +411,17 @@ static const char *build_direct_call_targs(Emit *e, Mono *m, const SirCall *c,
         uint32_t use_nt = sat_nt;
         const Type **ta = NULL;
 
-        if (!use_nt) {
+        if (sat_nt && lv_call_ntargs(c) && a) {
+            uint32_t nt = lv_call_ntargs(c), k;
+
+            ta = arena_alloc(a, (sat_nt + nt) * sizeof *ta);
+            for (k = 0; k < sat_nt; k++)
+                ta[k] = sat_ta[k];
+            for (k = 0; k < nt; k++)
+                ta[sat_nt + k] = mono_t(m, lv_call_targ(c, k));
+            use_ta = ta;
+            use_nt = sat_nt + nt;
+        } else if (!use_nt) {
             uint32_t nt = lv_call_ntargs(c), k;
 
             if (nt && a) {

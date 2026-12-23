@@ -1,0 +1,34 @@
+// mode: run
+// exit: 0
+use derive = include("../../std/derive.craft");
+use impl = include("../../std/derive_impl.craft");
+use fmt = include("../../std/fmt.craft");
+use hash = include("../../std/hash.craft");
+
+derive(derive.Eq, derive.Hash, derive.Format, derive.Clone, derive.Default)
+pub enum Shape {
+    Circle(i32),
+    Empty,
+    Pair(i32, bool),
+}
+
+fn main() -> i32 {
+    const a = Shape.Circle(7);
+    const b = Shape.Circle(7);
+    const c = Shape.Empty;
+    const d = Shape.Pair(3, true);
+    if !(a == b) { return 1; }
+    if a == c { return 2; }
+    if c == d { return 3; }
+    if !(c == Shape.Empty) { return 4; }
+    const lc = hash.log_of(Shape, &c);
+    if lc.finish() == 0 { return 5; }
+    var buf: [128]u8;
+    const n = fmt.format_to_slice(^buf[..], &d) or else (e) { const _ = e; return 6; };
+    if n == 0 { return 7; }
+    const def: Shape = impl.default_of(Shape);
+    if def != Shape.Circle(0) { return 8; }
+    const cl: Shape = impl.Clone.clone(&d);
+    if cl != d { return 9; }
+    return 0;
+}

@@ -1,0 +1,29 @@
+// mode: run
+// exit: 0
+use meta = include("../../std/meta.craft");
+pub enum Boxed(A: type, B: type) { None, One(A), Two(A, B) }
+comptime fn gen(T: type) -> decl {
+    var arms = meta.Tokens.new();
+    for v in meta.variants_of(T) {
+        var bs = meta.Tokens.new();
+        var i: usize = 0;
+        while i < v.payload.len {
+            bs.push(meta.ident(meta.concat("__b_", v.name, "_", meta.to_text(i))));
+            i = i + 1;
+        }
+        const pat = meta.variant_pattern(T, v.id, bs);
+        arms.push(quote { $pat => { return 1; } });
+    }
+    const name = meta.ident("pick");
+    return quote {
+        fn $name(A: type, B: type, x: ref($T(A, B))) -> i32 {
+            match x { $arms }
+        }
+    };
+}
+gen(Boxed);
+fn main() -> i32 {
+    const x: Boxed(i32, i32) = Boxed.None;
+    if pick(i32, i32, &x) != 1 { return 1; }
+    return 0;
+}

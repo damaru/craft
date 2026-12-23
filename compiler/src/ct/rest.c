@@ -27,8 +27,10 @@ int ct_cat_from_name(const char *n) {
         return PC_TYPE;
     if (strcmp(n, "stmt") == 0)
         return PC_STMT;
-    if (strcmp(n, "decl") == 0)
+    if (strcmp(n, "decl") == 0 || strcmp(n, "item") == 0)
         return PC_ITEM;
+    if (strcmp(n, "items") == 0)
+        return PC_ITEMS;
     if (strcmp(n, "pattern") == 0)
         return PC_PATTERN;
     if (strcmp(n, "block") == 0)

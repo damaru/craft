@@ -1,0 +1,18 @@
+// mode: check
+use meta = include("../../std/meta.craft");
+struct Pair(A: type, B: type) { a: A, b: B }
+comptime fn chk(T: type) -> token {
+    const ps = meta.type_params_of(T);
+    if ps.len != 2 { error("type_params_of length"); }
+    const fs = meta.fields_of(T);
+    if fs.len != 2 { error("fields"); }
+    var i: usize = 0;
+    for p in ps {
+        if p.kind != meta.ParamKind.Type { error("kind"); }
+        const U: type = fs[i].ty;
+        if !meta.uses_param(U, p) { error("uses_param"); }
+        i = i + 1;
+    }
+    return quote {};
+}
+chk(Pair);

@@ -142,11 +142,17 @@ static CtVal *mk_enum(CtCtx *cx, const char *decl_name, uint32_t variant) {
 
 static CtVal *mk_ident(CtCtx *cx, Sym name, Pos at) {
     Token *tk = arena_alloc(cx->sema->arena, sizeof *tk);
+    Node *nd = arena_alloc(ast_arena(cx->sema->ast), sizeof *nd);
 
     memset(tk, 0, sizeof *tk);
     tk->kind = TK_IDENT;
     tk->sym = name;
-    return ct_tok_new(cx, NULL, (TokSlice){ tk, 1 }, PC_IDENT, 0, at);
+    memset(nd, 0, sizeof *nd);
+    nd->kind = NK_IDENT;
+    nd->name = name;
+    nd->span = (Span){ at.file, at.off, at.off };
+    nd->org = 0;
+    return ct_tok_new(cx, nd, (TokSlice){ tk, 1 }, PC_IDENT, 0, at);
 }
 
 static CtVal *mk_struct(CtCtx *cx, HirDef *def, uint32_t n) {
@@ -715,6 +721,27 @@ static int bi_params_of(CtCtx *cx, const CtCall *call, CtVal *out) {
     return 0;
 }
 
+static int bi_type_params_of(CtCtx *cx, const CtCall *call, CtVal *out) {
+    CtVal all;
+    CtVal *elems;
+    uint32_t n = 0, i;
+
+    if (bi_params_of(cx, call, &all))
+        return 1;
+    elems = arena_alloc(cx->sema->arena, (all.as.arr.n ? all.as.arr.n : 1) * sizeof *elems);
+    for (i = 0; i < all.as.arr.n; i++) {
+        const CtVal *s = &all.as.arr.v[i];
+
+        if (s->k == CV_STRUCT && s->as.agg.n > 2 && s->as.agg.v[2].k == CV_ENUM &&
+            s->as.agg.v[2].as.agg.variant == PK_TYPE)
+            elems[n++] = *s;
+    }
+    out->k = CV_SLICE;
+    out->as.arr.v = elems;
+    out->as.arr.n = n;
+    return 0;
+}
+
 /* ---- uses_param ---- */
 
 static bool hty_mentions(const HirTy *t, const HirDef *p, int d) {
@@ -812,6 +839,7 @@ void ct_register_meta_types(void) {
     (void)ct_register_intrinsic("std/meta", "variants_of", bi_variants_of);
     (void)ct_register_intrinsic("std/meta", "underlying_of", bi_underlying_of);
     (void)ct_register_intrinsic("std/meta", "params_of", bi_params_of);
+    (void)ct_register_intrinsic("std/meta", "type_params_of", bi_type_params_of);
     (void)ct_register_intrinsic("std/meta", "uses_param", bi_uses_param);
     (void)ct_register_intrinsic("std/meta", "offset_of", bi_offset_of);
 }

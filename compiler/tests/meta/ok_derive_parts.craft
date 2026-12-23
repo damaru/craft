@@ -1,0 +1,28 @@
+// mode: run
+// exit: 0
+use fmt = include("../../std/fmt.craft");
+use hash = include("../../std/hash.craft");
+use derive = include("../../std/derive.craft");
+
+derive(derive.Eq, derive.Hash, derive.Format, derive.Clone)
+pub struct Point {
+    pub x: i32,
+    pub y: i32,
+}
+
+fn main() -> i32 {
+    const a = Point { x: 1, y: 2 };
+    const b = Point { x: 1, y: 2 };
+    const c = Point { x: 1, y: 3 };
+    if !(a == b) { return 1; }
+    if a == c { return 2; }
+    const la = hash.log_of(Point, &a);
+    const lb = hash.log_of(Point, &b);
+    if la.finish() != lb.finish() { return 3; }
+    var buf: [128]u8;
+    const n = fmt.format_to_slice(^buf[..], &a) or else (e) { const _ = e; return 4; };
+    if n == 0 { return 5; }
+    const s = fmt.format_to_str(^buf[..], &a) or else (e) { const _ = e; return 6; };
+    if s.len == 0 { return 7; }
+    return 0;
+}

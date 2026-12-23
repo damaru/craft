@@ -1,0 +1,35 @@
+// mode: run
+// exit: 0
+use derive = include("../../std/derive.craft");
+use impl = include("../../std/derive_impl.craft");
+use fmt = include("../../std/fmt.craft");
+use hash = include("../../std/hash.craft");
+
+derive(derive.Eq, derive.Hash, derive.Format, derive.Clone, derive.Default)
+pub enum Boxed(A: type, B: type) {
+    None,
+    One(A),
+    Two(A, B),
+}
+
+type BI = Boxed(i32, i32);
+
+fn main() -> i32 {
+    const a: BI = Boxed.One(5);
+    const b: BI = Boxed.One(5);
+    const c: BI = Boxed.None;
+    const d: BI = Boxed.Two(5, 6);
+    if !(a == b) { return 1; }
+    if a == c { return 2; }
+    if c == d { return 3; }
+    const lc = hash.log_of(BI, &c);
+    if lc.finish() == 0 { return 4; }
+    var buf: [128]u8;
+    const n = fmt.format_to_slice(^buf[..], &d) or else (e) { const _ = e; return 5; };
+    if n == 0 { return 6; }
+    const def: BI = impl.default_of(BI);
+    if def != Boxed.None { return 7; }
+    const cl: BI = impl.Clone.clone(&d);
+    if cl != d { return 8; }
+    return 0;
+}

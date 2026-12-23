@@ -1,6 +1,6 @@
 # Proposal: User-Extensible `derive(...)` and Item Attribute Macros
 
-Status: **Draft proposal** (not adopted).
+Status: **Adopted and implemented**: `derive(...)` attributes, attached `path!(...)` item macros, `std/meta` item/type-parameter inspection, generic struct/enum expansions, and the `std/derive.craft` suite (`Eq`, `PartialEq`, `Hash`, `Format`/`Debug`/`Display`, `Clone`, `Default`).
 Amends/relates: `spec/grammar.md` §2.1, `spec/language.md` §3.1, §3.5, §5.6–§5.11, `spec/lib/meta.md`, `compiler/src/ct/`, `compiler/std/derive.craft` (new).
 Motivation: `pragma(...)` is intentionally a closed compiler-only list (`packed`, `align`, `dynamic`, `non_exhaustive`, `no_copy`, `may_dangle`). Users currently have no ergonomic way to attach user-defined `derive` generators (`Eq`, `Hash`, `Debug`, `Clone`, serialization) or item-transforming macros (`trace`, `route`, `bench`) directly to `struct`, `enum`, or `fn` declarations without repeating boilerplate or manually invoking macros below every type.
 

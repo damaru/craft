@@ -1,0 +1,838 @@
+// std/derive_impl: implementation unit for std/derive.
+//
+// Kept separate from std/derive.craft so the public attribute aliases
+// (`derive.Eq`, ...) do not shadow the prelude requirements named by quotes.
+
+use meta = include("meta.craft");
+use hash = include("hash.craft");
+use fmt = include("fmt.craft");
+
+// ---- requirements and primitive helpers -----------------------------------
+
+pub requirement Clone(T: type) {
+    fn clone(self: ref(T)) -> T;
+}
+
+pub requirement Default(T: type) {
+    fn init(dummy: ref(T)) -> T;
+}
+
+pub fn default_of(T: type) -> T where Default(T), Zeroable(T) {
+    var dummy: T;
+    return Default.init(&dummy);
+}
+
+fn clone_i8(x: ref(i8)) -> i8 { return *x; }
+fn clone_i16(x: ref(i16)) -> i16 { return *x; }
+fn clone_i32(x: ref(i32)) -> i32 { return *x; }
+fn clone_i64(x: ref(i64)) -> i64 { return *x; }
+fn clone_isize(x: ref(isize)) -> isize { return *x; }
+fn clone_u8(x: ref(u8)) -> u8 { return *x; }
+fn clone_u16(x: ref(u16)) -> u16 { return *x; }
+fn clone_u32(x: ref(u32)) -> u32 { return *x; }
+fn clone_u64(x: ref(u64)) -> u64 { return *x; }
+fn clone_usize(x: ref(usize)) -> usize { return *x; }
+fn clone_bool(x: ref(bool)) -> bool { return *x; }
+fn clone_char(x: ref(char)) -> char { return *x; }
+fn clone_f32(x: ref(f32)) -> f32 { return *x; }
+fn clone_f64(x: ref(f64)) -> f64 { return *x; }
+
+satisfy Clone(i8) { const clone = clone_i8; }
+satisfy Clone(i16) { const clone = clone_i16; }
+satisfy Clone(i32) { const clone = clone_i32; }
+satisfy Clone(i64) { const clone = clone_i64; }
+satisfy Clone(isize) { const clone = clone_isize; }
+satisfy Clone(u8) { const clone = clone_u8; }
+satisfy Clone(u16) { const clone = clone_u16; }
+satisfy Clone(u32) { const clone = clone_u32; }
+satisfy Clone(u64) { const clone = clone_u64; }
+satisfy Clone(usize) { const clone = clone_usize; }
+satisfy Clone(bool) { const clone = clone_bool; }
+satisfy Clone(char) { const clone = clone_char; }
+satisfy Clone(f32) { const clone = clone_f32; }
+satisfy Clone(f64) { const clone = clone_f64; }
+
+fn default_i8(dummy: ref(i8)) -> i8 { return 0; }
+fn default_i16(dummy: ref(i16)) -> i16 { return 0; }
+fn default_i32(dummy: ref(i32)) -> i32 { return 0; }
+fn default_i64(dummy: ref(i64)) -> i64 { return 0; }
+fn default_isize(dummy: ref(isize)) -> isize { return 0; }
+fn default_u8(dummy: ref(u8)) -> u8 { return 0; }
+fn default_u16(dummy: ref(u16)) -> u16 { return 0; }
+fn default_u32(dummy: ref(u32)) -> u32 { return 0; }
+fn default_u64(dummy: ref(u64)) -> u64 { return 0; }
+fn default_usize(dummy: ref(usize)) -> usize { return 0; }
+fn default_bool(dummy: ref(bool)) -> bool { return false; }
+fn default_f32(dummy: ref(f32)) -> f32 { return 0.0; }
+fn default_f64(dummy: ref(f64)) -> f64 { return 0.0; }
+
+satisfy Default(i8) { const init = default_i8; }
+satisfy Default(i16) { const init = default_i16; }
+satisfy Default(i32) { const init = default_i32; }
+satisfy Default(i64) { const init = default_i64; }
+satisfy Default(isize) { const init = default_isize; }
+satisfy Default(u8) { const init = default_u8; }
+satisfy Default(u16) { const init = default_u16; }
+satisfy Default(u32) { const init = default_u32; }
+satisfy Default(u64) { const init = default_u64; }
+satisfy Default(usize) { const init = default_usize; }
+satisfy Default(bool) { const init = default_bool; }
+satisfy Default(f32) { const init = default_f32; }
+satisfy Default(f64) { const init = default_f64; }
+
+pub fn hash_field(T: type, H: type, v: ref(T), h: ^H) -> void
+    where hash.Hash(T), hash.Hasher(H) {
+    hash.Hash.hash(H, v, h);
+}
+
+pub fn hash_variant(H: type, tag: u32, h: ^H) -> void where hash.Hasher(H) {
+    hash.Hash.hash(H, &tag, h);
+}
+
+// ---- generic parameter helpers --------------------------------------------
+
+comptime fn gdecls(T: type) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for p in meta.params_of(T) {
+        const id: ident = p.id;
+        if p.kind == meta.ParamKind.Type {
+            ts.push(quote { $id: type });
+        } else if p.kind == meta.ParamKind.Lifetime {
+            ts.push(quote { $id: lifetime });
+        } else {
+            error(meta.concat("derive: const generic parameter ", p.name,
+                              " is not supported yet"));
+        }
+    }
+    return ts;
+}
+
+comptime fn targs(T: type) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for p in meta.params_of(T) {
+        const id: ident = p.id;
+        ts.push(quote { $id });
+    }
+    return ts;
+}
+
+comptime fn param_used(T: type, p: meta.Param) -> bool {
+    if meta.kind_of(T) == meta.TypeKind.Struct {
+        for f in meta.fields_of(T) {
+            const U: type = f.ty;
+            if meta.uses_param(U, p) {
+                return true;
+            }
+        }
+    } else {
+        for v in meta.variants_of(T) {
+            for ft in v.payload {
+                const U: type = ft;
+                if meta.uses_param(U, p) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+comptime fn bounds_partial_eq(T: type) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for p in meta.type_params_of(T) {
+        if param_used(T, p) {
+            const id: ident = p.id;
+            ts.push(quote { PartialEq($id) });
+        }
+    }
+    return ts;
+}
+
+comptime fn bounds_eq(T: type) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for p in meta.type_params_of(T) {
+        if param_used(T, p) {
+            const id: ident = p.id;
+            ts.push(quote { PartialEq($id) });
+            ts.push(quote { Eq($id) });
+        }
+    }
+    return ts;
+}
+
+comptime fn bounds_hash(T: type) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for p in meta.type_params_of(T) {
+        if param_used(T, p) {
+            const id: ident = p.id;
+            ts.push(quote { Eq($id) });
+            ts.push(quote { hash.Hash($id) });
+        }
+    }
+    return ts;
+}
+
+comptime fn bounds_format(T: type) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for p in meta.type_params_of(T) {
+        if param_used(T, p) {
+            const id: ident = p.id;
+            ts.push(quote { fmt.Format($id) });
+        }
+    }
+    return ts;
+}
+
+comptime fn bounds_clone(T: type) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for p in meta.type_params_of(T) {
+        if param_used(T, p) {
+            const id: ident = p.id;
+            ts.push(quote { Clone($id) });
+        }
+    }
+    return ts;
+}
+
+comptime fn bounds_default(T: type) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for p in meta.type_params_of(T) {
+        if param_used(T, p) {
+            const id: ident = p.id;
+            ts.push(quote { Default($id) });
+            ts.push(quote { Zeroable($id) });
+        }
+    }
+    return ts;
+}
+
+comptime fn type_kind_ok(T: type, who: str) -> meta.TypeKind {
+    const k = meta.kind_of(T);
+    if k != meta.TypeKind.Struct && k != meta.TypeKind.TaggedEnum &&
+        k != meta.TypeKind.PlainEnum {
+        error(meta.concat(who, ": ", meta.type_name(T),
+                          " is not a struct or enum"));
+    }
+    return k;
+}
+
+// ---- body helpers ----------------------------------------------------------
+
+comptime fn eq_body_text(T: type) -> str(static) {
+    var s: str(static) = "";
+    for f in meta.fields_of(T) {
+        if s.len > 0 {
+            s = meta.concat(s, " && ");
+        }
+        s = meta.concat(s, "a.", f.name, " == b.", f.name);
+    }
+    if s.len == 0 {
+        s = "true";
+    }
+    return meta.concat("(a, b) -> bool => { return ", s, "; }");
+}
+
+comptime fn enum_eq_arms(T: type, btok: ident) -> meta.Tokens {
+    var arms = meta.Tokens.new();
+    for v in meta.variants_of(T) {
+        const n = v.payload.len;
+        var lb = meta.Tokens.new();
+        var rb = meta.Tokens.new();
+        var stmts = meta.Tokens.new();
+        var i: usize = 0;
+        while i < n {
+            const base = meta.concat("_", v.name, "_", meta.to_text(i));
+            const l = meta.ident(meta.concat("__l", base));
+            const r = meta.ident(meta.concat("__r", base));
+            lb.push(l);
+            rb.push(r);
+            stmts.push(quote { if !($l == $r) { return false; } });
+            i = i + 1;
+        }
+        {
+            const pl = meta.variant_pattern(T, v.id, lb);
+            const pr = meta.variant_pattern(T, v.id, rb);
+            if meta.variants_of(T).len > 1 {
+                arms.push(quote {
+                    $pl => {
+                        return match $btok {
+                            $pr => { $stmts return true; }
+                            default => false
+                        };
+                    }
+                });
+            } else {
+                arms.push(quote {
+                    $pl => {
+                        return match $btok {
+                            $pr => { $stmts return true; }
+                        };
+                    }
+                });
+            }
+        }
+    }
+    return arms;
+}
+
+comptime fn hash_body_text(T: type) -> str(static) {
+    var s: str(static) = "";
+    for f in meta.fields_of(T) {
+        s = meta.concat(s, "hash_field(&x.", f.name, ", ^h); ");
+    }
+    return meta.concat("(x, h) -> void => { ", s, "}");
+}
+
+comptime fn enum_hash_arms(T: type, htok: ident) -> meta.Tokens {
+    var arms = meta.Tokens.new();
+    for v in meta.variants_of(T) {
+        const n = v.payload.len;
+        var bs = meta.Tokens.new();
+        var stmts = meta.Tokens.new();
+        const tag: u32 = v.tag as u32;
+        stmts.push(quote {
+            var __hb: [4]u8;
+            __hb[0] = ($tag & 0xff) as u8;
+            __hb[1] = (($tag >> 8) & 0xff) as u8;
+            __hb[2] = (($tag >> 16) & 0xff) as u8;
+            __hb[3] = (($tag >> 24) & 0xff) as u8;
+            $htok.write(__hb[0..4]);
+        });
+        var i: usize = 0;
+        while i < n {
+            const b = meta.ident(meta.concat("__h_", v.name, "_", meta.to_text(i)));
+            bs.push(b);
+            stmts.push(quote { hash_field($b, ^$htok); });
+            i = i + 1;
+        }
+        {
+            const pat = meta.variant_pattern(T, v.id, bs);
+            arms.push(quote { $pat => { $stmts return; } });
+        }
+    }
+    return arms;
+}
+
+comptime fn enum_fmt_arms(T: type, ftok: ident) -> meta.Tokens {
+    const tn = meta.type_name(T);
+    var arms = meta.Tokens.new();
+    for v in meta.variants_of(T) {
+        const n = v.payload.len;
+        var bs = meta.Tokens.new();
+        var stmts = meta.Tokens.new();
+        {
+            const label: str = meta.concat(tn, ".", v.name);
+            stmts.push(quote { $ftok.write_str($label)?; });
+        }
+        if n > 0 {
+            stmts.push(quote { $ftok.write_str("(")?; });
+        }
+        var i: usize = 0;
+        while i < n {
+            const b = meta.ident(meta.concat("__f_", v.name, "_", meta.to_text(i)));
+            bs.push(b);
+            if i > 0 {
+                stmts.push(quote { $ftok.write_str(", ")?; });
+            }
+            stmts.push(quote { $ftok.put($b)?; });
+            i = i + 1;
+        }
+        if n > 0 {
+            stmts.push(quote { $ftok.write_str(")")?; });
+        }
+        {
+            const pat = meta.variant_pattern(T, v.id, bs);
+            arms.push(quote { $pat => { $stmts return Ok(); } });
+        }
+    }
+    return arms;
+}
+
+comptime fn enum_clone_arms(T: type) -> meta.Tokens {
+    var arms = meta.Tokens.new();
+    for v in meta.variants_of(T) {
+        const n = v.payload.len;
+        var bs = meta.Tokens.new();
+        var cargs = meta.Tokens.new();
+        var i: usize = 0;
+        while i < n {
+            const b = meta.ident(meta.concat("__c_", v.name, "_", meta.to_text(i)));
+            bs.push(b);
+            cargs.push(quote { Clone.clone($b) });
+            i = i + 1;
+        }
+        {
+            const pat = meta.variant_pattern(T, v.id, bs);
+            const vexpr = meta.variant_expr(T, v.id);
+            if n > 0 {
+                arms.push(quote { $pat => { return $vexpr($cargs); } });
+            } else {
+                arms.push(quote { $pat => { return $vexpr; } });
+            }
+        }
+    }
+    return arms;
+}
+
+comptime fn hash_field_stmts(T: type, xtok: ident, htok: ident) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for f in meta.fields_of(T) {
+        const fid: ident = f.id;
+        ts.push(quote { hash_field(&$xtok.$fid, ^$htok); });
+    }
+    return ts;
+}
+
+comptime fn fmt_field_stmts(T: type, xtok: ident, ftok: ident) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    const tn = meta.type_name(T);
+    const fs = meta.fields_of(T);
+    if fs.len == 0 {
+        const lit: str = meta.concat(tn, " {}");
+        ts.push(quote { $ftok.write_str($lit)?; });
+        return ts;
+    }
+    {
+        const lit: str = meta.concat(tn, " { ");
+        ts.push(quote { $ftok.write_str($lit)?; });
+    }
+    var i: usize = 0;
+    for f in fs {
+        const fid: ident = f.id;
+        if i > 0 {
+            ts.push(quote { $ftok.write_str(", ")?; });
+        }
+        {
+            const lit: str = meta.concat(f.name, ": ");
+            ts.push(quote { $ftok.write_str($lit)?; });
+        }
+        ts.push(quote { $ftok.put(&$xtok.$fid)?; });
+        i = i + 1;
+    }
+    ts.push(quote { $ftok.write_str(" }")?; });
+    return ts;
+}
+
+// ---- derives: PartialEq / Eq ---------------------------------------------
+
+pub comptime fn derive_partial_eq(T: type) -> decl {
+    const k = type_kind_ok(T, "derive_partial_eq");
+    const name = meta.ident(meta.concat(meta.type_name(T), "_derived_eq"));
+    if meta.params_of(T).len != 0 {
+        const gd = gdecls(T);
+        const ta = targs(T);
+        const bd = bounds_partial_eq(T);
+        if k == meta.TypeKind.Struct {
+            const body = meta.parse(eq_body_text(T), meta.Cat.Expr);
+            return quote {
+                fn $name($gd, a: ref($T($ta)), b: ref($T($ta))) -> bool where $bd {
+                    return ($body)(a, b);
+                }
+                satisfy($gd) PartialEq($T($ta)) where $bd {
+                    const equals = $name;
+                }
+            };
+        }
+        const atok = meta.ident("a");
+        const btok = meta.ident("b");
+        const arms = enum_eq_arms(T, btok);
+        return quote {
+            fn $name($gd, $atok: ref($T($ta)), $btok: ref($T($ta))) -> bool where $bd {
+                return match $atok {
+                    $arms
+                };
+            }
+            satisfy($gd) PartialEq($T($ta)) where $bd {
+                const equals = $name;
+            }
+        };
+    }
+    if k == meta.TypeKind.Struct {
+        const body = meta.parse(eq_body_text(T), meta.Cat.Expr);
+        return quote {
+            fn $name(a: ref($T), b: ref($T)) -> bool {
+                return ($body)(a, b);
+            }
+            satisfy PartialEq($T) {
+                const equals = $name;
+            }
+        };
+    }
+    const atok = meta.ident("a");
+    const btok = meta.ident("b");
+    const arms = enum_eq_arms(T, btok);
+    return quote {
+        fn $name($atok: ref($T), $btok: ref($T)) -> bool {
+            return match $atok {
+                $arms
+            };
+        }
+        satisfy PartialEq($T) {
+            const equals = $name;
+        }
+    };
+}
+
+pub comptime fn derive_eq(T: type) -> decl {
+    const k = type_kind_ok(T, "derive_eq");
+    const name = meta.ident(meta.concat(meta.type_name(T), "_derived_eq"));
+    if meta.params_of(T).len != 0 {
+        const gd = gdecls(T);
+        const ta = targs(T);
+        const b1 = bounds_partial_eq(T);
+        const b2 = bounds_eq(T);
+        if k == meta.TypeKind.Struct {
+            const body = meta.parse(eq_body_text(T), meta.Cat.Expr);
+            return quote {
+                fn $name($gd, a: ref($T($ta)), b: ref($T($ta))) -> bool where $b1 {
+                    return ($body)(a, b);
+                }
+                satisfy($gd) PartialEq($T($ta)) where $b1 {
+                    const equals = $name;
+                }
+                satisfy($gd) Eq($T($ta)) where $b2 {
+                    theorem reflexive by test(sample(256));
+                    theorem symmetric by test(sample(256));
+                    theorem transitive by test(sample(256));
+                }
+            };
+        }
+        const atok = meta.ident("a");
+        const btok = meta.ident("b");
+        const arms = enum_eq_arms(T, btok);
+        return quote {
+            fn $name($gd, $atok: ref($T($ta)), $btok: ref($T($ta))) -> bool where $b1 {
+                return match $atok {
+                    $arms
+                };
+            }
+            satisfy($gd) PartialEq($T($ta)) where $b1 {
+                const equals = $name;
+            }
+            satisfy($gd) Eq($T($ta)) where $b2 {
+                theorem reflexive by test(sample(256));
+                theorem symmetric by test(sample(256));
+                theorem transitive by test(sample(256));
+            }
+        };
+    }
+    if k == meta.TypeKind.Struct {
+        const body = meta.parse(eq_body_text(T), meta.Cat.Expr);
+        return quote {
+            fn $name(a: ref($T), b: ref($T)) -> bool {
+                return ($body)(a, b);
+            }
+            satisfy PartialEq($T) {
+                const equals = $name;
+            }
+            satisfy Eq($T) {
+                theorem reflexive by test(sample(256));
+                theorem symmetric by test(sample(256));
+                theorem transitive by test(sample(256));
+            }
+        };
+    }
+    const atok = meta.ident("a");
+    const btok = meta.ident("b");
+    const arms = enum_eq_arms(T, btok);
+    return quote {
+        fn $name($atok: ref($T), $btok: ref($T)) -> bool {
+            return match $atok {
+                $arms
+            };
+        }
+        satisfy PartialEq($T) {
+            const equals = $name;
+        }
+        satisfy Eq($T) {
+            theorem reflexive by test(sample(256));
+            theorem symmetric by test(sample(256));
+            theorem transitive by test(sample(256));
+        }
+    };
+}
+
+// ---- derive: Hash ----------------------------------------------------------
+
+pub comptime fn derive_hash(T: type) -> decl {
+    const k = type_kind_ok(T, "derive_hash");
+    const name = meta.ident(meta.concat(meta.type_name(T), "_derived_hash"));
+    const Htok = meta.ident("H");
+    const xtok = meta.ident("x");
+    const htok = meta.ident("h");
+    if k == meta.TypeKind.Struct {
+        const stmts = hash_field_stmts(T, xtok, htok);
+        if meta.params_of(T).len != 0 {
+            const gd = gdecls(T);
+            const ta = targs(T);
+            const bd = bounds_hash(T);
+            return quote {
+                fn $name($gd, $Htok: type, $xtok: ref($T($ta)), $htok: ^$Htok) -> void
+                    where hash.Hasher($Htok), $bd {
+                    $stmts
+                    return;
+                }
+                satisfy($gd) hash.Hash($T($ta)) where $bd {
+                    const hash = $name;
+                    law consistent by test(sample(256));
+                }
+            };
+        }
+        return quote {
+            fn $name($Htok: type, $xtok: ref($T), $htok: ^$Htok) -> void
+                where hash.Hasher($Htok) {
+                $stmts
+                return;
+            }
+            satisfy hash.Hash($T) {
+                const hash = $name;
+                law consistent by test(sample(256));
+            }
+        };
+    }
+    if meta.params_of(T).len != 0 {
+        const gd = gdecls(T);
+        const ta = targs(T);
+        const bd = bounds_hash(T);
+        const arms = enum_hash_arms(T, htok);
+        return quote {
+            fn $name($gd, $Htok: type, $xtok: ref($T($ta)), $htok: ^$Htok) -> void
+                where hash.Hasher($Htok), $bd {
+                match $xtok { $arms }
+            }
+            satisfy($gd) hash.Hash($T($ta)) where $bd {
+                const hash = $name;
+                law consistent by test(sample(256));
+            }
+        };
+    }
+    {
+        const arms = enum_hash_arms(T, htok);
+        return quote {
+            fn $name($Htok: type, $xtok: ref($T), $htok: ^$Htok) -> void
+                where hash.Hasher($Htok) {
+                match $xtok { $arms }
+            }
+            satisfy hash.Hash($T) {
+                const hash = $name;
+                law consistent by test(sample(256));
+            }
+        };
+    }
+}
+
+// ---- derive: Format --------------------------------------------------------
+
+pub comptime fn derive_format(T: type) -> decl {
+    const k = type_kind_ok(T, "derive_format");
+    const name = meta.ident(meta.concat(meta.type_name(T), "_derived_fmt"));
+    const xtok = meta.ident("x");
+    const ftok = meta.ident("f");
+    if k == meta.TypeKind.Struct {
+        const stmts = fmt_field_stmts(T, xtok, ftok);
+        if meta.params_of(T).len != 0 {
+            const gd = gdecls(T);
+            const ta = targs(T);
+            const bd = bounds_format(T);
+            return quote {
+                fn $name($gd, a: lifetime, $xtok: &$T($ta), $ftok: ^fmt.Formatter(a))
+                    -> Result(void, fmt.FmtErr) where $bd {
+                    $stmts
+                    return Ok();
+                }
+                satisfy($gd) fmt.Format($T($ta)) where $bd {
+                    const fmt = $name;
+                }
+            };
+        }
+        return quote {
+            fn $name(a: lifetime, $xtok: &$T, $ftok: ^fmt.Formatter(a))
+                -> Result(void, fmt.FmtErr) {
+                $stmts
+                return Ok();
+            }
+            satisfy fmt.Format($T) {
+                const fmt = $name;
+            }
+        };
+    }
+    if meta.params_of(T).len != 0 {
+        const gd = gdecls(T);
+        const ta = targs(T);
+        const bd = bounds_format(T);
+        const arms = enum_fmt_arms(T, ftok);
+        return quote {
+            fn $name($gd, a: lifetime, $xtok: &$T($ta), $ftok: ^fmt.Formatter(a))
+                -> Result(void, fmt.FmtErr) where $bd {
+                match $xtok { $arms }
+                return Ok();
+            }
+            satisfy($gd) fmt.Format($T($ta)) where $bd {
+                const fmt = $name;
+            }
+        };
+    }
+    {
+        const arms = enum_fmt_arms(T, ftok);
+        return quote {
+            fn $name(a: lifetime, $xtok: &$T, $ftok: ^fmt.Formatter(a))
+                -> Result(void, fmt.FmtErr) {
+                match $xtok { $arms }
+                return Ok();
+            }
+            satisfy fmt.Format($T) {
+                const fmt = $name;
+            }
+        };
+    }
+}
+
+// ---- derive: Clone ---------------------------------------------------------
+
+pub comptime fn derive_clone(T: type) -> decl {
+    const k = type_kind_ok(T, "derive_clone");
+    const name = meta.ident(meta.concat(meta.type_name(T), "_derived_clone"));
+    if k == meta.TypeKind.Struct {
+        const xtok = meta.ident("x");
+        var inits = meta.Tokens.new();
+        for f in meta.fields_of(T) {
+            const fid: ident = f.id;
+            inits.push(quote { $fid: Clone.clone(&$xtok.$fid) });
+        }
+        if meta.params_of(T).len != 0 {
+            const gd = gdecls(T);
+            const ta = targs(T);
+            const bd = bounds_clone(T);
+            return quote {
+                fn $name($gd, $xtok: ref($T($ta))) -> $T($ta) where $bd {
+                    return $T($ta) { $inits };
+                }
+                satisfy($gd) Clone($T($ta)) where $bd {
+                    const clone = $name;
+                }
+            };
+        }
+        return quote {
+            fn $name($xtok: ref($T)) -> $T {
+                return $T { $inits };
+            }
+            satisfy Clone($T) {
+                const clone = $name;
+            }
+        };
+    }
+    {
+        const arms = enum_clone_arms(T);
+        if meta.params_of(T).len != 0 {
+            const gd = gdecls(T);
+            const ta = targs(T);
+            const bd = bounds_clone(T);
+            return quote {
+                fn $name($gd, x: ref($T($ta))) -> $T($ta) where $bd {
+                    match x { $arms }
+                }
+                satisfy($gd) Clone($T($ta)) where $bd {
+                    const clone = $name;
+                }
+            };
+        }
+        return quote {
+            fn $name(x: ref($T)) -> $T {
+                match x { $arms }
+            }
+            satisfy Clone($T) {
+                const clone = $name;
+            }
+        };
+    }
+}
+
+// ---- derive: Default -------------------------------------------------------
+
+pub comptime fn derive_default(T: type) -> decl {
+    const k = type_kind_ok(T, "derive_default");
+    const name = meta.ident(meta.concat(meta.type_name(T), "_derived_default"));
+    if k == meta.TypeKind.Struct {
+        var inits = meta.Tokens.new();
+        for f in meta.fields_of(T) {
+            const fid: ident = f.id;
+            const ft: type = f.ty;
+            inits.push(quote { $fid: default_of($ft) });
+        }
+        if meta.params_of(T).len != 0 {
+            const gd = gdecls(T);
+            const ta = targs(T);
+            const bd = bounds_default(T);
+            return quote {
+                fn $name($gd, dummy: ref($T($ta))) -> $T($ta) where $bd {
+                    return $T($ta) { $inits };
+                }
+                satisfy($gd) Default($T($ta)) where $bd {
+                    const init = $name;
+                }
+            };
+        }
+        return quote {
+            fn $name(dummy: ref($T)) -> $T {
+                return $T { $inits };
+            }
+            satisfy Default($T) {
+                const init = $name;
+            }
+        };
+    }
+    {
+        const vs = meta.variants_of(T);
+        if vs.len == 0 {
+            error(meta.concat("derive_default: enum ", meta.type_name(T), " has no variants"));
+        }
+        const v = vs[0];
+        const vexpr = meta.variant_expr(T, v.id);
+        var cargs = meta.Tokens.new();
+        for ft in v.payload {
+            const FT: type = ft;
+            cargs.push(quote { default_of($FT) });
+        }
+        if meta.params_of(T).len != 0 {
+            const gd = gdecls(T);
+            const ta = targs(T);
+            const bd = bounds_default(T);
+            if v.payload.len > 0 {
+                return quote {
+                    fn $name($gd, dummy: ref($T($ta))) -> $T($ta) where $bd {
+                        return $vexpr($cargs);
+                    }
+                    satisfy($gd) Default($T($ta)) where $bd {
+                        const init = $name;
+                    }
+                };
+            }
+            return quote {
+                fn $name($gd, dummy: ref($T($ta))) -> $T($ta) where $bd {
+                    return $vexpr;
+                }
+                satisfy($gd) Default($T($ta)) where $bd {
+                    const init = $name;
+                }
+            };
+        }
+        if v.payload.len > 0 {
+            return quote {
+                fn $name(dummy: ref($T)) -> $T {
+                    return $vexpr($cargs);
+                }
+                satisfy Default($T) {
+                    const init = $name;
+                }
+            };
+        }
+        return quote {
+            fn $name(dummy: ref($T)) -> $T {
+                return $vexpr;
+            }
+            satisfy Default($T) {
+                const init = $name;
+            }
+        };
+    }
+}

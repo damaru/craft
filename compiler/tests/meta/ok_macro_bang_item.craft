@@ -1,0 +1,13 @@
+// mode: check
+use meta = include("../../std/meta.craft");
+comptime fn mk(t: token) -> decl {
+    const n = meta.ident("bang_fn");
+    return quote {
+        pub fn $n() -> i32 { return 7; }
+    };
+}
+mk!();
+fn main() -> i32 {
+    if bang_fn() != 7 { return 1; }
+    return 0;
+}

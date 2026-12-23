@@ -47,7 +47,10 @@ static HirDef *member_of(Sema *s, HirDef *base, Sym name, Pos at) {
         return NULL;
     switch (base->kind) {
     case DK_MODULE: {
-        Exports *exp = base->as.mod.mod ? base->as.mod.mod->exp : base->as.mod.exp;
+        Exports *exp = base->as.mod.exp;
+
+        if (base->as.mod.mod && base->as.mod.mod->exp)
+            exp = base->as.mod.mod->exp;
 
         if (exp)
             m = scope_member(exp->pub, name);

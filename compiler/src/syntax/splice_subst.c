@@ -68,15 +68,25 @@ static const Node *subst_node(Ast *ast, const Node *n, OriginId org, Sub *s) {
     /* `($name) =>...`: the parameter node keeps the splice's node in `e`;
        after substitution it holds the bound name, which becomes the binder's
        name and marks the binder as caller source (Q152). */
-    if (c->kind == NK_PARAM && c->e && c->e->kind == NK_IDENT)
+    if ((c->kind == NK_PARAM || c->kind == NK_GPARAM) && c->e &&
+        c->e->kind == NK_IDENT)
         c->name = c->e->name;
     /* `var $name` / `const $name`: the binder node carries the splice in
        `e`; after substitution it holds the bound identifier. */
-    if (c->kind == NK_PAT_BIND && c->e &&
-        (c->e->kind == NK_IDENT || c->e->kind == NK_PAT_BIND)) {
-        c->name = c->e->name;
-        c->span = c->e->span;
-        c->org = c->e->org;
+    if (c->kind == NK_DOT && c->b && c->b->kind == NK_IDENT)
+        c->name = c->b->name;
+    if (c->kind == NK_FIELD_INIT && c->b && c->b->kind == NK_IDENT)
+        c->name = c->b->name;
+    if (c->kind == NK_DOT && c->b && c->b->kind == NK_IDENT)
+        c->name = c->b->name;
+    if (c->kind == NK_PAT_BIND && c->e) {
+        if (c->e->kind == NK_IDENT || c->e->kind == NK_PAT_BIND) {
+            c->name = c->e->name;
+            c->span = c->e->span;
+            c->org = c->e->org;
+        } else {
+            return c->e;               /* `$pat` stands for a whole pattern */
+        }
     }
     if (n->toks.n) {
         Token *v = arena_alloc(ast->arena, n->toks.n * sizeof *v);

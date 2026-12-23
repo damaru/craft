@@ -6,6 +6,8 @@
 #include <string.h>
 
 #include "sema/sema.h"
+#include "sema/tc.h"
+#include "sema/types.h"
 #include "syntax/lexer.h"
 
 /* Instantiate a parsed quote template: every NK_SPLICE is replaced by the
@@ -101,6 +103,8 @@ static bool cat_ok(const CtVal *v, ParseCat want) {
 
     if (!w)
         return true;
+    if (v && v->k == CV_TYPE && want == PC_EXPR)
+        return true;
     if (v->k == CV_TOKEN) {
         ParseCat vc = (ParseCat)v->as.tok.cat;
 
@@ -173,6 +177,9 @@ static ParseCat child_cat(const Node *p, int slot, ParseCat ctx) {
     case NK_CLOSURE: return slot == 0 ? PC_TYPE : PC_EXPR;
     case NK_QUANT: return slot == 0 ? PC_TYPE : PC_EXPR;
     case NK_ARM: return slot == 0 ? PC_PATTERN : PC_EXPR;
+    case NK_DOT: return slot == 1 ? PC_IDENT : PC_EXPR;
+    case NK_FIELD_INIT: return slot == 1 ? PC_IDENT : PC_EXPR;
+    case NK_STRUCT_LIT: return slot == 0 ? PC_TYPE : PC_EXPR;
     default: break;
     }
     if (is_type_kind(p->kind))
@@ -187,6 +194,8 @@ static ParseCat list_cat(const Node *p, int slot, ParseCat ctx) {
     case NK_FILE: return PC_ITEM;
     case NK_BLOCK: return PC_STMT;
     case NK_TY_APP: case NK_TY_TUPLE: case NK_TY_FN: return PC_TYPE;
+    case NK_SATISFY: return slot == 5 ? PC_TYPE : PC_EXPR;
+    case NK_GENERICS: return PC_PARAMS;
     case NK_CALL: case NK_ARRAY_LIT: case NK_TUPLE: return PC_EXPR;
     /* CM-H5: an enum variant's payload is a list of types. */
     case NK_VARIANT: return PC_TYPE;
@@ -332,8 +341,22 @@ static bool bind_value(Scan *sc, Slot *sl, ParseCat want) {
     case CV_TYPE: {
         const Node *n = v->as.ty ? v->as.ty->ast : NULL;
 
-        if (!n && v->as.ty && v->as.ty->def && v->as.ty->def->name)
-            n = parse_source(sc->s, node_text(sc->s->ast, v->as.ty->def->name), PC_TYPE);
+        if (want == PC_EXPR && v->as.ty && v->as.ty->def && v->as.ty->def->name) {
+            n = parse_source(sc->s, node_text(sc->s->ast, v->as.ty->def->name), PC_EXPR);
+        } else {
+            if (n && !is_type_kind(n->kind))
+                n = NULL;               /* re-parse a bare name as a type path */
+            if (!n && v->as.ty && v->as.ty->def && v->as.ty->def->name)
+                n = parse_source(sc->s, node_text(sc->s->ast, v->as.ty->def->name), PC_TYPE);
+        }
+        if (!n && v->as.ty && v->as.ty->ty) {
+            Tc *tcp = tc_for_sema(sc->s);
+            char buf[256];
+
+            if (tcp && tcp->tctx && ty_str_buf(tcp->tctx, v->as.ty->ty, buf, sizeof buf) > 0 &&
+                buf[0] != '?')
+                n = parse_source(sc->s, buf, want == PC_EXPR ? PC_EXPR : PC_TYPE);
+        }
         if (!n) {
             sema_diag(sc->s, SEV_ERROR, 604, sc->env->call, 0,
                       "splice `$%s` names a type with no written form", name);
@@ -402,6 +425,7 @@ static int seq_pos(const Node *p, int slot, ParseCat ctx) {
     case NK_TY_APP: case NK_TY_TUPLE: case NK_TY_FN: return CTSEQ_TYPE_ARGS;
     case NK_FN: return CTSEQ_PARAMS;
     case NK_WHERE: return CTSEQ_CONSTRAINTS;
+    case NK_GENERICS: return CTSEQ_PARAMS;
     case NK_STRUCT_LIT: return CTSEQ_FIELD_INITS;
     case NK_ARRAY_LIT: return CTSEQ_ARRAY_ELEMS;
     case NK_TUPLE: return CTSEQ_TUPLE_ELEMS;
@@ -418,9 +442,16 @@ static int seq_pos(const Node *p, int slot, ParseCat ctx) {
  * is that quote's items, not an expression, and the splice is where that is
  * decided. */
 static bool bind_list(Scan *sc, Slot *sl, int pos, const Node *n) {
-    CtSeqResult r = ct_seq_expand(sc->s, (CtSeqPos)pos, sl->val, node_pos(n),
-                                  sl->name);
+    Pos at = node_pos(n);
+    const CtVal *v = sl->val;
+    CtSeqResult r;
 
+    if (v && v->k == CV_SLICE && sc->env->call.file)
+        at = sc->env->call;
+    else if (v && v->k == CV_TOKBUF && v->as.tokbuf.n > 0 &&
+             v->as.tokbuf.v[0] && v->as.tokbuf.v[0]->k == CV_TOKEN)
+        at = v->as.tokbuf.v[0]->as.tok.pos;
+    r = ct_seq_expand(sc->s, (CtSeqPos)pos, sl->val, at, sl->name);
     if (!r.ok)
         return false;
     sl->list = r.nodes;
@@ -589,8 +620,13 @@ static bool scan_node(Scan *sc, const Node *n, ParseCat ctx) {
         return true;
     if (n->kind == NK_SPLICE)
         return scan_splice(sc, n, ctx, -1);
-    if (n->kind == NK_PAT_BIND && n->e && n->e->kind == NK_SPLICE)
-        return scan_splice(sc, n->e, PC_IDENT, -1);
+    if (n->kind == NK_PAT_BIND && n->e && n->e->kind == NK_SPLICE) {
+        const CtVal *bv = env_bind(sc, n->e->name);
+        ParseCat pc = (bv && bv->k == CV_TOKEN && bv->as.tok.cat == PC_PATTERN)
+                          ? PC_PATTERN : PC_IDENT;
+
+        return scan_splice(sc, n->e, pc, -1);
+    }
     /* `$xs[i]` on a sequence-valued binding: element I spliced as one node
        (Q167; see scan_indexed_splice). */
     if (n->kind == NK_INDEX && n->a && n->a->kind == NK_SPLICE) {

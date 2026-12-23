@@ -1,0 +1,36 @@
+// mode: run
+// exit: 0
+enum E { A(i32), B, C }
+fn cmp(a: ref(E), b: ref(E)) -> bool {
+    return match a {
+        E.A(x) => {
+            return match b {
+                E.A(y) => x == y,
+                default => false,
+            };
+        }
+        E.B => {
+            return match b {
+                E.B => true,
+                default => false,
+            };
+        }
+        E.C => {
+            return match b {
+                E.C => true,
+                default => false,
+            };
+        }
+    };
+}
+fn main() -> i32 {
+    const a = E.A(7);
+    const b = E.A(7);
+    const c = E.B;
+    const d = E.C;
+    if !cmp(&a, &b) { return 1; }
+    if cmp(&a, &c) { return 2; }
+    if cmp(&c, &d) { return 3; }
+    if !cmp(&c, &c) { return 4; }
+    return 0;
+}

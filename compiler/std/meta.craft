@@ -41,6 +41,8 @@ pub struct Field   { pub name: str(static), pub id: ident, pub ty: type, pub ind
 pub struct Variant { pub name: str(static), pub id: ident, pub tag: usize, pub value: u64, pub payload: []type }
 pub struct Param   { pub name: str(static), pub id: ident, pub kind: ParamKind }
 pub struct Location { pub file: str(static), pub line: u32, pub col: u32 }
+pub enum Vis { Public, Private }
+pub struct ParamTok { pub name: token, pub ty: token }
 
 pub comptime fn kind_of(T: type) -> TypeKind;
 pub comptime fn type_name(T: type) -> str(static);
@@ -49,12 +51,20 @@ pub comptime fn fields_of(T: type) -> []Field;
 pub comptime fn variants_of(T: type) -> []Variant;
 pub comptime fn underlying_of(E: type) -> type;
 pub comptime fn params_of(T: type) -> []Param;
+pub comptime fn type_params_of(T: type) -> []Param;
 pub comptime fn uses_param(T: type, P: Param) -> bool;
 pub comptime fn concat(parts: ...expr) -> str(static);
 pub comptime fn token_kind(t: token) -> TokenKind;
 pub comptime fn children(t: token) -> []token;
 pub comptime fn ident_text(t: token) -> str(static);
 pub comptime fn literal_text(t: token) -> str(static);
+pub comptime fn item_name(it: item) -> token;
+pub comptime fn item_vis(it: item) -> Vis;
+pub comptime fn fn_params(it: item) -> []ParamTok;
+pub comptime fn fn_ret(it: item) -> token;
+pub comptime fn fn_body(it: item) -> token;
+pub comptime fn variant_pattern(T: type, variant: ident, binders: Tokens) -> pattern;
+pub comptime fn variant_expr(T: type, variant: ident) -> token;
 
 // Token categories.  `category(e)` is the token's exact category, `fits(e, c)`
 // the compiler's own answer to "may this token stand where a C is wanted",

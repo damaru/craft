@@ -435,7 +435,10 @@ static const Node *list_elem(Parser *p, ParseCat cat) {
         const Token *t = p_peek(p);
         Node *f = p_node(p, NK_FIELD_INIT, t);
 
-        f->name = p_ident(p);
+        if (t->kind == TK_SPLICE)
+            f->b = p_splice(p);
+        else
+            f->name = p_ident(p);
         p_expect(p, P_COLON);
         f->a = p_expr(p);
         return p_end(p, f);

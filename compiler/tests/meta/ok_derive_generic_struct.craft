@@ -1,0 +1,33 @@
+// mode: run
+// exit: 0
+use derive = include("../../std/derive.craft");
+use impl = include("../../std/derive_impl.craft");
+use fmt = include("../../std/fmt.craft");
+use hash = include("../../std/hash.craft");
+
+derive(derive.Eq, derive.Hash, derive.Format, derive.Clone, derive.Default)
+pub struct Pair(A: type, B: type) {
+    pub first: A,
+    pub second: B,
+}
+
+type PI = Pair(i32, i32);
+
+fn main() -> i32 {
+    const a: PI = Pair { first: 3, second: 4 };
+    const b: PI = Pair { first: 3, second: 4 };
+    const c: PI = Pair { first: 3, second: 5 };
+    if !(a == b) { return 1; }
+    if a == c { return 2; }
+    const la = hash.log_of(PI, &a);
+    const lb = hash.log_of(PI, &b);
+    if la.finish() != lb.finish() { return 3; }
+    var buf: [128]u8;
+    const n = fmt.format_to_slice(^buf[..], &a) or else (e) { const _ = e; return 4; };
+    if n == 0 { return 5; }
+    const def: PI = impl.default_of(PI);
+    if def.first != 0 || def.second != 0 { return 6; }
+    const cl: PI = impl.Clone.clone(&a);
+    if cl != a { return 7; }
+    return 0;
+}

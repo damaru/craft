@@ -251,6 +251,20 @@ static const Node *p_prefix_level(Parser *p) {
         break;
     }
 
+    if (t->kind == TK_SPLICE) {
+        const Node *sp = p_splice(p);
+
+        if (p_at(p, P_LPAREN)) {
+            Node *app = p_node(p, NK_TY_APP, t);
+
+            app->a = sp;
+            app->list = p_type_args(p);
+            p_leave(p);
+            return wrap_prefixes(p, pfx, npfx, p_end(p, app));
+        }
+        p_leave(p);
+        return wrap_prefixes(p, pfx, npfx, p_end(p, (Node *)sp));
+    }
     if (t->kind == TK_IDENT) {
         const char *text = node_text(p->ast, t->sym);
 

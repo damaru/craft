@@ -92,7 +92,7 @@ HirDef *prelude_prim(Sema *s, Sym name) {
        compile-time-only so a run-time use is E608, never a lowered type. */
     {
         static const char *const refine[] = {
-            "type", "expr", "ident", "stmt", "decl", "pattern", "block", "prop", NULL
+            "type", "expr", "ident", "stmt", "decl", "item", "items", "pattern", "block", "prop", NULL
         };
 
         for (uint32_t k = 0; refine[k]; k++)

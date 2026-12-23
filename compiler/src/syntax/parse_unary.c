@@ -99,6 +99,16 @@ const Node *p_postfix(Parser *p) {
             e = p_end(p, n);
             continue;
         }
+        if (t->kind == TK_PUNCT && t->id == P_DOT && p_peekn(p, 1)->kind == TK_SPLICE) {
+            Node *n;
+
+            p_take(p);
+            n = p_node(p, NK_DOT, t);
+            n->a = e;
+            n->b = p_splice(p);
+            e = p_end(p, n);
+            continue;
+        }
         if (t->kind == TK_PUNCT && t->id == P_BANG &&
             (e->kind == NK_IDENT || e->kind == NK_PATH || e->kind == NK_DOT)) {
             const Token *t2 = p_peekn(p, 1);
@@ -112,6 +122,7 @@ const Node *p_postfix(Parser *p) {
                 q->a = p_toktree_delim(p, (Punct)t2->id);
                 (void)p_end(p, q);
                 call = p_node(p, NK_CALL, t);
+                call->flags |= NF_MACRO_CALL;
                 call->a = e;
                 arg = arena_alloc(ast_arena(p->ast), sizeof *arg);
                 arg[0] = q;
@@ -135,7 +146,7 @@ const Node *p_postfix(Parser *p) {
             p_fail(p, E_105, t, "a struct literal in a condition needs parentheses");
         if (t->kind == TK_PUNCT && t->id == P_LBRACE && !p->nostruct && !(e->flags & NF_PAREN) &&
             (e->kind == NK_PATH || e->kind == NK_CALL || e->kind == NK_IDENT ||
-             e->kind == NK_DOT || e->kind == NK_TY_APP)) {
+             e->kind == NK_DOT || e->kind == NK_TY_APP || e->kind == NK_SPLICE)) {
             Node *n = p_node(p, NK_STRUCT_LIT, t);
             NodeBuf fields = { 0 };
 
@@ -143,10 +154,24 @@ const Node *p_postfix(Parser *p) {
             n->a = e;
             while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
                 const Token *ft = p_peek(p);
-                Node *f = p_node(p, NK_FIELD_INIT, ft);
-                uint8_t saved = p->allow_assign;
+                Node *f;
+                uint8_t saved;
 
-                f->name = p_ident(p);
+                if (ft->kind == TK_SPLICE &&
+                    !(p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_COLON)) {
+                    Node *sp = (Node *)p_splice(p);
+
+                    p_buf_push(p, &fields, p_end(p, sp));
+                    if (!p_accept(p, P_COMMA))
+                        break;
+                    continue;
+                }
+                f = p_node(p, NK_FIELD_INIT, ft);
+                saved = p->allow_assign;
+                if (ft->kind == TK_SPLICE)
+                    f->b = p_splice(p);
+                else
+                    f->name = p_ident(p);
                 p_expect(p, P_COLON);
                 p->allow_assign = 0;
                 f->a = p_expr(p);

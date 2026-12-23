@@ -6,7 +6,7 @@ Replaces: `offsetof` tricks, `_Static_assert`, `#error`, X-macro field tables, `
 
 ## 1. Purpose and scope
 
-`std/meta` gives `comptime fn` code a view of types and of the build. A `comptime fn` (a syntax macro, `language.md` §9.8) cannot otherwise ask what fields a struct has or what a file contains. The module provides: type queries (`kind_of`, `type_name`, `offset_of`), structure queries (`fields_of`, `variants_of`, `params_of`, `uses_param`), a compile-time assertion (`static_assert`), data embedding (`embed`, `embed_str`), call-site information (`column`, `text_of`, `Location`), a small compile-time string and identifier facility (`concat`, `to_text`, `to_hex`, `bytes`, `from_bytes`, `ident`, §5.7), and inspection of syntax nodes (`token_kind`, `children`, `ident_text`, `literal_text`, §5.8). The size and alignment of a type are the language forms `sizeof(T)` and `alignof(T)` (`language.md` §7.1), not functions of this module. `std/derive` is built on it.
+`std/meta` gives `comptime fn` code a view of types and of the build. A `comptime fn` (a syntax macro, `language.md` §9.8) cannot otherwise ask what fields a struct has or what a file contains. The module provides: type queries (`kind_of`, `type_name`, `offset_of`), structure queries (`fields_of`, `variants_of`, `params_of`, `type_params_of`, `uses_param`), a compile-time assertion (`static_assert`), data embedding (`embed`, `embed_str`), call-site information (`column`, `text_of`, `Location`), a small compile-time string and identifier facility (`concat`, `to_text`, `to_hex`, `bytes`, `from_bytes`, `ident`, §5.7), inspection of syntax nodes (`token_kind`, `children`, `ident_text`, `literal_text`, §5.8), and item/signature inspection (`item_name`, `item_vis`, `fn_params`, `fn_ret`, `fn_body`). The size and alignment of a type are the language forms `sizeof(T)` and `alignof(T)` (`language.md` §7.1), not functions of this module. `std/derive` is built on it.
 
 It does not: evaluate an argument's syntax implicitly (the syntax of an argument is read with §5.6 and §5.8; `type_of(e)` returns the checked type of a value expression, and is the only way to learn that type at compile time; a value is not otherwise observable); format or compute floats (CR-2 is deferred); give run-time type information (design rule 5; the one exception is `Dyn`, `spec/dyn.md` §5); allow a generic body to branch on its type parameter (generics are checked once at definition: a `comptime fn` runs at expansion, not at instantiation, `language.md` §9.8); create declarations (that is `quote`); read the environment or run programs (only `embed` reads a file).
 
@@ -22,7 +22,7 @@ It does not: evaluate an argument's syntax implicitly (the syntax of an argument
 use meta = include(std/meta.craft);
 ```
 
-Every item is `pub`. Compile-time functions are called like ordinary functions, `meta.fields_of(Point)` (the old `@` sigil is only the deprecated alias `fn @name`, `language.md` §3.1). After the import the names `Field`, `Variant`, `Param`, `TypeKind`, `ParamKind`, `TokenKind`, `Location` and the functions of §5 are in scope under `meta.`.
+Every item is `pub`. Compile-time functions are called like ordinary functions, `meta.fields_of(Point)` (the old `@` sigil is only the deprecated alias `fn @name`, `language.md` §3.1). After the import the names `Field`, `Variant`, `Param`, `ParamTok`, `Vis`, `TypeKind`, `ParamKind`, `TokenKind`, `Location` and the functions of §5 are in scope under `meta.`.
 
 **Declaration convention.** The functions of §5 are compiler intrinsics: their behaviour needs the compiler's symbol table, so they have no Craft body. They are written as `pub comptime fn name(params) -> R;`, an intrinsic declaration (`language.md` §3.1, `grammar.md` §2.3), which is legal because `std/meta` is a compiler-provided unit (`modules-and-tooling.md` §5). The compiler binds each declaration by unit and name, the declared signature is normative and type-checked, and a declaration the compiler does not implement is an error when the unit is built. The unit keeps an interface and a hash like every unit; helpers that are not intrinsics are ordinary Craft beside the declarations.
 
@@ -87,6 +87,7 @@ pub comptime fn fields_of(T: type) -> []Field;
 pub comptime fn variants_of(T: type) -> []Variant;
 pub comptime fn underlying_of(E: type) -> type; //
 pub comptime fn params_of(T: type) -> []Param;
+pub comptime fn type_params_of(T: type) -> []Param;
 pub comptime fn uses_param(T: type, P: Param) -> bool; //
 ```
 
@@ -94,6 +95,7 @@ pub comptime fn uses_param(T: type, P: Param) -> bool; //
 - `underlying_of(E)`: the underlying type `T` of an `enum E: T`; E607 for an enum declared without `: T` or a type that is not an enum.
 - `variants_of(T)`: the variants of an `enum` (plain or tagged, including the prelude `Option` and `Result`) in declaration order, with payload types. E607 when `T` is not an enum.
 - `params_of(T)`: the compile-time parameters (`T: type`, `a: lifetime`, `const n: U`) of a generic declaration named without arguments, in declaration order; the empty slice for a non-generic type. For a concrete instantiation (`Pair(i32, str(static))`) it returns the empty slice and `fields_of` returns the instantiated field types.
+- `type_params_of(T)`: the `Param` entries of `params_of(T)` whose `kind` is `ParamKind.Type`, in declaration order.
 - `uses_param(T, P)`: `true` when the type `T` mentions the type parameter `P` (an element of `params_of` of a generic declaration, `kind` `Type`) at any depth: as a type argument, behind `ref`, `ptr`, `own` or `gc`, in an array, slice or tuple element, or in a function type. It is a pure query on the syntax of `T` (no instantiation, no `where` clauses followed), it is `false` for a phantom parameter and for any `P` that is not a type parameter, and it is evaluated at Step 3 like the other queries. `std/derive` uses it to constrain exactly the parameters that some field type mentions (`derive.md` §5.0).
 
 These calls evaluate at Step 3 on the declaration as it stands when they run; a type declared later in the unit is not yet parsed (items are processed in source order, `language.md` §3.2), which is E607 (E200 from resolution): put the call after the declaration.
