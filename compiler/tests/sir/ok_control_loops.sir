@@ -30,11 +30,11 @@ fn loops decl=23412 at=9:71 entry=B0 locals=10 args=1 blocks=12 points=45 flags=
     P14: storage-dead _5 @9:194#23439
     P15: switch copy _5 origin=if cond=23439 whole=23439 loop=- cases=(1 -> B4) else B5 @9:194#23439
   block B3 first=P16
-    P16: storage-live _7 @9:270#0
-    P17: storage-live _8 @9:282#23456
-    P18: storage-live _9 @9:280#23455
-    P19: assign _7 = use const 0 @9:279#23454
-    P20: assign _8 = use copy _1 @9:282#23456
+    P16: storage-live _7 @9:274#0
+    P17: storage-live _8 @9:282#23458
+    P18: storage-live _9 @9:280#23457
+    P19: assign _7 = use const 0 @9:279#23456
+    P20: assign _8 = use copy _1 @9:282#23458
     P21: goto B8 @0:0#4294967295
   block B4 first=P22
     P22: goto B1 @9:201#23441
@@ -49,22 +49,22 @@ fn loops decl=23412 at=9:71 entry=B0 locals=10 args=1 blocks=12 points=45 flags=
     P28: assign _2 = binary op=1 copy _2, copy _3 @9:250#23449
     P29: goto B1 @0:0#4294967295
   block B8 first=P30 loop-header
-    P30: assign _9 = binary op=11 copy _7, copy _8 @9:280#23455
-    P31: switch copy _9 origin=for-iter cond=23455 whole=23455 loop=23453 cases=(1 -> B9) else B11 @0:0#23455
+    P30: assign _9 = binary op=11 copy _7, copy _8 @9:280#23457
+    P31: switch copy _9 origin=for-iter cond=23457 whole=23457 loop=23453 cases=(1 -> B9) else B11 @0:0#23457
   block B9 first=P32
-    P32: assign _2 = binary op=1 copy _2, copy _7 @9:298#23457
+    P32: assign _2 = binary op=1 copy _2, copy _7 @9:298#23459
     P33: goto B10 @0:0#4294967295
   block B10 first=P34
-    P34: assign _7 = binary op=1 copy _7, const 1 @9:280#23455
+    P34: assign _7 = binary op=1 copy _7, const 1 @9:280#23457
     P35: goto B8 @0:0#4294967295
   block B11 first=P36
-    P36: storage-dead _9 @9:280#23455
-    P37: storage-dead _8 @9:282#23456
-    P38: storage-dead _7 @9:270#0
-    P39: assign _0 = use copy _2 @9:325#23462
+    P36: storage-dead _9 @9:280#23457
+    P37: storage-dead _8 @9:282#23458
+    P38: storage-dead _7 @9:274#0
+    P39: assign _0 = use copy _2 @9:325#23464
     P40: storage-dead _3 @9:131#23426/e3
     P41: storage-dead _2 @9:109#23420/e3
     P42: storage-dead _1 @9:80#23413/e3
     P43: storage-dead _0 @9:71#23412/e3
-    P44: return @9:325#23462
+    P44: return @9:325#23464
 end

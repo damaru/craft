@@ -667,6 +667,13 @@ static const Type *generic_call_ex(GenCtx *g, Tc *tc, HirExpr *e, const Type *he
         if (gcall_close(g, env, &c, e->pos))
             return e->ty = ty_err(tc->tctx);
     }
+    /* gcall_close improves determining output parameters synchronously
+       (`Iterator(I, out T)`), so the result type must be rebuilt before it
+       escapes: a stale `Option(?T)` would make the next expression see the
+       unresolved variable. */
+    inst = ty_apply(tc->tctx, ft, &c.sb);
+    if (inst && inst->kind == TY_FN)
+        inst = ty_zonk(tc->tctx, inst);
     record_call_targs(tc, e, g, gen, &c.sb, e->pos);
     return e->ty = inst ? inst->elem : ty_err(tc->tctx);
 }

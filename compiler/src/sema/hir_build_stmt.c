@@ -231,23 +231,66 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         st->then = hir_block(s, sc, n->b);
         return st;
     case NK_FOR_IN: {
-        /* `for i in e { }` -- the binder is a local of the loop body, so it is
-           declared in a scope that encloses the body before the body is built
-           (name resolution happens at build time). Its type is filled by typeck
-           once the iterable's element type is known. */
+        /* `for binder in e { }` -- the binder is a local of the loop body.
+           A plain `x` (or `_`) is the existing loop variable. Every other
+           irrefutable binder is lowered to a hidden loop variable plus a
+           synthetic `const PAT = hidden` at the top of the body, so the
+           existing let-pattern checker and SIR destructuring do the work. */
         HirScope *outer = scope_new(s, sc, 3);
+        HirPat *pat = n->c ? hir_pat(s, outer, n->c) : NULL;
 
         st = mk(s, HS_FOR, n);
         st->pat = NULL;
-        if (n->name) {
+        if (pat && pat->kind == HP_BIND && pat->def) {
+            st->def = pat->def;
+            st->def->flags |= DF_MUTABLE;
+            st->def->parent = NULL;
+        } else if (pat && pat->kind != HP_WILD) {
+            st->def = hdef_new(s, DK_LOCAL, intern(s->in, "$for", 4),
+                               node_pos(n), sc->unit);
+            st->def->flags |= (DF_MUTABLE | DF_GENERATED);
+            hdef_hyg(s, st->def, n);
+            st->def->parent = NULL;
+            scope_declare(outer, st->def);
+            st->pat = pat;
+        } else if (!pat && n->name) {
             st->def = hdef_new(s, DK_LOCAL, n->name, node_pos(n), sc->unit);
             st->def->flags |= DF_MUTABLE;
-            hdef_hyg(s, st->def, n);   /* Q152: a for binder from a splice */
+            hdef_hyg(s, st->def, n);
             st->def->parent = NULL;
             scope_declare(outer, st->def);
         }
         st->e = hir_expr(s, outer, UINT32_MAX, n->a);
         st->then = hir_block(s, outer, n->b);
+        if (st->pat && st->def && st->then) {
+            HirStmt *let = arena_alloc(s->arena, sizeof *let);
+            HirExpr *rd = arena_alloc(s->arena, sizeof *rd);
+            HirBlock *body = st->then;
+            uint32_t i;
+
+            memset(let, 0, sizeof *let);
+            let->kind = HS_LET;
+            let->pos = st->pat->pos;
+            let->ast = n;
+            let->pat = st->pat;
+            let->def = st->def;
+            memset(rd, 0, sizeof *rd);
+            rd->kind = HX_LOCAL;
+            rd->pos = node_pos(n);
+            rd->ast = n;
+            rd->def = st->def;
+            let->init = rd;
+            {
+                HirStmt **nv = arena_alloc(s->arena,
+                                           (size_t)(body->stmts.n + 1) * sizeof *nv);
+
+                nv[0] = let;
+                for (i = 0; i < body->stmts.n; i++)
+                    nv[i + 1] = body->stmts.v[i];
+                body->stmts.v = nv;
+                body->stmts.n++;
+            }
+        }
         return st;
     }
     case NK_MATCH:

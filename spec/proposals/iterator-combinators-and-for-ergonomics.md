@@ -1,7 +1,7 @@
 # Proposal: First-Class `Iterator` Combinators, `std` Coverage, and `for` Pattern Ergonomics
 
-Status: **Draft proposal** (not adopted).
-Amends/relates: `spec/grammar.md` §2.7 (`for_stmt`), `spec/language.md` §8.5, `compiler/prelude/reqs.craft`, `compiler/std/iter.craft` (new), `compiler/std/{vec,map,str,fs,rw}.sc`.
+Status: **Implemented** (Stage 1–3). Adapters live in `compiler/std/iter.craft` and accept any value satisfying `Iterator(I, T)`; container callers use `container.iter()` or `container.into_iter()`.
+Amends/relates: `spec/grammar.md` §2.7 (`for_stmt`), `spec/language.md` §8.5, `spec/stdlib.md`, `spec/lib/iter.md`, `compiler/std/iter.craft`, `compiler/std/{vec,map,str,slice,fs,io,utf8}.craft`.
 Motivation: Craft already defines `Iterator(I, out T)` and `IntoIter(C, out I)` in `compiler/prelude/reqs.craft` and desugars `for x in expr` through them in `sema/sugar_for.c`. However, everyday iteration is still limited by three gaps: `for` only accepts a single `ident` (no tuple/struct destructuring), there is no `std/iter` adapter/combinator library, and several core `std` types lack `IntoIter`/`Iterator` satisfactions.
 
 ---

@@ -265,7 +265,7 @@ arm            = arm_head "=>" ( block | expr "," ) ;
 
 loop_stmt      = while_stmt | for_stmt ;
 while_stmt     = "while" cond_expr [ decreases ] block ;
-for_stmt       = "for" ident "in" ( range | cond_expr ) [ decreases ] block ;
+for_stmt       = "for" binder "in" ( range | cond_expr ) [ decreases ] block ;
 decreases      = "decreases" "(" expr ")" ;          (* "decreases" ctx *)
 
 cond_expr = expr_nostruct; (* condition position, §8.3 *)

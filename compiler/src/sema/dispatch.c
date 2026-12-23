@@ -374,6 +374,24 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
                 break;
         if (j < n)
             continue;
+        /* ty_match deliberately leaves a right-hand inference variable
+           unbound. For an output position (`Iterator(I, out T)` queried with
+           a fresh T), bind the satisfaction's own parameter to that variable
+           so the `where` predicates below can resolve it through the chain
+           (e.g. `Iterator(Enumerate(I,T), ...) where Iterator(I,T)`). */
+        for (j = 0; j < n; j++) {
+            const Type *pa = s->args[j];
+            const Type *ga = args[j] ? ty_prune(args[j]) : NULL;
+            TyArg bv;
+
+            if (!pa || pa->kind != TY_PARAM || pa->decl != s->def ||
+                subst_get(&m, s->def, pa->idx) || !ga || ga->kind != TY_VAR)
+                continue;
+            memset(&bv, 0, sizeof bv);
+            bv.k = TA_TYPE;
+            bv.ty = ga;
+            subst_bind(&m, s->def, pa->idx, bv);
+        }
         if (hits == 0) {
             found = s;
             match = m;

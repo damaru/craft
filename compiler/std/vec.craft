@@ -476,6 +476,10 @@ satisfy(T: type) IntoIter(Vec(T), VecIntoIter(T)) {
     const into_iter = Vec.into_iter;
 }
 
+satisfy(a: lifetime, T: type) IntoIter(ref(a, Vec(T)), VecIter(a, T)) {
+    const into_iter = Vec.iter;
+}
+
 satisfy(T: type) Iterator(VecIntoIter(T), T) where Copy(T) {
     const next = VecIntoIter.next;
 }

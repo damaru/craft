@@ -887,7 +887,8 @@ match value {
 - `while cond [decreases(e)] { ... }` repeats while `cond` is `true`.
 - `for i in lo..hi { ... }` iterates over the half-open range `lo` to `hi - 1`.
 - `for x in s { ... }` iterates over the elements of a slice, array, or `str`: `x` is a copy when the element type is `Copy`, and `ref(_, T)` otherwise. `for x in ^s { ... }` iterates with `x: mut(_, T)` over a `var` array or `^[]T` (`slice_mut`).
-- **Iterator `for`.** Any other `for x in e {... }` uses the prelude requirements
+- **Binder patterns.** A `for` binder is the same irrefutable `binder` pattern used by `const`/`var` (`grammar.md` §2.7): `for (k, v) in &map { ... }`, `for Point { x, y } in points { ... }`, and `for _ in 0..n { ... }` all work. The pattern is matched against each item with the same rules as `const PAT = item;`; a refutable pattern is E300.
+- **Iterator `for`.** Any other `for PAT in e {... }` uses the prelude requirements
   ```
   requirement Iterator(I: type, out T: type) { fn next(self: mut(I)) -> Option(T); }
   requirement IntoIter(C: type, out I: type) { fn into_iter(c: C) -> I; }

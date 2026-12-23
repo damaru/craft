@@ -1,0 +1,116 @@
+// Runtime test for std/iter adapters/consumers and iterator coverage across
+// Vec, slices, str/String, BufReader.lines, HashMap and fs.read_dir.
+use vec = include(std/vec.craft);
+use slice = include(std/slice.craft);
+use text = include(std/str.craft);
+use io = include(std/io.craft);
+use rw = include(std/rw.craft);
+use fs = include(std/fs.craft);
+use map = include(std/map.craft);
+use hash = include(std/hash.craft);
+use iter = include(std/iter.craft);
+
+fn twice(x: &i32) -> i32 { return *x * 2; }
+fn odd(x: &i32) -> bool { return *x % 2 == 1; }
+fn even(x: &i32) -> bool { return *x % 2 == 0; }
+fn add(acc: i32, x: &i32) -> i32 { return acc + *x; }
+
+fn main() -> i32 {
+    // Adaptor pipeline over a shared-borrowed Vec.
+    var v: vec.Vec(i32) = vec.Vec.new();
+    v.push(1);
+    v.push(2);
+    v.push(3);
+    v.push(4);
+    var total: i32 = 0;
+    for x in &v { total = total + *x; }
+    for (i, x) in iter.enumerate(v.iter()) {
+        total = total + (i as i32) * *x;
+    }
+    const m = iter.map(v.iter(), twice);
+    const c: usize = iter.count(m);
+    const f = iter.filter(v.iter(), odd);
+    const fc: usize = iter.count(f);
+    const fm = iter.filter_map(v.iter(), even_then_double);
+    const fmc: usize = iter.count(fm);
+    const s: i32 = iter.fold(v.iter(), 0, add);
+    const has_even: bool = iter.any(v.iter(), even);
+    const all_odd: bool = iter.all(v.iter(), odd);
+    match iter.find(v.iter(), even) {
+        Some(x) => { total = total + *x; }
+        None => { return 1; }
+    }
+    const tk = iter.take(v.iter(), 2);
+    const tc: usize = iter.count(tk);
+    const sk = iter.skip(v.iter(), 2);
+    const sc: usize = iter.count(sk);
+    const zp = iter.zip(v.iter(), v.iter());
+    const zc: usize = iter.count(zp);
+    const ch = iter.chain(v.iter(), v.iter());
+    const chc: usize = iter.count(ch);
+    if c != 4 || fc != 2 || fmc != 2 || s != 10 || !has_even || all_odd { return 2; }
+    if tc != 2 || sc != 2 || zc != 4 || chc != 8 || total != 32 { return 3; }
+
+    // Slice iterator and built-in slice iteration.
+    var arr: [4]i32 = [1, 2, 3, 4];
+    var sn: i32 = 0;
+    for x in slice.iter(arr[0..4]) { sn = sn + *x; }
+    for x in &arr { sn = sn + x; }
+    if sn != 20 { return 4; }
+
+    // str/String methods and iterators.
+    const txt: str = "ab\ncd";
+    var bn: i32 = 0;
+    for b in text.bytes(txt) { bn = bn + (b as i32); }
+    var cn: i32 = 0;
+    for _c in text.chars(txt) { cn = cn + 1; }
+    var ln: i32 = 0;
+    for l in text.lines(txt) { ln = ln + (l.len as i32); }
+    var kn: i32 = 0;
+    for p in text.split(txt, "\n") { kn = kn + (p.len as i32); }
+    var st: text.String = text.String.from_str(txt);
+    var scnt: i32 = 0;
+    for _c in st.chars() { scnt = scnt + 1; }
+    if bn != 404 || cn != 5 || ln != 4 || kn != 4 || scnt != 5 { return 5; }
+
+    // BufReader.lines() as an Iterator.
+    var data: [4]u8 = [97, 10, 98, 10];
+    var sr = rw.SliceReader.new(data[0..4]);
+    var br = io.BufReader.new(sr);
+    var lc: i32 = 0;
+    for l in br.lines() {
+        match l {
+            Ok(line) => { lc = lc + (line.len as i32); }
+            Err(_) => { return 6; }
+        }
+    }
+    if lc != 2 { return 7; }
+
+    // HashMap destructuring binder through its IntoIter satisfaction.
+    var hm: map.HashMap(i32, i32, hash.Fnv1a64) =
+        map.HashMap(i32, i32, hash.Fnv1a64).new();
+    hm.insert(1, 10);
+    hm.insert(2, 20);
+    var ms: i32 = 0;
+    for (k, val) in &hm { ms = ms + *k + *val; }
+    if ms != 33 { return 8; }
+
+    // fs.ReadDir is an Iterator yielding Result(DirEntry, IoErr); breaking out
+    // must drop the moved DirEntry and the directory handle exactly once.
+    const dir = fs.read_dir(".") or else (e) { const _ = e; return 9; };
+    var entries: i32 = 0;
+    for e in dir {
+        match e {
+            Ok(_) => { entries = entries + 1; }
+            Err(_) => { return 10; }
+        }
+        if entries == 1 { break; }
+    }
+    if entries != 1 { return 11; }
+    return 0;
+}
+
+fn even_then_double(x: &i32) -> Option(i32) {
+    if *x % 2 == 0 { return Some(*x * 2); }
+    return None;
+}

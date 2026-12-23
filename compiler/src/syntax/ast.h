@@ -130,7 +130,7 @@ X(NK_GOTO,       "goto",        "","","","","", "","",              AUX_NONE) /*
 X(NK_LABEL,      "label",       "stmt","","","","", "","",          AUX_NONE) /* name */ \
 X(NK_ASM,        "asm",         "","","","","", "operands","",      AUX_NONE) /* operands[0] = NK_STRING */ \
 X(NK_WHILE,      "while",       "cond","body","","","decreases", "","", AUX_NONE) \
-X(NK_FOR_IN,     "for-in",      "iter","body","","","decreases", "","", AUX_NONE) /* name = loop variable; iter: NK_RANGE | expr */ \
+X(NK_FOR_IN,     "for-in",      "iter","body","binder","","decreases", "","", AUX_NONE) /* name = simple loop variable; binder: pattern; iter: NK_RANGE | expr */ \
 /* patterns (NK_PAT_BIND, NK_PAT_WILD, NK_PAT_TUPLE also serve as let binders) */ \
 X(NK_PAT_WILD,   "pat-wild",    "","","","","", "","",              AUX_NONE) \
 X(NK_PAT_BIND,   "pat-bind",    "","","","","", "","",              AUX_NONE) /* name: binding or unit variant/constant */ \

@@ -373,6 +373,18 @@ pub fn String.bytes(a: lifetime, self: ref(a, String)) -> Bytes(a) {
     return self.iter();
 }
 
+pub fn String.chars(a: lifetime, self: ref(a, String)) -> utf8.Utf8Chars(a) {
+    return utf8.chars(self.as_str());
+}
+
+pub fn String.lines(a: lifetime, self: ref(a, String)) -> Lines(a) {
+    return lines(self.as_str());
+}
+
+pub fn String.split(a: lifetime, self: ref(a, String), sep: str(a)) -> Split(a) {
+    return split(self.as_str(), sep);
+}
+
 pub fn String.to_cstring(self: &String) -> Result(CString, NulErr) {
     return CString.from_bytes(self.as_bytes());
 }
@@ -646,6 +658,14 @@ pub fn split(a: lifetime, s: str(a), sep: str(a)) -> Split(a) {
 
 pub fn lines(a: lifetime, s: str(a)) -> Lines(a) {
     return Lines { rest: s, done: false };
+}
+
+pub fn bytes(a: lifetime, s: str(a)) -> Bytes(a) {
+    return Bytes { s: s, pos: 0 };
+}
+
+pub fn chars(a: lifetime, s: str(a)) -> utf8.Utf8Chars(a) {
+    return utf8.chars(s);
 }
 
 pub fn join(parts: []str, sep: str) -> String {

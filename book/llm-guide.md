@@ -226,7 +226,7 @@ scope_block      = "scope" [ "timeout" "(" expr ")" ] block ;
 if_expr          = "if" cond_expr block [ "else" ( if_expr | block ) ] ;
 match_expr       = "match" cond_expr "{" { pattern [ "if" expr ] "=>" block } "}" ;
 while_stmt       = "while" cond_expr [ "decreases" "(" expr ")" ] block ;
-for_stmt         = "for" ident "in" ( range | cond_expr ) [ "decreases" "(" expr ")" ] block
+for_stmt         = "for" binder "in" ( range | cond_expr ) [ "decreases" "(" expr ")" ] block
                  | "for" "(" [ for_init ] ";" [ expr ] ";" [ for_step ] ")" [ "decreases" "(" expr ")" ] block ;
 
 pattern          = single_pat { "|" single_pat } ;

@@ -364,6 +364,20 @@ satisfy Drop(ReadDir) {
     const drop = ReadDir.drop;
 }
 
+// A `ReadDir` yields `Result(DirEntry, IoErr)`: an error is one item, and the
+// next call observes the end of the directory.
+pub fn dir_iter_next(self: ^ReadDir) -> Option(Result(DirEntry, rw.IoErr)) {
+    const nxt: Option(DirEntry) = self.next() or else (err) { return Some(Err(err)); };
+    match nxt {
+        Some(e) => { return Some(Ok(e)); }
+        None => { return None; }
+    }
+}
+
+satisfy Iterator(ReadDir, Result(DirEntry, rw.IoErr)) {
+    const next = dir_iter_next;
+}
+
 // ---- Free functions ----
 
 pub fn open(p: str) -> Result(File, rw.IoErr) { return File.open(p); }

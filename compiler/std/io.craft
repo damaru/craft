@@ -680,3 +680,7 @@ pub fn Lines(a: lifetime, R: type).next(self: ^Lines(a, R)) -> Option(Result(tex
     }
     return None;
 }
+
+satisfy(a: lifetime, R: type) Iterator(Lines(a, R), Result(text.String, rw.IoErr)) where rw.Reader(R) {
+    const next = Lines.next;
+}

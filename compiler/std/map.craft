@@ -476,7 +476,7 @@ pub fn SetIter(a: lifetime, K: type).next(self: ^SetIter(a, K)) -> Option(ref(a,
 }
 
 satisfy(a: lifetime, K: type, V: type, H: type) IntoIter(ref(a, HashMap(K, V, H)), MapIter(a, K, V)) where hash.Hash(K), Eq(K), hash.Hasher(H) {
-    const into_iter = Map.iter;
+    const into_iter = HashMap.iter;
 }
 
 satisfy(a: lifetime, K: type, V: type) Iterator(MapIter(a, K, V), (ref(a, K), ref(a, V))) where hash.Hash(K), Eq(K) {

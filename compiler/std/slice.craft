@@ -383,6 +383,54 @@ pub fn Windows(a: lifetime, T: type).next(self: ^Windows(a, T)) -> Option(slice(
     return Some(head);
 }
 
+pub struct SliceIter(a: lifetime, T: type) {
+    s: slice(a, T),
+    pos: usize,
+}
+
+pub struct SliceIterMut(a: lifetime, T: type) {
+    s: slice_mut(a, T),
+    pos: usize,
+}
+
+pub fn iter(a: lifetime, T: type, s: slice(a, T)) -> SliceIter(a, T) {
+    return SliceIter { s: s, pos: 0 };
+}
+
+pub fn iter_mut(a: lifetime, T: type, s: slice_mut(a, T)) -> SliceIterMut(a, T) {
+    return SliceIterMut { s: s, pos: 0 };
+}
+
+pub fn SliceIter(a: lifetime, T: type).next(self: ^SliceIter(a, T)) -> Option(ref(a, T)) {
+    if self.pos >= self.s.len { return None; }
+    const i: usize = self.pos;
+    self.pos = i + 1;
+    return Some(&self.s[i]);
+}
+
+pub fn SliceIterMut(a: lifetime, T: type).next(self: ^SliceIterMut(a, T)) -> Option(mut(a, T)) {
+    if self.pos >= self.s.len { return None; }
+    const i: usize = self.pos;
+    self.pos = i + 1;
+    return Some(^self.s[i]);
+}
+
+satisfy(a: lifetime, T: type) Iterator(SliceIter(a, T), ref(a, T)) {
+    const next = SliceIter.next;
+}
+
+satisfy(a: lifetime, T: type) Iterator(SliceIterMut(a, T), mut(a, T)) {
+    const next = SliceIterMut.next;
+}
+
+satisfy(a: lifetime, T: type) IntoIter(slice(a, T), SliceIter(a, T)) {
+    const into_iter = iter;
+}
+
+satisfy(a: lifetime, T: type) IntoIter(slice_mut(a, T), SliceIterMut(a, T)) {
+    const into_iter = iter_mut;
+}
+
 satisfy(a: lifetime, T: type) Iterator(Chunks(a, T), slice(a, T)) {
     const next = Chunks.next;
 }

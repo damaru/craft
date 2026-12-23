@@ -91,7 +91,7 @@ Compare this with C's `int sum(const int *xs, size_t n)`:
 
 - **No silent pointer decay.** Arrays never decay to raw pointers. Passing `a` to `sum_slice` requires forming a slice explicitly: `a[..]` for the whole array, or `a[1..3]` for the half-open sub-range of indices `1` and `2` (`20` and `30`).
 - **Bounds checking.** Both element indexing `a[i]` and range slicing `a[lo..hi]` check bounds at run time and trap on out-of-bounds access or `lo > hi`. Slices must be taken from a **place** (a variable, field, or existing slice), not a temporary rvalue (**E306**).
-- **`for` iteration.** `for x in xs` iterates over every element of `xs`. When the element type is `Copy` (such as `i32`), `x` receives a copy of each element; for non-`Copy` types, `x` borrows each element as `ref(_, T)`. To mutate elements in place, write `for x in ^xs` (giving `x: mut(_, T)`).
+- **`for` iteration.** `for x in xs` iterates over every element of `xs`. When the element type is `Copy` (such as `i32`), `x` receives a copy of each element; for non-`Copy` types, `x` borrows each element as `ref(_, T)`. To mutate elements in place, write `for x in ^xs` (giving `x: mut(_, T)`). The binder may also destructure with an irrefutable pattern, such as `for (k, v) in &map` or `for Point { x, y } in points`.
 - **Zero-cost length.** `xs.len` is a `usize` field carried inside the slice value itself, so a function accepting `[]i32` works on arrays of any length and sub-slices of any buffer without a separate `n` parameter.
 
 ## 1.4 Bytes, Strings, and Simple Functions

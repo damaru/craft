@@ -23,12 +23,18 @@ const Node *p_while(Parser *p) {
 const Node *p_for(Parser *p) {
     const Token *t = p_expect_kw(p, KW_FOR);
     Node *n;
+    const Node *binder;
 
-    if (!(p_peek(p)->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_KW &&
-          p_peekn(p, 1)->id == KW_IN))
+    if (p_at(p, P_LPAREN) && p_peekn(p, 1)->kind == TK_KW &&
+        p_peekn(p, 1)->id == KW_VAR)
         p_unexpected(p, "a for-in binding ('for x in ...')");
     n = p_node(p, NK_FOR_IN, t);
-    n->name = p_take(p)->sym;
+    binder = p_binder(p);
+    if (!(p_peek(p)->kind == TK_KW && p_peek(p)->id == KW_IN))
+        p_unexpected(p, "'in' after the for-loop binder");
+    n->c = binder;
+    if (binder && binder->kind == NK_PAT_BIND)
+        n->name = binder->name;
     p_take(p);
     n->a = p_cond_expr(p);
     if (p_at(p, P_DOTDOT) || p_at(p, P_DOTDOTEQ)) {

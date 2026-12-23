@@ -86,9 +86,27 @@ Craft provides four loop forms:
 
 1. **Condition loop:** `while cond { ... }`
 2. **Range loop:** `for i in lo..hi { ... }` (half-open: `lo` through `hi - 1`) and `for i in lo..=hi { ... }` (inclusive: `lo` through `hi`)
-3. **Collection loop:** `for x in xs { ... }` (copies `Copy` elements or borrows `ref(_, T)`) and `for x in ^xs { ... }` (borrows each element as `mut(_, T)` for in-place mutation)
+3. **Collection loop:** `for x in xs { ... }` (copies `Copy` elements or borrows `ref(_, T)`) and `for x in ^xs { ... }` (borrows each element as `mut(_, T)` for in-place mutation). The loop binder is the same irrefutable pattern accepted by `const`/`var`: tuple, struct, and wildcard patterns work, for example `for (k, v) in &scores { ... }`, `for Point { x, y } in points { ... }`, and `for _ in 0..n { ... }`.
 
 Any `while` loop may attach a `decreases(e)` clause to prove loop termination to the proof checker (Chapter 10).
+
+### Iterators and Combinators
+
+Any type satisfying `Iterator(I, T)`, or `IntoIter(C, I)` where `I` satisfies `Iterator(I, T)`, can drive a `for` loop. Core containers and readers — `Vec`, slices, `str`/`String`, `HashMap`/`Set`, `BufReader.lines`, and `fs.ReadDir` — provide iterator support. The `std/iter` module adds lazy adapters and eager consumers over any iterator:
+
+```craft
+use vec = include(std/vec.craft);
+use iter = include(std/iter.craft);
+
+fn twice(x: &i32) -> i32 { return *x * 2; }
+fn add(acc: i32, x: i32) -> i32 { return acc + x; }
+
+fn sum_doubled(v: &vec.Vec(i32)) -> i32 {
+    return iter.fold(iter.map(v.iter(), twice), 0, add);
+}
+```
+
+Adapters are `enumerate`, `map`, `filter`, `filter_map`, `take`, `skip`, `chain`, and `zip`; consumers are `count`, `fold`, `any`, `all`, `find`, and `collect_vec`. Because adapters are themselves iterators, they compose and can also appear directly in `for` loops.
 
 ### Labelled `break` and `continue`
 

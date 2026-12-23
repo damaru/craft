@@ -46,6 +46,7 @@ Modules whose core API is anchored in `spec/*.md` are marked as anchored in thei
 | Module | Spec | Replaces (C stdlib) | Key contents |
 |---|---|---|---|
 | `std/str` | [str](lib/str.md) | `<string.h>`, `<ctype.h>` | `String`, `CString`, `CStr(a)`, plus slice helpers (`split`, `trim_ascii`, `find`, `starts_with`, ASCII classification), `String.format`, `Writer(String)`, `Format(String)`, `Hash(String)`/`StrKey(String)` |
+| `std/iter` | [iter](lib/iter.md) | — | Lazy adapters (`enumerate`, `map`, `filter`, `filter_map`, `take`, `skip`, `chain`, `zip`) and consumers (`count`, `fold`, `any`, `all`, `find`, `collect_vec`) over any `Iterator(I, T)` |
 | `std/vec` | [vec](lib/vec.md) | — | `Vec(T)` growable array (`Index*`, `IntoIter`), `Writer(Vec(u8))` |
 | `std/map` | [map](lib/map.md) | — | `Map(K, V)` hashtable (`Index*`, `IntoIter`), plus `Set(K)` |
 | `std/errobj` | [errobj](lib/errobj.md) | — | `ErrObj` owned error object with cause chain, `ErrFrom(own(ErrObj), F) where Error(F)`, `errobj.here` (split from `std/error`) |

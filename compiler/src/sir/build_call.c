@@ -199,6 +199,12 @@ static IntrinId def_intrin(const HirDef *d) {
         return IN_COUNT;
     if (!((d->unit && d->unit->provided) || (d->flags & DF_INTRINSIC)))
         return IN_COUNT;
+    /* Toolchain std units are `provided` too, and carry bodiless intrinsic
+       declarations (`std/num`'s `parse_int`, `std/setjmp`). A normal std
+       function that happens to share a builtin name (`std/iter`'s `take`)
+       has a body and is not an intrinsic. */
+    if (!(d->flags & DF_INTRINSIC) && d->as.fn.body)
+        return IN_COUNT;
     if (!def_qualified_name(d, qname, sizeof qname))
         return IN_COUNT;
     id = intrin_by_name(qname);

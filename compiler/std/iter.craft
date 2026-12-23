@@ -1,0 +1,346 @@
+// std/iter: zero-allocation lazy iterator adapters and eager consumers.
+//
+// Every adapter stores the upstream iterator by value and is itself an
+// Iterator, so adapters compose and can be used directly in `for` loops.
+// Entry functions accept any container satisfying `IntoIter(C, I)` (and any
+// iterator that provides an identity `IntoIter`), then require
+// `Iterator(I, T)`. Function arguments are plain function pointers; capture-free
+// closures coerce to that type.
+
+use vec = include(std/vec.craft);
+
+// ---- adapters ----
+
+pub struct Enumerate(I: type, T: type) where Iterator(I, T) {
+    it: I,
+    n: usize,
+}
+
+pub fn enumerate(I: type, T: type, it: I) -> Enumerate(I, T) where Iterator(I, T) {
+    return Enumerate { it: it, n: 0 };
+}
+
+pub fn Enumerate(I: type, T: type).next(self: ^Enumerate(I, T)) -> Option((usize, T)) where Iterator(I, T) {
+    match self.it.next() {
+        Some(x) => {
+            const i: usize = self.n;
+            self.n = self.n + 1;
+            return Some((i, x));
+        }
+        None => { return None; }
+    }
+}
+
+satisfy(I: type, T: type) Iterator(Enumerate(I, T), (usize, T)) where Iterator(I, T) {
+    const next = Enumerate.next;
+}
+
+pub fn identity_enumerate(I: type, T: type, it: Enumerate(I, T)) -> Enumerate(I, T) {
+    return it;
+}
+
+satisfy(I: type, T: type) IntoIter(Enumerate(I, T), Enumerate(I, T)) where Iterator(I, T) {
+    const into_iter = identity_enumerate;
+}
+
+pub struct Map(I: type, T: type, U: type) where Iterator(I, T) {
+    it: I,
+    f: (T) -> U,
+}
+
+pub fn map(I: type, T: type, U: type, it: I, f: (T) -> U) -> Map(I, T, U) where Iterator(I, T) {
+    return Map { it: it, f: f };
+}
+
+pub fn Map(I: type, T: type, U: type).next(self: ^Map(I, T, U)) -> Option(U) where Iterator(I, T) {
+    match self.it.next() {
+        Some(x) => {
+            const f: (T) -> U = self.f;
+            return Some(f(x));
+        }
+        None => { return None; }
+    }
+}
+
+satisfy(I: type, T: type, U: type) Iterator(Map(I, T, U), U) where Iterator(I, T) {
+    const next = Map.next;
+}
+
+pub fn identity_map(I: type, T: type, U: type, it: Map(I, T, U)) -> Map(I, T, U) {
+    return it;
+}
+
+satisfy(I: type, T: type, U: type) IntoIter(Map(I, T, U), Map(I, T, U)) where Iterator(I, T) {
+    const into_iter = identity_map;
+}
+
+pub struct Filter(I: type, T: type) where Iterator(I, T), Copy(T) {
+    it: I,
+    pred: (T) -> bool,
+}
+
+pub fn filter(I: type, T: type, it: I, pred: (T) -> bool) -> Filter(I, T) where Iterator(I, T), Copy(T) {
+    return Filter { it: it, pred: pred };
+}
+
+pub fn Filter(I: type, T: type).next(self: ^Filter(I, T)) -> Option(T) where Iterator(I, T), Copy(T) {
+    while true {
+        match self.it.next() {
+            Some(x) => {
+                const p: (T) -> bool = self.pred;
+                if p(x) { return Some(x); }
+            }
+            None => { return None; }
+        }
+    }
+}
+
+satisfy(I: type, T: type) Iterator(Filter(I, T), T) where Iterator(I, T), Copy(T) {
+    const next = Filter.next;
+}
+
+pub fn identity_filter(I: type, T: type, it: Filter(I, T)) -> Filter(I, T) {
+    return it;
+}
+
+satisfy(I: type, T: type) IntoIter(Filter(I, T), Filter(I, T)) where Iterator(I, T), Copy(T) {
+    const into_iter = identity_filter;
+}
+
+pub struct FilterMap(I: type, T: type, U: type) where Iterator(I, T), Copy(T) {
+    it: I,
+    f: (T) -> Option(U),
+}
+
+pub fn filter_map(I: type, T: type, U: type, it: I, f: (T) -> Option(U)) -> FilterMap(I, T, U) where Iterator(I, T), Copy(T) {
+    return FilterMap { it: it, f: f };
+}
+
+pub fn FilterMap(I: type, T: type, U: type).next(self: ^FilterMap(I, T, U)) -> Option(U) where Iterator(I, T), Copy(T) {
+    while true {
+        match self.it.next() {
+            Some(x) => {
+                const f: (T) -> Option(U) = self.f;
+                match f(x) {
+                    Some(y) => { return Some(y); }
+                    None => { }
+                }
+            }
+            None => { return None; }
+        }
+    }
+}
+
+satisfy(I: type, T: type, U: type) Iterator(FilterMap(I, T, U), U) where Iterator(I, T), Copy(T) {
+    const next = FilterMap.next;
+}
+
+pub fn identity_filter_map(I: type, T: type, U: type, it: FilterMap(I, T, U)) -> FilterMap(I, T, U) {
+    return it;
+}
+
+satisfy(I: type, T: type, U: type) IntoIter(FilterMap(I, T, U), FilterMap(I, T, U)) where Iterator(I, T), Copy(T) {
+    const into_iter = identity_filter_map;
+}
+
+pub struct Take(I: type, T: type) where Iterator(I, T) {
+    it: I,
+    left: usize,
+}
+
+pub fn take(I: type, T: type, it: I, n: usize) -> Take(I, T) where Iterator(I, T) {
+    return Take { it: it, left: n };
+}
+
+pub fn Take(I: type, T: type).next(self: ^Take(I, T)) -> Option(T) where Iterator(I, T) {
+    if self.left == 0 { return None; }
+    match self.it.next() {
+        Some(x) => {
+            self.left = self.left - 1;
+            return Some(x);
+        }
+        None => {
+            self.left = 0;
+            return None;
+        }
+    }
+}
+
+satisfy(I: type, T: type) Iterator(Take(I, T), T) where Iterator(I, T) {
+    const next = Take.next;
+}
+
+pub fn identity_take(I: type, T: type, it: Take(I, T)) -> Take(I, T) {
+    return it;
+}
+
+satisfy(I: type, T: type) IntoIter(Take(I, T), Take(I, T)) where Iterator(I, T) {
+    const into_iter = identity_take;
+}
+
+pub struct Skip(I: type, T: type) where Iterator(I, T) {
+    it: I,
+    left: usize,
+}
+
+pub fn skip(I: type, T: type, it: I, n: usize) -> Skip(I, T) where Iterator(I, T) {
+    return Skip { it: it, left: n };
+}
+
+pub fn Skip(I: type, T: type).next(self: ^Skip(I, T)) -> Option(T) where Iterator(I, T) {
+    while self.left > 0 {
+        match self.it.next() {
+            Some(_) => { self.left = self.left - 1; }
+            None => {
+                self.left = 0;
+                return None;
+            }
+        }
+    }
+    return self.it.next();
+}
+
+satisfy(I: type, T: type) Iterator(Skip(I, T), T) where Iterator(I, T) {
+    const next = Skip.next;
+}
+
+pub fn identity_skip(I: type, T: type, it: Skip(I, T)) -> Skip(I, T) {
+    return it;
+}
+
+satisfy(I: type, T: type) IntoIter(Skip(I, T), Skip(I, T)) where Iterator(I, T) {
+    const into_iter = identity_skip;
+}
+
+pub struct Chain(A: type, B: type, T: type) where Iterator(A, T), Iterator(B, T) {
+    a: A,
+    b: B,
+    first_done: bool,
+}
+
+pub fn chain(A: type, B: type, T: type, a: A, b: B) -> Chain(A, B, T) where Iterator(A, T), Iterator(B, T) {
+    return Chain { a: a, b: b, first_done: false };
+}
+
+pub fn Chain(A: type, B: type, T: type).next(self: ^Chain(A, B, T)) -> Option(T) where Iterator(A, T), Iterator(B, T) {
+    if !self.first_done {
+        match self.a.next() {
+            Some(x) => { return Some(x); }
+            None => { self.first_done = true; }
+        }
+    }
+    return self.b.next();
+}
+
+satisfy(A: type, B: type, T: type) Iterator(Chain(A, B, T), T) where Iterator(A, T), Iterator(B, T) {
+    const next = Chain.next;
+}
+
+pub fn identity_chain(A: type, B: type, T: type, it: Chain(A, B, T)) -> Chain(A, B, T) {
+    return it;
+}
+
+satisfy(A: type, B: type, T: type) IntoIter(Chain(A, B, T), Chain(A, B, T)) where Iterator(A, T), Iterator(B, T) {
+    const into_iter = identity_chain;
+}
+
+pub struct Zip(A: type, AT: type, B: type, BT: type) where Iterator(A, AT), Iterator(B, BT) {
+    a: A,
+    b: B,
+}
+
+pub fn zip(A: type, AT: type, B: type, BT: type, a: A, b: B) -> Zip(A, AT, B, BT) where Iterator(A, AT), Iterator(B, BT) {
+    return Zip { a: a, b: b };
+}
+
+pub fn Zip(A: type, AT: type, B: type, BT: type).next(self: ^Zip(A, AT, B, BT)) -> Option((AT, BT)) where Iterator(A, AT), Iterator(B, BT) {
+    match self.a.next() {
+        Some(x) => {
+            match self.b.next() {
+                Some(y) => { return Some((x, y)); }
+                None => { return None; }
+            }
+        }
+        None => { return None; }
+    }
+}
+
+satisfy(A: type, AT: type, B: type, BT: type) Iterator(Zip(A, AT, B, BT), (AT, BT)) where Iterator(A, AT), Iterator(B, BT) {
+    const next = Zip.next;
+}
+
+pub fn identity_zip(A: type, AT: type, B: type, BT: type, it: Zip(A, AT, B, BT)) -> Zip(A, AT, B, BT) {
+    return it;
+}
+
+satisfy(A: type, AT: type, B: type, BT: type) IntoIter(Zip(A, AT, B, BT), Zip(A, AT, B, BT)) where Iterator(A, AT), Iterator(B, BT) {
+    const into_iter = identity_zip;
+}
+
+// ---- consumers ----
+
+pub fn count(I: type, T: type, var it: I) -> usize where Iterator(I, T) {
+    var n: usize = 0;
+    while true {
+        match it.next() {
+            Some(_) => { n = n + 1; }
+            None => { return n; }
+        }
+    }
+}
+
+pub fn fold(I: type, T: type, Acc: type, var it: I, init: Acc, f: (Acc, T) -> Acc) -> Acc where Iterator(I, T), Copy(T) {
+    var acc: Acc = init;
+    while true {
+        match it.next() {
+            Some(x) => {
+                const cur: Acc = acc;
+                acc = f(cur, x);
+            }
+            None => { return acc; }
+        }
+    }
+}
+
+pub fn any(I: type, T: type, var it: I, pred: (T) -> bool) -> bool where Iterator(I, T), Copy(T) {
+    while true {
+        match it.next() {
+            Some(x) => {
+                if pred(x) { return true; }
+            }
+            None => { return false; }
+        }
+    }
+}
+
+pub fn all(I: type, T: type, var it: I, pred: (T) -> bool) -> bool where Iterator(I, T), Copy(T) {
+    while true {
+        match it.next() {
+            Some(x) => {
+                if !pred(x) { return false; }
+            }
+            None => { return true; }
+        }
+    }
+}
+
+pub fn find(I: type, T: type, var it: I, pred: (T) -> bool) -> Option(T) where Iterator(I, T), Copy(T) {
+    while true {
+        match it.next() {
+            Some(x) => {
+                if pred(x) { return Some(x); }
+            }
+            None => { return None; }
+        }
+    }
+}
+
+pub fn collect_vec(I: type, T: type, var it: I) -> vec.Vec(T) where Iterator(I, T) {
+    var out: vec.Vec(T) = vec.Vec.new();
+    while true {
+        match it.next() {
+            Some(x) => { out.push(x); }
+            None => { return out; }
+        }
+    }
+}

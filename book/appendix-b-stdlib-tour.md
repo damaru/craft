@@ -43,9 +43,10 @@ Standard-library imports always use the bare form with `.craft`: `use io = inclu
 
 | Module | Key contents |
 |---|---|
-| `std/str` | `String`, `CString`, `CStr(a)`, compile-time `cstr(...)`, slice helpers (`split`, `trim_ascii`, `find`, `starts_with`), `String.format` |
-| `std/vec` | `Vec(T)` growable array (`Index*`, `IntoIter`, `Writer(Vec(u8))`) |
-| `std/map` | `HashMap(K, V, H)`, `Map(K, V)` (SipHash13, insertion-order iteration), `Set(K)` |
+| `std/iter` | Lazy adapters (`enumerate`, `map`, `filter`, `filter_map`, `take`, `skip`, `chain`, `zip`) and consumers (`count`, `fold`, `any`, `all`, `find`, `collect_vec`) over any `Iterator(I, T)` |
+| `std/str` | `String`, `CString`, `CStr(a)`, compile-time `cstr(...)`, slice helpers (`split`, `trim_ascii`, `find`, `starts_with`), `String.format`; `bytes`/`chars`/`lines`/`split` iterators |
+| `std/vec` | `Vec(T)` growable array (`Index*`, `IntoIter`, `Writer(Vec(u8))`; `iter`, `iter_mut`, `into_iter`) |
+| `std/map` | `HashMap(K, V, H)`, `Map(K, V)` (SipHash13, insertion-order iteration), `Set(K)`; iterable by reference and through `iter`/`keys`/`values` |
 | `std/errobj` | `ErrObj` owned error with cause chain, `errobj.here(code, msg)`, `ErrFrom(own(ErrObj), F)` |
 | `std/rc` | `Rc(T)`, `Arc(T)`, `Weak(T)`, `ArcWeak(T)` |
 | `std/arena` | `Arena` borrow-checked bump allocator (`alloc`, `reset`) |
@@ -56,9 +57,9 @@ Standard-library imports always use the bare form with `.craft`: `use io = inclu
 
 | Module | Key contents |
 |---|---|
-| `std/io` | `BufReader`/`BufWriter`; binding-backed: `read_file`, `write_file`, `append_file`, `Stdin`/`Stdout`/`Stderr`, variadic `print`/`println`/`eprint`/`eprintln` macros |
+| `std/io` | `BufReader`/`BufWriter` (`BufReader.lines()` is an `Iterator`); binding-backed: `read_file`, `write_file`, `append_file`, `Stdin`/`Stdout`/`Stderr`, variadic `print`/`println`/`eprint`/`eprintln` macros |
 | `std/sync` | `Mutex(T)`, `RwLock(T)`, `Condvar`, `Channel(T)` (uses thread binding; `single` fallback) |
-| `std/fs` | Binding-backed: `File` (`Drop`), `stat`, `read_dir`, `mkdir`, `remove_file`, `rename`, `canonicalize`, `exists` |
+| `std/fs` | Binding-backed: `File` (`Drop`), `stat`, `read_dir` (`ReadDir` is an `Iterator` yielding `Result(DirEntry, IoErr)`), `mkdir`, `remove_file`, `rename`, `canonicalize`, `exists` |
 | `std/path` | Pure textual path helpers: `join`, `dirname`, `basename`, `extension`, `normalize` |
 | `std/os` | Binding-backed: `args`, `env`, `cwd`, `exit`, signals, `OsEntropy` |
 | `std/process` | Binding-backed: `Command`, child process spawn, stdio pipes, wait/kill |

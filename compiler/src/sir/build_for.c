@@ -24,6 +24,7 @@
 #include "sema/generics.h"
 #include "sema/reqs.h"
 #include "sema/types.h"
+#include "sema/traits.h"
 #include "sema/tc.h"
 #include "sema/gen_hir.h"
 #include "ct/value.h"
@@ -852,10 +853,30 @@ static bool for_iter(Bld *b, const HirStmt *s) {
         pr.ty = (SirTy)opt_ty;
         pay_place = sir_place_proj(b->body, for_local_place(b, opt_loc), pr);
         memset(&op, 0, sizeof op);
-        op.kind = SO_COPY;
+        const bool item_copy = !item_ty || ty_is_copy(tc, item_ty);
+
+        op.kind = item_copy ? SO_COPY : SO_MOVE;
         op.place = pay_place;
         op.ty = bty;
         for_emit_use(b, binder, bty, op, iter);
+        if (!item_copy) {
+            /* The payload was moved out of this iteration's Option. Clear the
+               tag so the loop's temp cleanup (or a `break`) drops None rather
+               than freeing the moved item a second time. */
+            uint32_t none_idx = some_idx == 0 ? 1 : 0;
+            SirOperand *nops = arena_alloc(b->a, sizeof *nops);
+            SirRvalue nrv;
+
+            nops[0] = for_const_operand(for_int_const(b, none_idx, (SirTy)tag_ty),
+                                        (SirTy)opt_ty);
+            memset(&nrv, 0, sizeof nrv);
+            nrv.kind = RV_AGG;
+            nrv.sub = SAG_VARIANT;
+            nrv.ty = (SirTy)opt_ty;
+            nrv.n = 1;
+            nrv.ops = nops;
+            for_emit_assign_place(b, for_local_place(b, opt_loc), &nrv, iter);
+        }
     }
     bld_block(b, s->then, NULL);
     bld_goto(b, header);

@@ -572,8 +572,43 @@ uint32_t gcall_close(GenCtx *g, const Env *e, GCall *c, Pos call_at) {
             Infer *in = g->tcx ? g->tcx->infer : NULL;
 
             if (in) {
+                const Req *rq = req_get(g, p->req);
                 char why[256];
 
+                /* Improve determining output positions now. A deferred
+                   obligation runs at the inference fixed point, but the
+                   call's result type is used by the next expression first
+                   (`const it = iter.take(...); iter.count(it)`), so leaving
+                   the output variable open makes the following call fail
+                   with E311. */
+                if (rq && req_nout(rq) > 0) {
+                    const Type **improved = NULL;
+
+                    if (req_improve(g, e, p->req,
+                                    (const Type *const *)ap, nargs,
+                                    &improved) && improved) {
+                        for (j = 0; j < nargs; j++) {
+                            if (!ap[j] || !has_var(ap[j]) || !improved[j] ||
+                                has_var(improved[j]))
+                                continue;
+                            {
+                                const Type *vt = ty_prune(ap[j]);
+
+                                /* Leave an integer literal variable to the
+                                   deferred obligation: an expected-type
+                                   conflict must still report the `out`
+                                   mismatch as E505 at the call site. */
+                                if (vt && vt->kind == TY_VAR && vt->var &&
+                                    vt->var->vk == VK_INT)
+                                    continue;
+                            }
+                            if (!infer_unify(in, ap[j], improved[j],
+                                             (InferOrigin){ call_at,
+                                                            "requirement argument" }))
+                                break;
+                        }
+                    }
+                }
                 snprintf(why, sizeof why, "required by the `where` clause of `%s`", name);
                 solve_req_install(in, g, e);
                 solve_req_defer(in, g, call_at, &sp, why);

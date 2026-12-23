@@ -1,0 +1,26 @@
+// q: Q85
+// `for` accepts the same irrefutable binder patterns as `const`/`var`.
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+fn main() -> i32 {
+    var sum: i32 = 0;
+    const points: [3]Point = [
+        Point { x: 1, y: 2 },
+        Point { x: 3, y: 4 },
+        Point { x: 5, y: 6 },
+    ];
+    for Point { x, y } in points {
+        sum = sum + x + y;
+    }
+    const pairs: [2](i32, i32) = [(2, 3), (4, 5)];
+    for (a, b) in pairs {
+        sum = sum + a * b;
+    }
+    for _ in 0..2 {
+        sum = sum + 1;
+    }
+    return sum;
+}
