@@ -3,7 +3,7 @@
 This directory contains a Zed extension scaffold:
 
 - `extension.toml` declares the Craft language and pins a tree-sitter grammar.
-- `languages/craft.toml` associates `.craft` files and brackets/comments.
+- `languages/craft/config.toml` associates `.craft` files and brackets/comments.
 - `languages/craft/highlights.scm` adds Craft keywords and types on top of the
   C-shaped grammar.
 - `src/craft.rs` launches `craft lsp` when Zed starts the language server.
