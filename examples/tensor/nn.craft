@@ -1,4 +1,4 @@
-// thin.craft: tiny dense-transformer app built on the tensor library in
+// nn.craft: tiny dense-transformer app built on the tensor library in
 // tensor.craft (tensor tape + reverse-mode autograd, CPU + CUDA backends).
 //
 // Scope (deliberately small):
@@ -11,8 +11,10 @@
 //     tensor_cuda.cu (linked with nvcc, same FFI pattern as examples/llm).
 //
 // Build: sh examples/tensor/build_tensor.sh
-// Run:   thin cpu [ckpt] | thin cuda [ckpt] | thin load <ckpt>
-//        thin saveload [ckpt] | thin gradcheck | thin optest | thin parity
+// Run:   nn cpu [ckpt] | nn cuda [ckpt]
+//        nn cpu-graph [ckpt] | nn cuda-graph [ckpt] | nn graph
+//        nn load <ckpt> | nn saveload [ckpt]
+//        nn gradcheck | nn optest | nn parity
 
 use fs = include(std/fs.craft);
 use io = include(std/io.craft);
@@ -247,11 +249,11 @@ fn save_model(ctx: ^tensor.Ctx, m: ref(Model), path: str) -> i32 {
 
     match io.write_file(path, bytes[..]) {
         Ok(_) => {
-            io.println("[thin] saved ", path, " bytes ", bytes.len());
+            io.println("[nn] saved ", path, " bytes ", bytes.len());
             return 0;
         }
         Err(_) => {
-            io.eprintln("[thin] failed to write checkpoint: ", path);
+            io.eprintln("[nn] failed to write checkpoint: ", path);
             return 1;
         }
     }
@@ -261,13 +263,13 @@ fn read_cfg(path: str) -> Result(Cfg, i32) {
     const bytes: vec.Vec(u8) = match io.read_file_bytes(path) {
         Ok(v) => { v }
         Err(_) => {
-            io.eprintln("[thin] cannot read checkpoint: ", path);
+            io.eprintln("[nn] cannot read checkpoint: ", path);
             return Err(1);
         }
     };
     const raw: []u8 = bytes[..];
     if !header_matches(raw) {
-        io.eprintln("[thin] bad checkpoint header: ", path);
+        io.eprintln("[nn] bad checkpoint header: ", path);
         return Err(1);
     }
     const cfg: Cfg = Cfg {
@@ -278,7 +280,7 @@ fn read_cfg(path: str) -> Result(Cfg, i32) {
         L: read_u32le(raw, 24) as usize,
     };
     if cfg.V == 0 || cfg.T == 0 || cfg.C == 0 || cfg.F == 0 || cfg.L == 0 {
-        io.eprintln("[thin] invalid checkpoint config: ", path);
+        io.eprintln("[nn] invalid checkpoint config: ", path);
         return Err(1);
     }
     return Ok(cfg);
@@ -288,13 +290,13 @@ fn load_model(ctx: ^tensor.Ctx, m: ref(Model), path: str) -> i32 {
     const bytes: vec.Vec(u8) = match io.read_file_bytes(path) {
         Ok(v) => { v }
         Err(_) => {
-            io.eprintln("[thin] cannot read checkpoint: ", path);
+            io.eprintln("[nn] cannot read checkpoint: ", path);
             return 1;
         }
     };
     const raw: []u8 = bytes[..];
     if !header_matches(raw) {
-        io.eprintln("[thin] bad checkpoint header: ", path);
+        io.eprintln("[nn] bad checkpoint header: ", path);
         return 1;
     }
     const fcfg: Cfg = Cfg {
@@ -305,38 +307,38 @@ fn load_model(ctx: ^tensor.Ctx, m: ref(Model), path: str) -> i32 {
         L: read_u32le(raw, 24) as usize,
     };
     if !cfg_eq(fcfg, m.cfg) {
-        io.eprintln("[thin] checkpoint config does not match model: ", path);
+        io.eprintln("[nn] checkpoint config does not match model: ", path);
         return 1;
     }
     const pids: vec.Vec(usize) = collect_params(m);
     var off: usize = 28;
     if off + 4 > raw.len {
-        io.eprintln("[thin] truncated checkpoint: ", path);
+        io.eprintln("[nn] truncated checkpoint: ", path);
         return 1;
     }
     const nparams: usize = read_u32le(raw, off) as usize;
     off = off + 4;
     if nparams != pids.len() {
-        io.eprintln("[thin] checkpoint parameter count mismatch: ", path);
+        io.eprintln("[nn] checkpoint parameter count mismatch: ", path);
         return 1;
     }
     var k: usize = 0;
     while k < pids.len() {
         const pid: usize = pids[k];
         if off + 8 > raw.len {
-            io.eprintln("[thin] truncated checkpoint: ", path);
+            io.eprintln("[nn] truncated checkpoint: ", path);
             return 1;
         }
         const rows: usize = read_u32le(raw, off) as usize;
         const cols: usize = read_u32le(raw, off + 4) as usize;
         off = off + 8;
         if rows != ctx.shape_rows(pid) || cols != ctx.shape_cols(pid) {
-            io.eprintln("[thin] checkpoint shape mismatch: ", path);
+            io.eprintln("[nn] checkpoint shape mismatch: ", path);
             return 1;
         }
         const n: usize = rows * cols;
         if off + 4 * n > raw.len {
-            io.eprintln("[thin] truncated checkpoint: ", path);
+            io.eprintln("[nn] truncated checkpoint: ", path);
             return 1;
         }
         var buf: vec.Vec(f32) = vec.Vec(f32).with_capacity(n);
@@ -350,10 +352,10 @@ fn load_model(ctx: ^tensor.Ctx, m: ref(Model), path: str) -> i32 {
         k = k + 1;
     }
     if off != raw.len {
-        io.eprintln("[thin] trailing bytes in checkpoint: ", path);
+        io.eprintln("[nn] trailing bytes in checkpoint: ", path);
         return 1;
     }
-    io.println("[thin] loaded ", path, " params ", pids.len());
+    io.println("[nn] loaded ", path, " params ", pids.len());
     return 0;
 }
 
@@ -383,30 +385,30 @@ fn cmd_load(path: str) -> i32 {
     if e.ok != 0 {
         return 1;
     }
-    io.println("[thin] loaded checkpoint ", path, " loss ", e.loss);
+    io.println("[nn] loaded checkpoint ", path, " loss ", e.loss);
     return 0;
 }
 
 fn cmd_saveload(path: str) -> i32 {
     const cfg: Cfg = default_cfg();
-    io.println("[thin] checkpoint roundtrip: ", path);
+    io.println("[nn] checkpoint roundtrip: ", path);
 
-    const r1: TrainResult = train(false, 20, 0.001, false, path);
+    const r1: TrainResult = train(false, 20, 0.001, false, path, false);
     if r1.ok != 0 { return 1; }
     const e_cpu: EvalResult = eval_loaded(false, path, cfg);
     const e_cuda: EvalResult = eval_loaded(true, path, cfg);
     if e_cpu.ok != 0 || e_cuda.ok != 0 { return 1; }
     const d_cpu: f32 = math.fabsf(r1.loss - e_cpu.loss);
     const d_cuda: f32 = math.fabsf(r1.loss - e_cuda.loss);
-    io.println("[thin] saveload cpu-trained ", r1.loss, " cpu-loaded ", e_cpu.loss,
+    io.println("[nn] saveload cpu-trained ", r1.loss, " cpu-loaded ", e_cpu.loss,
                " cuda-loaded ", e_cuda.loss, " diffs ", d_cpu, " ", d_cuda);
 
-    const r2: TrainResult = train(true, 20, 0.001, false, path);
+    const r2: TrainResult = train(true, 20, 0.001, false, path, false);
     if r2.ok != 0 { return 1; }
     const e_from_cuda: EvalResult = eval_loaded(false, path, cfg);
     if e_from_cuda.ok != 0 { return 1; }
     const d_from_cuda: f32 = math.fabsf(r2.loss - e_from_cuda.loss);
-    io.println("[thin] saveload cuda-trained ", r2.loss, " cpu-loaded ", e_from_cuda.loss,
+    io.println("[nn] saveload cuda-trained ", r2.loss, " cpu-loaded ", e_from_cuda.loss,
                " diff ", d_from_cuda);
 
     match fs.remove_file(path) {
@@ -417,7 +419,8 @@ fn cmd_saveload(path: str) -> i32 {
     return 1;
 }
 
-fn train(use_cuda: bool, steps: usize, lr: f32, verbose: bool, save_path: str) -> TrainResult {
+fn train(use_cuda: bool, steps: usize, lr: f32, verbose: bool, save_path: str,
+         use_graph: bool) -> TrainResult {
     var ctx: tensor.Ctx = tensor.Ctx.new(use_cuda);
     const cfg: Cfg = default_cfg();
     const m: Model = build_model(^ctx, cfg, 0.2);
@@ -430,19 +433,32 @@ fn train(use_cuda: bool, steps: usize, lr: f32, verbose: bool, save_path: str) -
     var last: f32 = 0.0;
     while step < steps {
         ctx.zero_grads();
-        const loss_id: usize = forward(^ctx, &m, toks[0..cfg.T], toks[1..cfg.T + 1], pos, mask);
+        var loss_id: usize = 0;
+        if use_graph {
+            // Comptime macro: captures forward ops as a graph, then executes.
+            loss_id = tensor.graph(ctx, forward(^ctx, &m, toks[0..cfg.T],
+                                                toks[1..cfg.T + 1], pos, mask));
+        } else {
+            loss_id = forward(^ctx, &m, toks[0..cfg.T], toks[1..cfg.T + 1], pos, mask);
+        }
         last = ctx.read_scalar(loss_id);
         ctx.backward(loss_id);
         ctx.adamw_step(lr, 0.9, 0.999, 1e-8, 0.01, step + 1);
         if verbose && (step == 0 || step + 1 == steps || (step + 1) % 10 == 0) {
-            io.println("[thin] step ", step + 1, " loss ", last);
+            io.println("[nn] step ", step + 1, " loss ", last);
         }
         step = step + 1;
     }
     // Evaluate on the post-update weights so the reported final loss matches a
     // saved checkpoint.
     ctx.zero_grads();
-    const final_id: usize = forward(^ctx, &m, toks[0..cfg.T], toks[1..cfg.T + 1], pos, mask);
+    var final_id: usize = 0;
+    if use_graph {
+        final_id = tensor.graph(ctx, forward(^ctx, &m, toks[0..cfg.T],
+                                             toks[1..cfg.T + 1], pos, mask));
+    } else {
+        final_id = forward(^ctx, &m, toks[0..cfg.T], toks[1..cfg.T + 1], pos, mask);
+    }
     last = ctx.read_scalar(final_id);
     var ok: i32 = 0;
     if save_path.len > 0 {
@@ -464,7 +480,7 @@ fn check_param(ctx: ^tensor.Ctx, m: ref(Model), param: usize, idx: usize,
     const numeric: f32 = (lp - lm) / (2.0 * eps);
     const denom: f32 = math.fabsf(analytic) + math.fabsf(numeric) + 1e-4;
     const rel: f32 = math.fabsf(analytic - numeric) / denom;
-    io.println("[thin] gradcheck param ", param, " idx ", idx,
+    io.println("[nn] gradcheck param ", param, " idx ", idx,
                " analytic ", analytic, " numeric ", numeric, " rel ", rel);
     return rel;
 }
@@ -482,7 +498,7 @@ fn cmd_gradcheck() -> i32 {
     ctx.zero_grads();
     const loss: usize = forward(^ctx, &m, tokens, targets, pos, mask);
     const lv: f32 = ctx.read_scalar(loss);
-    io.println("[thin] gradcheck loss ", lv);
+    io.println("[nn] gradcheck loss ", lv);
     ctx.backward(loss);
 
     var max_rel: f32 = 0.0;
@@ -499,19 +515,19 @@ fn cmd_gradcheck() -> i32 {
     r = check_param(^ctx, &m, m.head, 7, tokens, targets, pos, mask, 2e-3);
     if r > max_rel { max_rel = r; }
     ctx.deinit();
-    io.println("[thin] gradcheck max relative error ", max_rel);
+    io.println("[nn] gradcheck max relative error ", max_rel);
     if max_rel < 0.05 { return 0; }
     return 1;
 }
 
 fn cmd_parity() -> i32 {
-    io.println("[thin] parity: running CPU then CUDA with identical seed/init");
-    const rc: TrainResult = train(false, 10, 0.001, false, "");
-    const rg: TrainResult = train(true, 10, 0.001, false, "");
+    io.println("[nn] parity: running CPU then CUDA with identical seed/init");
+    const rc: TrainResult = train(false, 10, 0.001, false, "", false);
+    const rg: TrainResult = train(true, 10, 0.001, false, "", false);
     const lc: f32 = rc.loss;
     const lg: f32 = rg.loss;
     const diff: f32 = math.fabsf(lc - lg);
-    io.println("[thin] parity final loss cpu ", lc, " cuda ", lg, " diff ", diff);
+    io.println("[nn] parity final loss cpu ", lc, " cuda ", lg, " diff ", diff);
     if diff < 1e-2 { return 0; }
     return 1;
 }
@@ -649,10 +665,102 @@ fn cmd_optest() -> i32 {
     return fail;
 }
 
+fn graph_case(use_cuda: bool) -> i32 {
+    const cfg: Cfg = default_cfg();
+    const toks: vec.Vec(u32) = make_tokens(cfg.T, cfg.V);
+    const tokens: []u32 = toks[0..cfg.T];
+    const targets: []u32 = toks[1..cfg.T + 1];
+
+    // Eager baseline.
+    var ectx: tensor.Ctx = tensor.Ctx.new(use_cuda);
+    const em: Model = build_model(^ectx, cfg, 0.2);
+    const epos: usize = ectx.identity(cfg.T);
+    const emask: usize = ectx.causal_mask(cfg.T);
+    ectx.zero_grads();
+    const eloss_id: usize = forward(^ectx, &em, tokens, targets, epos, emask);
+    const eloss: f32 = ectx.read_scalar(eloss_id);
+    ectx.backward(eloss_id);
+
+    // Deferred graph: record the whole forward, then execute.
+    var gctx: tensor.Ctx = tensor.Ctx.new_graph(use_cuda);
+    const gm: Model = build_model(^gctx, cfg, 0.2);
+    const gpos: usize = gctx.identity(cfg.T);
+    const gmask: usize = gctx.causal_mask(cfg.T);
+    gctx.zero_grads();
+    const gloss_id: usize = forward(^gctx, &gm, tokens, targets, gpos, gmask);
+    const pending: usize = gctx.pending_forward();
+    const ran: usize = gctx.execute();
+    const gloss: f32 = gctx.read_scalar(gloss_id);
+    gctx.backward(gloss_id);
+    const pending_after: usize = gctx.pending_forward();
+
+    var max_diff: f32 = math.fabsf(eloss - gloss);
+    const epids: vec.Vec(usize) = collect_params(&em);
+    const gpids: vec.Vec(usize) = collect_params(&gm);
+    var k: usize = 0;
+    while k < epids.len() {
+        const ep: usize = epids[k];
+        const gp: usize = gpids[k];
+        const n: usize = ectx.numel(ep);
+        var ebuf: vec.Vec(f32) = vec.Vec(f32).with_capacity(n);
+        var gbuf: vec.Vec(f32) = vec.Vec(f32).with_capacity(n);
+        var j: usize = 0;
+        while j < n {
+            ebuf.push(0.0);
+            gbuf.push(0.0);
+            j = j + 1;
+        }
+        ectx.copy_grad_to_host(ep, ^ebuf[..]);
+        gctx.copy_grad_to_host(gp, ^gbuf[..]);
+        j = 0;
+        while j < n {
+            const d: f32 = math.fabsf(ebuf[j] - gbuf[j]);
+            if d > max_diff { max_diff = d; }
+            j = j + 1;
+        }
+        k = k + 1;
+    }
+    ectx.deinit();
+    gctx.deinit();
+
+    // Macro-captured graph on an eager Ctx, with mode restored afterwards.
+    var mctx: tensor.Ctx = tensor.Ctx.new(use_cuda);
+    const mm: Model = build_model(^mctx, cfg, 0.2);
+    const mpos: usize = mctx.identity(cfg.T);
+    const mmask: usize = mctx.causal_mask(cfg.T);
+    const mloss_id: usize = tensor.graph(mctx, forward(^mctx, &mm, tokens, targets,
+                                                       mpos, mmask));
+    const mloss: f32 = mctx.read_scalar(mloss_id);
+    const mpending: usize = mctx.pending_forward();
+    const md: f32 = math.fabsf(eloss - mloss);
+    if md > max_diff { max_diff = md; }
+    mctx.deinit();
+
+    var ok: bool = true;
+    if pending == 0 { ok = false; }
+    if ran == 0 { ok = false; }
+    if pending_after != 0 { ok = false; }
+    if mpending != 0 { ok = false; }
+    if max_diff >= 1e-4 { ok = false; }
+    io.println("[nn] graph ", use_cuda, " pending ", pending, " ran ", ran,
+               " pending_after ", pending_after, " max_diff ", max_diff, " ok ", ok);
+    if ok { return 0; }
+    return 1;
+}
+
+fn cmd_graph() -> i32 {
+    io.println("[nn] graph+execute check (eager vs deferred, CPU then CUDA)");
+    const c: i32 = graph_case(false);
+    const g: i32 = graph_case(true);
+    if c == 0 && g == 0 { return 0; }
+    return 1;
+}
+
 fn usage() -> void {
-    io.println("usage: thin cpu [checkpoint] | thin cuda [checkpoint]");
-    io.println("       thin load <checkpoint> | thin saveload [checkpoint]");
-    io.println("       thin gradcheck | thin optest | thin parity");
+    io.println("usage: nn cpu [checkpoint] | nn cuda [checkpoint]");
+    io.println("       nn cpu-graph [checkpoint] | nn cuda-graph [checkpoint]");
+    io.println("       nn graph | nn load <checkpoint> | nn saveload [checkpoint]");
+    io.println("       nn gradcheck | nn optest | nn parity");
 }
 
 fn main() -> i32 {
@@ -665,22 +773,24 @@ fn main() -> i32 {
         Some(s) => { s }
         None => { usage(); return 2; }
     };
-    if cmd == "cpu" {
+    if cmd == "cpu" || cmd == "cpu-graph" {
         var save: str = "";
         if args.len() >= 3 {
             save = match args.get(2) { Some(s) => { s } None => { "" } };
         }
-        const r: TrainResult = train(false, 100, 0.001, true, save);
-        io.println("[thin] cpu final loss ", r.loss);
+        const graph_mode: bool = cmd == "cpu-graph";
+        const r: TrainResult = train(false, 100, 0.001, true, save, graph_mode);
+        io.println("[nn] cpu final loss ", r.loss);
         return r.ok;
     }
-    if cmd == "cuda" {
+    if cmd == "cuda" || cmd == "cuda-graph" {
         var save: str = "";
         if args.len() >= 3 {
             save = match args.get(2) { Some(s) => { s } None => { "" } };
         }
-        const r: TrainResult = train(true, 100, 0.001, true, save);
-        io.println("[thin] cuda final loss ", r.loss);
+        const graph_mode: bool = cmd == "cuda-graph";
+        const r: TrainResult = train(true, 100, 0.001, true, save, graph_mode);
+        io.println("[nn] cuda final loss ", r.loss);
         return r.ok;
     }
     if cmd == "load" {
@@ -695,11 +805,14 @@ fn main() -> i32 {
         return cmd_load(path);
     }
     if cmd == "saveload" {
-        var path: str = "/tmp/thin_checkpoint.bin";
+        var path: str = "/tmp/nn_checkpoint.bin";
         if args.len() >= 3 {
             path = match args.get(2) { Some(s) => { s } None => { path } };
         }
         return cmd_saveload(path);
+    }
+    if cmd == "graph" {
+        return cmd_graph();
     }
     if cmd == "gradcheck" {
         return cmd_gradcheck();

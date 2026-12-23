@@ -1,6 +1,6 @@
-// tensor.craft: thin tensor tape + reverse-mode autograd with CPU and CUDA
+// tensor.craft: minimal tensor tape + reverse-mode autograd with CPU and CUDA
 // backends, written in Craft. This module is the tensor/autograd layer used by
-// thin.craft (the tiny dense transformer reference).
+// nn.craft (the tiny dense transformer reference).
 //
 // Scope (deliberately small):
 //   - Row-major 2-D f32 tensors [rows, cols]; flat tape of nodes with owning
@@ -403,6 +403,8 @@ struct OptState {
 
 pub struct Ctx {
     use_cuda: bool,
+    deferred: bool,
+    executed: usize,
     nodes: vec.Vec(Node),
     params: vec.Vec(usize),
     opts: vec.Vec(OptState),
@@ -412,11 +414,59 @@ pub struct Ctx {
 pub fn Ctx.new(use_cuda: bool) -> Ctx {
     return Ctx {
         use_cuda: use_cuda,
+        deferred: false,
+        executed: 0,
         nodes: vec.Vec(Node).with_capacity(512),
         params: vec.Vec(usize).with_capacity(64),
         opts: vec.Vec(OptState).with_capacity(64),
         rng: 0x123456789abcdef,
     };
+}
+
+pub fn Ctx.new_graph(use_cuda: bool) -> Ctx {
+    var c: Ctx = Ctx.new(use_cuda);
+    c.deferred = true;
+    return c;
+}
+
+pub fn Ctx.begin_capture(self: ^Ctx) -> bool {
+    const prev: bool = self.deferred;
+    self.deferred = true;
+    return prev;
+}
+
+pub fn Ctx.end_capture(self: ^Ctx, prev: bool) -> void {
+    self.execute();
+    self.deferred = prev;
+}
+
+// Number of recorded forward ops that have not been executed yet.
+pub fn Ctx.pending_forward(self: ^Ctx) -> usize {
+    var i: usize = self.executed;
+    var count: usize = 0;
+    while i < self.nodes.len() {
+        const nd: Node = self.nodes[i];
+        if nd.op != OP_LEAF { count = count + 1; }
+        i = i + 1;
+    }
+    return count;
+}
+
+// Execute all pending forward kernels in graph (record) order. Returns the
+// number of kernels run.
+pub fn Ctx.execute(self: ^Ctx) -> usize {
+    var i: usize = self.executed;
+    var ran: usize = 0;
+    while i < self.nodes.len() {
+        const nd: Node = self.nodes[i];
+        if nd.op != OP_LEAF {
+            self.run_forward_node(i);
+            ran = ran + 1;
+        }
+        i = i + 1;
+    }
+    self.executed = self.nodes.len();
+    return ran;
 }
 
 pub fn Ctx.numel(self: ^Ctx, id: usize) -> usize {
@@ -584,6 +634,7 @@ pub fn Ctx.causal_mask(self: ^Ctx, t: usize) -> usize {
 }
 
 pub fn Ctx.read_scalar(self: ^Ctx, id: usize) -> f32 {
+    if self.executed < self.nodes.len() { self.execute(); }
     const nd: Node = self.nodes[id];
     if self.use_cuda {
         var tmp: [1]f32 = [0.0];
@@ -650,34 +701,109 @@ pub fn Ctx.copy_from_host(self: ^Ctx, id: usize, src: []f32) -> void {
     }
 }
 
+pub fn Ctx.copy_grad_to_host(self: ^Ctx, id: usize, dst: ^[]f32) -> void {
+    const nd: Node = self.nodes[id];
+    const n: usize = nd.rows * nd.cols;
+    if self.use_cuda {
+        unsafe { tensor_cuda_download(nd.devg, raw_ptr(dst) as ptr f32, n); }
+    } else {
+        var i: usize = 0;
+        unsafe {
+            while i < n {
+                dst[i] = *(nd.grad + i);
+                i = i + 1;
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Graph ops (forward + tape entry)
+
+pub fn Ctx.commit_node(self: ^Ctx, id: usize) -> void {
+    if self.deferred { return; }
+    self.run_forward_node(id);
+    self.executed = id + 1;
+}
+
+pub fn Ctx.run_forward_node(self: ^Ctx, id: usize) -> void {
+    const n: Node = self.nodes[id];
+    if n.op == OP_LEAF { return; }
+    const na: Node = self.nodes[n.a];
+    if n.op == OP_ADD {
+        const nb: Node = self.nodes[n.b];
+        const sz: usize = n.rows * n.cols;
+        if self.use_cuda {
+            unsafe { tensor_cuda_add(n.dev, na.dev, nb.dev, sz, 0); }
+        } else {
+            cpu_add(n.data, na.data, nb.data, sz, false);
+        }
+    } else if n.op == OP_SCALE {
+        const sz: usize = n.rows * n.cols;
+        if self.use_cuda {
+            unsafe { tensor_cuda_scale(n.dev, na.dev, sz, n.scalar, 0); }
+        } else {
+            cpu_scale(n.data, na.data, sz, n.scalar, false);
+        }
+    } else if n.op == OP_MATMUL {
+        const nb: Node = self.nodes[n.b];
+        const m: usize = na.rows;
+        const k: usize = na.cols;
+        const nn: usize = nb.cols;
+        if self.use_cuda {
+            unsafe { tensor_cuda_matmul(n.dev, na.dev, nb.dev, m, k, nn, 0, 0, 0); }
+        } else {
+            cpu_matmul(n.data, na.data, nb.data, m, k, nn, false, false, false);
+        }
+    } else if n.op == OP_TRANSPOSE {
+        if self.use_cuda {
+            unsafe { tensor_cuda_transpose(n.dev, na.dev, na.rows, na.cols, 0); }
+        } else {
+            cpu_transpose(n.data, na.data, na.rows, na.cols, false);
+        }
+    } else if n.op == OP_SOFTMAX {
+        if self.use_cuda {
+            unsafe { tensor_cuda_softmax(n.dev, na.dev, na.rows, na.cols); }
+        } else {
+            cpu_softmax(n.data, na.data, na.rows, na.cols);
+        }
+    } else if n.op == OP_GELU {
+        const sz: usize = n.rows * n.cols;
+        if self.use_cuda {
+            unsafe { tensor_cuda_gelu(n.dev, na.dev, sz); }
+        } else {
+            cpu_gelu(n.data, na.data, sz);
+        }
+    } else if n.op == OP_RMSNORM {
+        const nb: Node = self.nodes[n.b];
+        if self.use_cuda {
+            unsafe { tensor_cuda_rmsnorm_fwd(n.dev, na.dev, nb.dev, na.rows, na.cols, RMS_EPS); }
+        } else {
+            cpu_rmsnorm_fwd(n.data, na.data, nb.data, na.rows, na.cols, RMS_EPS);
+        }
+    } else if n.op == OP_CE {
+        const nb: Node = self.nodes[n.b];
+        if self.use_cuda {
+            unsafe { tensor_cuda_ce_fwd(n.dev, na.dev, nb.dev, na.rows, na.cols); }
+        } else {
+            cpu_ce_fwd(n.data, na.data, nb.data, na.rows, na.cols);
+        }
+    }
+}
 
 pub fn Ctx.op_add(self: ^Ctx, a: usize, b: usize) -> usize {
     const na: Node = self.nodes[a];
     const nb: Node = self.nodes[b];
     const req: bool = na.req || nb.req;
-    const n: usize = na.rows * na.cols;
     const id: usize = self.push_node(na.rows, na.cols, OP_ADD, a, b, req, 0.0);
-    const o: Node = self.nodes[id];
-    if self.use_cuda {
-        unsafe { tensor_cuda_add(o.dev, na.dev, nb.dev, n, 0); }
-    } else {
-        cpu_add(o.data, na.data, nb.data, n, false);
-    }
+    self.commit_node(id);
     return id;
 }
 
 pub fn Ctx.op_scale(self: ^Ctx, a: usize, s: f32) -> usize {
     const na: Node = self.nodes[a];
-    const n: usize = na.rows * na.cols;
     const id: usize = self.push_node(na.rows, na.cols, OP_SCALE, a, 0, na.req, s);
-    const o: Node = self.nodes[id];
-    if self.use_cuda {
-        unsafe { tensor_cuda_scale(o.dev, na.dev, n, s, 0); }
-    } else {
-        cpu_scale(o.data, na.data, n, s, false);
-    }
+    self.commit_node(id);
     return id;
 }
 
@@ -687,52 +813,31 @@ pub fn Ctx.op_matmul(self: ^Ctx, a: usize, b: usize) -> usize {
     const m: usize = na.rows;
     const k: usize = na.cols;
     const n: usize = nb.cols;
-    if k != nb.rows { trap("thin: matmul shape mismatch"); }
+    if k != nb.rows { trap("tensor: matmul shape mismatch"); }
     const req: bool = na.req || nb.req;
     const id: usize = self.push_node(m, n, OP_MATMUL, a, b, req, 0.0);
-    const o: Node = self.nodes[id];
-    if self.use_cuda {
-        unsafe { tensor_cuda_matmul(o.dev, na.dev, nb.dev, m, k, n, 0, 0, 0); }
-    } else {
-        cpu_matmul(o.data, na.data, nb.data, m, k, n, false, false, false);
-    }
+    self.commit_node(id);
     return id;
 }
 
 pub fn Ctx.op_transpose(self: ^Ctx, a: usize) -> usize {
     const na: Node = self.nodes[a];
     const id: usize = self.push_node(na.cols, na.rows, OP_TRANSPOSE, a, 0, na.req, 0.0);
-    const o: Node = self.nodes[id];
-    if self.use_cuda {
-        unsafe { tensor_cuda_transpose(o.dev, na.dev, na.rows, na.cols, 0); }
-    } else {
-        cpu_transpose(o.data, na.data, na.rows, na.cols, false);
-    }
+    self.commit_node(id);
     return id;
 }
 
 pub fn Ctx.op_softmax(self: ^Ctx, a: usize) -> usize {
     const na: Node = self.nodes[a];
     const id: usize = self.push_node(na.rows, na.cols, OP_SOFTMAX, a, 0, na.req, 0.0);
-    const o: Node = self.nodes[id];
-    if self.use_cuda {
-        unsafe { tensor_cuda_softmax(o.dev, na.dev, na.rows, na.cols); }
-    } else {
-        cpu_softmax(o.data, na.data, na.rows, na.cols);
-    }
+    self.commit_node(id);
     return id;
 }
 
 pub fn Ctx.op_gelu(self: ^Ctx, a: usize) -> usize {
     const na: Node = self.nodes[a];
-    const n: usize = na.rows * na.cols;
     const id: usize = self.push_node(na.rows, na.cols, OP_GELU, a, 0, na.req, 0.0);
-    const o: Node = self.nodes[id];
-    if self.use_cuda {
-        unsafe { tensor_cuda_gelu(o.dev, na.dev, n); }
-    } else {
-        cpu_gelu(o.data, na.data, n);
-    }
+    self.commit_node(id);
     return id;
 }
 
@@ -741,12 +846,7 @@ pub fn Ctx.op_rmsnorm(self: ^Ctx, x: usize, w: usize) -> usize {
     const nw: Node = self.nodes[w];
     const req: bool = nx.req || nw.req;
     const id: usize = self.push_node(nx.rows, nx.cols, OP_RMSNORM, x, w, req, RMS_EPS);
-    const o: Node = self.nodes[id];
-    if self.use_cuda {
-        unsafe { tensor_cuda_rmsnorm_fwd(o.dev, nx.dev, nw.dev, nx.rows, nx.cols, RMS_EPS); }
-    } else {
-        cpu_rmsnorm_fwd(o.data, nx.data, nw.data, nx.rows, nx.cols, RMS_EPS);
-    }
+    self.commit_node(id);
     return id;
 }
 
@@ -755,12 +855,7 @@ pub fn Ctx.op_ce(self: ^Ctx, logits: usize, target: usize) -> usize {
     const nt: Node = self.nodes[target];
     const req: bool = nl.req || nt.req;
     const id: usize = self.push_node(1, 1, OP_CE, logits, target, req, 0.0);
-    const o: Node = self.nodes[id];
-    if self.use_cuda {
-        unsafe { tensor_cuda_ce_fwd(o.dev, nl.dev, nt.dev, nl.rows, nl.cols); }
-    } else {
-        cpu_ce_fwd(o.data, nl.data, nt.data, nl.rows, nl.cols);
-    }
+    self.commit_node(id);
     return id;
 }
 
@@ -795,6 +890,7 @@ pub fn Ctx.backward_seed_host(self: ^Ctx, out: usize, seed: []f32) -> void {
 }
 
 pub fn Ctx.backward(self: ^Ctx, loss: usize) -> void {
+    if self.executed < self.nodes.len() { self.execute(); }
     const lnode: Node = self.nodes[loss];
     if self.use_cuda {
         unsafe { tensor_cuda_fill(lnode.devg, 1, 1.0); }
@@ -900,7 +996,7 @@ pub fn Ctx.backward_propagate(self: ^Ctx) -> void {
                                     n.rows, n.cols, RMS_EPS);
                 }
             } else if na.req || nb.req {
-                trap("thin: rmsnorm partial gradient unsupported");
+                trap("tensor: rmsnorm partial gradient unsupported");
             }
         } else if n.op == OP_CE {
             const nl: Node = self.nodes[n.a];
@@ -985,3 +1081,17 @@ pub fn Ctx.deinit(self: ^Ctx) -> void {
     }
 }
 
+// Comptime macro for intuitive graph capture in app code:
+//   const loss = tensor.graph(ctx, forward(...));
+// sets capture mode, records the expression's ops, executes the graph, and
+// restores the previous mode. Works on any Ctx (eager or graph).
+pub comptime fn graph(ctx: token, body: expr) -> expr {
+    return quote {
+        {
+            const __prev: bool = $ctx.begin_capture();
+            const __out: usize = $body;
+            $ctx.end_capture(__prev);
+            __out
+        }
+    };
+}

@@ -1,4 +1,4 @@
-# Thin tensor / autograd / transformer reference (Craft)
+# Minimal tensor / autograd / nn reference (Craft)
 
 A correctness-first reference implementation of the core training stack in
 Craft, with CPU and CUDA backends. It is deliberately minimal: a flat tape of
@@ -16,9 +16,9 @@ and a matching CUDA kernel for every CPU op.
 | File | Purpose |
 |---|---|
 | `tensor.craft` | Tensor tape, CPU kernels, autograd, optimizer state, CUDA FFI dispatch |
-| `thin.craft` | Tiny dense transformer, forward/training loop, gradcheck/optest/parity CLI; imports `tensor.craft` |
+| `nn.craft` | Tiny dense transformer app, checkpointing, gradcheck/optest/parity/graph CLI; imports `tensor.craft` |
 | `tensor_cuda.cu` | Naive CUDA kernels + C ABI (`extern "C"`), linked with `nvcc` |
-| `build_tensor.sh` | Compiles `tensor_cuda.cu` with `nvcc` and builds `thin.craft` with `craft` |
+| `build_tensor.sh` | Compiles `tensor_cuda.cu` with `nvcc` and builds `nn.craft` with `craft` |
 
 The earlier uncompiled Q205 strided-view sketch that lived in `tensor.craft`
 was replaced by this tensor/autograd module.
@@ -33,19 +33,22 @@ Requires the Craft compiler at `compiler/build/craft` and CUDA at `$CUDA_HOME`
 (default `/opt/cuda`).
 
 ```sh
-sh examples/tensor/build_tensor.sh        # -> examples/tensor/thin
+sh examples/tensor/build_tensor.sh        # -> examples/tensor/nn
 ```
 
 Commands:
 
 ```sh
-examples/tensor/thin cpu [ckpt]       # 100 steps CPU; optionally save checkpoint
-examples/tensor/thin cuda [ckpt]      # same run on CUDA; optionally save
-examples/tensor/thin load <ckpt>      # load checkpoint, report loss on CPU
-examples/tensor/thin saveload [ckpt]  # CPU/CUDA save+load roundtrip self-test
-examples/tensor/thin parity           # CPU vs CUDA final loss, identical init/data
-examples/tensor/thin gradcheck        # finite-difference check on the model (CPU)
-examples/tensor/thin optest           # per-op finite-difference backward checks
+examples/tensor/nn cpu [ckpt]             # 100 steps CPU (eager); optionally save
+examples/tensor/nn cuda [ckpt]            # same run on CUDA (eager); optionally save
+examples/tensor/nn cpu-graph [ckpt]       # same training through graph+execute
+examples/tensor/nn cuda-graph [ckpt]      # same on CUDA
+examples/tensor/nn graph                  # eager vs deferred graph parity, CPU+CUDA
+examples/tensor/nn load <ckpt>            # load checkpoint, report loss on CPU
+examples/tensor/nn saveload [ckpt]        # CPU/CUDA save+load roundtrip self-test
+examples/tensor/nn parity                 # CPU vs CUDA final loss, identical init/data
+examples/tensor/nn gradcheck              # finite-difference check on the model (CPU)
+examples/tensor/nn optest                 # per-op finite-difference backward checks
 ```
 
 ## Checkpoints
@@ -73,6 +76,32 @@ sources and remove the temporary nvcc object.
 an owning host buffer and/or CUDA handle, its gradient buffer, parent ids, an op
 tag, and `req` (whether gradients flow). Up to two parents per node. Leaves with
 `req=true` are registered as parameters.
+
+### Execution modes
+
+`Ctx` supports two modes over the same tape and op implementations:
+
+- **Eager** (`Ctx.new(use_cuda)`): each `op_*` immediately launches/executes its
+  forward kernel, then records the node on the autograd tape.
+- **Graph + execute** (`Ctx.new_graph(use_cuda)`): `op_*` only records nodes
+  and allocates their buffers; no kernel runs. `Ctx.pending_forward()` counts
+  recorded-but-unrun ops, and `Ctx.execute()` walks pending nodes in creation
+  order and runs the forward kernels. `Ctx.backward(loss)` and
+  `Ctx.read_scalar(id)` auto-execute any pending forward graph first. Backward
+  remains a reverse sweep over the same recorded nodes.
+
+For intuitive app code, `tensor.craft` exports a compile-time macro:
+
+```craft
+const loss = tensor.graph(ctx, forward(^ctx, &m, tokens, targets, pos, mask));
+```
+
+`tensor.graph` saves the context's mode, turns on capture, evaluates the
+expression (recording the graph), calls `execute()`, restores the previous
+mode, and returns the expression result. `nn.craft` uses the same `forward`
+function for eager and graph modes (`nn cpu` vs `nn cpu-graph`); `nn graph`
+verifies identical losses and parameter gradients between both modes on CPU
+and CUDA, and that graph mode really defers kernels until `execute()`.
 
 **Ops** (forward and backward):
 
@@ -112,6 +141,9 @@ Observed on this checkout (RTX 4090, CUDA 13.5):
 - `parity`: CPU vs CUDA final loss after 10 steps differs by `~0` printed
   precision (`1e-6`-ish); 100-step CPU/CUDA runs finish at `0.713315` /
   `0.713314` (post-update loss).
+- `graph`: pending `40` recorded ops before `execute()`, `40` ran, `0` pending
+  after; eager vs graph loss and gradient max difference `0.000000` on both
+  CPU and CUDA. `nn cpu-graph` / `nn cuda-graph` match eager final losses.
 - `cpu` / `cuda`: loss decreases monotonically from 2.8777; post-update final
   loss is `0.713315` / `0.713314`.
 - `saveload`: coupled CPU/CUDA save+load roundtrips report `diff 0.000000`;

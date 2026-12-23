@@ -12,6 +12,6 @@
 /3dbox/3dbox
 /3dbox/build/
 
-# Built thin tensor reference and its build artifacts (rebuild with build_tensor.sh).
-/tensor/thin
+# Built nn tensor app and its build artifacts (rebuild with build_tensor.sh).
+/tensor/nn
 /tensor/build/

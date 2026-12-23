@@ -1,7 +1,7 @@
-// tensor_cuda.cu: minimal CUDA backend for examples/tensor/thin.craft.
+// tensor_cuda.cu: minimal CUDA backend for examples/tensor/nn.craft.
 //
 // Correctness-first, naive kernels + C ABI. No cuBLAS, no fused layers;
-// every op mirrors the CPU reference in thin.craft. Device buffers are
+// every op mirrors the CPU reference in nn.craft. Device buffers are
 // opaque size_t handles (pointer values).
 
 #include <cuda_runtime.h>
