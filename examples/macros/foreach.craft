@@ -1,0 +1,32 @@
+// A variadic statement macro: foreach(1, 2, 3, (item) => { ... }).
+// The rest parameter collects the items and the final block; the macro expands
+// to one closure call per item.
+use meta = include(std/meta.craft);
+use io = include(std/io.craft);
+
+macro foreach(xs: ...expr) -> stmt {
+    if xs.len < 2 {
+        error("foreach expects at least one item and a block");
+    }
+
+    const f: token = quote { _f };
+    const last: usize = xs.len - 1;
+
+    var calls = meta.Tokens.new();
+    for i in 0..last {
+        calls.push(quote { $f($xs[i]); });
+    }
+
+    return meta.block! {
+        {
+            const $f = $xs[last];
+            $calls
+            const _done: i32 = 0;
+        }
+    };
+}
+
+fn main() -> i32 {
+    foreach(1, 2, 3, (item) => { io.println(item); });
+    return 0;
+}

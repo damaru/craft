@@ -1,0 +1,188 @@
+// A safe generic doubly-linked list, List(T).
+//
+// Nodes live in an internal Vec arena and refer to one another by stable
+// indices, so the implementation needs no raw pointers or `unsafe`. Values
+// are owned by the list; popping moves the value out, and dropping the list
+// drops any remaining values. The arena reuses removed node slots.
+use vec = include(std/vec.craft);
+
+pub const NIL: usize = usize.max_value();
+
+struct Node(T: type) {
+    value: Option(T),
+    prev: usize,
+    next: usize,
+}
+
+pub struct List(T: type) {
+    nodes: vec.Vec(Node(T)),
+    free: vec.Vec(usize),
+    head: usize,
+    tail: usize,
+    len_v: usize,
+}
+
+pub struct ListIter(a: lifetime, T: type) {
+    list: ref(a, List(T)),
+    idx: usize,
+}
+
+pub fn List(T: type).new() -> List(T) {
+    return List {
+        nodes: vec.Vec(Node(T)).new(),
+        free: vec.Vec(usize).new(),
+        head: NIL,
+        tail: NIL,
+        len_v: 0,
+    };
+}
+
+pub fn List(T: type).len(self: ref(List(T))) -> usize {
+    return self.len_v;
+}
+
+pub fn List(T: type).is_empty(self: ref(List(T))) -> bool {
+    return self.len_v == 0;
+}
+
+fn List(T: type).alloc_node(self: mut(List(T)), value: T) -> usize {
+    var idx: usize = 0;
+    if !self.free.is_empty() {
+        match self.free.pop() {
+            Some(i) => { idx = i; }
+            None => { idx = self.nodes.len(); }
+        }
+        const node: ^Node(T) = self.nodes.get_mut(idx);
+        node.value = Some(value);
+        node.prev = NIL;
+        node.next = NIL;
+    } else {
+        idx = self.nodes.len();
+        self.nodes.push(Node { value: Some(value), prev: NIL, next: NIL });
+    }
+    return idx;
+}
+
+pub fn List(T: type).push_front(self: mut(List(T)), value: T) -> void {
+    const idx: usize = self.alloc_node(value);
+    const old_head: usize = self.head;
+    if old_head == NIL {
+        self.tail = idx;
+    } else {
+        self.nodes.get_mut(old_head).prev = idx;
+    }
+    self.nodes.get_mut(idx).next = old_head;
+    self.head = idx;
+    self.len_v = self.len_v + 1;
+}
+
+pub fn List(T: type).push_back(self: mut(List(T)), value: T) -> void {
+    const idx: usize = self.alloc_node(value);
+    const old_tail: usize = self.tail;
+    if old_tail == NIL {
+        self.head = idx;
+    } else {
+        self.nodes.get_mut(old_tail).next = idx;
+    }
+    self.nodes.get_mut(idx).prev = old_tail;
+    self.tail = idx;
+    self.len_v = self.len_v + 1;
+}
+
+pub fn List(T: type).pop_front(self: mut(List(T))) -> Option(T) {
+    if self.len_v == 0 {
+        return None;
+    }
+    const idx: usize = self.head;
+    const node: ^Node(T) = self.nodes.get_mut(idx);
+    const next: usize = node.next;
+    const opt: Option(T) = take(^node.value);
+    if next == NIL {
+        self.tail = NIL;
+    } else {
+        self.nodes.get_mut(next).prev = NIL;
+    }
+    self.head = next;
+    self.len_v = self.len_v - 1;
+    self.free.push(idx);
+    return opt;
+}
+
+pub fn List(T: type).pop_back(self: mut(List(T))) -> Option(T) {
+    if self.len_v == 0 {
+        return None;
+    }
+    const idx: usize = self.tail;
+    const node: ^Node(T) = self.nodes.get_mut(idx);
+    const prev: usize = node.prev;
+    const opt: Option(T) = take(^node.value);
+    if prev == NIL {
+        self.head = NIL;
+    } else {
+        self.nodes.get_mut(prev).next = NIL;
+    }
+    self.tail = prev;
+    self.len_v = self.len_v - 1;
+    self.free.push(idx);
+    return opt;
+}
+
+pub fn List(T: type).front(a: lifetime, self: ref(a, List(T))) -> Option(ref(a, T)) {
+    if self.len_v == 0 {
+        return None;
+    }
+    const node: ref(a, Node(T)) = self.nodes.get_ref(self.head);
+    match &node.value {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn List(T: type).back(a: lifetime, self: ref(a, List(T))) -> Option(ref(a, T)) {
+    if self.len_v == 0 {
+        return None;
+    }
+    const node: ref(a, Node(T)) = self.nodes.get_ref(self.tail);
+    match &node.value {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn List(T: type).clear(self: mut(List(T))) -> void {
+    while true {
+        match self.pop_front() {
+            Some(v) => { drop(v); }
+            None => { break; }
+        }
+    }
+    self.nodes.clear();
+    self.free.clear();
+    self.head = NIL;
+    self.tail = NIL;
+    self.len_v = 0;
+}
+
+pub fn List(T: type).iter(a: lifetime, self: ref(a, List(T))) -> ListIter(a, T) {
+    return ListIter { list: self, idx: self.head };
+}
+
+pub fn ListIter(a: lifetime, T: type).next(self: ^ListIter(a, T)) -> Option(ref(a, T)) {
+    if self.idx == NIL {
+        return None;
+    }
+    const node: ref(a, Node(T)) = self.list.nodes.get_ref(self.idx);
+    self.idx = node.next;
+    match &node.value {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+satisfy(a: lifetime, T: type) Iterator(ListIter(a, T), ref(a, T)) {
+    const next = ListIter.next;
+}
+
+satisfy(a: lifetime, T: type) IntoIter(ref(a, List(T)), ListIter(a, T)) {
+    const into_iter = List.iter;
+}

@@ -1,0 +1,457 @@
+// Intrusive doubly-linked list macros in the style of Linux's <linux/list.h>.
+//
+//   var head: list.ListHead = list.ListHead.empty();
+//   list.list_init(head);
+//
+//   struct Entry { value: i32, link: list.ListHead }
+//   var e: Entry = Entry { value: 1, link: list.ListHead.empty() };
+//   list.list_add(e.link, head);
+//   list.list_add_tail(e2.link, head);
+//   list.list_for_each_entry(head, Entry, link, (item) => { ... });
+//
+// Nodes embed a ListHead; the list does not allocate. The head is a sentinel
+// whose next/prev point to itself when empty. Pointer manipulation is hidden
+// in `unsafe` inside this library; dereferencing an item pointer in a caller's
+// loop body still needs `unsafe` because those are the caller's tokens.
+use meta = include(std/meta.craft);
+
+pub struct ListHead {
+    pub next: ptr(ListHead),
+    pub prev: ptr(ListHead),
+}
+
+pub fn ListHead.empty() -> ListHead {
+    return ListHead { next: null, prev: null };
+}
+
+// ---- pointer-level core (Linux list_* operations) ----
+
+pub fn list_init_ptr(head: ptr(ListHead)) -> void {
+    unsafe {
+        (*head).next = head;
+        (*head).prev = head;
+    }
+}
+
+pub fn list_add_ptr(new: ptr(ListHead), head: ptr(ListHead)) -> void {
+    unsafe {
+        const first: ptr(ListHead) = (*head).next;
+        (*new).next = first;
+        (*new).prev = head;
+        (*first).prev = new;
+        (*head).next = new;
+    }
+}
+
+pub fn list_add_tail_ptr(new: ptr(ListHead), head: ptr(ListHead)) -> void {
+    unsafe {
+        const last: ptr(ListHead) = (*head).prev;
+        (*new).next = head;
+        (*new).prev = last;
+        (*last).next = new;
+        (*head).prev = new;
+    }
+}
+
+pub fn list_del_ptr(entry: ptr(ListHead)) -> void {
+    unsafe {
+        const next: ptr(ListHead) = (*entry).next;
+        const prev: ptr(ListHead) = (*entry).prev;
+        (*next).prev = prev;
+        (*prev).next = next;
+    }
+}
+
+pub fn list_del_init_ptr(entry: ptr(ListHead)) -> void {
+    list_del_ptr(entry);
+    list_init_ptr(entry);
+}
+
+pub fn list_replace_ptr(old: ptr(ListHead), new: ptr(ListHead)) -> void {
+    unsafe {
+        const next: ptr(ListHead) = (*old).next;
+        const prev: ptr(ListHead) = (*old).prev;
+        (*new).next = next;
+        (*new).prev = prev;
+        (*next).prev = new;
+        (*prev).next = new;
+    }
+}
+
+pub fn list_replace_init_ptr(old: ptr(ListHead), new: ptr(ListHead)) -> void {
+    list_replace_ptr(old, new);
+    list_init_ptr(old);
+}
+
+pub fn list_move_ptr(entry: ptr(ListHead), head: ptr(ListHead)) -> void {
+    list_del_ptr(entry);
+    list_add_ptr(entry, head);
+}
+
+pub fn list_move_tail_ptr(entry: ptr(ListHead), head: ptr(ListHead)) -> void {
+    list_del_ptr(entry);
+    list_add_tail_ptr(entry, head);
+}
+
+pub fn list_splice_ptr(list: ptr(ListHead), head: ptr(ListHead)) -> void {
+    if list_empty_ptr(list) { return; }
+    unsafe {
+        const first: ptr(ListHead) = (*list).next;
+        const last: ptr(ListHead) = (*list).prev;
+        const at: ptr(ListHead) = (*head).next;
+        (*at).prev = last;
+        (*head).next = first;
+        (*first).prev = head;
+        (*last).next = at;
+    }
+}
+
+pub fn list_splice_init_ptr(list: ptr(ListHead), head: ptr(ListHead)) -> void {
+    list_splice_ptr(list, head);
+    list_init_ptr(list);
+}
+
+pub fn list_empty_ptr(head: ptr(ListHead)) -> bool {
+    unsafe { return (*head).next == head; }
+}
+
+pub fn list_is_singular_ptr(head: ptr(ListHead)) -> bool {
+    unsafe {
+        const first: ptr(ListHead) = (*head).next;
+        return first != head && (*head).next == (*head).prev;
+    }
+}
+
+pub fn list_is_last_ptr(entry: ptr(ListHead), head: ptr(ListHead)) -> bool {
+    unsafe { return (*entry).next == head; }
+}
+
+pub fn list_count_ptr(head: ptr(ListHead)) -> usize {
+    unsafe {
+        var count: usize = 0;
+        var cur: ptr(ListHead) = (*head).next;
+        while cur != head {
+            count = count + 1;
+            cur = (*cur).next;
+        }
+        return count;
+    }
+}
+
+pub fn list_first_ptr(head: ptr(ListHead)) -> ptr(ListHead) {
+    unsafe { return (*head).next; }
+}
+
+pub fn list_last_ptr(head: ptr(ListHead)) -> ptr(ListHead) {
+    unsafe { return (*head).prev; }
+}
+
+pub fn list_next_ptr(entry: ptr(ListHead)) -> ptr(ListHead) {
+    unsafe { return (*entry).next; }
+}
+
+pub fn list_prev_ptr(entry: ptr(ListHead)) -> ptr(ListHead) {
+    unsafe { return (*entry).prev; }
+}
+
+// ---- place-taking macros (core Linux list API) ----
+
+pub macro list_init(head: token) -> stmt {
+    return quote {
+        unsafe { list_init_ptr((&($head)) as ptr ListHead); }
+    };
+}
+
+pub macro list_add(new: token, head: token) -> stmt {
+    return quote {
+        unsafe {
+            list_add_ptr((&($new)) as ptr ListHead,
+                         (&($head)) as ptr ListHead);
+        }
+    };
+}
+
+pub macro list_add_tail(new: token, head: token) -> stmt {
+    return quote {
+        unsafe {
+            list_add_tail_ptr((&($new)) as ptr ListHead,
+                              (&($head)) as ptr ListHead);
+        }
+    };
+}
+
+pub macro list_del(entry: token) -> stmt {
+    return quote {
+        unsafe { list_del_ptr((&($entry)) as ptr ListHead); }
+    };
+}
+
+pub macro list_del_init(entry: token) -> stmt {
+    return quote {
+        unsafe { list_del_init_ptr((&($entry)) as ptr ListHead); }
+    };
+}
+
+pub macro list_replace(old: token, new: token) -> stmt {
+    return quote {
+        unsafe {
+            list_replace_ptr((&($old)) as ptr ListHead,
+                             (&($new)) as ptr ListHead);
+        }
+    };
+}
+
+pub macro list_replace_init(old: token, new: token) -> stmt {
+    return quote {
+        unsafe {
+            list_replace_init_ptr((&($old)) as ptr ListHead,
+                                  (&($new)) as ptr ListHead);
+        }
+    };
+}
+
+pub macro list_move(entry: token, head: token) -> stmt {
+    return quote {
+        unsafe {
+            list_move_ptr((&($entry)) as ptr ListHead,
+                          (&($head)) as ptr ListHead);
+        }
+    };
+}
+
+pub macro list_move_tail(entry: token, head: token) -> stmt {
+    return quote {
+        unsafe {
+            list_move_tail_ptr((&($entry)) as ptr ListHead,
+                               (&($head)) as ptr ListHead);
+        }
+    };
+}
+
+pub macro list_splice(list: token, head: token) -> stmt {
+    return quote {
+        unsafe {
+            list_splice_ptr((&($list)) as ptr ListHead,
+                            (&($head)) as ptr ListHead);
+        }
+    };
+}
+
+pub macro list_splice_init(list: token, head: token) -> stmt {
+    return quote {
+        unsafe {
+            list_splice_init_ptr((&($list)) as ptr ListHead,
+                                 (&($head)) as ptr ListHead);
+        }
+    };
+}
+
+pub macro list_empty(head: token) -> expr {
+    return quote {
+        list_empty_ptr((&($head)) as ptr ListHead)
+    };
+}
+
+pub macro list_is_singular(head: token) -> expr {
+    return quote {
+        list_is_singular_ptr((&($head)) as ptr ListHead)
+    };
+}
+
+// ---- container_of / entry conversion ----
+
+pub macro list_entry(link: token, T: type, member: ident) -> expr {
+    const off: usize = meta.offset_of(T, member);
+    return quote {
+        unsafe {
+            const _lp: ptr u8 = ($link) as ptr u8;
+            const _base: ptr u8 = _lp - $off;
+            _base as ptr $T
+        }
+    };
+}
+
+pub macro list_first_entry(head: token, T: type, member: ident) -> expr {
+    const off: usize = meta.offset_of(T, member);
+    return quote {
+        unsafe {
+            const _hp: ptr ListHead = (&($head)) as ptr ListHead;
+            const _link: ptr ListHead = (*_hp).next;
+            const _lp: ptr u8 = _link as ptr u8;
+            const _base: ptr u8 = _lp - $off;
+            _base as ptr $T
+        }
+    };
+}
+
+pub macro list_last_entry(head: token, T: type, member: ident) -> expr {
+    const off: usize = meta.offset_of(T, member);
+    return quote {
+        unsafe {
+            const _hp: ptr ListHead = (&($head)) as ptr ListHead;
+            const _link: ptr ListHead = (*_hp).prev;
+            const _lp: ptr u8 = _link as ptr u8;
+            const _base: ptr u8 = _lp - $off;
+            _base as ptr $T
+        }
+    };
+}
+
+pub macro list_next_entry(pos: token, T: type, member: ident) -> expr {
+    const off: usize = meta.offset_of(T, member);
+    return quote {
+        unsafe {
+            const _pos: ptr $T = ($pos);
+            const _lp: ptr u8 = _pos as ptr u8;
+            const _link: ptr ListHead = (_lp + $off) as ptr ListHead;
+            const _next: ptr ListHead = (*_link).next;
+            const _nlp: ptr u8 = _next as ptr u8;
+            const _base: ptr u8 = _nlp - $off;
+            _base as ptr $T
+        }
+    };
+}
+
+pub macro list_prev_entry(pos: token, T: type, member: ident) -> expr {
+    const off: usize = meta.offset_of(T, member);
+    return quote {
+        unsafe {
+            const _pos: ptr $T = ($pos);
+            const _lp: ptr u8 = _pos as ptr u8;
+            const _link: ptr ListHead = (_lp + $off) as ptr ListHead;
+            const _prev: ptr ListHead = (*_link).prev;
+            const _plp: ptr u8 = _prev as ptr u8;
+            const _base: ptr u8 = _plp - $off;
+            _base as ptr $T
+        }
+    };
+}
+
+pub macro list_link(pos: token, T: type, member: ident) -> expr {
+    const off: usize = meta.offset_of(T, member);
+    return quote {
+        unsafe {
+            const _pos: ptr $T = ($pos);
+            const _base: ptr u8 = _pos as ptr u8;
+            (_base + $off) as ptr ListHead
+        }
+    };
+}
+
+pub macro list_count(head: token) -> expr {
+    return quote {
+        list_count_ptr((&($head)) as ptr ListHead)
+    };
+}
+
+pub macro list_is_last(entry: token, head: token) -> expr {
+    return quote {
+        list_is_last_ptr((&($entry)) as ptr ListHead,
+                         (&($head)) as ptr ListHead)
+    };
+}
+
+// ---- iteration macros ----
+
+pub macro list_for_each(head: token, body: expr) -> stmt {
+    return quote {
+        {
+            unsafe {
+                const _hp: ptr ListHead = (&($head)) as ptr ListHead;
+                var _cur: ptr ListHead = (*_hp).next;
+                while _cur != _hp {
+                    const _body = $body;
+                    _body(_cur);
+                    _cur = (*_cur).next;
+                }
+            }
+        }
+    };
+}
+
+pub macro list_for_each_safe(head: token, body: expr) -> stmt {
+    return quote {
+        {
+            unsafe {
+                const _hp: ptr ListHead = (&($head)) as ptr ListHead;
+                var _cur: ptr ListHead = (*_hp).next;
+                while _cur != _hp {
+                    const _next: ptr ListHead = (*_cur).next;
+                    const _body = $body;
+                    _body(_cur);
+                    _cur = _next;
+                }
+            }
+        }
+    };
+}
+
+pub macro list_for_each_entry(head: token, T: type, member: ident,
+                              body: expr) -> stmt {
+    const off: usize = meta.offset_of(T, member);
+    return quote {
+        {
+            unsafe {
+                const _hp: ptr ListHead = (&($head)) as ptr ListHead;
+                var _cur: ptr ListHead = (*_hp).next;
+                while _cur != _hp {
+                    const _item: ptr $T = {
+                        const _lp: ptr u8 = _cur as ptr u8;
+                        const _base: ptr u8 = _lp - $off;
+                        _base as ptr $T
+                    };
+                    const _body = $body;
+                    _body(_item);
+                    _cur = (*_cur).next;
+                }
+            }
+        }
+    };
+}
+
+pub macro list_for_each_entry_safe(head: token, T: type, member: ident,
+                                   body: expr) -> stmt {
+    const off: usize = meta.offset_of(T, member);
+    return quote {
+        {
+            unsafe {
+                const _hp: ptr ListHead = (&($head)) as ptr ListHead;
+                var _cur: ptr ListHead = (*_hp).next;
+                while _cur != _hp {
+                    const _next: ptr ListHead = (*_cur).next;
+                    const _item: ptr $T = {
+                        const _lp: ptr u8 = _cur as ptr u8;
+                        const _base: ptr u8 = _lp - $off;
+                        _base as ptr $T
+                    };
+                    const _body = $body;
+                    _body(_item);
+                    _cur = _next;
+                }
+            }
+        }
+    };
+}
+
+pub macro list_for_each_entry_reverse(head: token, T: type, member: ident,
+                                      body: expr) -> stmt {
+    const off: usize = meta.offset_of(T, member);
+    return quote {
+        {
+            unsafe {
+                const _hp: ptr ListHead = (&($head)) as ptr ListHead;
+                var _cur: ptr ListHead = (*_hp).prev;
+                while _cur != _hp {
+                    const _item: ptr $T = {
+                        const _lp: ptr u8 = _cur as ptr u8;
+                        const _base: ptr u8 = _lp - $off;
+                        _base as ptr $T
+                    };
+                    const _body = $body;
+                    _body(_item);
+                    _cur = (*_cur).prev;
+                }
+            }
+        }
+    };
+}

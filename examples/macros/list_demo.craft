@@ -1,0 +1,57 @@
+use list = include(./list.craft);
+use io = include(std/io.craft);
+
+struct Entry {
+    value: i32,
+    link: list.ListHead,
+}
+
+fn print_value(v: i32) -> void {
+    io.println(v);
+}
+
+fn main() -> i32 {
+    var head: list.ListHead = list.ListHead.empty();
+    list.list_init(head);
+
+    var a: Entry = Entry { value: 1, link: list.ListHead.empty() };
+    var b: Entry = Entry { value: 2, link: list.ListHead.empty() };
+    var c: Entry = Entry { value: 3, link: list.ListHead.empty() };
+
+    list.list_add_tail(a.link, head);
+    list.list_add_tail(b.link, head);
+    list.list_add_tail(c.link, head);
+
+    if list.list_count(head) != 3 { return 1; }
+    if list.list_empty(head) { return 2; }
+    if list.list_is_singular(head) { return 3; }
+
+    list.list_for_each_entry(head, Entry, link, (item: ptr Entry) => {
+        const v: i32 = unsafe { (*item).value };
+        print_value(v);
+    });
+
+    // The safe variant survives deleting the current item.
+    list.list_for_each_entry_safe(head, Entry, link, (item: ptr Entry) => {
+        unsafe { list.list_del((*item).link); }
+    });
+    if !list.list_empty(head) { return 4; }
+
+    list.list_add(a.link, head);
+    list.list_add(b.link, head);
+    if list.list_count(head) != 2 { return 5; }
+    if unsafe { (*list.list_first_entry(head, Entry, link)).value } != 2 { return 6; }
+    if unsafe { (*list.list_last_entry(head, Entry, link)).value } != 1 { return 7; }
+    if !list.list_is_last(a.link, head) { return 8; }
+
+    list.list_move_tail(a.link, head);
+    list.list_for_each_entry_reverse(head, Entry, link, (item: ptr Entry) => {
+        const v: i32 = unsafe { (*item).value };
+        print_value(v);
+    });
+
+    list.list_del_init(a.link);
+    list.list_del_init(b.link);
+    if !list.list_empty(head) { return 9; }
+    return 0;
+}
