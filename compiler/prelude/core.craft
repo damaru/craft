@@ -44,6 +44,15 @@ pub enum Result(T: type, E: type) {
 pub fn Option(T: type, E: type).ok_or(self: Option(T), e: E) -> Result(T, E);
 pub fn Result(T: type, E: type).ok(self: Result(T, E)) -> Option(T);
 
+// `r.map_err(f)`: rewrite an `Err(e)` as `Err(f(e))`; the error conversion
+// of `?` in method form. Everything on the `Ok` path is left untouched.
+pub fn Result(T: type, E: type).map_err(F: type, self: Result(T, E), f: (E) -> F) -> Result(T, F) {
+    match self {
+        Result.Ok(v) => { return Result.Ok(v); }
+        Result.Err(e) => { return Result.Err(f(e)); }
+    }
+}
+
 // ---- Held (Q205, generics.md §2) ----
 //
 // The marker for a view whose elements are not a contiguous range.  It has no

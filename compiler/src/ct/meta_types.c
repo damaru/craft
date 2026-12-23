@@ -7,6 +7,7 @@
 #include "ct_int.h"
 #include "sema/hir.h"
 #include "sema/interface.h"
+#include "sema/prelude.h"
 #include "sema/scope.h"
 #include "sema/sema.h"
 #include "sema/tc.h"
@@ -742,6 +743,232 @@ static int bi_type_params_of(CtCtx *cx, const CtCall *call, CtVal *out) {
     return 0;
 }
 
+/* satisfies(T, R): whether T satisfies the requirement named by the string R.
+ * The name is resolved like a path at the compiling unit's definition site
+ * (`error.Error` uses the module alias `error`), falling back to a unique
+ * requirement of that simple name. The query asks the active satisfaction
+ * host, then scans loaded source items for concrete satisfactions (an item
+ * expansion runs before the generics tables cover the unit being built). */
+static const HirDef *req_in_exp(const Module *m, Sym name) {
+    const Exports *exp;
+    HirDef *d;
+
+    if (!m)
+        return NULL;
+    exp = m->exp;
+    if (exp && exp->pub) {
+        d = scope_member(exp->pub, name);
+        if (d && d->kind == DK_REQ)
+            return d;
+    }
+    if (m->unit) {
+        d = m->unit->scope ? scope_member(m->unit->scope, name) : NULL;
+        if (d && d->kind == DK_REQ)
+            return d;
+        for (uint32_t i = 0; i < m->unit->items.n; i++) {
+            d = m->unit->items.v[i];
+            if (d && d->kind == DK_REQ && d->name == name)
+                return d;
+        }
+    }
+    return NULL;
+}
+
+static const HirDef *req_in_unit(CtCtx *cx, HirUnit *u, const char *modname,
+                                 Sym name) {
+    HirDef *d;
+
+    if (!u)
+        return NULL;
+    if (modname) {
+        Sym asym = intern(cx->sema->in, modname, strlen(modname));
+
+        d = u->scope ? scope_member(u->scope, asym) : NULL;
+        if (d && d->kind == DK_MODULE) {
+            const HirDef *r = req_in_exp(d->as.mod.mod, name);
+
+            if (r)
+                return r;
+        }
+        for (uint32_t i = 0; i < u->nimports; i++) {
+            ImportRec *ir = &u->imports[i];
+
+            if (ir->alias == asym && ir->mod) {
+                const HirDef *r = req_in_exp(ir->mod, name);
+
+                if (r)
+                    return r;
+            }
+        }
+        return NULL;
+    }
+    d = u->scope ? scope_member(u->scope, name) : NULL;
+    if (d && d->kind == DK_REQ)
+        return d;
+    for (uint32_t i = 0; i < u->items.n; i++) {
+        d = u->items.v[i];
+        if (d && d->kind == DK_REQ && d->name == name)
+            return d;
+    }
+    for (uint32_t i = 0; i < u->nimports; i++) {
+        ImportRec *ir = &u->imports[i];
+
+        if (!ir->alias && ir->mod) {
+            const HirDef *r = req_in_exp(ir->mod, name);
+
+            if (r)
+                return r;
+        }
+    }
+    return NULL;
+}
+
+static const HirDef *find_req(CtCtx *cx, const char *spec, size_t len) {
+    const char *dot = NULL;
+    char modname[128], rname[128];
+    size_t mlen, rlen;
+    HirDef *d;
+    HirUnit *fnunit = cx->fn && cx->fn->unit ? cx->fn->unit : NULL;
+    Sym name;
+
+    for (size_t i = 0; i < len; i++)
+        if (spec[i] == '.')
+            dot = spec + i;
+    if (dot) {
+        mlen = (size_t)(dot - spec);
+        if (mlen >= sizeof modname)
+            mlen = sizeof modname - 1;
+        memcpy(modname, spec, mlen);
+        modname[mlen] = '\0';
+        rlen = len - mlen - 1;
+        if (rlen >= sizeof rname)
+            rlen = sizeof rname - 1;
+        memcpy(rname, dot + 1, rlen);
+        rname[rlen] = '\0';
+        name = intern(cx->sema->in, rname, rlen);
+        if (fnunit && (d = (HirDef *)req_in_unit(cx, fnunit, modname, name)))
+            return d;
+        if (cx->unit && cx->unit != fnunit &&
+            (d = (HirDef *)req_in_unit(cx, cx->unit, modname, name)))
+            return d;
+        return NULL;
+    }
+    if (len >= sizeof rname)
+        len = sizeof rname - 1;
+    memcpy(rname, spec, len);
+    rname[len] = '\0';
+    name = intern(cx->sema->in, rname, len);
+    if (fnunit && (d = (HirDef *)req_in_unit(cx, fnunit, NULL, name)))
+        return d;
+    if (cx->unit && cx->unit != fnunit &&
+        (d = (HirDef *)req_in_unit(cx, cx->unit, NULL, name)))
+        return d;
+    if (cx->sema && cx->sema->prelude) {
+        d = scope_member(cx->sema->prelude, name);
+        if (d && d->kind == DK_REQ)
+            return d;
+    }
+    {
+        const HirDef *hit = NULL;
+
+        for (uint32_t i = 0; i < cx->sema->nmods; i++) {
+            const HirDef *r = req_in_exp(cx->sema->mods[i], name);
+
+            if (!r)
+                continue;
+            if (hit && hit != genh_canon_def(r))
+                return NULL;
+            hit = r;
+        }
+        return (HirDef *)hit;
+    }
+}
+
+static bool sat_in_unit(Tc *tc, const HirDef *req, const Type *T, HirUnit *u) {
+    if (!u)
+        return false;
+    for (uint32_t i = 0; i < u->items.n; i++) {
+        HirDef *s = u->items.v[i];
+        const Type *at;
+        HirUnit *save;
+
+        if (!s || s->kind != DK_SATISFY || !s->as.sat.req ||
+            s->as.sat.gen.params.n != 0 || s->as.sat.args.n != 1)
+            continue;
+        if (genh_canon_def(s->as.sat.req) != genh_canon_def(req))
+            continue;
+        save = tc->unit;
+        tc->unit = u;
+        at = ty_elab(tc, (HirTy *)s->as.sat.args.v[0], TYOF_LOCAL);
+        tc->unit = save;
+        if (!at)
+            continue;
+        at = ty_prune(at);
+        if (at && T && at->shape && at->shape == T->shape)
+            return true;
+        if (at && T && at == T)
+            return true;
+    }
+    return false;
+}
+
+static int bi_satisfies(CtCtx *cx, const CtCall *call, CtVal *out) {
+    const CtVal *tv, *rv;
+    const HirDef *req;
+    Tc *tc;
+    const Type *T;
+
+    if (need_type(cx, call, 0, "satisfies", &tv))
+        return 1;
+    rv = call->nargs > 1 ? call->args[1] : NULL;
+    if (!rv || rv->k != CV_STR) {
+        ct_trap(cx, 308, call->pos, "satisfies() needs a requirement name (a str)");
+        return 1;
+    }
+    if (ct_step(cx, call->pos))
+        return 1;
+    if (elaborate(cx, tv, &tc, &T))
+        return 1;
+    req = find_req(cx, rv->as.s.p, rv->as.s.n);
+    if (!req) {
+        *out = *ctv_bool(cx, false);
+        return 0;
+    }
+    {
+        const Type *args[1];
+        const void *sat = NULL;
+        SatResult r;
+
+        args[0] = T;
+        if (tc->sat && tc->sat->query) {
+            r = tc->sat->query(tc->sat->self, tc->tctx, req, args, 1, NULL,
+                               &sat);
+            if (r == SAT_MATCH || r == SAT_STUCK) {
+                *out = *ctv_bool(cx, true);
+                return 0;
+            }
+            if (r == SAT_WHERE_FAILED) {
+                *out = *ctv_bool(cx, false);
+                return 0;
+            }
+        }
+    }
+    for (uint32_t i = 0; i < cx->sema->nmods; i++) {
+        Module *m = cx->sema->mods[i];
+
+        if (m && m->unit && sat_in_unit(tc, req, T, m->unit)) {
+            *out = *ctv_bool(cx, true);
+            return 0;
+        }
+    }
+    if (cx->unit && sat_in_unit(tc, req, T, cx->unit)) {
+        *out = *ctv_bool(cx, true);
+        return 0;
+    }
+    *out = *ctv_bool(cx, false);
+    return 0;
+}
+
 /* ---- uses_param ---- */
 
 static bool hty_mentions(const HirTy *t, const HirDef *p, int d) {
@@ -841,5 +1068,6 @@ void ct_register_meta_types(void) {
     (void)ct_register_intrinsic("std/meta", "params_of", bi_params_of);
     (void)ct_register_intrinsic("std/meta", "type_params_of", bi_type_params_of);
     (void)ct_register_intrinsic("std/meta", "uses_param", bi_uses_param);
+    (void)ct_register_intrinsic("std/meta", "satisfies", bi_satisfies);
     (void)ct_register_intrinsic("std/meta", "offset_of", bi_offset_of);
 }

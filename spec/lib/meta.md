@@ -89,6 +89,7 @@ pub comptime fn underlying_of(E: type) -> type; //
 pub comptime fn params_of(T: type) -> []Param;
 pub comptime fn type_params_of(T: type) -> []Param;
 pub comptime fn uses_param(T: type, P: Param) -> bool; //
+pub comptime fn satisfies(T: type, R: str) -> bool; //
 ```
 
 - `fields_of(T)`: the fields of a `struct` in declaration order, with their types. `T` is a struct (concrete, or a generic struct named without arguments, §5.5). A tuple, a union, an enum, a primitive or an opaque type is E607 (the tuple case, which has no field names, is). **Visibility (`language.md` §6.6, E204 for patterns):** in the unit that declares `T` all fields are returned; in any other unit only `pub` fields, and `is_pub` is `true` for them; a generated access to a private field from another unit would be E204 anyway.
@@ -97,6 +98,7 @@ pub comptime fn uses_param(T: type, P: Param) -> bool; //
 - `params_of(T)`: the compile-time parameters (`T: type`, `a: lifetime`, `const n: U`) of a generic declaration named without arguments, in declaration order; the empty slice for a non-generic type. For a concrete instantiation (`Pair(i32, str(static))`) it returns the empty slice and `fields_of` returns the instantiated field types.
 - `type_params_of(T)`: the `Param` entries of `params_of(T)` whose `kind` is `ParamKind.Type`, in declaration order.
 - `uses_param(T, P)`: `true` when the type `T` mentions the type parameter `P` (an element of `params_of` of a generic declaration, `kind` `Type`) at any depth: as a type argument, behind `ref`, `ptr`, `own` or `gc`, in an array, slice or tuple element, or in a function type. It is a pure query on the syntax of `T` (no instantiation, no `where` clauses followed), it is `false` for a phantom parameter and for any `P` that is not a type parameter, and it is evaluated at Step 3 like the other queries. `std/derive` uses it to constrain exactly the parameters that some field type mentions (`derive.md` §5.0).
+- `satisfies(T, R)`: `true` when `T` satisfies the requirement named by `R`. `R` is a simple requirement name (resolved through the compiling unit, its imports, the prelude, or a unique loaded requirement) or a module-qualified name such as `"error.Error"` (module alias resolved at the definition site of the enclosing `comptime fn`). It asks the active satisfaction host and also scans source declarations, so it works during item expansion before the generics tables cover the unit being built. An unknown name is `false`. `derive.Error` uses it to decide which single-payload variants forward `Error` and which get an automatic `ErrFrom`.
 
 These calls evaluate at Step 3 on the declaration as it stands when they run; a type declared later in the unit is not yet parsed (items are processed in source order, `language.md` §3.2), which is E607 (E200 from resolution): put the call after the declaration.
 

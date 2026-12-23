@@ -553,6 +553,16 @@ static uint32_t infer_req_targs(Emit *e, Mono *m, const SirCall *c,
             continue;
         (void)ty_match(e->tctx, pat, at, (Decl)req->def, &reqsb);
     }
+    {
+        /* A type parameter that appears only in the result (TryFrom's T and E)
+           is filled by matching the operation's result pattern against the
+           destination type. */
+        const Type *ret = sig->elem ? ty_apply(e->tctx, sig->elem, &opsb) : NULL;
+        const Type *dst = emitx_place_type(e, lv_call_dest(c));
+
+        if (ret && dst)
+            (void)ty_match(e->tctx, ret, ty_prune(dst), (Decl)req->def, &reqsb);
+    }
     for (i = 0; i < req->gen.nparams; i++) {
         const GParam *gp = &req->gen.params[i];
         const TyArg *v;

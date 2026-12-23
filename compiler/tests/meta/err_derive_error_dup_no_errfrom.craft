@@ -1,0 +1,27 @@
+// Duplicate single payload types skip the automatic ErrFrom satisfaction.
+// expect: E505 line 19
+use derive = include("../../std/derive.craft");
+use error = include("../../std/error.craft");
+
+pub struct Inner { pub code: i32 }
+fn Inner.message(a: lifetime, self: ref(a, Inner)) -> str(a) { return "inner"; }
+satisfy error.Error(Inner) { const message = Inner.message; }
+
+derive(derive.Error)
+pub enum Dup {
+    A(Inner),
+    B(Inner),
+    C(str(static)),
+}
+
+fn low() -> Result(i32, Inner) { return Result.Err(Inner { code: 1 }); }
+fn high() -> Result(i32, Dup) {
+    const v = low()?;
+    return Result.Ok(v);
+}
+
+fn main() -> i32 {
+    const d: Dup = Dup.A(Inner { code: 1 });
+    if d.message() != "inner" { return 1; }
+    return 0;
+}

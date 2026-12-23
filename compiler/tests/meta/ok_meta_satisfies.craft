@@ -1,0 +1,16 @@
+// mode: run
+// exit: 0
+use meta = include("../../std/meta.craft");
+use error = include("../../std/error.craft");
+use rw = include("../../std/rw.craft");
+
+comptime fn checks() -> bool {
+    return meta.satisfies(error.Errno, "error.Error") &&
+           meta.satisfies(rw.IoErr, "error.Error") &&
+           !meta.satisfies(str(static), "error.Error") &&
+           !meta.satisfies(i32, "error.Error");
+}
+
+meta.static_assert(checks(), "meta.satisfies");
+
+fn main() -> i32 { return 0; }

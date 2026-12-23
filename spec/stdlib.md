@@ -25,6 +25,7 @@ Modules whose core API is anchored in `spec/*.md` are marked as anchored in thei
 | `std/atomic` | [atomic](lib/atomic.md) | `<stdatomic.h>` | `Atomic(T)` (with `fetch_min`/`fetch_max`), `Ordering`, `fence(ord)`, `is_lock_free()` |
 | `std/cell` | [cell](lib/cell.md) | — | `Cell(T)`, `RefCell(T)`, guards `Ref(a, T)` / `RefMut(a, T)`, `BorrowErr` |
 | `std/utf8` | [utf8](lib/utf8.md) | `<wchar.h>`, `<uchar.h>` | `validate` (checked; the unchecked view is the prelude `str.from_bytes`), `is_valid`, `decode`, `encode`, `chars(s)` iterator (substitution of maximal subparts) |
+| `std/convert` | [convert](lib/convert.md) | — | `From(T, U)` and `TryFrom(T, U, out E)` value-conversion requirements; `?` falls back from `ErrFrom` to `From` |
 | `std/error` | [error](lib/error.md) | `<errno.h>` | `Error` requirement (no imports beyond the prelude), `Errno`/`errno` mapping |
 | `std/setjmp` | [setjmp](lib/setjmp.md) | `<setjmp.h>` | `JmpBuf`, `setjmp` intrinsic, `longjmp` (all `unsafe`; need the target capability `c_setjmp`, E214 at the use without it) |
 | `std/slice` | [slice](lib/slice.md) | `<stdlib.h>` (`qsort`, `bsearch`) | Generic `sort`, `sort_by`, `binary_search`, `reverse`, `find` over `[]T`/`^[]T` |

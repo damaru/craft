@@ -1,29 +1,29 @@
-fn explicit_trap decl=22048 at=9:169 entry=B0 locals=2 args=0 blocks=1 points=4 flags=-
+fn explicit_trap decl=22106 at=9:169 entry=B0 locals=2 args=0 blocks=1 points=4 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 p : own(i32) flags=var,owner,needs-drop
   block B0 first=P0
-    P0: storage-live _0 @9:169#22048
-    P1: storage-live _1 @9:205#22053
-    P2: assign _1 = box op=5 traced=0 const 1 @9:222#22058
-    P3: trap explicit const "boom" @9:235#22061
+    P0: storage-live _0 @9:169#22106
+    P1: storage-live _1 @9:205#22111
+    P2: assign _1 = box op=5 traced=0 const 1 @9:222#22116
+    P3: trap explicit const "boom" @9:235#22119
 end
-fn unreachable_trap decl=22065 at=9:248 entry=B0 locals=2 args=0 blocks=1 points=4 flags=-
+fn unreachable_trap decl=22123 at=9:248 entry=B0 locals=2 args=0 blocks=1 points=4 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 p : own(i32) flags=var,owner,needs-drop
   block B0 first=P0
-    P0: storage-live _0 @9:248#22065
-    P1: storage-live _1 @9:287#22070
-    P2: assign _1 = box op=5 traced=0 const 2 @9:304#22075
-    P3: trap unreachable - @9:324#22078
+    P0: storage-live _0 @9:248#22123
+    P1: storage-live _1 @9:287#22128
+    P2: assign _1 = box op=5 traced=0 const 2 @9:304#22133
+    P3: trap unreachable - @9:324#22136
 end
-fn main decl=22081 at=9:331 entry=B0 locals=1 args=0 blocks=1 points=4 flags=-
+fn main decl=22139 at=9:331 entry=B0 locals=1 args=0 blocks=1 points=4 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   block B0 first=P0
-    P0: storage-live _0 @9:331#22081
-    P1: assign _0 = use const 0 @9:361#22085
-    P2: storage-dead _0 @9:331#22081/e3
-    P3: return @9:361#22085
+    P0: storage-live _0 @9:331#22139
+    P1: assign _0 = use const 0 @9:361#22143
+    P2: storage-dead _0 @9:331#22139/e3
+    P3: return @9:361#22143
 end

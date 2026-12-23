@@ -1,5 +1,7 @@
 #include "lower/view.h"
 
+#include <string.h>
+
 /* Accessors that read more than one field, or that need a fallback, live
    here; the pure one-field readers are static inline in view.h. */
 
@@ -47,6 +49,8 @@ bool lv_def_is_generic(const HirDef *d) {
    and interface units (std/meta, std/target) have none; the toolchain's
    real units (std/error, std/encoding) do, and a build must compile and
    link them like user units. */
+bool lv_fn_needs_mono(const HirDef *d);
+
 bool lv_unit_has_runtime_defs(const HirUnit *u) {
     uint32_t n = 0, i;
     const HirDef *const *v = lv_unit_items(u, &n);
@@ -57,7 +61,10 @@ bool lv_unit_has_runtime_defs(const HirUnit *u) {
         if (!d)
             continue;
         if ((d->kind == DK_FN || d->kind == DK_METHOD) &&
-            d->as.fn.body != NULL)
+            d->as.fn.body != NULL &&
+            !(u->mod && u->mod->root &&
+              strcmp(u->mod->root, "prelude") == 0 &&
+              lv_fn_needs_mono(d)))
             return true;
         if ((d->kind == DK_CONST || d->kind == DK_VAR) &&
             d->as.cnst.init != NULL)

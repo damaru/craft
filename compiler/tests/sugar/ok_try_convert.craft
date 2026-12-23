@@ -1,0 +1,56 @@
+// mode: run
+// exit: 0
+// From and TryFrom conversions, including the ? fallback through From.
+use convert = include("../../std/convert.craft");
+
+pub struct AppErr { pub code: i32 }
+pub struct LibErr { pub n: i32 }
+
+fn lib_to_app(e: LibErr) -> AppErr { return AppErr { code: e.n }; }
+satisfy convert.From(AppErr, LibErr) {
+    const from = lib_to_app;
+}
+
+fn low() -> Result(i32, LibErr) { return Result.Err(LibErr { n: 4 }); }
+fn high() -> Result(i32, AppErr) {
+    const v = low()?;
+    return Result.Ok(v);
+}
+
+pub struct Small { pub v: i32 }
+pub struct ParseErr { pub at: usize }
+
+fn small_try(i: i32) -> Result(Small, ParseErr) {
+    if i < 0 { return Result.Err(ParseErr { at: 1 }); }
+    return Result.Ok(Small { v: i });
+}
+
+satisfy convert.TryFrom(Small, i32, ParseErr) {
+    const try_from = small_try;
+}
+
+fn conv(T: type, U: type, E: type, v: U) -> Result(T, E) where convert.TryFrom(T, U, E) {
+    return convert.TryFrom.try_from(v);
+}
+
+fn from_generic(T: type, U: type, v: U) -> T where convert.From(T, U) {
+    return convert.From.from(v);
+}
+
+fn main() -> i32 {
+    match &high() {
+        Ok(_) => { return 1; }
+        Err(e) => { if e.code != 4 { return 2; } }
+    }
+    match conv(Small, i32, ParseErr, 3) {
+        Ok(s) => { if s.v != 3 { return 3; } }
+        Err(_) => { return 4; }
+    }
+    match conv(Small, i32, ParseErr, -1) {
+        Ok(_) => { return 5; }
+        Err(e) => { if e.at != 1 { return 6; } }
+    }
+    const a: AppErr = from_generic(AppErr, LibErr, LibErr { n: 7 });
+    if a.code != 7 { return 7; }
+    return 0;
+}

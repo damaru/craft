@@ -1,0 +1,15 @@
+// std/convert: standard value-conversion requirements (`From`, `TryFrom`).
+//
+// `?` first looks for the prelude `ErrFrom(E, F)` and then for `From(E, F)`
+// when the two error types differ (spec/errors.md §2.2, spec/proposals/
+// try-error-conversion-and-from.md).  The two requirements are independent:
+// writing `From` for an error type lets both `?` and explicit `From.from`
+// calls convert it without a second `ErrFrom` satisfaction.
+
+pub requirement From(T: type, U: type) {
+    fn from(v: U) -> T;
+}
+
+pub requirement TryFrom(T: type, U: type, out E: type) {
+    fn try_from(v: U) -> Result(T, E);
+}

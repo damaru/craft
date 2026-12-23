@@ -2542,3 +2542,27 @@ field is only read through the runtime helpers or cast at the boundary, so the
 ABI is unchanged; the C spelling differs.  `craft_str.h` should either gain a
 `uint8_t`-typed accessor or switch the member spelling together with the
 generated casts when touching the runtime header next.
+
+## SI-109. `From` fallback for `?` and `TryFrom` conversion dispatch
+
+Status: decided 2026-12-23
+
+Spec: `spec/errors.md` §2.2, `spec/lib/convert.md`, `spec/proposals/try-error-conversion-and-from.md`.
+
+`std/convert.craft` declares `From(T, U)` and `TryFrom(T, U, out E)`. The
+proposal's suggested blanket satisfaction `satisfy(E, F) ErrFrom(E, F) where
+From(E, F)` was not used because rules.md H.2 ignores `where` and it would
+overlap every concrete `ErrFrom` satisfaction. Instead `?` tries `ErrFrom`
+first and falls back to a visible `From(E, F)` satisfaction, emitting a call
+to `From.from(f)`; when both are satisfied `ErrFrom` wins. The identity case
+still bypasses both. Requirement operation lookup for constraints was
+extended so an operation parameter matching any input of a multi-input
+requirement (`TryFrom`'s source type `U`) is found, and lowering infers the
+requirement tuple from the operation result when an input appears only there.
+
+`derive.Error` emits both `error.Error(T)` and the unique single-payload
+`ErrFrom(T, P)` conversions; `derive.ErrFrom` emits only the latter. Payload
+satisfaction is queried with the new `meta.satisfies(T, R)` intrinsic.
+`Result.map_err` lives in the prelude; `with_context` is a module function in
+`std/errobj` (not a `Result` method) because methods belong to the type's
+unit under rules.md H.3.

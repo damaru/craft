@@ -1,0 +1,47 @@
+// mode: run
+// exit: 0
+use derive = include("../../std/derive.craft");
+use error = include("../../std/error.craft");
+
+pub struct Inner { pub code: i32 }
+
+fn Inner.message(a: lifetime, self: ref(a, Inner)) -> str(a) {
+    return "inner error";
+}
+
+satisfy error.Error(Inner) { const message = Inner.message; }
+
+derive(derive.Error)
+pub enum Boxed(A: type) {
+    One(A),
+    Pair(A, A),
+    Empty,
+}
+
+fn low() -> Result(i32, Inner) {
+    return Result.Err(Inner { code: 9 });
+}
+
+fn high() -> Result(i32, Boxed(Inner)) {
+    const v = low()?;
+    return Result.Ok(v);
+}
+
+fn main() -> i32 {
+    const a: Boxed(Inner) = Boxed.One(Inner { code: 1 });
+    if a.message() != "inner error" { return 1; }
+    const p: Boxed(Inner) = Boxed.Pair(Inner { code: 1 }, Inner { code: 2 });
+    if p.message() != "Boxed.Pair" { return 2; }
+    const e: Boxed(Inner) = Boxed.Empty;
+    if e.message() != "Boxed.Empty" { return 3; }
+    match &high() {
+        Ok(_) => { return 4; }
+        Err(err) => {
+            match err {
+                Boxed.One(x) => { if x.code != 9 { return 5; } }
+                _ => { return 6; }
+            }
+        }
+    }
+    return 0;
+}

@@ -81,6 +81,11 @@ pub fn ErrObj.cause(a: lifetime, self: ref(a, ErrObj)) -> Option(ref(a, ErrObj))
 - `here(code, msg)` (renamed from `error.here`): an `comptime fn` front-end; the call `errobj.here(1, "bad")` is `ErrObj.new_at(1, "bad", Location {... })` with the position of the outermost run-time call of the expansion.
 - `from_errno(code)`: `code` as `i64`, and `msg` a copy of the platform's text for that `errno` value (C `strerror`; `"Unknown error N"` forms are platform text). Allocates. `std/error`'s `Errno.message` is the allocation-free short form.
 - `code`, `file`, `line`: field reads (`file` and `line` read `at.file` and `at.line`). `cause`: a shared borrow of the next link, `None` at the end. O(1).
+- `with_context(r, msg)` (module function, not a method): matches `r`; `Ok(v)`
+  returns `Ok(v)` and `Err(e)` returns `Err(outer.with_cause(ErrObj.from_error(&e)))`
+  where `outer` has code 0 and message `msg`. It requires `error.Error(E)` and
+  lets `Result(T, E)` feed a `Result(T, own(ErrObj))` chain through `?`.
+  Allocates two `ErrObj` values and copies the cause's message.
 
 ## Errors
 

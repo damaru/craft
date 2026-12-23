@@ -116,3 +116,19 @@ pub fn errobj_from_err(F: type, f: F) -> own(ErrObj) where error.Error(F) {
 satisfy(F: type) ErrFrom(own(ErrObj), F) where error.Error(F) {
     const from_err = errobj_from_err;
 }
+
+// `with_context(r, msg)`: wrap a failed `Result(T, E)` as
+// `Result(T, own(ErrObj))`, creating an outer context error whose cause is
+// the original error's message.  `Ok(v)` passes through unchanged.  Used as
+// `errobj.with_context(result, "loading config")?`.
+pub fn with_context(T: type, E: type, r: Result(T, E), msg: str(static)) -> Result(T, own(ErrObj))
+    where error.Error(E) {
+    match r {
+        Ok(v) => { return Ok(v); }
+        Err(e) => {
+            const outer: own(ErrObj) = ErrObj.new(0, msg);
+            const cause: own(ErrObj) = ErrObj.from_error(&e);
+            return Err(outer.with_cause(cause));
+        }
+    }
+}

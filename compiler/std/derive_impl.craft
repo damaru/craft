@@ -6,6 +6,7 @@
 use meta = include("meta.craft");
 use hash = include("hash.craft");
 use fmt = include("fmt.craft");
+use error = include("error.craft");
 
 // ---- requirements and primitive helpers -----------------------------------
 
@@ -835,4 +836,205 @@ pub comptime fn derive_default(T: type) -> decl {
             }
         };
     }
+}
+
+// ---- derive: Error / ErrFrom ---------------------------------------------
+
+comptime fn payload_uses_params(T: type, P: type) -> bool {
+    for p in meta.type_params_of(T) {
+        if meta.uses_param(P, p) {
+            return true;
+        }
+    }
+    return false;
+}
+
+comptime fn payload_error_like(T: type, P: type) -> bool {
+    if payload_uses_params(T, P) {
+        return true;
+    }
+    return meta.satisfies(P, "error.Error");
+}
+
+comptime fn payload_unique(T: type, v: meta.Variant) -> bool {
+    const P: type = v.payload[0];
+    const pn = meta.type_name(P);
+    var count: usize = 0;
+    for w in meta.variants_of(T) {
+        if w.payload.len == 1 {
+            const Q: type = w.payload[0];
+            if meta.type_name(Q) == pn {
+                count = count + 1;
+            }
+        }
+    }
+    return count == 1;
+}
+
+comptime fn variant_errfrom_ok(T: type, v: meta.Variant) -> bool {
+    if v.payload.len != 1 {
+        return false;
+    }
+    if !payload_unique(T, v) {
+        return false;
+    }
+    const P: type = v.payload[0];
+    return payload_error_like(T, P);
+}
+
+comptime fn bounds_error(T: type) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for p in meta.type_params_of(T) {
+        const id: ident = p.id;
+        var used: bool = false;
+        for v in meta.variants_of(T) {
+            if v.payload.len == 1 {
+                const P: type = v.payload[0];
+                if payload_error_like(T, P) && meta.uses_param(P, p) {
+                    used = true;
+                }
+            }
+        }
+        if used {
+            ts.push(quote { error.Error($id) });
+        }
+    }
+    return ts;
+}
+
+comptime fn error_msg_arms(T: type) -> meta.Tokens {
+    var arms = meta.Tokens.new();
+    for v in meta.variants_of(T) {
+        const lit: str = meta.concat(meta.type_name(T), ".", v.name);
+        if v.payload.len == 1 {
+            const P: type = v.payload[0];
+            if payload_error_like(T, P) {
+                var binders = meta.Tokens.new();
+                const b: ident = meta.ident(meta.concat("__err_", v.name));
+                binders.push(b);
+                const pat = meta.variant_pattern(T, v.id, binders);
+                arms.push(quote { $pat => { return error.Error.message($b); } });
+                continue;
+            }
+        }
+        {
+            var binders = meta.Tokens.new();
+            var i: usize = 0;
+            while i < v.payload.len {
+                binders.push(meta.ident(meta.concat("__ign_", v.name, "_",
+                                                   meta.to_text(i))));
+                i = i + 1;
+            }
+            const pat = meta.variant_pattern(T, v.id, binders);
+            arms.push(quote { $pat => { return $lit; } });
+        }
+    }
+    return arms;
+}
+
+comptime fn errfrom_items(T: type) -> meta.Tokens {
+    var items = meta.Tokens.new();
+    for v in meta.variants_of(T) {
+        if !variant_errfrom_ok(T, v) {
+            continue;
+        }
+        const P: type = v.payload[0];
+        const fname = meta.ident(meta.concat(meta.type_name(T), "_errfrom_", v.name));
+        const vexpr = meta.variant_expr(T, v.id);
+        if meta.params_of(T).len != 0 {
+            const gd = gdecls(T);
+            const ta = targs(T);
+            if payload_uses_params(T, P) {
+                items.push(quote {
+                    fn $fname($gd, e: $P) -> $T($ta) where error.Error($P) {
+                        return $vexpr(e);
+                    }
+                });
+                items.push(quote {
+                    satisfy($gd) ErrFrom($T($ta), $P) where error.Error($P) {
+                        const from_err = $fname;
+                    }
+                });
+            } else {
+                items.push(quote {
+                    fn $fname($gd, e: $P) -> $T($ta) {
+                        return $vexpr(e);
+                    }
+                });
+                items.push(quote {
+                    satisfy($gd) ErrFrom($T($ta), $P) {
+                        const from_err = $fname;
+                    }
+                });
+            }
+        } else {
+            items.push(quote {
+                fn $fname(e: $P) -> $T {
+                    return $vexpr(e);
+                }
+            });
+            items.push(quote {
+                satisfy ErrFrom($T, $P) {
+                    const from_err = $fname;
+                }
+            });
+        }
+    }
+    return items;
+}
+
+pub comptime fn derive_errfrom(T: type) -> decl {
+    const k = meta.kind_of(T);
+    if k != meta.TypeKind.TaggedEnum && k != meta.TypeKind.PlainEnum {
+        error(meta.concat("derive_errfrom: ", meta.type_name(T),
+                          " is not an enum"));
+    }
+    const items = errfrom_items(T);
+    return quote { $items };
+}
+
+pub comptime fn derive_error(T: type) -> decl {
+    const k = meta.kind_of(T);
+    if k != meta.TypeKind.TaggedEnum && k != meta.TypeKind.PlainEnum {
+        error(meta.concat("derive_error: ", meta.type_name(T),
+                          " is not an enum"));
+    }
+    const name = meta.ident(meta.concat(meta.type_name(T), "_derived_msg"));
+    const xtok = meta.ident("x");
+    const arms = error_msg_arms(T);
+    const items = errfrom_items(T);
+    if meta.params_of(T).len != 0 {
+        const gd = gdecls(T);
+        const ta = targs(T);
+        var bd = bounds_error(T);
+        if bd.len() > 0 {
+            return quote {
+                fn $name($gd, a: lifetime, $xtok: ref(a, $T($ta))) -> str(a) where $bd {
+                    match $xtok { $arms }
+                }
+                satisfy($gd) error.Error($T($ta)) where $bd {
+                    const message = $name;
+                }
+                $items
+            };
+        }
+        return quote {
+            fn $name($gd, a: lifetime, $xtok: ref(a, $T($ta))) -> str(a) {
+                match $xtok { $arms }
+            }
+            satisfy($gd) error.Error($T($ta)) {
+                const message = $name;
+            }
+            $items
+        };
+    }
+    return quote {
+        fn $name(a: lifetime, $xtok: ref(a, $T)) -> str(a) {
+            match $xtok { $arms }
+        }
+        satisfy error.Error($T) {
+            const message = $name;
+        }
+        $items
+    };
 }

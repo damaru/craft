@@ -172,6 +172,27 @@ satisfy IntoDyn(Point) {
 
 `from_dyn` is written with the checked accessors of `std/dyn` (`Dyn.at`, `try_as_i64`, `try_as_str`, ...), so it never traps: a `Dyn` of the wrong tag is `Err(DynErr { kind: WrongTag, field: name })`, a missing key `Err(DynErr { kind: MissingField, field: name })`, an `Int` outside the field's range (including a negative `Int` for a `u64`, as `FromDyn(u64)` of `std/dyn` does) `Err(DynErr { kind: OutOfRange, field: name })`, an unknown variant name `Err(DynErr { kind: UnknownVariant, field: enum_name })` (`DynErr` and `DynErrKind` are in `std/dyn`, `dyn.md` §3). Extra keys in a map are ignored. Both functions allocate (GC heap); `into_dyn` consumes `x` (by value, as the requirement says).
 
+### 5.6 `derive_error`, `derive_errfrom`
+
+```
+pub comptime fn derive_error(T: type) -> decl;
+pub comptime fn derive_errfrom(T: type) -> decl;
+```
+
+The attribute aliases are `derive.Error` and `derive.ErrFrom`. Both accept an
+enum. `derive_error` writes `satisfy error.Error(T)` whose `message` returns a
+payload's own `Error.message` for every single-payload variant whose payload
+satisfies `error.Error`, and the string `T.Variant` otherwise. For every
+single-payload variant `V(P)` whose payload type `P` is unique among the
+single-payload variants and satisfies `error.Error(P)`, both derives also
+write `satisfy ErrFrom(T, P)` converting `P` into `T.V(P)`. Two variants with
+the same payload type skip the automatic `ErrFrom` (avoiding ambiguous
+conversion) while still forwarding their `message`. Generic enums get a
+generic satisfaction with `error.Error` bounds on the type parameters used by
+forwarded payloads. Payloads that mention a type parameter are assumed to
+satisfy `error.Error` through that bound; concrete payloads are checked with
+`meta.satisfies(P, "error.Error")`. `derive_errfrom` writes only the conversion
+satisfactions.
 ## 6. Errors
 
 This module declares no error type; `DynErr` of `std/dyn` satisfies `Error` there. The derive functions report these diagnostics from `language.md` §15.2, always naming the derive, the type and the call site, and for generated code also the quote:

@@ -23,3 +23,8 @@ pub comptime fn Display(T: type) -> decl { return impl.derive_format(T); }
 pub comptime fn Format(T: type) -> decl { return impl.derive_format(T); }
 pub comptime fn Clone(T: type) -> decl { return impl.derive_clone(T); }
 pub comptime fn Default(T: type) -> decl { return impl.derive_default(T); }
+
+pub comptime fn derive_error(T: type) -> decl { return impl.derive_error(T); }
+pub comptime fn derive_errfrom(T: type) -> decl { return impl.derive_errfrom(T); }
+pub comptime fn Error(T: type) -> decl { return impl.derive_error(T); }
+pub comptime fn ErrFrom(T: type) -> decl { return impl.derive_errfrom(T); }

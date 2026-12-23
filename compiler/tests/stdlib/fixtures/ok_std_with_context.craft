@@ -1,0 +1,32 @@
+use errobj = include(std/errobj.craft);
+use error = include(std/error.craft);
+struct MyErr { pub at: usize }
+fn MyErr.message(a: lifetime, self: ref(a, MyErr)) -> str(a) { return "my error"; }
+satisfy error.Error(MyErr) { const message = MyErr.message; }
+fn low(bad: bool) -> Result(i32, MyErr) {
+    if bad { return Result.Err(MyErr { at: 7 }); }
+    return Result.Ok(3);
+}
+fn load(bad: bool) -> Result(i32, own(errobj.ErrObj)) {
+    const x = errobj.with_context(low(bad), "load config")?;
+    return Result.Ok(x + 1);
+}
+fn main() -> i32 {
+    match &load(false) {
+        Ok(x) => { if *x != 4 { return 1; } }
+        Err(_) => { return 2; }
+    }
+    match &load(true) {
+        Ok(_) => { return 3; }
+        Err(e) => {
+            const err: &errobj.ErrObj = &**e;
+            if err.code() != 0 { return 4; }
+            if err.message().len != 11 { return 5; }
+            match err.cause() {
+                Some(c) => { if c.message().len != 8 || c.message() != "my error" { return 6; } }
+                None => { return 7; }
+            }
+        }
+    }
+    return 0;
+}

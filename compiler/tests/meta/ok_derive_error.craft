@@ -1,0 +1,47 @@
+// mode: run
+// exit: 0
+use derive = include("../../std/derive.craft");
+use error = include("../../std/error.craft");
+
+pub struct Inner { pub code: i32 }
+
+fn Inner.message(a: lifetime, self: ref(a, Inner)) -> str(a) {
+    return "inner error";
+}
+
+satisfy error.Error(Inner) { const message = Inner.message; }
+
+derive(derive.Error)
+pub enum AppErr {
+    Inner(Inner),
+    Bad(str(static)),
+    Pair(i32, i32),
+}
+
+fn low() -> Result(i32, Inner) {
+    return Result.Err(Inner { code: 9 });
+}
+
+fn high() -> Result(i32, AppErr) {
+    const v = low()?;
+    return Result.Ok(v);
+}
+
+fn main() -> i32 {
+    const bad: AppErr = AppErr.Bad("x");
+    if bad.message() != "AppErr.Bad" { return 1; }
+    const pair: AppErr = AppErr.Pair(1, 2);
+    if pair.message() != "AppErr.Pair" { return 2; }
+    const inner: AppErr = AppErr.Inner(Inner { code: 1 });
+    if inner.message() != "inner error" { return 3; }
+    match &high() {
+        Ok(_) => { return 4; }
+        Err(e) => {
+            match e {
+                AppErr.Inner(x) => { if x.code != 9 { return 5; } }
+                _ => { return 6; }
+            }
+        }
+    }
+    return 0;
+}

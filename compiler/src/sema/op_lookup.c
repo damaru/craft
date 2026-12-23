@@ -178,6 +178,53 @@ static bool fact_on(GenCtx *g, const Env *e, const Pred *f, const Type *param) {
     return same_type(f->args[0], normalize_param(g, e, param));
 }
 
+/* An operation's value-parameter type matching `param` when the fact's first
+   argument does not: a requirement such as TryFrom(T, U, out E) has the
+   operation take U, the second input, so `TryFrom.try_from(v)` on an
+   abstract U must find its constraint by that parameter. */
+static bool fact_op_on(GenCtx *g, const Env *e, const Pred *f, const Req *r,
+                       int oi, const Type *param) {
+    const Type *np;
+    const ReqOp *op;
+    Subst sb;
+    const Type *sig;
+    uint32_t i;
+
+    if (fact_on(g, e, f, param))
+        return true;
+    if (!g || !r || oi < 0 || !f || !f->args)
+        return false;
+    op = &r->ops[oi];
+    if (!op || !op->sig)
+        return false;
+    np = normalize_param(g, e, param);
+    subst_init(&sb, g->ar);
+    for (i = 0; i < r->gen.nparams && i < f->nargs; i++) {
+        TyArg v;
+
+        memset(&v, 0, sizeof v);
+        if (!f->args[i])
+            continue;
+        v.k = TA_TYPE;
+        v.ty = f->args[i];
+        subst_bind(&sb, r->gen.owner ? r->gen.owner : r->def, i, v);
+        if (r->def && r->def != (r->gen.owner ? r->gen.owner : r->def))
+            subst_bind(&sb, r->def, i, v);
+    }
+    sig = ty_prune(ty_apply(g->tc, op->sig, &sb));
+    if (!sig || sig->kind != TY_FN)
+        return false;
+    for (i = 0; i < sig->n && sig->kids; i++) {
+        const Type *pt = ty_prune(sig->kids[i]);
+
+        while (pt && (pt->kind == TY_REF || pt->kind == TY_MUT))
+            pt = ty_prune(pt->elem);
+        if (pt && same_type(pt, np))
+            return true;
+    }
+    return false;
+}
+
 /* ---- E512 ---- */
 
 void gen_e512(GenCtx *g, Pos at, const Env *e, const Type *recv, const char *what) {
@@ -413,8 +460,6 @@ static uint32_t collect_hits(GenCtx *g, const Env *e, const Type *param, Sym nam
 
         if (want_req && f->req != want_req)
             continue;
-        if (!fact_on(g, e, f, param))
-            continue;
         r = req_get(g, f->req);
         if (!r)
             continue;
@@ -423,6 +468,8 @@ static uint32_t collect_hits(GenCtx *g, const Env *e, const Type *param, Sym nam
             if (oi < 0)
                 continue;
         }
+        if (!fact_op_on(g, e, f, r, oi, param))
+            continue;
         total++;
         if (got < max) {
             out[got].fact = f;

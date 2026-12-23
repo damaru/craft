@@ -12,6 +12,8 @@
 #include "sema/sema.h"
 #include "sema/sugar.h"
 #include "sema/traits.h"
+#include "sema/interface.h"
+#include "sema/scope.h"
 
 /* typeck D10: postfix `?` (spec/errors.md §2.2, Q126, Q169).
  *
@@ -279,14 +281,15 @@ static HirTy *tyarg_of(Tc *tc, const Type *t, Pos at) {
     return h;
 }
 
-/* `ErrFrom(E, F).from_err(f)`, typed E. The satisfaction is asked of the
-   host first; until D13 installs the level-0 host, this local scan of the
-   loaded units supplies the same exact-type answer so the conversion can be
-   exercised end to end. A miss is E505 at the `?`. */
-static bool errfrom_sat(Tc *tc, const Type *e, const Type *f, Pos at) {
-    const void *req = req_of(tc);
+/* Check a satisfaction for an error-conversion requirement R(E, F). The
+   host answers first; the local scan keeps the level-0 (pre-generics) path
+   working. */
+static bool req_sat(Tc *tc, const void *req, const Type *e, const Type *f,
+                    Pos at) {
     const Type *args[2];
 
+    if (!req)
+        return false;
     args[0] = e;
     args[1] = f;
     if (tc->sat && tc->sat->query) {
@@ -298,7 +301,7 @@ static bool errfrom_sat(Tc *tc, const Type *e, const Type *f, Pos at) {
         if (r == SAT_MATCH || r == SAT_STUCK)
             return true;
     }
-    if (!tc->sema || !req)
+    if (!tc->sema)
         return false;
     for (uint32_t u = 0; u < tc->sema->nunits; u++) {
         HirUnit *unit = tc->sema->units[u];
@@ -331,13 +334,59 @@ static bool errfrom_sat(Tc *tc, const Type *e, const Type *f, Pos at) {
     return false;
 }
 
+/* The `From` requirement visible to this unit (declared locally or pub in an
+   imported module, under any alias). `?` consults it after ErrFrom misses;
+   no blanket satisfaction is written because it would overlap every concrete
+   ErrFrom satisfaction (rules.md H.2). */
+static const void *from_req_of(Tc *tc) {
+    Sym sym;
+    HirDef *d;
+
+    if (!tc || !tc->unit || !tc->names)
+        return NULL;
+    sym = intern(tc->names, "From", 4);
+    if (tc->unit->scope) {
+        d = scope_member(tc->unit->scope, sym);
+        if (d && d->kind == DK_REQ)
+            return d;
+    }
+    for (uint32_t i = 0; i < tc->unit->nimports; i++) {
+        struct ImportRec *ir = &tc->unit->imports[i];
+        Module *m = ir->mod;
+        Exports *exp = m ? m->exp : NULL;
+
+        if (exp && exp->pub) {
+            d = scope_member(exp->pub, sym);
+            if (d && d->kind == DK_REQ)
+                return d;
+        }
+        if (m && m->unit && m->unit->scope) {
+            d = scope_member(m->unit->scope, sym);
+            if (d && d->kind == DK_REQ)
+                return d;
+        }
+    }
+    return NULL;
+}
+
 static HirExpr *convert_err(Tc *tc, HirExpr *arg, const Type *f,
                             const Type *e, Pos at) {
     const void *req = req_of(tc);
+    const char *opname = "from_err";
+    bool have = req_sat(tc, req, e, f, at);
     HirExpr *call;
     HirTys tyargs;
     HirExprs args;
 
+    if (!have) {
+        const void *fr = from_req_of(tc);
+
+        if (fr && req_sat(tc, fr, e, f, at)) {
+            req = fr;
+            opname = "from";
+            have = true;
+        }
+    }
     tyargs.v = arena_alloc(tc->sema->arena, 2 * sizeof *tyargs.v);
     tyargs.v[0] = tyarg_of(tc, e, at);
     tyargs.v[1] = tyarg_of(tc, f, at);
@@ -346,15 +395,17 @@ static HirExpr *convert_err(Tc *tc, HirExpr *arg, const Type *f,
     args.v[0] = arg;
     args.n = 1;
     call = hir_mk_reqcall(tc->sema, at, req,
-                          intern(tc->names, "from_err", 8), tyargs, args, 0);
+                          intern(tc->names, opname, strlen(opname)), tyargs,
+                          args, 0);
     call->ty = e;
-    if (!errfrom_sat(tc, e, f, at)) {
+    if (!have) {
         char es[192], fs[192];
 
         ty_str_buf(tc->tctx, ty_prune(e), es, sizeof es);
         ty_str_buf(tc->tctx, ty_prune(f), fs, sizeof fs);
         (void)tc_err(tc, at, E_505,
-                     "no satisfaction for ErrFrom('%s', '%s') at '?'", es, fs);
+                     "no satisfaction for ErrFrom('%s', '%s') or From('%s', '%s') at '?'",
+                     es, fs, es, fs);
     }
     return call;
 }

@@ -43,6 +43,12 @@ One new reserved keyword, `or`, serves both type position and short-circuit fall
   ```
 
  A satisfaction is written under the orphan rule (`spec/rules.md` §H.3), normally in the unit that declares the target error type `E`. There is no identity satisfaction: when `F` and `E` are the same type no conversion is inserted. Whether `F` differs from `E` is a **type comparison made before any satisfaction lookup**: the compiler compares the two types first, and only when they differ does it look for `ErrFrom(E, F)`. So the identity case never consults the satisfactions, and an `E` such as `own(ErrObj)` needs no `ErrFrom(own(ErrObj), own(ErrObj))` (the generic `ErrFrom(own(ErrObj), F) where Error(F)` of `std/errobj` is never asked about the identity case). A missing satisfaction is E505 at the `?`, naming `ErrFrom(E, F)`.
+- **`From` fallback.** If no `ErrFrom(E, F)` satisfaction exists, `?` looks
+  for a visible `From(E, F)` satisfaction (`std/convert.craft`) and inserts
+  `From.from(f)` instead. The two requirements are independent, so this never
+  creates a coherence overlap with concrete `ErrFrom` satisfactions; when
+  both exist, `ErrFrom` is used. If neither exists, the missing-satisfaction
+  diagnostic is E505 at the `?`.
 - Also valid on `Option(T)` inside a function returning `Option(U)` (`None => { return None; }`).
 - `?` never converts between `Option` and `Result`: `?` on an `Option` in a function returning `Result`, or the reverse, is a type error (E300; it was listed as E301, which is the `Zeroable` code). The conversions are written with the prelude methods `o.ok_or(e)` and `r.ok()` (`spec/language.md` §4.3c).
 - On `Result(void, E)`, `r?` has type `void` and is used as a statement (`spec/language.md` §4.3c).

@@ -53,6 +53,21 @@ static bool fn_with_body(const HirDef *d) {
     return (k == DK_FN || k == DK_METHOD) && lv_fn_body(d) != NULL;
 }
 
+/* The legacy emitter has no monomorphiser and no lowering for bodies in
+   compiler-provided prelude units (they are intrinsic declarations).  A
+   method body added to a prelude type (Result.map_err) is emitted by the SIR
+   emitter; skip it here instead of failing every legacy build. */
+static bool legacy_skip_fn(const HirDef *d) {
+    const HirUnit *du;
+
+    if (lv_fn_needs_mono(d))
+        return true;
+    if (lv_def_kind(d) != DK_METHOD)
+        return false;
+    du = lv_def_unit(d);
+    return du != NULL && du->provided;
+}
+
 static bool is_entry(const EmitCx *cx, const HirDef *d) {
     const char *t;
 
@@ -200,7 +215,7 @@ static bool emit_protos(EmitCx *cx, const HirUnit *u) {
            monomorphiser is not here yet: its declaration is skipped rather
            than failing the unit, and a call to it reports the gap at the
            call (emit_expr.c). */
-        if (lv_fn_needs_mono(d))
+        if (legacy_skip_fn(d))
             continue;
         ok = fn_sig(cx, d, false, &b);
         if (ok) {
@@ -378,7 +393,7 @@ static bool emit_items(EmitCx *cx, const HirUnit *u) {
             if (!emit_global(cx, d))
                 return false;
         } else if (fn_with_body(d)) {
-            if (lv_fn_needs_mono(d))
+            if (legacy_skip_fn(d))
                 continue;   /* no monomorphiser yet; see emit_protos */
             if (!emit_fn(cx, d, is_entry(cx, d)))
                 return false;
