@@ -1,0 +1,28 @@
+// q: Q106
+// Field and method access through a Vec of non-Copy elements propagates
+// IndexRef/IndexMut instead of requiring Copy(T) for a value read.
+use vec = include(std/vec.craft);
+
+struct S {
+    v: vec.Vec(u8),
+    n: usize,
+}
+
+fn main() -> i32 {
+    var xs: vec.Vec(S) = vec.Vec(S).with_capacity(1);
+    var a: vec.Vec(u8) = vec.Vec(u8).new();
+    a.push(1);
+    xs.push(S { v: a, n: 3 });
+
+    const r: &S = &xs[0];
+    const n: usize = xs[0].n;
+    const m: usize = xs[0].v.len();
+    const m2: usize = r.v.len();
+    xs[0].v.push(2);
+    xs[0].n = 5;
+
+    const ys: &vec.Vec(S) = &xs;
+    if ys[0].v.len() != 2 || m2 != 2 || n != 3 { return 1; }
+    if xs.get_ref(0).n != 5 || m != 1 { return 2; }
+    return 0;
+}

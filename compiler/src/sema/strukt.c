@@ -579,7 +579,21 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
         }
     }
 
-    base = check_expr(tc, e->a, ex);
+    {
+        const Expect *bexp = ex;
+        Expect base_ex;
+
+        /* Field access through an indexed place propagates the place context
+           to the index: value/shared context selects `IndexRef`, exclusive
+           context keeps `IndexMut`. Other bases keep their caller context so
+           ordinary field reads retain the same use-mode tracking. */
+        if (e->a->kind == HX_INDEX || e->a->kind == HK_INDEX_BI) {
+            base_ex.ty = ex ? ex->ty : NULL;
+            base_ex.cx = (ex && ex->cx == CX_EXCL) ? CX_EXCL : CX_SHARED;
+            bexp = &base_ex;
+        }
+        base = check_expr(tc, e->a, bexp);
+    }
     if (!base)
         return set_err(tc, e, ty_err_of(tc));
     if (has_err(base))

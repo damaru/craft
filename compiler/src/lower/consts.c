@@ -756,6 +756,28 @@ static const char *hir_static_init(Emit *e, const HirExpr *ex, const Type *ty, i
     }
     case HX_CHAR:
         return cint_lit(w, IK_CHAR, lv_expr_char(ex), false);
+    case HX_FLOAT: {
+        Sema *sem = emitx_sema(e);
+        const Type *pt = ty ? ty_prune(ty) : NULL;
+        bool is_f32 = pt && pt->kind == TY_PRIM && pt->prim == P_F32;
+        uint64_t bits = 0;
+
+        if (sem && ct_fold_float(sem, ex, is_f32 ? 32 : 64, &bits) == 0) {
+            double dv = 0.0;
+
+            if (is_f32) {
+                uint32_t u = (uint32_t)bits;
+                float f;
+
+                memcpy(&f, &u, sizeof f);
+                dv = (double)f;
+            } else {
+                memcpy(&dv, &bits, sizeof dv);
+            }
+            return const_float_lit(w, dv, is_f32);
+        }
+        return lv_expr_float(ex);
+    }
     case HX_STR: {
         const uint8_t *sp = NULL;
         size_t sl = 0;

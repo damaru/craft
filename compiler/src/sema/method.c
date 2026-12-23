@@ -524,6 +524,67 @@ static void type_args(Tc *tc, HirExpr *e) {
             (void)check_expr(tc, e->list.v[i], NULL);
 }
 
+/* Whether a receiver expression is an index place rooted at a mutable
+   binding. Such a receiver may need `IndexMut` when the method takes
+   `self: mut(T)`, while read methods use `IndexRef`. */
+static bool recv_root_mutable(const HirExpr *e) {
+    if (!e)
+        return false;
+    switch (e->kind) {
+    case HX_LOCAL:
+    case HX_DEF:
+    case HX_QUAL: {
+        const HirDef *d = e->def;
+        const Type *t = d && d->ty ? ty_prune(d->ty) : NULL;
+
+        if (t && t->kind == TY_MUT)
+            return true;
+        return d && (d->flags & DF_MUTABLE) != 0;
+    }
+    case HX_MEMBER:
+    case HK_FIELD_TUPLE:
+        return recv_root_mutable(e->a);
+    case HX_DEREF:
+    case HK_DEREF_BI: {
+        const Type *t = e->a ? ty_prune(e->a->ty) : NULL;
+
+        return t && t->kind == TY_MUT;
+    }
+    default:
+        return false;
+    }
+}
+
+static bool recv_has_mutable_index(const HirExpr *e) {
+    if (!e)
+        return false;
+    switch (e->kind) {
+    case HX_INDEX:
+    case HK_INDEX_BI:
+        return recv_root_mutable(e->a);
+    case HX_MEMBER:
+    case HK_FIELD_TUPLE:
+        return recv_has_mutable_index(e->a);
+    default:
+        return false;
+    }
+}
+
+static bool recv_has_index(const HirExpr *e) {
+    if (!e)
+        return false;
+    switch (e->kind) {
+    case HX_INDEX:
+    case HK_INDEX_BI:
+        return true;
+    case HX_MEMBER:
+    case HK_FIELD_TUPLE:
+        return recv_has_index(e->a);
+    default:
+        return false;
+    }
+}
+
 const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
     HirExpr *callee, *recv, *base;
     const Type *rt;
@@ -629,7 +690,20 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
     }
 
     recv = base;
-    rt = check_expr(tc, recv, NULL);
+    {
+        const Expect *rexp = NULL;
+        Expect rexc;
+
+        /* An indexed receiver reads through `IndexRef` first; a mut receiver
+           retries with `IndexMut` below. Ordinary receivers keep the default
+           context so their use modes are unchanged. */
+        if (recv_has_index(recv)) {
+            rexc.ty = NULL;
+            rexc.cx = CX_SHARED;
+            rexp = &rexc;
+        }
+        rt = check_expr(tc, recv, rexp);
+    }
     if (!rt)
         return NULL;
     if (has_err(rt)) {
@@ -744,10 +818,24 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
         return tc_err(tc, e->pos, E_399, "method '%s' has no signature",
                       sym_name(tc, callee->name));
     }
+    mode = self_mode_of(hit.def);
+    if (mode == SM_MUT && recv_has_mutable_index(recv) &&
+        !tc_place_mutable(recv)) {
+        Expect excl_ex;
+
+        excl_ex.ty = NULL;
+        excl_ex.cx = CX_EXCL;
+        rt = check_expr(tc, recv, &excl_ex);
+        if (!rt || has_err(rt)) {
+            type_args(tc, e);
+            callee->ty = ty_err(tc->tctx);
+            e->ty = ty_err(tc->tctx);
+            return e->ty;
+        }
+    }
     if (hit.user)
         recv = deref_to(tc, recv, hit.ty);
     rt = recv->ty;
-    mode = self_mode_of(hit.def);
     adj = adjust_receiver(tc, recv, rt, mode, ex);
     if (!adj || has_err(adj)) {
         type_args(tc, e);

@@ -1,0 +1,10 @@
+// A top-level const float array lowers to a C static aggregate initializer.
+const TBL: [4]f32 = [1.0, 2.0, 3.0, 4.0];
+
+fn main() -> i32 {
+    if TBL[0] != 1.0 { return 1; }
+    if TBL[1] != 2.0 { return 2; }
+    if TBL[2] != 3.0 { return 3; }
+    if TBL[3] != 4.0 { return 4; }
+    return 0;
+}
