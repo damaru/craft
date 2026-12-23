@@ -1,0 +1,19 @@
+// Tier 1 grammar simplification: the deprecated `law` spelling is gone;
+// `theorem` is the only proof/law declaration spelling.
+// expect: E114 line 7 col 1
+// expect: E114 line 12 col 5
+// expect: E114 line 16 col 5
+// expect: E114 line 16 col 28
+law f(x: u8) -> prop by proof;
+
+comptime fn f(x: u8) -> prop { return x; }
+
+requirement R(T: type) {
+    law refl(a: ref(T)) -> prop;
+}
+
+satisfy R(u8) {
+    law refl by test(all());
+}
+
+fn main() -> i32 { return 0; }

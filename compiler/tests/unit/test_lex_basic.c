@@ -16,7 +16,7 @@ int main(void) {
     CHECK_EQ_INT(f.nerr, 0);
     fix_close(&f);
 
-    CHECK_EQ_INT(KW_COUNT - 1, 39);
+    CHECK_EQ_INT(KW_COUNT - 1, 38);
     for (Kw k = 1; k < KW_COUNT; k++) {
         const char *name = kw_name(k);
         CHECK(kw_lookup(name, strlen(name)) == k);
@@ -51,8 +51,7 @@ int main(void) {
     fix_close(&f);
 
     fix_open(&f, "@");
-    CHECK_EQ_INT(f.nerr, 0);
-    CHECK_EQ_INT(f.toks.v[0].id, P_AT);
+    CHECK_EQ_INT(f.nerr, 1);
     fix_close(&f);
 
     TEST_MAIN_END()

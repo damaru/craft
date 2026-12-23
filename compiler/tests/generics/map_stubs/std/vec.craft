@@ -92,16 +92,16 @@ satisfy(T: type) AsSliceMut(Vec(T), T) { const as_slice_mut = Vec(T).as_slice_mu
 
 satisfy(T: type) PartialEq(Vec(T)) where PartialEq(T) { const equals = Vec(T).equals; }
 satisfy(T: type) Eq(Vec(T)) where Eq(T) {
-    law reflexive by assume("stub: Vec equality is reflexive");
+    theorem reflexive by assume("stub: Vec equality is reflexive");
 }
 satisfy(T: type) PartialOrd(Vec(T)) where PartialEq(T), PartialOrd(T) {
     const lt = Vec(T).lt;
     const le = Vec(T).le;
 }
 satisfy(T: type) Ord(Vec(T)) where Ord(T) {
-    law irreflexive by assume("stub: Vec order is irreflexive");
-    law le_total by assume("stub: Vec order is total");
-    law lt_equals by assume("stub: Vec order agrees with equality");
+    theorem irreflexive by assume("stub: Vec order is irreflexive");
+    theorem le_total by assume("stub: Vec order is total");
+    theorem lt_equals by assume("stub: Vec order agrees with equality");
 }
 satisfy(T: type) Hash(Vec(T)) where Hash(T) { const hash = Vec(T).hash; }
 

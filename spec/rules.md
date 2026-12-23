@@ -58,7 +58,7 @@ theorem name(x: T, y: U) -> P by mode;
 ```
 
 - The parameters are universally quantified. `P` is a proposition over them.
-- `by mode` is required unless the theorem has a body (a body implies `by proof`) or is open: `theorem name(x: T) -> P;` with no body and no mode is an **open** theorem, `by proof` with no def. A `law` line without `by` is an error (the deprecated alias keeps the old rule): the source always states how the claim is discharged (D4). A body together with a mode other than `by proof` is **E515**. `law ... by mode;` remains accepted as a deprecated alias of the theorem line.
+- `by mode` is required unless the theorem has a body (a body implies `by proof`) or is open: `theorem name(x: T) -> P;` with no body and no mode is an **open** theorem, `by proof` with no def. The canonical law obligation without `by` is an error: the theorem declaration always states how the claim is discharged (D4). A body together with a mode other than `by proof` is **E515**. The surface spelling is always `theorem`, never `law`.
 
 | Mode | Meaning | Reported as |
 |---|---|---|
@@ -85,7 +85,7 @@ Domains for `by test`: `all()` (every value of the parameter types, in ascending
 - *Boundary inputs first.* Let B be the largest boundary set over the law's integer parameters, where the boundary set of an unsigned type is `{0, 1, MAX}` and of a signed type `{0, 1, -1, MIN, MAX}`. Inputs 0 to B - 1 give every integer parameter element `(i mod size)` of its boundary set (integers nested in aggregates included) and draw all other values from the stream. The remaining `n - B` inputs are drawn wholly from the stream. Boundary inputs count towards n.
 - *Recording.* The report and the core file (D.3) record the seed, `Lmax` and the target widths. A counterexample is reported with its input index, so it can be reproduced. `judge` does not rerun tests (D.3); a separate tool reruns them by applying this definition.
 
-A theorem with `by proof` and no def is **open**. An open theorem (or the deprecated `law` spelling) fails the gate, as in Bend; the report says `open`.
+A theorem with `by proof` and no def is **open**. An open theorem fails the gate, as in Bend; the report says `open`.
 
 **Unit placement.** A `law` and its proof def are items of one unit (one file, language §2.1). Every function the law's proposition unfolds must be declared in that unit, or be a `pub` function of an imported unit whose checked body that unit's interface exports (every `pub` function that passes C.5 is exported). Unfolding any other function of another unit is an error naming both units. The interface records the hash of each exported body, so a law's status names the exact bodies it relied on, and a change to an imported body invalidates the law's recorded status. `prelude/laws.craft` (B.9) is checked when the prelude unit is built. (Satisfactions follow the placement rule of H.3: the requirement's unit or the unit of the first argument's head type.)
 
@@ -118,7 +118,7 @@ requirement Ord(T: type) where PartialOrd(T), Eq(T) {
 - `fn` lines are signatures with no body. A receiver is written with its mode as a type, `self: ref(T)` or `self: mut(T)` (§9.2). `self: &T` and `self: ^T` are the same types by the borrow type sugar of §4.2.
 - **Lifetime elision in requirements.** The elision rules of `spec/borrow-checker.md` §10.6 apply to every operation signature of a requirement: each elided lifetime is a fresh lifetime parameter of that operation, and result elision is unchanged. A satisfaction's bound function must be a lifetime subtype of the requirement's signature, after substitution of the requirement's arguments (amended by): the non-lifetime types must match exactly, and the lifetimes may differ by subsumption (`static` outlives every region; the bound function may accept shorter or independent input lifetimes and return longer lifetimes such as `static`, `spec/borrow-checker.md` §10.6). A bound function less general than the signature is a type mismatch (E300); M4 checks the non-lifetime equality and the `static` direction, and M5 checks the remaining named/elided lifetimes.
 - **Operations with their own type parameters.** A requirement operation's signature may declare type parameters of its own, written as leading `type` parameters as in any `fn` (`fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H);`), and its own `where` clause over them. Each use is monomorphised per argument (the satisfaction's bound function is generic in the same parameters and is checked against the signature with them substituted), and such an operation is not object-safe: `T` and the operation's own parameters are not all receivers (`spec/generics.md` §5).
-- `theorem` lines have no `by` clause (the deprecated `law` spelling is accepted too). Each satisfaction gives the mode for its own types.
+- `theorem` lines have no `by` clause. Each satisfaction gives the mode for its own types.
 - A signature may carry contract clauses (B.4). They bind every satisfying function.
 - `where T: Ord` (§9.8) is sugar for `where Ord(T)`. A requirement with several parameters is written in full: `where Index(T, K, V)`. A `struct`, `enum` or `union` may carry requirement constraints in the same syntax (`struct Cell(T: type) where Copy(T)`, language §9.8); they are checked at every type expression that names the type, and the implied bounds are those of `spec/generics.md` §1 (the type's own methods, satisfactions whose first argument is the type, and any function or method whose parameter or return types mention it).
 - Inside a generic function constrained by `Ord(T)`, the body may use `Ord`'s operations and those of its prerequisite `PartialOrd` (including `<`, `<=`, `>`, `>=`) on values of `T`, and nothing else (FR-22.2, language §9.8).
@@ -158,7 +158,7 @@ satisfy Ord(i8) {
 ```
 
 - Each `fn` of the requirement is bound by a `const` line to an existing function, method or anonymous function (§6.3). Its type must be a lifetime subtype of the requirement's signature with the arguments substituted (B.3). The receiver mode is part of the signature (§6.7).
-- Each `theorem` (or deprecated `law`) of the requirement needs a `theorem name by mode;` line. A missing line is an error, so a type never meets a law silently. The structural alternative, where a type meets a requirement just by having the right operations, is rejected for the same reason (old survey §6).
+- Each `theorem` of the requirement needs a `theorem name by mode;` line. A missing line is an error, so a type never meets a law silently. The structural alternative, where a type meets a requirement just by having the right operations, is rejected for the same reason (old survey §6).
 - Contract rule (behavioural subtyping): the requirement's `requires` must imply the bound function's `requires`, and the bound function's `ensures` must imply the requirement's. When the two clauses are identical after substitution, the obligation is discharged at once. Otherwise the satisfaction states a mode for it: `requires by mode;` or `ensures by mode;`. Any bound clause beyond these is an error (G.4.1).
 - **Generic satisfactions** (language). A satisfaction may have compile-time parameters, written in parentheses after `satisfy`, and an optional `where` clause:
 
@@ -240,7 +240,7 @@ fn sort(xs: [N]i32) -> [N]i32
 The same claim written as a law instead of a contract:
 
 ```
-law sort_sorted(xs: [N]i32) -> holds(is_sorted(sort(xs)[0..N])) by test(sample(10000));
+theorem sort_sorted(xs: [N]i32) -> holds(is_sorted(sort(xs)[0..N])) by test(sample(10000));
 ```
 
 Report (text form):
@@ -280,7 +280,7 @@ An identity that needs an algebraic step on a neutral term, such as `x + 0 == x`
 A proof of `P` is a Craft value of type `P` (Bend's model: a proposition is a type, and a proof is a def of that type, with no tactics). A proof of the law `name` is a compile-time function with the same name and the same signature:
 
 ```
-law name(x: T) -> P by proof;
+theorem name(x: T) -> P by proof;
 comptime fn name(x: T) -> P { ... }
 ```
 
@@ -403,7 +403,7 @@ fn count_down(n: u32) -> u32 {
     }
 }
 
-law count_down_zero(n: u32) -> eq(u32, count_down(n), 0) by proof;
+theorem count_down_zero(n: u32) -> eq(u32, count_down(n), 0) by proof;
 
 comptime fn count_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
     match n {
@@ -425,7 +425,7 @@ Check, line by line, against C.3 and this section:
 Example with a hypothesis parameter and `absurd`:
 
 ```
-law sorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs)) by proof;
+theorem sorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs)) by proof;
 
 comptime fn sorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs)) {
     if xs.len <= 1 {
@@ -439,7 +439,7 @@ comptime fn sorted_short(xs: []i32, h: holds(xs.len <= 1)) -> holds(is_sorted(xs
 Example with `rewrite` (no `refl()` alone works here: `count_down(n)` is stuck, so `count_down(n) + 1` does not reduce to `1`):
 
 ```
-law count_down_plus_one(n: u32) -> eq(u32, count_down(n) + 1, 1) by proof;
+theorem count_down_plus_one(n: u32) -> eq(u32, count_down(n) + 1, 1) by proof;
 
 comptime fn count_down_plus_one(n: u32) -> eq(u32, count_down(n) + 1, 1) {
     return rewrite(count_down_zero(n), refl());
@@ -487,7 +487,7 @@ Status words:
 
 The checker runs after the unsafe-boundary check and before lowering (step 7 of §2.2). Type inference (`spec/type-inference.md`) and requirement/satisfaction signatures are resolved earlier, in step 4, because the meaning of `x[k]` and borrow checking (step 5) depend on concrete types.
 
-1. **Parse.** The ordinary parser reads `theorem` (and the deprecated alias `law`), `requirement`, `satisfy`, the contract clauses and `by`; a `theorem` desugars to its canonical `law` line and, with a body, its `comptime fn` proof def before this phase.
+1. **Parse.** The ordinary parser reads `theorem`, `requirement`, `satisfy`, the contract clauses and `by`; a `theorem` desugars to its canonical `law` line and, with a body, its `comptime fn` proof def before this phase.
 2. **Elaborate the proposition.** Run the proposition's compile-time constructors (§3.2) to get a `prop` value. Resolve names. Type-check each side of each `eq` at `T`. Check the limits and C.5. Record the functions the proposition calls, and run the termination check on them.
 3. **Check the proof term.** A bidirectional check of the `comptime fn` body against the proposition. It uses the normaliser (C.3) for every comparison, the rules of C.2 and C.4, and fuel. It records every lemma, hypothesis and axiom it uses.
 4. **Run tests.** For `by test(D)`: evaluate the proposition over `D` with the same evaluator. The first failure is a counterexample.
@@ -605,7 +605,7 @@ Induction principles are library functions, and each is proved with the recursiv
 - Built in: `lint` for whole-declaration checkers (B.6). It returns only `verdict` and `diag`.
 - Not built in: `gen`. A checker may not emit code (FR-20.5). Generation stays with `quote` and `$` (section 3.2).
 - Naming: the separate verification program is `judge` (D.3, `craft --judge`). `verdict` is only the result type, so the two words do not clash.
-- The deprecated alias `fn @name` of `comptime fn name` is accepted during migration; the checker domain is named `lint`; FR-20.5 forbids `gen` for checkers.
+- The old `fn @name` spelling is rejected by the lexer; the checker domain is named `lint`; FR-20.5 forbids `gen` for checkers.
 
 **G.4.5 Gate strictness.** `--require=LEVEL` fails the build when any obligation is below LEVEL. Levels, strongest first: `proved`, `tested` (and `runtime`, ranked at the same gate tier), `assumed`. The default is `tested`.
 - An obligation's level is the weakest of its own status and its assumption set (C.6). `proved assuming: a` has the level of `a`.

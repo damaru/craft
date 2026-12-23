@@ -21,14 +21,14 @@ typedef enum TokKind {
     X(KW_GOTO,"goto") X(KW_IF,"if") X(KW_IN,"in") X(KW_MATCH,"match") X(KW_NULL,"null") \
     X(KW_OR,"or") X(KW_PUB,"pub") X(KW_QUOTE,"quote") X(KW_RETURN,"return") X(KW_SCOPE,"scope") \
     X(KW_SIZEOF,"sizeof") X(KW_SPAWN,"spawn") X(KW_START,"start") X(KW_STATIC,"static") \
-    X(KW_STRUCT,"struct") X(KW_SWITCH,"switch") X(KW_TEST,"test") X(KW_TRUE,"true") \
+    X(KW_STRUCT,"struct") X(KW_TEST,"test") X(KW_TRUE,"true") \
     X(KW_TYPE,"type") X(KW_UNION,"union") X(KW_UNSAFE,"unsafe") X(KW_USE,"use") X(KW_VAR,"var") \
     X(KW_WHEN,"when") X(KW_WHILE,"while")
 
 #define PUNCTS(X) \
     X(P_LPAREN,"(") X(P_RPAREN,")") X(P_LBRACK,"[") X(P_RBRACK,"]") X(P_LBRACE,"{") X(P_RBRACE,"}") \
     X(P_COMMA,",") X(P_SEMI,";") X(P_COLON,":") X(P_DOT,".") X(P_DOTDOT,"..") X(P_DOTDOTEQ,"..=") \
-    X(P_ELLIPSIS,"...") X(P_ARROW,"->") X(P_FATARROW,"=>") X(P_QUESTION,"?") X(P_AT,"@") \
+    X(P_ELLIPSIS,"...") X(P_ARROW,"->") X(P_FATARROW,"=>") X(P_QUESTION,"?") \
     X(P_PLUS,"+") X(P_MINUS,"-") X(P_STAR,"*") X(P_SLASH,"/") X(P_PERCENT,"%") X(P_AMP,"&") \
     X(P_PIPE,"|") X(P_CARET,"^") X(P_TILDE,"~") X(P_BANG,"!") X(P_SHL,"<<") X(P_SHR,">>") \
     X(P_LT,"<") X(P_LE,"<=") X(P_GT,">") X(P_GE,">=") X(P_EQEQ,"==") X(P_NE,"!=") \

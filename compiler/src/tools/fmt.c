@@ -343,7 +343,7 @@ static bool block_keyword(const Atom *a) {
 /* Requirement and satisfy are contextual words (ident tokens). */
 static bool contextual_block_word(const Atom *a) {
     return text_eq(a, "requirement") || text_eq(a, "satisfy") ||
-           text_eq(a, "theorem") || text_eq(a, "law") ||
+           text_eq(a, "theorem") ||
            text_eq(a, "select") || text_eq(a, "scope");
 }
 

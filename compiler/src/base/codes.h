@@ -25,7 +25,7 @@ enum {
     E_106 = 106,   /* Chained comparison (`a < b < c`) or chained `or` */
     E_107 = 107,   /* Assignment used as an expression, or chained assignment */
     E_108 = 108,   /* Different bitwise operators mixed without parentheses */
-    E_109 = 109,   /* `switch` used; the diagnostic names `match` */
+    E_109 = 109,   /* retired (formerly `switch` keyword; no longer emitted) */
     E_110 = 110,   /* C preprocessor directive (`#include`, `#define`, `#if`,...) in source; the diagnostic names the form */
     E_111 = 111,   /* One-element tuple or empty tuple `` */
     E_112 = 112,   /* A surface head outside its declaration position or with the wrong result domain: `comptime` not before `fn`, `macro` not at item start, `macro... -> prop` (use `theorem`), `theorem` with a non-proposition result, or `@` outside the deprecated `fn @` alias */

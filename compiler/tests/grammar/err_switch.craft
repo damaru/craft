@@ -1,4 +1,4 @@
-// expect: E109 line 3
+// expect: E114 line 3 col 12
 fn main() -> i32 {
     switch 1 {
     }

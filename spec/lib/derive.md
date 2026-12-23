@@ -70,9 +70,9 @@ satisfy PartialEq(Point) {
     const equals = (a: ref(Point), b: ref(Point)) -> bool => { return PartialEq.equals(&a.x, &b.x) && PartialEq.equals(&a.y, &b.y); };
 }
 satisfy Eq(Point) {
- law reflexive by proof(Point_eq_reflexive); // generated proof defs, below
-    law symmetric by proof(Point_eq_symmetric);
-    law transitive by proof(Point_eq_transitive);
+ theorem reflexive by proof(Point_eq_reflexive); // generated proof defs, below
+    theorem symmetric by proof(Point_eq_symmetric);
+    theorem transitive by proof(Point_eq_transitive);
 }
 comptime fn Point_eq_reflexive(a: ref(Point)) -> holds(PartialEq.equals(a, a)) {
     return induct.and_intro(PartialEq.equals(&a.x, &a.x), PartialEq.equals(&a.y, &a.y),
@@ -96,7 +96,7 @@ comptime fn Point_eq_reflexive(a: ref(Point)) -> holds(PartialEq.equals(a, a)) {
 pub comptime fn derive_ord(T: type) -> decl;
 ```
 
-One call per requirement family (there is no attribute syntax): `derive_ord` writes `PartialOrd(T)` and `Ord(T)`, the way `derive_eq` writes `PartialEq(T)` and `Eq(T)`. `Eq(T)` must already be satisfied (hand-written or by `derive_eq`), because `Ord` requires it (`requirement Ord(T: type) where PartialOrd(T), Eq(T)`): otherwise the derive fails with E505, with a hint to call `derive_eq` first. Field requirement: `PartialOrd(F)` and `Ord(F)` for every field type. The order is that of `spec/generics.md` §4: structs compare lexicographically, the first field pair with `!equals` deciding; enums by variant declaration order, then by payload; `le` is not defined through `lt` for floats (a type with float fields satisfies only `PartialOrd`, so `derive_ord` is E505 on it). The expansion also emits the law line `law lt_equals by...` of: `by proof` for value types (integers, `bool`, `char`, enums and structs of them, `rules.md` §C.5), and, for a type that needs a drop (which a proof cannot unfold, §C.5), `by test(sample(256))` or `by assume("derived")`, the latter with the reason recorded in the assumption set (`rules.md` §B.9, §C.6). The other laws of `Ord` (`irreflexive`, `transitive`, `le_total`) stay `by test(sample(256))` in v1: generated `Ord` proofs are.
+One call per requirement family (there is no attribute syntax): `derive_ord` writes `PartialOrd(T)` and `Ord(T)`, the way `derive_eq` writes `PartialEq(T)` and `Eq(T)`. `Eq(T)` must already be satisfied (hand-written or by `derive_eq`), because `Ord` requires it (`requirement Ord(T: type) where PartialOrd(T), Eq(T)`): otherwise the derive fails with E505, with a hint to call `derive_eq` first. Field requirement: `PartialOrd(F)` and `Ord(F)` for every field type. The order is that of `spec/generics.md` §4: structs compare lexicographically, the first field pair with `!equals` deciding; enums by variant declaration order, then by payload; `le` is not defined through `lt` for floats (a type with float fields satisfies only `PartialOrd`, so `derive_ord` is E505 on it). The expansion also emits the law line `theorem lt_equals by...` of: `by proof` for value types (integers, `bool`, `char`, enums and structs of them, `rules.md` §C.5), and, for a type that needs a drop (which a proof cannot unfold, §C.5), `by test(sample(256))` or `by assume("derived")`, the latter with the reason recorded in the assumption set (`rules.md` §B.9, §C.6). The other laws of `Ord` (`irreflexive`, `transitive`, `le_total`) stay `by test(sample(256))` in v1: generated `Ord` proofs are.
 
 ### 5.3 `derive_hash`
 
@@ -104,7 +104,7 @@ One call per requirement family (there is no attribute syntax): `derive_ord` wri
 pub comptime fn derive_hash(T: type) -> decl;
 ```
 
-Writes `Hash(T)` (`std/hash`, streaming form of: `requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); law consistent(a: ref(T), b: ref(T)) ->...; }`). `Eq(T)` must already be satisfied: the prerequisite is checked at the satisfaction (E505 otherwise). Field requirement: `Hash(F)` for every field type.
+Writes `Hash(T)` (`std/hash`, streaming form of: `requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); theorem consistent(a: ref(T), b: ref(T)) ->...; }`). `Eq(T)` must already be satisfied: the prerequisite is checked at the satisfaction (E505 otherwise). Field requirement: `Hash(F)` for every field type.
 
 The operation has its own type parameter `H`, which a closure literal cannot declare (`rules.md` B.3), so the derive emits the satisfaction and one generated generic function that it binds (splices):
 
@@ -115,7 +115,7 @@ fn Point.derived_hash(H: type, x: ref(Point), h: mut(H)) where hashmod.Hasher(H)
 }
 satisfy Hash(Point) {
     const hash = Point.derived_hash;
-    law consistent by test(sample(256));
+    theorem consistent by test(sample(256));
 }
 ```
 

@@ -1,6 +1,6 @@
 # Chapter 3. Control Flow and Pattern Matching
 
-Craft keeps C's `if`, `while`, `for`, `break`, `continue`, and `return`, replaces `switch` with exhaustive `match` (using `switch` is error **E109**), adds labelled loop control so `goto` is rarely needed, and provides block-scoped `defer` for deterministic cleanup.
+Craft keeps C's `if`, `while`, `for`, `break`, `continue`, and `return`, replaces C's `switch` with exhaustive `match` (`switch` is not a Craft keyword or statement), adds labelled loop control so `goto` is rarely needed, and provides block-scoped `defer` for deterministic cleanup.
 
 ## 3.1 `if` Statements and Expressions
 

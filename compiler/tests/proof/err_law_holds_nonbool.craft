@@ -4,6 +4,6 @@
 // expect: E300 line 7
 // q: Q160
 
-law bad_holds(x: i32) -> holds(x) by assume("bad");
+theorem bad_holds(x: i32) -> holds(x) by assume("bad");
 
 fn main() -> i32 { 0 }

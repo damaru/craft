@@ -251,10 +251,10 @@ Acceptance:
 
 ### REQ-14: `match` replaces `switch`
 
-`switch` is removed from Craft. `match` is the only multi-way branch.
+`switch` is not a keyword or statement in Craft. `match` is the only multi-way branch; `switch` is an ordinary identifier.
 
 Functional requirements:
-- **FR-14.1** The `switch` statement is not part of Craft; `switch` is reserved so that using it gives E109.
+- **FR-14.1** The `switch` statement is not part of Craft; `switch` is an ordinary identifier, so a C-style `switch` statement is a syntax error (E114).
 - **FR-14.2** `match` covers the cases `switch` covers: integer, character, and enumeration values, with a `default` arm, plus ranges, OR-patterns, guards, destructuring and tuple patterns (spec/control-flow.md §2).
 - **FR-14.3** `match` over an enumeration or a tagged union must cover every variant, or it is an error that lists the missing variants (E302).
 - **FR-14.4** `match` lowers to C99 `switch` or an `if` chain. Lowering does not change behaviour.
@@ -263,7 +263,7 @@ Functional requirements:
 Conflict: design rule 4 says anything possible with C must stay expressible. Removing `switch` keeps the capability through `match`.
 
 Acceptance:
-- **AC-14.1** A `switch` statement is rejected with E109, and the diagnostic names `match`.
+- **AC-14.1** A C-style `switch` statement is rejected as a syntax error, and a variable named `switch` is accepted.
 - **AC-14.2** A `match` over an enumeration with a missing variant is rejected with E302 and lists the missing variants.
 - **AC-14.3** A `match` on an integer without a `default` arm is rejected with E302; a `match` that lists every variant of an enum compiles without one, and adding `default` gives the warning E303.
 

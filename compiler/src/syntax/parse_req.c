@@ -11,7 +11,7 @@ static const Node *law_member(Parser *p, NodeKind k, NodeBuf *out, bool in_req) 
     p_take(p);
     n = p_node(p, k, t);
     if (p_peek(p)->kind != TK_IDENT)
-        p_unexpected(p, "a law name");
+        p_unexpected(p, "a theorem name");
     n->name = p_ident(p);
     if (!p_accept(p, P_LPAREN))
         goto tail;
@@ -36,20 +36,10 @@ tail:
         p_take(p);
         n->b = p_discharge(p);
     } else if ((k == NK_LAW || k == NK_SAT_LAW) && n->a && !in_req) {
-        p_fail(p, E_114, p_peek(p), "a law with a proposition needs 'by'");
+        p_fail(p, E_114, p_peek(p), "a theorem with a proposition needs 'by'");
     }
     p_expect(p, P_SEMI);
     p_buf_push(p, out, p_end(p, n));
-    return n;
-}
-
-const Node *p_law(Parser *p, bool pub, bool in_req) {
-    NodeBuf out = { 0 };
-    const Node *n;
-
-    n = law_member(p, NK_LAW, &out, in_req);
-    if (pub)
-        ((Node *)n)->flags |= NF_PUB;
     return n;
 }
 
@@ -75,10 +65,8 @@ const Node *p_requirement(Parser *p, bool pub) {
             p->in_req--;
             ((Node *)fn)->flags |= NF_REQ_OP;
             p_buf_push(p, &members, fn);
-        } else if (p_at_word(p, w->law) || p_at_word(p, w->theorem)) {
-            const Node *law = p_law(p, false, true);
-
-            p_buf_push(p, &members, law);
+        } else if (p_at_word(p, w->theorem)) {
+            (void)law_member(p, NK_LAW, &members, true);
         } else {
             p_unexpected(p, "a requirement member");
         }
@@ -124,7 +112,7 @@ const Node *p_satisfy(Parser *p) {
             m->b = p_expr(p);
             p_expect(p, P_SEMI);
             p_buf_push(p, &members, p_end(p, m));
-        } else if (p_at_word(p, w->law) || p_at_word(p, w->theorem)) {
+        } else if (p_at_word(p, w->theorem)) {
             law_member(p, NK_SAT_LAW, &members, false);
         } else if (p_at_word(p, w->requires) || p_at_word(p, w->ensures)) {
             int aux = p_at_word(p, w->requires) ? CT_REQUIRES : CT_ENSURES;

@@ -1,0 +1,14 @@
+// Tier 1 grammar simplification: the retired `fn @name` alias is gone;
+// `@` is no longer a punctuator and is rejected by the lexer.
+// expect: E100 line 5 col 4
+
+fn @legacy_double(x: i32) -> i32 {
+    return x * 2;
+}
+
+const V: i32 = legacy_double(21);
+
+fn main() -> i32 {
+    if V != 42 { return 1; }
+    0
+}

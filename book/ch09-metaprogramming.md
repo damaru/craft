@@ -39,7 +39,7 @@ Craft has one compile-time function mechanism with two declaration heads:
 - **`macro name(...) -> R { ... }`** — the ordinary spelling for an expansion whose call is replaced by its result (returning syntax like `expr`/`stmt`/`decl`/`token`, a `type`, or a plain compile-time value like `i32`/`str`).
 - **`comptime fn name(...) -> R { ... }`** — the canonical head (used for compiler-provided intrinsics without bodies, canonical proof defs, or general compile-time helpers).
 
-Both are invoked as ordinary calls `name(...)` with no sigil at the call site, and one name cannot be both a runtime function and a compile-time function in the same scope (**E210**). The old `fn @name(...)` spelling remains accepted as a deprecated alias during migration; new code writes `macro` or `comptime fn`.
+Both are invoked as ordinary calls `name(...)` with no sigil at the call site, and one name cannot be both a runtime function and a compile-time function in the same scope (**E210**). The old `fn @name(...)` spelling is not accepted: `@` is rejected by the lexer; write `macro` or `comptime fn`.
 
 Here is a hygienic logging macro (`book/examples/ch-09/hygienic_macro.craft`):
 

@@ -205,7 +205,7 @@ struct Node {
 
 typedef struct Origin { Span quote; Span call; OriginId parent; Sym macro; } Origin;
 typedef struct Words {             /* pre-interned contextual words */
-    Sym requirement, satisfy, law, theorem, comptime, macro, requires, ensures, by, old, decreases,
+    Sym requirement, satisfy, theorem, comptime, macro, requires, ensures, by, old, decreases,
         where, timeout, pragma, lifetime, exists, forall, diverges, select, cancelled, list, map,
         proof, assume, check, all, sample, dynamic;
 } Words;

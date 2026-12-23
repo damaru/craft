@@ -32,7 +32,7 @@ pub fn framing_invariant(chunked: bool, content_length: u64, body_len: u64) -> b
 
 pub requirement Bound(T: type) {
     fn bound(self: ref(T)) -> u8;
-    law bounded(x: &T) -> bound(x) <= 16;
+    theorem bounded(x: &T) -> bound(x) <= 16;
 }
 
 pub struct Tiny {
@@ -45,7 +45,7 @@ pub fn tiny_bound(self: ref(Tiny)) -> u8 {
 
 satisfy Bound(Tiny) {
     const bound = tiny_bound;
-    law bounded by test(sample(64));
+    theorem bounded by test(sample(64));
 }
 
 theorem score_zero_params(x: u8) -> eq(u8, route_score(x, 0), x * 2) by test(all());

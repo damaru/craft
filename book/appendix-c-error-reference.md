@@ -33,7 +33,7 @@ Craft diagnostic codes follow the pattern `E` plus three digits, partitioned int
 | **E106** | Chained comparison (`a < b < c`) or chained `or` | Write `a < b && b < c` or parenthesize `or` |
 | **E107** | Assignment used as expression or chained (`a = b = 1`) | Make assignment a standalone statement |
 | **E108** | Mixed bitwise operators without parentheses (`a \| b & c`) | Add explicit parentheses: `a \| (b & c)` |
-| **E109** | `switch` keyword used | Rewrite with `match` |
+| **E109** | retired (formerly `switch` keyword); no longer emitted | `switch` is an ordinary identifier; use `match` |
 | **E110** | C preprocessor directive (`#include`, `#define`, `#if`) | Use `include`, `const`, `when`, or `macro` |
 | **E111** | Empty tuple `()` or 1-element tuple `(T,)` | Use `void` or plain `T` |
 | **E112** | Misplaced `comptime`/`macro`/`theorem` head or wrong return domain | Use `theorem` for `prop` results, `macro`/`comptime fn` at item start |

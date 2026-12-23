@@ -46,8 +46,8 @@ theorem name(params) -> P [by mode] (; | block)
 
 Underneath, `theorem` is surface syntax for a canonical pair:
 
-1. A **`law`** declaration — the obligation (proposition, discharge mode, report entry, gate level):
-   `law count_down_zero(n: u32) -> eq(u32, count_down(n), 0) by proof;`
+1. A **`theorem`** declaration — the obligation (proposition, discharge mode, report entry, gate level):
+   `theorem count_down_zero(n: u32) -> eq(u32, count_down(n), 0) by proof;`
 2. A **`comptime fn`** proof def — the evidence (a compile-time function returning `prop`, checked by the proof core and never executed):
    `comptime fn count_down_zero(n: u32) -> eq(u32, count_down(n), 0) { ... }`
 
@@ -55,7 +55,7 @@ The proof checker, `judge`, and `spec/rules.md` see only that canonical pair. Th
 
 - **A body implies `by proof` (E515):** combining a body with any other mode (`theorem f(...) -> P by test(all()) { ... }`) is error **E515**.
 - **No body, with mode:** `theorem f(...) -> P by test(all());` or `by assume("...");` states the claim and its non-proof discharge mode.
-- **No body, no mode = `open`:** `theorem f(...) -> P;` (outside a `requirement`) is reported `open` and fails every build gate until you supply a body or a mode. (`pub` on a `theorem` exports the `law`; the proof def stays unit-local. The older `law ... by mode;` spelling remains accepted as a deprecated alias.)
+- **No body, no mode = `open`:** `theorem f(...) -> P;` (outside a `requirement`) is reported `open` and fails every build gate until you supply a body or a mode. (`pub` on a `theorem` exports the obligation; the proof def stays unit-local.)
 
 Here is an inductive proof over `u32` (`book/examples/ch-10/induction.craft`):
 

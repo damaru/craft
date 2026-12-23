@@ -41,22 +41,22 @@ comptime fn mk(n: u32) -> u32 { return n; }
 pub comptime fn pk(n: u32) -> u32 { return n; }
 pub requirement Hash(T: type) where Eq(T) {
     fn hash(x: ref(T)) -> u64;
-    law stable(x: ref(T)) -> hash(x) == hash(x);
+    theorem stable(x: ref(T)) -> hash(x) == hash(x);
 }
 satisfy Hash(u32) { const hash = hash_u32; }
 unsafe satisfy Send(Buf) { }
 satisfy(K: type) Index(Map(K), K) where Hash(K) {
-    law total by test(all());
+    theorem total by test(all());
     requires by assume("caller checks");
     ensures by check(c1);
 }
 
-law sorted(x: u32) -> x >= 0 by proof;
-pub law bounded(x: u8) -> x <= 255 by test(0..256);
-law within(x: u8) -> x < 200 by test(0..=199);
-law sampled(x: u8) -> true by test(sample(100));
-law assumed(x: u8) -> true by assume("trusted");
-law checked(x: u8) -> true by check(chk);
-law old_style(x: u8) -> x < 11 by test(all());
+theorem sorted(x: u32) -> x >= 0 by proof;
+pub theorem bounded(x: u8) -> x <= 255 by test(0..256);
+theorem within(x: u8) -> x < 200 by test(0..=199);
+theorem sampled(x: u8) -> true by test(sample(100));
+theorem assumed(x: u8) -> true by assume("trusted");
+theorem checked(x: u8) -> true by check(chk);
+theorem old_style(x: u8) -> x < 11 by test(all());
 
 test "adds" { const x: u32 = 1; }

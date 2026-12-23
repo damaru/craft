@@ -132,11 +132,6 @@ const Node *p_fn(Parser *p, bool pub, bool ct) {
         n->flags |= NF_PUB;
     if (ct)
         n->flags |= NF_CT;
-    else if (p_accept(p, P_AT)) {
-        n->flags |= NF_CT;
-        (void)ast_diag(p->ast, SEV_WARNING, 0, n,
-                       "'fn @name' is deprecated; use 'comptime fn name' or 'macro name'");
-    }
     if (p_accept_kw(p, KW_UNSAFE))
         n->flags |= NF_UNSAFE;
     if ((n->flags & NF_CT) && ((n->flags & NF_UNSAFE) || p->item_unsafe))
@@ -690,10 +685,6 @@ const Node *p_item_body(Parser *p, bool pub) {
         return p_requirement(p, pub);
     if (p_at_word(p, w->satisfy))
         return p_satisfy(p);
-    if (p_at_word(p, w->law))
-        return p_law(p, pub, false);
-    if (p_at(p, P_AT))
-        p_fail(p, E_112, p_peek(p), "'@' is only valid in 'fn @name' (the deprecated alias for 'comptime fn')");
     if (p_peek(p)->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
         (p_peekn(p, 1)->id == P_LPAREN || p_peekn(p, 1)->id == P_DOT ||
          p_peekn(p, 1)->id == P_BANG)) {

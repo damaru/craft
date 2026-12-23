@@ -51,7 +51,7 @@ The iterator types do not mention `H`: they walk the entry storage and never has
 
 ## 4. Requirements
 
-`std/map` declares none. It requires of the key type `Hash(K)` and of the hasher `Hasher(H)` from `std/hash`, and `HashMap(K, V, H)` and `HashSet(K, H)` (so `Map(K, V)` and `Set(K)`) carry them as `where Hash(K), Hasher(H)` on the type declaration (`generics.md` §1): `Map(NoHash, V)` is E505 where the type is written, and `Hash(K)` implies `Eq(K)` (the prerequisite rule), so `where Hash(K)` suffices. `Hash` is declared in `std/hash` as `requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); law consistent(a: ref(T), b: ref(T)) ->...; }` (`hash.md` §Requirements, streaming form of); `modules-and-tooling.md` §2 and `examples/map.craft` agree. A `Hash` satisfaction for the integer types, `bool` and `char` is provided by `std/hash`, so a program need not write one (a second one is E506); a table builds `H.keyed(k0, k1)`, calls `Hash.hash(H, &key, ^h)` and then `h.finish()`.
+`std/map` declares none. It requires of the key type `Hash(K)` and of the hasher `Hasher(H)` from `std/hash`, and `HashMap(K, V, H)` and `HashSet(K, H)` (so `Map(K, V)` and `Set(K)`) carry them as `where Hash(K), Hasher(H)` on the type declaration (`generics.md` §1): `Map(NoHash, V)` is E505 where the type is written, and `Hash(K)` implies `Eq(K)` (the prerequisite rule), so `where Hash(K)` suffices. `Hash` is declared in `std/hash` as `requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); theorem consistent(a: ref(T), b: ref(T)) ->...; }` (`hash.md` §Requirements, streaming form of); `modules-and-tooling.md` §2 and `examples/map.craft` agree. A `Hash` satisfaction for the integer types, `bool` and `char` is provided by `std/hash`, so a program need not write one (a second one is E506); a table builds `H.keyed(k0, k1)`, calls `Hash.hash(H, &key, ^h)` and then `h.finish()`.
 
 What `std/map` demands of `K`:
 
@@ -258,7 +258,7 @@ use text = include(std/str.craft);                       // text.String
 struct Id { n: u32 }                                  // Hash(u32) is provided by std/hash; a user key type needs its own
 satisfy Eq(Id) { /* ... */ }
 fn hash_id(H: type, x: ref(Id), h: mut(H)) where hash.Hasher(H) { hash.Hash.hash(H, &x.n, h); }
-satisfy hash.Hash(Id) { const hash = hash_id; law consistent by test(sample(1000)); }
+satisfy hash.Hash(Id) { const hash = hash_id; theorem consistent by test(sample(1000)); }
 
 fn counts(words: []u32) -> u32 {
     var m = Map(u32, u32).new();

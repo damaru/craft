@@ -145,7 +145,7 @@ static const char *rich_src =
     "pub fn gen(T: type, x: T) -> T { return x; }\n"
     "pub requirement Req(T: type, out U: type) { fn op(x: ref(T)) -> U; }\n"
     "satisfy Req(u32) { const op = f; }\n"
-    "pub law L(x: u32) -> x >= 0 by proof;\n"
+    "pub theorem L(x: u32) -> x >= 0 by proof;\n"
     "fn hidden_fn() { }\n";
 
 static void check_tags(const char *t) {

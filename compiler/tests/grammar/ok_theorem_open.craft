@@ -1,0 +1,2 @@
+// A top-level theorem without a body or mode is an open claim (valid syntax).
+theorem l(x: u8) -> true;

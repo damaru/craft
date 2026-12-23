@@ -1,2 +1,2 @@
-// expect: E499 line 2
+// expect: E114 line 2 col 1
 law sorted(x: u32) -> x >= 0 by proof;

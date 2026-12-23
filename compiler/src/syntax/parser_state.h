@@ -66,7 +66,7 @@ const Token *p_expect(Parser *p, Punct id);       const Token *p_expect_kw(Parse
 Sym p_ident(Parser *p);                           /* identifier, E113 if reserved, E114 otherwise */
 _Noreturn void p_fail(Parser *p, unsigned code, const Token *at, const char *fmt, ...);  /* reports if p_should_report, then longjmps to p->rec */
 _Noreturn void p_unexpected(Parser *p, const char *want);          /* E114 "expected WANT, found TOK" */
-void p_check_foreign_word(Parser *p, const Token *t);              /* E113 let/impl/trait/case/do, E109 switch */
+void p_check_foreign_word(Parser *p, const Token *t);              /* E113 let/impl/trait/case/do */
 Node *p_node(Parser *p, NodeKind k, const Token *start);           /* allocates in the Ast arena, assigns id and span.lo */
 Node *p_node_at(Parser *p, NodeKind k, uint32_t lo);
 const Node *p_end(Parser *p, Node *n);                             /* span.hi = end of last consumed token; returns n */
@@ -144,7 +144,6 @@ void p_contracts(Parser *p, NodeBuf *out);         /* { requires | ensures | by 
 const Node *p_discharge(Parser *p);
 const Node *p_requirement(Parser *p, bool pub);
 const Node *p_satisfy(Parser *p);   bool p_satisfy_ahead(Parser *p, uint32_t k);
-const Node *p_law(Parser *p, bool pub, bool in_req);
 const Node *p_extern_block(Parser *p);
 
 #endif

@@ -11,7 +11,7 @@ requirement KeyHasher(H: type) {
 
 requirement KeyHash(T: type) where Eq(T) {
     fn hash(H: type, x: ref(T), h: mut(H)) where KeyHasher(H);
-    law consistent(a: ref(T), b: ref(T)) -> holds(equals(a, b));
+    theorem consistent(a: ref(T), b: ref(T)) -> holds(equals(a, b));
 }
 
 pub struct Key { id: u32 }
@@ -22,5 +22,5 @@ fn key_hash(H: type, x: ref(Key), h: mut(H)) -> void where KeyHasher(H) {
 
 satisfy KeyHash(Key) {
     const hash = key_hash;
-    law consistent by assume("stub: equal keys write equal bytes");
+    theorem consistent by assume("stub: equal keys write equal bytes");
 }

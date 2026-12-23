@@ -575,7 +575,7 @@ pub comptime fn derive_hash(T: type) -> decl {
                 }
                 satisfy($gd) hash.Hash($T($ta)) where $bd {
                     const hash = $name;
-                    law consistent by test(sample(256));
+                    theorem consistent by test(sample(256));
                 }
             };
         }
@@ -587,7 +587,7 @@ pub comptime fn derive_hash(T: type) -> decl {
             }
             satisfy hash.Hash($T) {
                 const hash = $name;
-                law consistent by test(sample(256));
+                theorem consistent by test(sample(256));
             }
         };
     }
@@ -603,7 +603,7 @@ pub comptime fn derive_hash(T: type) -> decl {
             }
             satisfy($gd) hash.Hash($T($ta)) where $bd {
                 const hash = $name;
-                law consistent by test(sample(256));
+                theorem consistent by test(sample(256));
             }
         };
     }
@@ -616,7 +616,7 @@ pub comptime fn derive_hash(T: type) -> decl {
             }
             satisfy hash.Hash($T) {
                 const hash = $name;
-                law consistent by test(sample(256));
+                theorem consistent by test(sample(256));
             }
         };
     }

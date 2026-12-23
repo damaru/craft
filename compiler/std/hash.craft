@@ -49,7 +49,7 @@ pub requirement Hasher(H: type) {
 // equal values write equal ByteLogs.
 pub requirement Hash(T: type) where Eq(T) {
     fn hash(H: type, self: &T, h: ^H) -> void where Hasher(H);
-    law consistent(a: ref(T), b: ref(T), h: holds(equals(a, b))) -> eq(ByteLog, log_of(a), log_of(b));
+    theorem consistent(a: ref(T), b: ref(T), h: holds(equals(a, b))) -> eq(ByteLog, log_of(a), log_of(b));
 }
 
 // TODO(M7-RULES): Revisit in M7 to attach StrKey consistency law
@@ -531,7 +531,7 @@ pub fn hash_bool(H: type, self: &bool, h: ^H) -> void where Hasher(H) {
     if *self { b[0] = 1; } else { b[0] = 0; }
     h.write(b[0..1]);
 }
-satisfy Hash(bool) { const hash = hash_bool; law consistent by test(sample(256)); }
+satisfy Hash(bool) { const hash = hash_bool; theorem consistent by test(sample(256)); }
 
 fn hash_u16_val(H: type, v: u16, h: ^H) -> void where Hasher(H) {
     var b: [2]u8;
@@ -550,7 +550,7 @@ fn hash_u32_val(H: type, v: u32, h: ^H) -> void where Hasher(H) {
 }
 
 pub fn hash_char(H: type, self: &char, h: ^H) -> void where Hasher(H) { hash_u32_val(*self as u32, h); }
-satisfy Hash(char) { const hash = hash_char; law consistent by test(sample(256)); }
+satisfy Hash(char) { const hash = hash_char; theorem consistent by test(sample(256)); }
 
 pub fn hash_u8(H: type, self: &u8, h: ^H) -> void where Hasher(H) {
     var b: [1]u8;
@@ -562,11 +562,11 @@ pub fn hash_u32(H: type, self: &u32, h: ^H) -> void where Hasher(H) { hash_u32_v
 pub fn hash_u64(H: type, self: &u64, h: ^H) -> void where Hasher(H) { hash_u64_val(*self, h); }
 pub fn hash_usize(H: type, self: &usize, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
 
-satisfy Hash(u8) { const hash = hash_u8; law consistent by test(sample(256)); }
-satisfy Hash(u16) { const hash = hash_u16; law consistent by test(sample(256)); }
-satisfy Hash(u32) { const hash = hash_u32; law consistent by test(sample(256)); }
-satisfy Hash(u64) { const hash = hash_u64; law consistent by test(sample(256)); }
-satisfy Hash(usize) { const hash = hash_usize; law consistent by test(sample(256)); }
+satisfy Hash(u8) { const hash = hash_u8; theorem consistent by test(sample(256)); }
+satisfy Hash(u16) { const hash = hash_u16; theorem consistent by test(sample(256)); }
+satisfy Hash(u32) { const hash = hash_u32; theorem consistent by test(sample(256)); }
+satisfy Hash(u64) { const hash = hash_u64; theorem consistent by test(sample(256)); }
+satisfy Hash(usize) { const hash = hash_usize; theorem consistent by test(sample(256)); }
 
 pub fn hash_i8(H: type, self: &i8, h: ^H) -> void where Hasher(H) {
     var b: [1]u8;
@@ -578,11 +578,11 @@ pub fn hash_i32(H: type, self: &i32, h: ^H) -> void where Hasher(H) { hash_u32_v
 pub fn hash_i64(H: type, self: &i64, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
 pub fn hash_isize(H: type, self: &isize, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
 
-satisfy Hash(i8) { const hash = hash_i8; law consistent by test(sample(256)); }
-satisfy Hash(i16) { const hash = hash_i16; law consistent by test(sample(256)); }
-satisfy Hash(i32) { const hash = hash_i32; law consistent by test(sample(256)); }
-satisfy Hash(i64) { const hash = hash_i64; law consistent by test(sample(256)); }
-satisfy Hash(isize) { const hash = hash_isize; law consistent by test(sample(256)); }
+satisfy Hash(i8) { const hash = hash_i8; theorem consistent by test(sample(256)); }
+satisfy Hash(i16) { const hash = hash_i16; theorem consistent by test(sample(256)); }
+satisfy Hash(i32) { const hash = hash_i32; theorem consistent by test(sample(256)); }
+satisfy Hash(i64) { const hash = hash_i64; theorem consistent by test(sample(256)); }
+satisfy Hash(isize) { const hash = hash_isize; theorem consistent by test(sample(256)); }
 
 pub fn hash_str_val(a: lifetime, H: type, self: &str(a), h: ^H) -> void where Hasher(H) {
     const s: str(a) = *self;
@@ -605,7 +605,7 @@ pub fn hash_str_val(a: lifetime, H: type, self: &str(a), h: ^H) -> void where Ha
         i = i + 1;
     }
 }
-satisfy(a: lifetime) Hash(str(a)) { const hash = hash_str_val; law consistent by test(sample(256)); }
+satisfy(a: lifetime) Hash(str(a)) { const hash = hash_str_val; theorem consistent by test(sample(256)); }
 
 // ---- Hasher helpers ----
 

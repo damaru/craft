@@ -1124,7 +1124,7 @@ static void handle_completion(Lsp *L, const JVal *id, const JVal *params) {
     static const char *kw[] = {
         "fn", "pub", "struct", "enum", "union", "type", "use", "include",
         "const", "var", "return", "if", "else", "while", "for", "match",
-        "requirement", "satisfy", "law", "theorem", "where", "unsafe",
+        "requirement", "satisfy", "theorem", "where", "unsafe",
         "ref", "mut", "own", "gc", "ptr", "i32", "i64", "u32", "u64",
         "usize", "bool", "str", "void", "Result", "Option", NULL
     };

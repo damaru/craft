@@ -16,7 +16,7 @@ pub requirement Hasher(H: type) {
 
 pub requirement Hash(T: type) where Eq(T) {
     fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H);
-    law consistent(a: ref(T), b: ref(T)) -> holds(equals(a, b));
+    theorem consistent(a: ref(T), b: ref(T)) -> holds(equals(a, b));
 }
 
 // The keyed SipHash-1-3 hasher (spec/lib/hash.md §Algorithms).  The state is
@@ -41,23 +41,23 @@ satisfy Hasher(SipHash13) {
 fn i32_hash(H: type, x: ref(i32), h: mut(H)) where Hasher(H) { unreachable(); }
 satisfy Hash(i32) {
     const hash = i32_hash;
-    law consistent by assume("stub: equal i32 values write equal bytes");
+    theorem consistent by assume("stub: equal i32 values write equal bytes");
 }
 
 fn u32_hash(H: type, x: ref(u32), h: mut(H)) where Hasher(H) { unreachable(); }
 satisfy Hash(u32) {
     const hash = u32_hash;
-    law consistent by assume("stub: equal u32 values write equal bytes");
+    theorem consistent by assume("stub: equal u32 values write equal bytes");
 }
 
 fn u64_hash(H: type, x: ref(u64), h: mut(H)) where Hasher(H) { unreachable(); }
 satisfy Hash(u64) {
     const hash = u64_hash;
-    law consistent by assume("stub: equal u64 values write equal bytes");
+    theorem consistent by assume("stub: equal u64 values write equal bytes");
 }
 
 fn usize_hash(H: type, x: ref(usize), h: mut(H)) where Hasher(H) { unreachable(); }
 satisfy Hash(usize) {
     const hash = usize_hash;
-    law consistent by assume("stub: equal usize values write equal bytes");
+    theorem consistent by assume("stub: equal usize values write equal bytes");
 }

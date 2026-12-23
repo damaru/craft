@@ -122,12 +122,12 @@ pub struct Key { id: u32 }
 fn key_equals(a: ref(Key), b: ref(Key)) -> bool { return a.id == b.id; }
 satisfy PartialEq(Key) { const equals = key_equals; }
 satisfy Eq(Key) {
-    law reflexive by test(sample(256));
-    law symmetric by test(sample(256));
-    law transitive by test(sample(256));
+    theorem reflexive by test(sample(256));
+    theorem symmetric by test(sample(256));
+    theorem transitive by test(sample(256));
 }
 fn hash_key(H: type, x: ref(Key), h: mut(H)) where Hasher(H) { Hash.hash(H, &x.id, h); }
-satisfy Hash(Key) { const hash = hash_key; law consistent by test(sample(256)); }
+satisfy Hash(Key) { const hash = hash_key; theorem consistent by test(sample(256)); }
 
 fn demo() -> u32 {
     var ages = Map(u32, u32).new();

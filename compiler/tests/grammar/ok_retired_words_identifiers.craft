@@ -1,0 +1,5 @@
+// Tier 1: `law` and `switch` are no longer reserved/contextual syntax words.
+fn f(switch: i32, law: i32) -> i32 {
+    const switch2: i32 = switch;
+    return switch2 + law;
+}

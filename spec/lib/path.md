@@ -43,7 +43,7 @@ Satisfactions provided (written in this unit):
 ```
 satisfy(a: lifetime) Iterator(Components(a), Component(a)) { const next = Components.next; }
 satisfy(a: lifetime) PartialEq(Path(a)) { const equals = Path.equals; }
-satisfy(a: lifetime) Eq(Path(a)) { law reflexive by test(sample(256)); law symmetric by test(sample(256)); law transitive by test(sample(256)); }
+satisfy(a: lifetime) Eq(Path(a)) { theorem reflexive by test(sample(256)); theorem symmetric by test(sample(256)); theorem transitive by test(sample(256)); }
 satisfy(a: lifetime) Hash(Path(a)) { ... }          // hash of the component sequence, consistent with equals
 satisfy PartialEq(PathBuf), Eq(PathBuf), Hash(PathBuf)   // as for Path of the same text
 ```

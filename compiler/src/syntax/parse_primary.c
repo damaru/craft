@@ -45,8 +45,6 @@ const Node *p_primary(Parser *p) {
     const Token *t = p_peek(p);
 
     p_enter(p);
-    if (t->kind == TK_PUNCT && t->id == P_AT)
-        p_fail(p, E_112, t, "'@' is only valid in 'fn @name' (the deprecated alias for 'comptime fn')");
     switch (t->kind) {
     case TK_INT:
         p_leave(p);

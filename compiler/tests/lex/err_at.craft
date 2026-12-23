@@ -1,2 +1,2 @@
-// expect: E112 line 2
+// expect: E100 line 2 col 1
 @

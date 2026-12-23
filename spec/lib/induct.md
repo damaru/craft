@@ -6,7 +6,7 @@ Replaces: none (there is no C99 counterpart)
 
 ## 1. Purpose and scope
 
-`std/induct` is a library of proof defs. A user proof that needs symmetry or transitivity of `eq`, congruence under a function, rewriting of selected occurrences, or induction over an unsigned integer, a slice or a tagged union applies a pattern from this module instead of re-proving it (`spec/rules.md` §I.1). Each pattern is a `pub law` with a same-named `pub comptime fn` proof def in one unit (`rules.md` §B.2, §C.1), takes a *motive* (a proposition-valued function) where the statement is general, and is checked once, when this unit is compiled; a user proof checks only the application: the motive, the arguments and the result type (`rules.md` §I.3).
+`std/induct` is a library of proof defs. A user proof that needs symmetry or transitivity of `eq`, congruence under a function, rewriting of selected occurrences, or induction over an unsigned integer, a slice or a tagged union applies a pattern from this module instead of re-proving it (`spec/rules.md` §I.1). Each pattern is a `pub theorem` with a same-named `pub comptime fn` proof def in one unit (`rules.md` §B.2, §C.1), takes a *motive* (a proposition-valued function) where the statement is general, and is checked once, when this unit is compiled; a user proof checks only the application: the motive, the arguments and the result type (`rules.md` §I.3).
 
 It does not: add proof terms or rules to the checker (the core stays `refl`, `rewrite`, `absurd`, application, `lemma(args)`, `match`/`if` refinement, `todo`; `rules.md` §C.2); prove arithmetic identities (`rules.md` §G.2, §B.9: those are prelude entries); define tactics or automation; contain any run-time code.
 
@@ -39,10 +39,10 @@ All items are `pub`. Each is shown as its law line; the proof def has the same n
 ### 5.1 Equality lemmas
 
 ```
-pub law sym(T: type, a: T, b: T, h: eq(T, a, b)) -> eq(T, b, a) by proof;
-pub law trans(T: type, a: T, b: T, c: T, h1: eq(T, a, b), h2: eq(T, b, c)) -> eq(T, a, c) by proof;
-pub law cong(T: type, U: type, f: (T) -> U, a: T, b: T, h: eq(T, a, b)) -> eq(U, f(a), f(b)) by proof;
-pub law rewrite_at(T: type, motive: (T) -> prop, a: T, b: T, h: eq(T, a, b), p: motive(a)) -> motive(b) by proof;
+pub theorem sym(T: type, a: T, b: T, h: eq(T, a, b)) -> eq(T, b, a) by proof;
+pub theorem trans(T: type, a: T, b: T, c: T, h1: eq(T, a, b), h2: eq(T, b, c)) -> eq(T, a, c) by proof;
+pub theorem cong(T: type, U: type, f: (T) -> U, a: T, b: T, h: eq(T, a, b)) -> eq(U, f(a), f(b)) by proof;
+pub theorem rewrite_at(T: type, motive: (T) -> prop, a: T, b: T, h: eq(T, a, b), p: motive(a)) -> motive(b) by proof;
 ```
 
 - `sym`: from `a == b` conclude `b == a`. Proof: `return rewrite(h, refl());`. The goal `eq(T, b, a)` rewrites `a` to `b` and becomes `eq(T, b, b)`.
@@ -55,9 +55,9 @@ Effects: none at run time. Errors: an application whose `h`, `p` or motive does 
 **Conjunction lemmas.** The proofs that `std/derive` generates for `Eq` (`derive.md` §5.2) glue the field laws with `&&` over `holds`, and nothing in `rules.md` stated them, so they are library lemmas, proved from the core (no prelude entry, plain `proved`):
 
 ```
-pub law and_intro(a: bool, b: bool, ha: holds(a), hb: holds(b)) -> holds(a && b) by proof;
-pub law and_elim_l(a: bool, b: bool, h: holds(a && b)) -> holds(a) by proof;
-pub law and_elim_r(a: bool, b: bool, h: holds(a && b)) -> holds(b) by proof;
+pub theorem and_intro(a: bool, b: bool, ha: holds(a), hb: holds(b)) -> holds(a && b) by proof;
+pub theorem and_elim_l(a: bool, b: bool, h: holds(a && b)) -> holds(a) by proof;
+pub theorem and_elim_r(a: bool, b: bool, h: holds(a && b)) -> holds(b) by proof;
 ```
 
 - `and_intro`: `return rewrite(ha, rewrite(hb, refl()));`. The goal `eq(bool, a && b, true)` rewrites `a` to `true`, becomes `eq(bool, b, true)` after normalisation, then `hb` rewrites `b` to `true` and `refl()` closes it.
@@ -69,7 +69,7 @@ pub law and_elim_r(a: bool, b: bool, h: holds(a && b)) -> holds(b) by proof;
 One principle per unsigned width: `induct_u8`, `induct_u16`, `induct_u32`, `induct_u64`, `induct_usize`. (A single `T`-generic form would need a requirement for "unsigned integer type" that the prelude does not declare; `usize` has the target width, `language.md`.) Shown for `u32`:
 
 ```
-pub law induct_u32(motive: (u32) -> prop, n: u32,
+pub theorem induct_u32(motive: (u32) -> prop, n: u32,
                    base: motive(0),
                    step: forall(k: u32, (holds(k != 0), motive(k - 1)) -> motive(k))) -> motive(n) by proof;
 
@@ -90,7 +90,7 @@ comptime fn induct_u32(motive: (u32) -> prop, n: u32, base: motive(0),
 ### 5.3 Induction over slices
 
 ```
-pub law induct_slice(T: type, motive: ([]T) -> prop, s: []T,
+pub theorem induct_slice(T: type, motive: ([]T) -> prop, s: []T,
                      base: forall(e: []T, (holds(e.len == 0)) -> motive(e)),
                      step: forall(t: []T, (holds(t.len != 0), motive(t[1..])) -> motive(t))) -> motive(s) by proof;
 
@@ -110,10 +110,10 @@ comptime fn induct_slice(T: type, motive: ([]T) -> prop, s: []T, base: ..., step
 Tagged unions (`language.md` §4.3b) have no single generic principle: its shape depends on the variants of the type. The prelude unions have these case-analysis principles (); they have no induction hypothesis because `Option` and `Result` are not recursive:
 
 ```
-pub law cases_option(T: type, motive: (Option(T)) -> prop, o: Option(T),
+pub theorem cases_option(T: type, motive: (Option(T)) -> prop, o: Option(T),
                      h_none: motive(None),
                      h_some: forall(x: T, motive(Some(x)))) -> motive(o) by proof;
-pub law cases_result(T: type, E: type, motive: (Result(T, E)) -> prop, r: Result(T, E),
+pub theorem cases_result(T: type, E: type, motive: (Result(T, E)) -> prop, r: Result(T, E),
                      h_ok: forall(x: T, motive(Ok(x))),
                      h_err: forall(e: E, motive(Err(e)))) -> motive(r) by proof;
 ```
@@ -140,7 +140,7 @@ No `unsafe`, no `unsafe satisfy`. The module adds nothing to the trusted base: e
 
 ## 8. C lowering and platform
 
-None. The unit contains only `pub law` items and `comptime fn` proof defs, which are checked and never run or lowered (`rules.md` §C.1; `language.md` §3.1). Compiling it writes the interface (`.crafti`) with the checked proof bodies and statuses (`language.md` §2.1); it emits no run-time code and no C definitions. An implementation may omit the `.c` file, or emit a placeholder declaration so the file is a non-empty C99 translation unit. Nothing is linked. Behaviour on a freestanding target is the same as on a hosted one. The proofs do not depend on the target, except through `usize` (width of `usize` is the target's and is recorded in the core file, `rules.md` §C.3), which affects only `induct_usize`.
+None. The unit contains only `pub theorem` items and `comptime fn` proof defs, which are checked and never run or lowered (`rules.md` §C.1; `language.md` §3.1). Compiling it writes the interface (`.crafti`) with the checked proof bodies and statuses (`language.md` §2.1); it emits no run-time code and no C definitions. An implementation may omit the `.c` file, or emit a placeholder declaration so the file is a non-empty C99 translation unit. Nothing is linked. Behaviour on a freestanding target is the same as on a hosted one. The proofs do not depend on the target, except through `usize` (width of `usize` is the target's and is recorded in the core file, `rules.md` §C.3), which affects only `induct_usize`.
 
 ## 9. Examples
 
@@ -149,7 +149,7 @@ Symmetry, then transitivity, in a user proof:
 ```
 use induct = include(std/induct.craft);
 
-law eq_chain(a: u32, b: u32, c: u32, h1: eq(u32, a, b), h2: eq(u32, c, b)) -> eq(u32, a, c) by proof;
+theorem eq_chain(a: u32, b: u32, c: u32, h1: eq(u32, a, b), h2: eq(u32, c, b)) -> eq(u32, a, c) by proof;
 comptime fn eq_chain(a: u32, b: u32, c: u32, h1: eq(u32, a, b), h2: eq(u32, c, b)) -> eq(u32, a, c) {
     return induct.trans(u32, a, b, c, h1, induct.sym(u32, c, b, h2));
 }
@@ -158,7 +158,7 @@ comptime fn eq_chain(a: u32, b: u32, c: u32, h1: eq(u32, a, b), h2: eq(u32, c, b
 Rewriting only the first occurrence, where `rewrite(h, p)` would change both:
 
 ```
-law one_side(a: u32, c: u32, r: u32, h: eq(u32, g(a), c), p: eq(u32, g(a) + g(a), r)) -> eq(u32, c + g(a), r) by proof;
+theorem one_side(a: u32, c: u32, r: u32, h: eq(u32, g(a), c), p: eq(u32, g(a) + g(a), r)) -> eq(u32, c + g(a), r) by proof;
 comptime fn one_side(a: u32, c: u32, r: u32, h: eq(u32, g(a), c), p: eq(u32, g(a) + g(a), r)) -> eq(u32, c + g(a), r) {
     return induct.rewrite_at(u32, (x) => eq(u32, x + g(a), r), g(a), c, h, p);
 }
@@ -167,7 +167,7 @@ comptime fn one_side(a: u32, c: u32, r: u32, h: eq(u32, g(a), c), p: eq(u32, g(a
 Induction by application (the step is the law's own hypothesis):
 
 ```
-law zero_chain(f: (u32) -> u32, n: u32,
+theorem zero_chain(f: (u32) -> u32, n: u32,
                h0: eq(u32, f(0), 0),
                hs: forall(k: u32, (holds(k != 0), eq(u32, f(k - 1), 0)) -> eq(u32, f(k), 0))) -> eq(u32, f(n), 0) by proof;
 comptime fn zero_chain(f: (u32) -> u32, n: u32, h0: eq(u32, f(0), 0),

@@ -58,7 +58,7 @@ static bool item_start(Parser *p) {
         }
     return p_at_word(p, ast_words(p->ast)->requirement) ||
            p_at_word(p, ast_words(p->ast)->satisfy) ||
-           p_at_word(p, ast_words(p->ast)->law);
+           p_at_word(p, ast_words(p->ast)->theorem);
 }
 
 static bool sync_here(Parser *p, SyncSet s, uint32_t close) {

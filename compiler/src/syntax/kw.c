@@ -44,7 +44,6 @@ void words_init(Interner *in, Words *w) {
 #define W(field, text) w->field = intern(in, text, sizeof text - 1)
     W(requirement, "requirement");
     W(satisfy, "satisfy");
-    W(law, "law");
     W(theorem, "theorem");
     W(comptime, "comptime");
     W(macro, "macro");

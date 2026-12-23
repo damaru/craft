@@ -38,11 +38,11 @@ escape         = "\n" | "\t" | "\r" | "\0" | "\\" | '\"' | "\'" | "\x" hex_digit
 Lexical rules:
 - A numeric literal must not be followed directly by an identifier character, except for a duration suffix on a decimal integer and the exponent of a float (`10u8`, `5sec`, `0x10s` and `1.5s` are errors, §5).
 - A raw string starts where the letter `r` is immediately followed by `"` or `#`; otherwise `r` begins an `ident`. A raw string takes its body as the source bytes verbatim (no escapes, line ends normalised to `\n`) up to the first `"` followed by the same number `n` of `#` as opened it (for `r"` the first `"`); one that is not closed before the end of the file is E115 (§5).
-- `@` is reserved for the deprecated alias `fn @name` of a compile-time function, accepted during the migration window only (§2.3, language.md §1.5); `$` only as part of `splice`.
-- The reserved words of language.md §1.4 are tokens of their own and never `ident`: `alignof as asm break const continue default defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct switch test true type union unsafe use var when while`.
-- Contextual words are `ident` tokens that the syntactic grammar names in specific positions (shown in the grammar as quoted words with a `(* ctx *)` note): `requirement satisfy law theorem requires ensures by old decreases where timeout pragma lifetime`, `comptime` immediately before `fn` in a function declaration (after an optional `vis`), `macro` at the head of a declaration, `exists` and `forall` when immediately followed by `(` (the quantifier, §2.9), the pragma names, and, in a dynamic file only, `list` and `map`, which are reserved there (§1.4).
+- `@` is not part of Craft; the lexer rejects it as an invalid character (E100). `$` is only valid as part of a `splice`.
+- The reserved words of language.md §1.4 are tokens of their own and never `ident`: `alignof as asm break const continue default defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct test true type union unsafe use var when while`.
+- Contextual words are `ident` tokens that the syntactic grammar names in specific positions (shown in the grammar as quoted words with a `(* ctx *)` note): `requirement satisfy theorem requires ensures by old decreases where timeout pragma lifetime`, `comptime` immediately before `fn` in a function declaration (after an optional `vis`), `macro` at the head of a declaration, `exists` and `forall` when immediately followed by `(` (the quantifier, §2.9), the pragma names, and, in a dynamic file only, `list` and `map`, which are reserved there (§1.4).
 - The `_` token alone is the hole/wildcard; `_x` is an ordinary identifier.
-- Punctuators: `( ) [ ] { } , ; : . .. ..= -> => ? @ $` and the operators of §2.8.
+- Punctuators: `( ) [ ] { } , ; : . .. ..= -> => ? $` and the operators of §2.8.
 
 ---
 
@@ -63,7 +63,7 @@ item_body      = import
                | struct_decl | enum_decl | union_decl | type_alias
                | fn_decl | method_decl | extern_block | export_fn
                | macro_decl
-               | requirement_decl | satisfy_decl | theorem_decl | law_decl
+               | requirement_decl | satisfy_decl | theorem_decl
                | test_item
                | when_form                         (* item-level conditional, §3.4 *)
  | postfix_level ";"; (* a call to a comptime fn that yields one or more items, §3.5 *)
@@ -120,8 +120,7 @@ fn_decl        = vis [ "unsafe" ] "fn" ident fn_sig ( block | ";" ) ;
                                                       With "comptime" the signature is restricted: no "unsafe", no
                                                       where clause and no contract clauses (E114); a second
                                                       "comptime" is a syntax error; "unsafe comptime fn" is
-                                                      unavailable.  "fn @name ..." is the deprecated alias of
-                                                      "comptime fn name ...", accepted during migration. *)
+                                                      unavailable.)
 method_decl    = vis [ "unsafe" ] "fn" type_head "." ident fn_sig block ;
 type_head      = ident [ "(" generic_param { "," generic_param } ")" ] ;
                                                    (* fn List(T: type).push_front(...), generics.md §1 *)
@@ -176,9 +175,6 @@ theorem_decl   = vis "theorem" ident "(" [ param_list ] ")" "->" prop_expr
                                                    (* a body implies "by proof"; a body with any other mode is
                                                       E515; no body and no mode is an open theorem (the report
                                                       says open, and it fails the gate), §9.9, rules.md B.2 *)
-law_decl       = vis "law" ident "(" [ param_list ] ")" "->" prop_expr "by" discharge ";" ;
-                                                   (* deprecated alias of theorem_decl during migration;
-                                                      the requirement and satisfaction lines accept "law" too *)
 discharge      = "proof" [ "(" ident ")" ]
                | "test" "(" test_domain ")"
                | "assume" "(" string_literal ")"

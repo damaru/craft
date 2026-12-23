@@ -205,14 +205,6 @@ TokVec lex_file(Ast *ast, FileId f, unsigned *nerr) {
             i++;
             continue;
         }
-        if (ch == '@') {
-            Token *tok;
-
-            i++;
-            tok = lex_push(&c, TK_PUNCT, start, i);
-            tok->id = (uint8_t)P_AT;
-            continue;
-        }
         if (isdigit(ch)) {
             i = lex_number(&c, start);
             continue;

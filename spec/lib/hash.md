@@ -48,18 +48,18 @@ pub requirement Hasher(H: type) {
 
 pub requirement Hash(T: type) where Eq(T) {
     fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H);
-    law consistent(a: ref(T), b: ref(T)) -> (holds(equals(a, b))) -> eq(ByteLog, log_of(a), log_of(b));
+    theorem consistent(a: ref(T), b: ref(T)) -> (holds(equals(a, b))) -> eq(ByteLog, log_of(a), log_of(b));
 }
 
 pub requirement StrKey(K: type) where AsStr(K), Hash(K) {
-    law hash_view(k: ref(K)) -> eq(ByteLog, log_of(k), log_of(&K.as_str(k)));
-    law eq_view(a: ref(K), b: ref(K)) -> eq(bool, equals(a, b), equals(&K.as_str(a), &K.as_str(b)));
+    theorem hash_view(k: ref(K)) -> eq(ByteLog, log_of(k), log_of(&K.as_str(k)));
+    theorem eq_view(a: ref(K), b: ref(K)) -> eq(bool, equals(a, b), equals(&K.as_str(a), &K.as_str(b)));
 }
 
 pub fn log_of(T: type, x: ref(T)) -> ByteLog where Hash(T);     // ByteLog.new(), Hash.hash(ByteLog, x, &log), the log
 ```
 
-- **`Hash(T)`** is the key requirement of `std/map` (`Map(K, V)` needs `Hash(K)` and, through `Hash`, `Eq(K)`). **Streaming form.** `Hash.hash(H, x, h)` writes the value into any hasher `H` with `Hasher(H)`; it returns nothing and never computes a number itself. It is a requirement operation with its own type parameter `H` and `where` clause (monomorphised per hasher, not object-safe, `rules.md` B.3), and the prerequisite is `where Eq(T)` as before (`spec/modules-and-tooling.md` §2, `examples/map/map.craft`). **Keying lives in the hasher:** `Hasher.keyed(k0, k1)` builds a hasher from a 128-bit key (an unkeyed hasher ignores it), so the key type never sees a key. The law (the only one) says equal values write **equal byte logs**: `log_of(x)` records everything `Hash.hash` writes for `x` into a `ByteLog`, and because every `H` sees only `write` calls, equal byte logs imply equal hashes for every hasher. Each satisfaction states `law consistent by test(sample(n))` or `by proof`. The law does not say that unequal values write different bytes, and nothing is promised about the distribution of the low bits beyond what each algorithm below states. `hash` is a pure function of the value and the hasher (no address, no ambient state); the per-process seed enters only through the key `Map` passes to `keyed` (Seeding, below), so it changes timing, never the observable iteration order (insertion order, `map.md` §7). Calls are written `Hash.hash(H, &k, ^h)`, and `H` is inferred when `h` is a `mut(H)` argument.
+- **`Hash(T)`** is the key requirement of `std/map` (`Map(K, V)` needs `Hash(K)` and, through `Hash`, `Eq(K)`). **Streaming form.** `Hash.hash(H, x, h)` writes the value into any hasher `H` with `Hasher(H)`; it returns nothing and never computes a number itself. It is a requirement operation with its own type parameter `H` and `where` clause (monomorphised per hasher, not object-safe, `rules.md` B.3), and the prerequisite is `where Eq(T)` as before (`spec/modules-and-tooling.md` §2, `examples/map/map.craft`). **Keying lives in the hasher:** `Hasher.keyed(k0, k1)` builds a hasher from a 128-bit key (an unkeyed hasher ignores it), so the key type never sees a key. The law (the only one) says equal values write **equal byte logs**: `log_of(x)` records everything `Hash.hash` writes for `x` into a `ByteLog`, and because every `H` sees only `write` calls, equal byte logs imply equal hashes for every hasher. Each satisfaction states `theorem consistent by test(sample(n))` or `by proof`. The law does not say that unequal values write different bytes, and nothing is promised about the distribution of the low bits beyond what each algorithm below states. `hash` is a pure function of the value and the hasher (no address, no ambient state); the per-process seed enters only through the key `Map` passes to `keyed` (Seeding, below), so it changes timing, never the observable iteration order (insertion order, `map.md` §7). Calls are written `Hash.hash(H, &k, ^h)`, and `H` is inferred when `h` is a `mut(H)` argument.
 - **Derived satisfactions state `consistent` `by test(sample(256))`.** `derive_hash` (`derive.md` §5.3) adds the law to every derived `Hash`: `equals(a, b)` implies equal `ByteLog`s, the property `HashMap` relies on. It is not proved in v1, because the proof needs an induction over the byte encodings of every field type; the other laws of derived requirements are in `derive.md` §5.0.
 - **`StrKey(K)`** lets a hashtable look up a text-like key by a borrowed `str`: a key type `K` that satisfies `AsStr(K)` (`language.md` §4.3) and `Hash(K)` also promises that its `as_str()` view hashes and compares like the key (`hash_view`, `eq_view`). `Map.get_str`, `contains_str`, `remove_str` and the `Set` twins require it (`map.md` §6.3). It lives here because its laws mention `Hash` (so it is not a prelude requirement); `std/hash` is place 1 for it. `String` satisfies it in `std/str` by `law... by test(sample(n))` (a `String` needs a drop, so the laws are tested rather than proved); a user string or path type opts in with `AsStr` plus `StrKey`. **The laws are stated through byte logs:** `hash_view` says the byte log of `k` equals the byte log of `k.as_str()`. Since every hasher sees only `write` calls, equal byte logs mean `k` and its view hash equally under every `H` and every key, so `Map.get_str` can hash the borrowed `str` with the map's own hasher. There is no identity case (`get(&k)` covers it), no blanket satisfaction and so no overlap. A type that breaks the laws gets wrong lookups only, caught by its own build's test run. The slice analogue `SliceKey(K, E)` is deferred.
 - **Invariant for owners:** an owner's hash equals the hash of its borrowed view: `Hash(String)` delegates to `str` through `as_str()`, and `Hash(Vec(T))` to `[]T` through `as_slice()`. A satisfaction for an owner that breaks this also breaks `StrKey`.
@@ -182,7 +182,7 @@ fn Key.hash(H: type, x: &Key, h: ^H) where hash.Hasher(H) {
     hash.Hash.hash(H, &x.name, h);                       // str: length u64, then the bytes
 }
 // satisfy Eq(Key) { ... } is required first (prerequisite)
-satisfy hash.Hash(Key) { const hash = Key.hash; law consistent by test(sample(10000)); }
+satisfy hash.Hash(Key) { const hash = Key.hash; theorem consistent by test(sample(10000)); }
 
 fn main() -> i32 {
     const msg: [3]u8 = [97, 98, 99];

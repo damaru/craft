@@ -41,7 +41,7 @@ Craft runs constraint-based Hindley-Milner (HM) inference in Step 4 of the pipel
   - `pub fn` and `pub` methods;
   - `extern "C"` declarations;
   - `struct` and `enum` fields;
-  - `theorem`/`law` and `comptime fn` proof definitions.
+  - `theorem` and `comptime fn` proof definitions.
 - **Inference limits:** inference never silently guesses an ownership or borrow mode (**E305**), never allows an infinite recursive type (**E312**), and asks for an annotation whenever a type remains unconstrained (**E311**).
 
 ## 4.3 Methods

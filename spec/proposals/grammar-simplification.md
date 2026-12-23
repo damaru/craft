@@ -1,6 +1,6 @@
 # Proposal: Grammar Simplification and Surface Reduction
 
-Status: **Draft proposal** (not adopted).
+Status: **Partially adopted**: Tier 1 implemented (retired `fn @`/`@`, `law`, `switch` syntax removed). Tier 2–3 remain draft.
 Amends/relates: `spec/grammar.md`, `spec/language.md` §1.4–§1.5, §4.2, §6–§8, `compiler/src/syntax/tok.h`, `compiler/src/syntax/ast.h`, `compiler/src/syntax/parse_*.c`, `book/`.
 Motivation: Craft's grammar has accumulated **39 reserved keywords**, **~28 contextual keywords**, **13 disambiguation rules**, and multiple synonymous spellings for the same construct. Trimming redundant grammar branches shrinks the parser, simplifies error recovery, reduces the surface area for `libcraft_syntax`, `std/vm`, and future `craft fmt`/`craft lsp` tooling, and makes the language easier for both humans and LLMs to read and write.
 

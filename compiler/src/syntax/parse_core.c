@@ -183,11 +183,8 @@ _Noreturn void p_unexpected(Parser *p, const char *want) {
 void p_check_foreign_word(Parser *p, const Token *t) {
     const char *w;
 
-    if (t->kind == TK_KW) {
-        if (t->id == KW_SWITCH)
-            p_fail(p, E_109, t, "use 'match', not 'switch'");
+    if (t->kind == TK_KW)
         return;
-    }
     if (t->kind != TK_IDENT)
         return;
     w = node_text(p->ast, t->sym);
