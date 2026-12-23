@@ -17,7 +17,7 @@ fn bugger() -> i32 {
     match (oldDepth) {
         8 | 500 => { newDepth = 8; }
         5000 => { newDepth = 500; }
-        default => { newDepth = 17; }
+        _ => { newDepth = 17; }
     }
     return newDepth - oldDepth;
 }

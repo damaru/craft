@@ -10,6 +10,6 @@ fn _mesa_DrawPixels(width: i32, height: i32, format: c_uint, type_: c_uint, pixe
     match (format) {
         0x1900 => { func1(); }
         0x1907 | 0x80E0 | 0x1908 | 0x80E1 | 0x8000 => { func2(); }
-        default => { }
+        _ => { }
     }
 }

@@ -8,7 +8,7 @@
 fn f(x: i32) -> i32 {
     match (x) {
         6 | 4 | 3 | 1 => { }
-        default => { }
+        _ => { }
     }
     return x;
 }

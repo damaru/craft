@@ -340,7 +340,7 @@ fn constant_shift(var x: c_longlong, i: i32) -> c_longlong {
         63 => {
             x = x >> 63;
         }
-        default => {
+        _ => {
             abort();
         }
     }

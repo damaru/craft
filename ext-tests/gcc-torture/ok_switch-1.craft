@@ -6,7 +6,7 @@ extern "C" {
 fn foo(x: i32) -> i32 {
     match (x) {
         4 | 6 | 9 | 11 => { return 30; }
-        default => { return 31; }
+        _ => { return 31; }
     }
 }
 fn main() -> i32 {

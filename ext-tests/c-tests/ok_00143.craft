@@ -348,7 +348,7 @@ fn main() -> i32 { unsafe {
                 from = from + 1;
             }
         }
-        default => { }
+        _ => { }
     }
     for (n = 0; n < 39; n += 1) {
         if (a[n] != b[n]) {

@@ -19,7 +19,7 @@ fn new_unit(flags: ptr unit_flags) -> void {
         }
         match ((*fp).status) {
             unit_status.STATUS_UNKNOWN => { }
-            default => { abort(); }
+            _ => { abort(); }
         }
     }
     return;

@@ -47,7 +47,7 @@ pub fn main() -> i32 {
     ch.close();
     match ch.recv() {
         Ok(_) => { return 21; }
-        Err(e) => { match e { s.RecvErr.Closed => { } default => { return 22; } } }
+        Err(e) => { match e { s.RecvErr.Closed => { } _ => { return 22; } } }
     }
     const cap_out: usize = ch.capacity();
     drop(ch);

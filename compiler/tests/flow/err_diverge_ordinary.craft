@@ -14,6 +14,6 @@ fn direct() -> i32 {
 }
 
 fn arm(n: i32) -> i32 {
-    const r: i32 = match n { 0 => { trap("x"); } default => { ordinary(); } };
+    const r: i32 = match n { 0 => { trap("x"); } _ => { ordinary(); } };
     return r;
 }

@@ -23,7 +23,7 @@ fn sel_int() -> i32 {
     var v: i32 = 0;
     match (0) {
         0 => { v = 0; }
-        default => { v = 1; }
+        _ => { v = 1; }
     }
     return v;
 }
@@ -34,7 +34,7 @@ fn sel_tag() -> i32 { unsafe {
     var v: i32 = s.i + u.i;
     match (v) {
         0 => { v = 0; }
-        default => { v = 1; }
+        _ => { v = 1; }
     }
     var e: i32 = E.A as i32;
     return v + e;
@@ -45,7 +45,7 @@ fn sel_arr() -> i32 {
     var v: i32 = a[0];
     match (v) {
         0 => { v = 0; }
-        default => { v = 1; }
+        _ => { v = 1; }
     }
     return v;
 }
@@ -54,7 +54,7 @@ fn sel_bad_paren() -> i32 {
     var v: i32 = 0;
     match (v) {
         0 => { v = 0; }
-        default => { v = 1; }
+        _ => { v = 1; }
     }
     return v;
 }

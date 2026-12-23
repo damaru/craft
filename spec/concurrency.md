@@ -35,7 +35,7 @@ const r = scope timeout(5s) {
     // join gives Result(Result(Page, NetErr), Cancelled)
     match (a.join(), b.join()) {
         (Ok(Ok(x)), Ok(Ok(y))) => { merge(x, y) }
-        default => { Merged.empty() }
+        _ => { Merged.empty() }
     }
 };                                       // r: Result(Merged, NetErr), Err when the start child failed
 ```
@@ -183,14 +183,14 @@ select {
     s = out2.send(x) => { ... }         // s: Result(void, SendErr(T)), Cancelled excluded
     timeout(250ms) => { ... }
     cancelled => { ... }
-    default => { ... }                  // optional: do not wait
+    _ => { ... }                  // optional: do not wait
 }
 ```
 
-- An arm is `[pattern =] op => block`, where `op` is a `recv()` or `send(v)` call on an expression of type `ref(_, Channel(T))` (written as a method call), `timeout(d)` with `d: u64`, the word `cancelled`, or `default`. At most one `timeout`, one `cancelled` and one `default` arm.
-- Evaluation: the channel expressions and the values of `send` arms are evaluated once, left to right, before waiting. The select then waits until some `recv` arm has a value or sees its channel closed, some `send` arm can complete or sees its channel closed, the timeout expires, or the task is cancelled. If several are ready, the first ready arm in source order runs. With a `default` arm, the select does not wait: if nothing is ready, `default` runs.
+- An arm is `[pattern =] op => block`, where `op` is a `recv()` or `send(v)` call on an expression of type `ref(_, Channel(T))` (written as a method call), `timeout(d)` with `d: u64`, or the word `cancelled`; the fallback arm is the bare wildcard arm `_ => block`. At most one `timeout`, one `cancelled` and one `_` fallback arm.
+- Evaluation: the channel expressions and the values of `send` arms are evaluated once, left to right, before waiting. The select then waits until some `recv` arm has a value or sees its channel closed, some `send` arm can complete or sees its channel closed, the timeout expires, or the task is cancelled. If several are ready, the first ready arm in source order runs. With a `_` fallback arm, the select does not wait: if nothing is ready, that arm runs.
 - A `recv` arm's pattern binds the `recv` result without its `Cancelled` case; a `send` arm's pattern binds the `send` result in the same way. A `send` value whose arm does not run is dropped at the end of the select, in reverse arm order.
-- Cancellation is observed only through the `cancelled` arm. A `select` that can wait (it has no `default` arm) must have a `cancelled` arm; omitting it is error E316. `select` is an expression when every arm block has a tail value of one type (§7.7).
+- Cancellation is observed only through the `cancelled` arm. A `select` that can wait (it has no `_` fallback arm) must have a `cancelled` arm; omitting it is error E316. `select` is an expression when every arm block has a tail value of one type (§7.7).
 - In lowering, `select` is a call into the thread binding's multi-wait operation (§1).
 
 **Waiting for an OS handle and a channel.** `select` waits on channels, timeouts and cancellation only; there is no arm for "socket readable". The pattern for v1 is one **reader task** per source that feeds a channel. The reader returns `void` and reports errors as data on the channel (`Channel(Result(Bytes, IoErr))`, or an `enum Event { Data(...), Eof, Failed(IoErr) }`), so its death does not fail the scope:

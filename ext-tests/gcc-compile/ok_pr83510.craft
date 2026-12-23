@@ -21,7 +21,7 @@ fn f(ctx: ptr xyz, number: c_uint) -> c_uint {
                 r = arr[(number - (10 as c_uint)) as usize];
             }
         }
-        default => {
+        _ => {
             r = 0 as c_uint;
         }
     }
@@ -61,7 +61,7 @@ fn test_3(ctx: ptr xyz) -> void {
                     }
                 }
             }
-            default => {
+            _ => {
             }
         }
     }
@@ -81,7 +81,7 @@ fn test_3_signed(ctx: ptr xyz) -> void {
                     }
                 }
             }
-            default => {
+            _ => {
             }
         }
     }
@@ -102,7 +102,7 @@ fn test_4(ctx: ptr xyz) -> void {
                     }
                 }
             }
-            default => {
+            _ => {
             }
         }
     }
@@ -123,7 +123,7 @@ fn test_4_signed(ctx: ptr xyz) -> void {
                     }
                 }
             }
-            default => {
+            _ => {
             }
         }
     }

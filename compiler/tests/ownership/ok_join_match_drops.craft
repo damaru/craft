@@ -7,7 +7,7 @@ fn g(n: i32) -> i32 {
     var r: i32 = 0;
     match n {
         0 => { r = *p; free(p); }
-        default => { r = 1; }
+        _ => { r = 1; }
     }
     return r;
 }

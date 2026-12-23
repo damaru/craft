@@ -48,7 +48,7 @@ pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) diverges; // lowers to longjmp(b
 - Records the calling environment in `buf` and returns `0` on the direct call. Returns again, with a non-zero value, when `longjmp` is later called with the same buffer. Takes `^JmpBuf`, so the call exclusively borrows the buffer only for its duration.
 - **Allowed positions** (errors.md §5, C99 7.13.1.1): the whole controlling expression of `if`, `match` or `while`, either alone or compared with an integer constant expression by a relational or equality operator, or the operand of `!` in such a position; or an expression statement on its own. Any other use (as a value, an argument, in an initializer, in a larger expression, or named without a call) is **E407**.
 - **Transparent `unsafe`.** An `unsafe` block whose entire content is a tail `setjmp(...)` call counts as that call for E407, in every allowed position including the comparison and negated forms (`match unsafe { sj.setjmp(^jb) } {... }`, `unsafe { sj.setjmp(^jb) } == 0`); it is lowered bare. A block with anything else (even a `let`-style declaration) or a nested transparent block is E407.
-- **Binding the result.** A `match` on `setjmp` has only integer-literal arms (or-patterns of literals are allowed) and a required `default`, and lowers to a C `switch`; a binding pattern, a guard, or a `default` that names the value uses it as a value and is E407 (pass data through a field written before `longjmp`). The `if` forms lower to `if`.
+- **Binding the result.** A `match` on `setjmp` has only integer-literal arms (or-patterns of literals are allowed) and a required `_` arm, and lowers to a C `switch`; a binding pattern or a guard uses it as a value and is E407 (pass data through a field written before `longjmp`). The `if` forms lower to `if`.
 - **Locals modified after the call.** C99 7.13.2.1p3 makes the value of a non-`volatile` automatic object that was modified between `setjmp` and `longjmp` indeterminate. In a function that calls `setjmp` the compiler lowers every local assigned after the `setjmp` call with the C `volatile` qualifier. This is a lowering rule; Craft has no `volatile` qualifier (`language.md` §4.7).
 - **Owners and `defer` forbidden in the setjmp function.** A function that calls `setjmp` may not declare owner locals (`own(T)` or any `Drop` type) or contain `defer`, because their drop state would be lost by a jump; violating this is **E407**. Keep such state in a callee.
 
@@ -97,7 +97,7 @@ fn run() -> i32 {
                 work(&jb);
                 return 0;                  // not reached
             }
-            default => { return stage * 10 + 1; }   // runs after longjmp: stage is 1
+            _ => { return stage * 10 + 1; }   // runs after longjmp: stage is 1
         }
     }
 }

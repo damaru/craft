@@ -51,14 +51,14 @@ fn test2() -> i32 {
 }
 fn test4(argc: i32) -> i32 {
     var e: i32 = 0;
-    match (argc) { 0 => { e += 1; } default => { e += 2; } }
+    match (argc) { 0 => { e += 1; } _ => { e += 2; } }
     return e;
 }
 fn test5() -> i32 { blk_test5(); unsafe { return test5g; } }
 fn test6() -> str(static) { return blk_test6(); }
 fn test7() -> i32 { return blk_test7(); }
-fn test10(i: i32) -> i32 { var e: i32 = 0; match (i) { 41 => { e += 1; } default => { } } return e; }
-fn test11(i: i32) -> i32 { var e: i32 = 0; match (i) { 41 => { e += 1; } default => { } } var j: i32 = i; while (j < 100) { j += 1; e += 1; } return e; }
+fn test10(i: i32) -> i32 { var e: i32 = 0; match (i) { 41 => { e += 1; } _ => { } } return e; }
+fn test11(i: i32) -> i32 { var e: i32 = 0; match (i) { 41 => { e += 1; } _ => { } } var j: i32 = i; while (j < 100) { j += 1; e += 1; } return e; }
 fn test12() -> i32 { unsafe { test12f = blk_0v; } return 0; }
 fn test13_inner() -> i32 { var X: i32 = 32; return X + 4; }
 fn test14() -> i32 { var X: i32 = 32; return X + 4; }

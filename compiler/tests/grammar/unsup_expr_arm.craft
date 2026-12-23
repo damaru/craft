@@ -2,6 +2,6 @@
 fn main() -> void {
     match 1 {
         1 => main(),
-        default => { }
+        _ => { }
     }
 }

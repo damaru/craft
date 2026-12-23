@@ -19,7 +19,7 @@ fn bar(typ: i32, number: ptr void) -> void {
     match (typ) {
         1 => { foo(TESTVALUE, number); }
         7 | 8 | 9 => { foo(0, number); }
-        default => { }
+        _ => { }
     }
 }
 fn main() -> i32 {

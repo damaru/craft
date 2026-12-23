@@ -22,7 +22,7 @@ fn main() -> i32 {
                 io.printf("reached 3\n");
                 io.printf("after do_cmd");
             }
-            default => {
+            _ => {
                 unsafe {
                     g = g + 1;
                 }

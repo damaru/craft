@@ -19,7 +19,7 @@ fn h(x: i32, a: i32, b: i32) -> void {
                 abort();
             }
         }
-        default => {
+        _ => {
             abort();
         }
     }

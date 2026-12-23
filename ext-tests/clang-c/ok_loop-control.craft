@@ -240,7 +240,7 @@ fn pr8880_18(x0: i32, y0: i32) -> i32 {
         if (y != 0) { go = 0; }
         match (v) {
             2 => { x = 0; }
-            default => { }
+            _ => { }
         }
         if (go == 0) { break; }
         x = 0;
@@ -257,10 +257,10 @@ fn pr8880_19(x0: i32, y0: i32) -> i32 {
             if (y != 0) { return x; }
             match (v) {
                 2 => { return 0; }
-                default => { return x; }
+                _ => { return x; }
             }
         }
-        default => { return x; }
+        _ => { return x; }
     }
 }
 
@@ -276,7 +276,7 @@ fn pr8880_20(x0: i32, y0: i32) -> i32 {
             }
             return i;
         }
-        default => { return 0; }
+        _ => { return 0; }
     }
 }
 
@@ -293,7 +293,7 @@ fn pr8880_21(x0: i32, y0: i32) -> i32 {
             }
             return i;
         }
-        default => { return 0; }
+        _ => { return 0; }
     }
 }
 
@@ -305,7 +305,7 @@ fn pr8880_22(x0: i32, y0: i32) -> i32 {
             while (1 == 1) { y += 1; break; }
             return y;
         }
-        default => { return y; }
+        _ => { return y; }
     }
 }
 
@@ -317,7 +317,7 @@ fn pr8880_23(x0: i32, y0: i32) -> i32 {
             while (1 == 1) { y += 1; break; }
             return y;
         }
-        default => { return y; }
+        _ => { return y; }
     }
 }
 
@@ -332,12 +332,12 @@ fn pr32648_1(x0: i32, y0: i32) -> i32 {
                 y += 1;
                 match (y) {
                     0 => { }
-                    default => { }
+                    _ => { }
                 }
             }
             return y;
         }
-        default => { return y; }
+        _ => { return y; }
     }
 }
 
@@ -355,7 +355,7 @@ fn pr32648_2(x0: i32, y0: i32) -> i32 {
             y += 1;
             match (y) {
                 0 => { }
-                default => { }
+                _ => { }
             }
             break;
         }
@@ -373,7 +373,7 @@ fn pr32648_3(x0: i32, y0: i32) -> i32 {
             while (y != 0) { break; }
             return y;
         }
-        default => { return y; }
+        _ => { return y; }
     }
 }
 
@@ -387,7 +387,7 @@ fn pr32648_4(x0: i32, y0: i32) -> i32 {
             while (1 == 1) { i += 1; break; }
             return y + i;
         }
-        default => { return y; }
+        _ => { return y; }
     }
 }
 
@@ -401,7 +401,7 @@ fn pr32648_5(x0: i32, y0: i32) -> i32 {
             while (1 == 1) { i += 1; break; }
             return y + i;
         }
-        default => { return y; }
+        _ => { return y; }
     }
 }
 
@@ -415,7 +415,7 @@ fn pr32648_6(x0: i32, y0: i32) -> i32 {
             while (1 == 1) { i += 1; break; }
             return y + i;
         }
-        default => { return y; }
+        _ => { return y; }
     }
 }
 
@@ -429,7 +429,7 @@ fn pr32648_7(x0: i32, y0: i32) -> i32 {
             while (1 == 1) { i += 1; break; }
             return y + i;
         }
-        default => { return y; }
+        _ => { return y; }
     }
 }
 

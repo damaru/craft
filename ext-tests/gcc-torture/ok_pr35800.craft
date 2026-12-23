@@ -18,7 +18,7 @@ fn stab_xcoff_builtin_type(typenum: i32) -> i32 {
         2 => { name_s = "short"; }
         3 => { name_s = "short"; }
         4 ..= 34 => { name_s = "integer*8"; }
-        default => { name_s = ""; }
+        _ => { name_s = ""; }
     }
     return name_s[0 as usize] as i32;
 }

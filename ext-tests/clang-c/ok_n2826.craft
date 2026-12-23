@@ -15,7 +15,7 @@ fn test_fn(e: E) -> i32 {
         0 => { return 0; }
         1 => { return 1; }
         2 => { return 2; }
-        default => { return -1; }
+        _ => { return -1; }
     }
 }
 

@@ -21,7 +21,7 @@ fn guarded(n: i32) -> i32 {
     return match n {
         0 if side() => { 1 }
         _ if side() => { 2 }
-        default => { 3 }
+        _ => { 3 }
     };
 }
 

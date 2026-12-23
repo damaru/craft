@@ -23,7 +23,7 @@ fn f(bp: ptr c_uchar, c: i32) -> c_ulong {
                 v = (b[3 as usize] as c_ulong) / (16 as c_ulong);
             }
         }
-        default => { abort(); }
+        _ => { abort(); }
     }
     return v;
 }

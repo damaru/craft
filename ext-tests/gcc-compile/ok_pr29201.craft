@@ -70,7 +70,7 @@ fn adjust_for_gravity(window: ptr MetaWindow, fgeom: ptr MetaFrameGeometry, coor
                 ref_x = (*rect).x;
             }
         }
-        default => {
+        _ => {
         }
     }
     match (gravity) {
@@ -90,7 +90,7 @@ fn adjust_for_gravity(window: ptr MetaWindow, fgeom: ptr MetaFrameGeometry, coor
                 (*rect).x = ref_x - frame_width + child_x;
             }
         }
-        default => {
+        _ => {
         }
     }
 }

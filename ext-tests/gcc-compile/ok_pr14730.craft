@@ -6,6 +6,6 @@ fn t(i: c_char) -> i32 {
     var v: i32 = i as i32;
     match (v) {
         1 | 7 | 10 | 14 | 9 | 256 => { return 0; }
-        default => { return 1; }
+        _ => { return 1; }
     }
 }

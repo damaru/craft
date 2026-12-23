@@ -175,7 +175,7 @@ fn sample_lambda_2d(ctx: ptr GLcontext, tobj: ptr const gl_texture_object_s, n: 
                     sample_2d_linear_mipmap_linear_repeat(ctx, tobj, mm, tc_min, lam_min, rgba_min);
                 }
             }
-            default => { }
+            _ => { }
         }
         match (mag_filter) {
             3 => {
@@ -183,7 +183,7 @@ fn sample_lambda_2d(ctx: ptr GLcontext, tobj: ptr const gl_texture_object_s, n: 
                 opt_sample_rgba_2d(ctx, tobj, mm, tc_mag, null, rgba_mag);
                 sample_nearest_2d(ctx, tobj, mm, tc_mag, null, rgba_mag);
             }
-            default => { }
+            _ => { }
         }
     }
 }
@@ -194,7 +194,7 @@ fn _swrast_choose_texture_sample_func(t: ptr const gl_texture_object_s) -> textu
     }
     match (target) {
         0x0DE0 => { return sample_lambda_2d; }
-        default => { }
+        _ => { }
     }
     return null;
 }

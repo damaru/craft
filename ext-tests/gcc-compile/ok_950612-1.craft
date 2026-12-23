@@ -176,7 +176,7 @@ fn f(var pc: ptr c_short) -> i32 {
             11 => {
                 acc -= 1;
             }
-            default => { }
+            _ => { }
         }
         printf("%08lx.%08lx\n", ((acc as c_ulonglong) >> 32) as c_long, ((acc as c_ulonglong) & masku) as c_long);
     }

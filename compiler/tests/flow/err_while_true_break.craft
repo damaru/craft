@@ -28,7 +28,7 @@ fn break_in_match(n: i32) -> i32 {
     while (true) {
         match n {
             0 => { break; }
-            default => { }
+            _ => { }
         }
     }
 }

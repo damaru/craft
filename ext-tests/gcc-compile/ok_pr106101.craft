@@ -50,7 +50,7 @@ fn yyparse(yyvsp: ptr ptr c_char, var yyvsp1: ptr c_char) -> i32 {
                 }
             }
         }
-        default => { }
+        _ => { }
     }
     unsafe {
         yyvsp1 = yyvsp1 + 1;

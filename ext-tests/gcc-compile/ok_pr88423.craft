@@ -69,7 +69,7 @@ fn main() -> i32 {
                 x = (*tp).x;
             }
         }
-        default => {
+        _ => {
             x = 0;
         }
     }

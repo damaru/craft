@@ -142,7 +142,7 @@ fn parity(x: u32) -> u32 {
     match p {
         0 => { return 0; }
         1 => { return 1; }
-        default => { unreachable(); }             // prelude builtin, not from std/assert
+        _ => { unreachable(); }             // prelude builtin, not from std/assert
     }
 }
 ```

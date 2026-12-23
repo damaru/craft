@@ -77,13 +77,13 @@ comptime fn induct_u32(motive: (u32) -> prop, n: u32, base: motive(0),
                step: forall(k: u32, (holds(k != 0), motive(k - 1)) -> motive(k))) -> motive(n) {
     match n {
         0 => { return base; }
-        default => { return step(n)(refl(), induct_u32(motive, n - 1, base, step)); }
+        _ => { return step(n)(refl(), induct_u32(motive, n - 1, base, step)); }
     }
 }
 ```
 
 - Meaning: if `motive(0)` holds and, for every nonzero `k`, `motive(k - 1)` implies `motive(k)`, then `motive(n)` holds for every `n`.
-- **Why the predecessor form.** The textbook step `motive(k) -> motive(k + 1)` is not used. On a wrapping type it would force the user to prove the wrap case `motive(MAX) -> motive(0)`, and its own proof would need `n - 1 + 1 == n`, an arithmetic identity that the core does not prove (`rules.md` §B.9, §G.2) and so a prelude entry in every user's assumption set. The predecessor form needs neither: in the `default` arm the fact (`n == 0`, false) makes `n != 0` reduce to `true`, so `refl()` proves `holds(n != 0)` (`rules.md` §C.3, case refinement), and `n - 1` is *smaller* by the first row of `rules.md` §C.4. The assumption set of every principle in this module is empty: each is `proved`.
+- **Why the predecessor form.** The textbook step `motive(k) -> motive(k + 1)` is not used. On a wrapping type it would force the user to prove the wrap case `motive(MAX) -> motive(0)`, and its own proof would need `n - 1 + 1 == n`, an arithmetic identity that the core does not prove (`rules.md` §B.9, §G.2) and so a prelude entry in every user's assumption set. The predecessor form needs neither: in the `_` arm the fact (`n == 0`, false) makes `n != 0` reduce to `true`, so `refl()` proves `holds(n != 0)` (`rules.md` §C.3, case refinement), and `n - 1` is *smaller* by the first row of `rules.md` §C.4. The assumption set of every principle in this module is empty: each is `proved`.
 - Termination: the recursive call passes `motive` unchanged and `n - 1` under the fact (`n == 0`, false) with `n` unsigned; hypothesis arguments are not compared (`rules.md` §C.4).
 - `step(n)(refl(), ih)`: the first proof argument proves `holds(n != 0)`, the second is the induction hypothesis, the recursive call, of type `motive(n - 1)`.
 
@@ -176,4 +176,4 @@ comptime fn zero_chain(f: (u32) -> u32, n: u32, h0: eq(u32, f(0), 0),
 }
 ```
 
-For a function defined by recursion on `n` (such as `count_down`, `rules.md` §C.4), the direct recursive proof def is shorter, because its `default` arm carries the fact that unfolds the call; a motive-based step cannot unfold `count_down(k)`, since hypotheses are not facts (`rules.md` §B.2, last bullet). The principles are for statements about abstract functions and predicates.
+For a function defined by recursion on `n` (such as `count_down`, `rules.md` §C.4), the direct recursive proof def is shorter, because its `_` arm carries the fact that unfolds the call; a motive-based step cannot unfold `count_down(k)`, since hypotheses are not facts (`rules.md` §B.2, last bullet). The principles are for statements about abstract functions and predicates.

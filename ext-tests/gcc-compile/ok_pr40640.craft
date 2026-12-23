@@ -13,7 +13,7 @@ fn hw_opic_io_read_buffer(var index: i32) -> void {
     decode_opic_address((&index) as ptr i32);
     match (index) {
         0 => { reg = 1; }
-        default => { }
+        _ => { }
     }
     sim_io_printf_filtered2(index, reg);
 }

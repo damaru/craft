@@ -30,7 +30,7 @@ fn loop_fn(var pz: ptr c_char, var pzDta: ptr c_char) -> void {
                     pz = pz + 1;
                 }
             }
-            default => { }
+            _ => { }
         }
     }
     unsafe {

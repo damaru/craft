@@ -17,7 +17,7 @@ fn bar(var pc: ptr i32) -> void {
                     foo(0);
                     pc = pc + 1;
                 }
-                default => {
+                _ => {
                     return;
                 }
             }

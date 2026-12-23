@@ -17,7 +17,7 @@ fn main() -> i32 {
         x = 10;
     }
     const y: i32 = select {
-        default => { 32 }
+        _ => { 32 }
     };
     const total: i32 = x + y;
     unsafe { io.printf("total=%d\n", total); }

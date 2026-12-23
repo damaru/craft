@@ -1,14 +1,14 @@
 fn add_rec(a: u32, b: u32) -> u32 {
     match a {
         0 => { return b; }
-        default => { return 1 + add_rec(a - 1, b); }
+        _ => { return 1 + add_rec(a - 1, b); }
     }
 }
 
 theorem add_rec_zero_right(a: u32) -> eq(u32, add_rec(a, 0), a) {
     match a {
         0 => { return refl(); }
-        default => {
+        _ => {
             const ih = add_rec_zero_right(a - 1);
             return rewrite(ih, u32_one_plus_pred(a));
         }

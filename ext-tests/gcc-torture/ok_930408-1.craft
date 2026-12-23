@@ -18,7 +18,7 @@ fn f() -> void {
     unsafe {
         match (s_val.eval_) {
             Foo.e0 => { p(); }
-            default => {}
+            _ => {}
         }
     }
 }

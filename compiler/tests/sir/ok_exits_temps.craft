@@ -13,7 +13,7 @@ fn cond(n: i32) -> i32 {
 fn scrut(n: i32) -> i32 {
     const r: i32 = match *box(n) {
         0 => 10,
-        default => 20,
+        _ => 20,
     };
     return r;
 }

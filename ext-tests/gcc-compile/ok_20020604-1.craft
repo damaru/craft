@@ -17,7 +17,7 @@ fn foo(n: c_uint, x: i32, y: i32, z: ptr c_uchar) -> void {
         6410 => { a = 0 - 1; b = 0 - 1; }
         32841 => { a = 0 - 1; b = 0 - 1; }
         6407 => { a = 1; b = 2; }
-        default => { return; }
+        _ => { return; }
     }
     if (a >= 0) {
         var d: ptr c_uchar = z;

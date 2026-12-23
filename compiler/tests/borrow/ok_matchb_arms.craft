@@ -10,7 +10,7 @@ fn f(n: i32) -> i32 {
     match n {
         1 => { r = 1; }
         2 => { r = 2; }
-        default => { r = 3; }
+        _ => { r = 3; }
     }
     free(c);
     return r;

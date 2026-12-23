@@ -258,7 +258,7 @@ comptime fn enum_eq_arms(T: type, btok: ident) -> meta.Tokens {
                     $pl => {
                         return match $btok {
                             $pr => { $stmts return true; }
-                            default => false
+                            _ => false
                         };
                     }
                 });

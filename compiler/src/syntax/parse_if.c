@@ -24,29 +24,10 @@ const Node *p_arm(Parser *p) {
     const Token *t = p_peek(p);
     Node *n = p_node(p, NK_ARM, t);
 
-    if (p_peek(p)->kind == TK_UNDERSCORE) {
+    if (p_peek(p)->kind == TK_UNDERSCORE &&
+        !(p_peekn(p, 1)->kind == TK_KW && p_peekn(p, 1)->id == KW_IF)) {
         p_take(p);
         n->flags |= NF_DEFAULT;
-    } else if (p_accept_kw(p, KW_DEFAULT)) {
-        n->flags |= NF_DEFAULT;
-        if (p_at_kw(p, KW_IF)) {
-            const Token *save = p_peek(p);
-
-            while (p_peek(p)->kind != TK_EOF) {
-                if (p_at(p, P_LBRACE)) {
-                    uint32_t close = p->close ? p->close[p->i] : UINT32_MAX;
-
-                    p->i = close == UINT32_MAX ? p->n - 1 : close + 1;
-                    break;
-                }
-                if (p_at(p, P_FATARROW)) {
-                    p_take(p);
-                    continue;
-                }
-                p_take(p);
-            }
-            p_fail(p, E_114, save, "a default arm cannot have a guard");
-        }
     } else {
         n->a = p_pattern(p);
     }

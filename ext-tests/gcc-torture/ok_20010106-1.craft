@@ -16,7 +16,7 @@ fn f(i: i32) -> i32 {
         4 => { return 3; }
         5 => { return 15; }
         6 => { return 9; }
-        default => { abort(); return 0; }
+        _ => { abort(); return 0; }
     }
     return 0;
 }

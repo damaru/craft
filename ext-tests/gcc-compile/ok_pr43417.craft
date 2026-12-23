@@ -34,7 +34,7 @@ fn main(argc: i32, argv: ptr ptr c_char) -> i32 {
                 }
                 maxbytes = atoll(oa);
             }
-            default => { }
+            _ => { }
         }
     }
     pid = fork() as i32;

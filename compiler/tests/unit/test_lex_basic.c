@@ -16,7 +16,7 @@ int main(void) {
     CHECK_EQ_INT(f.nerr, 0);
     fix_close(&f);
 
-    CHECK_EQ_INT(KW_COUNT - 1, 38);
+    CHECK_EQ_INT(KW_COUNT - 1, 37);
     for (Kw k = 1; k < KW_COUNT; k++) {
         const char *name = kw_name(k);
         CHECK(kw_lookup(name, strlen(name)) == k);

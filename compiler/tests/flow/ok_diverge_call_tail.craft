@@ -38,7 +38,7 @@ fn if_both(b: bool) -> i32 {
 }
 
 fn match_arm(n: i32) -> i32 {
-    const r: i32 = match n { 0 => { unreachable(); } default => { 1 } };
+    const r: i32 = match n { 0 => { unreachable(); } _ => { 1 } };
     return r;
 }
 

@@ -31,7 +31,7 @@ fn __frame_state_for(state_in: ptr c_char, x: i32) -> void {
                     *state_in = w1 as c_char;
                 }
             }
-            default => { }
+            _ => { }
         }
     }
 }

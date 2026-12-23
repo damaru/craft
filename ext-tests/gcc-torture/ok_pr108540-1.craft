@@ -112,7 +112,7 @@ fn foo_fn(x: i32, ch: i32, d_in: f64) -> void {
                 }
             }
         }
-        default => {
+        _ => {
         }
     }
 }

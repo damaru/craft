@@ -5,7 +5,7 @@
 fn main() -> i32 {
     var arr: [1]bool = [false];
     match arr[0] {
-        default => { }
+        _ => { }
     }
     return 0;
 }

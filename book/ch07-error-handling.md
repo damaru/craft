@@ -123,7 +123,7 @@ Flat error enums are ideal for libraries and hot paths (zero allocation, exhaust
 
 - **Tuples for non-error multi-return:** when a function naturally produces several values (not an error), return a tuple `(A, B)` and destructure it at the call site: `const (q, r) = divmod(a, b);`.
 - **`setjmp`/`longjmp` (`std/setjmp`, `unsafe`-only):** for legacy C interop or specialized non-local control flow, import `use sj = include(std/setjmp.craft);` (requires the target capability `c_setjmp`, otherwise **E214**; `cinclude` does not translate `<setjmp.h>`). Strict compiler checks (**E407**) enforce C99 §7.13.1.1 safety:
-  - `sj.setjmp(^jb)` may appear only as the whole condition of an `if`, `match`, or `while` (an `unsafe { sj.setjmp(^jb) }` wrapper counts as the call); a `match` on it may use only integer-literal arms plus `default` without binding the value.
+  - `sj.setjmp(^jb)` may appear only as the whole condition of an `if`, `match`, or `while` (an `unsafe { sj.setjmp(^jb) }` wrapper counts as the call); a `match` on it may use only integer-literal arms plus `_` without binding the value.
   - A function calling `setjmp` may declare **no** owner locals and contain **no** `defer` blocks.
   - `sj.longjmp` has an `unsafe` precondition: it must never leave a `scope` body or concurrent task, and must never unwind past a stack frame holding live owners, lock guards, or `defer` blocks (doing so bypasses their drops and is undefined behaviour).
 

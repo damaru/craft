@@ -30,7 +30,7 @@ fn baz() -> i32 {
         102 => {
             return 0;
         }
-        default => {
+        _ => {
             return 0 - 1;
         }
     }

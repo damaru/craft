@@ -198,7 +198,7 @@ fn func_19() -> i32 {
     var a: i32 = 0;
     match (a) {
         0 => { }
-        default => { }
+        _ => { }
     }
     return a;
 }

@@ -28,7 +28,7 @@ fn main() -> i32 {
             1 => { x = x ^ 2; }
             2 => { x = x ^ 4; }
             25 => { x = x ^ 1; }
-            default => { }
+            _ => { }
         }
         c[j as usize] = (((y) as i32) | x) as c_uchar;
         unsafe {

@@ -64,7 +64,7 @@ fn generic_pick(v: i32) -> i32 {
     match (v) {
         8 => { return 1; }
         16 => { return 2; }
-        default => { return 3; }
+        _ => { return 3; }
     }
 }
 

@@ -8,7 +8,7 @@ fn _bfd_xcoff_canonicalize_dynamic_reloc(l_symndx: c_ulonglong) -> void {
         match (l_symndx) {
             0 | 1 => {}
             2 => { _bfd_abort("HI"); }
-            default => {}
+            _ => {}
         }
     }
 }

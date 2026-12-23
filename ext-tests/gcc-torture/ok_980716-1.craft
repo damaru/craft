@@ -19,7 +19,7 @@ fn stub(num: i32, a0: ptr c_char, a1: ptr c_char, a2: ptr c_char, a3: ptr c_char
                 0 => { vp = a0; }
                 1 => { vp = a1; }
                 2 => { vp = a2; }
-                default => { vp = a3; }
+                _ => { vp = a3; }
             }
             if (vp == null) {
                 break;

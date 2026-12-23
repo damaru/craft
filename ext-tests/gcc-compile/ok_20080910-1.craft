@@ -116,7 +116,7 @@ fn orafce_sql_yylex(a: i32) -> i32 {
                         continue;
                     }
                 }
-                default => {
+                _ => {
                 }
             }
             break;

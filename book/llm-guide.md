@@ -33,7 +33,7 @@ Avoid these common cross-language mistakes — every item below is a hard compil
 | `#[derive(Eq, Hash)]` | `derive.derive_eq(T); derive.derive_hash(T);` | No attributes; call `std/derive` macros after the type declaration |
 | `#include <stdio.h>` / `#define N 4` | `use io = include(std/io.craft);` / `const N: i32 = 4;` | Preprocessor directives are **E110** |
 | `include("std/io.craft");` | `include(std/io.craft);` or `use io = include(std/io.craft);` | Stdlib imports are **bare** (no quotes, with `.craft`); project files use quotes `"foo.craft"` |
-| `switch (x) { case 1: ... }` | `match x { 1 => { ... } default => { ... } }` | `switch` is not a Craft keyword/statement and does not parse; arms always use `{ ... }` blocks, no fall-through |
+| `switch (x) { case 1: ... }` | `match x { 1 => { ... } _ => { ... } }` | `switch` and `default` are not Craft keywords/statements and do not parse; arms always use `{ ... }` blocks, no fall-through |
 | `42u` / `100ULL` / `3.14f` | `42 as u32` / `100 as u64` / `3.14 as f32` | No numeric literal suffixes (**E101**), except duration `ms`/`s`/`m`/`h` |
 | `a \| b & c` | `a \| (b & c)` | Mixing different bitwise ops without parens is **E108**; bitwise binds tighter than `==` |
 | `0 <= x < 10` / `a or b or c` | `0 <= x && x < 10` / `(a or b) or c` | Comparisons and `or` are non-associative (**E106**) |
@@ -123,7 +123,7 @@ char_literal     = "'" ( char | escape | "\u{" hex_digits "}" ) "'" ;
 string_literal   = '"' { char | escape } '"' | "r" { "#" } '"' { any_byte } '"' { "#" } ;
 ```
 
-- **Reserved words:** `alignof as asm break const continue default defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct test true type union unsafe use var when while`
+- **Reserved words:** `alignof as asm break const continue defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct test true type union unsafe use var when while`
 - **Contextual words:** `requirement satisfy theorem requires ensures by old decreases where timeout pragma lifetime comptime macro exists forall select diverges typeof`
 - **Comments:** `// ...` and non-nesting `/* ... */`.
 
@@ -224,7 +224,7 @@ block_stmt       = if_expr | match_expr | while_stmt | for_stmt | "unsafe" block
 scope_block      = "scope" [ "timeout" "(" expr ")" ] block ;
 
 if_expr          = "if" cond_expr block [ "else" ( if_expr | block ) ] ;
-match_expr       = "match" cond_expr "{" { ( "default" | pattern [ "if" expr ] ) "=>" block } "}" ;
+match_expr       = "match" cond_expr "{" { pattern [ "if" expr ] "=>" block } "}" ;
 while_stmt       = "while" cond_expr [ "decreases" "(" expr ")" ] block ;
 for_stmt         = "for" ident "in" ( range | cond_expr ) [ "decreases" "(" expr ")" ] block
                  | "for" "(" [ for_init ] ";" [ expr ] ";" [ for_step ] ")" [ "decreases" "(" expr ")" ] block ;
@@ -267,7 +267,7 @@ primary          = literal | path | "(" expr ")" | "(" expr "," expr { "," expr 
 
 closure          = "(" [ closure_params ] ")" [ "use" "[" [ capture_list ] "]" ] [ "->" type ] "=>" ( block | expr ) ;
 capture          = [ "&" | "^" ] ident ;
-select_expr      = "select" "{" { [ pattern "=" ] ( postfix_level | "timeout" "(" expr ")" | "cancelled" | "default" ) "=>" block } "}" ;
+select_expr      = "select" "{" { ( [ pattern "=" ] ( postfix_level | "timeout" "(" expr ")" | "cancelled" ) | "_" ) "=>" block } "}" ;
 when_form        = "when" "(" const_expr ")" block [ "else" ( when_form | block ) ] ;
 quote_form       = "quote" "{" token_tree "}" ;
 ```

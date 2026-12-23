@@ -19,7 +19,7 @@ fn convert_like_real(convs: ptr tree_node) -> i32 {
     unsafe { code = (*convs).common.code; }
     match (code) {
         152 => { return blah(); }
-        default => { }
+        _ => { }
     }
     io.printf("unsigned enum bit-fields broken\n");
     return 0;

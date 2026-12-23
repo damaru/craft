@@ -45,7 +45,7 @@ fn gs_type0_next_char(penum: ptr gs_show_enum_s) -> i32 {
                 }
                 continue;
             }
-            default => { }
+            _ => { }
         }
         break;
     }
@@ -65,7 +65,7 @@ fn gs_type0_next_char(penum: ptr gs_show_enum_s) -> i32 {
                 }
                 fdepth -= 1;
             }
-            default => {
+            _ => {
                 continue;
             }
         }

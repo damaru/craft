@@ -2,7 +2,7 @@
 fn local(n: i32) -> i32 {
     const x: i32 = match n {
         1 => { 10 }
-        default => { 20 }
+        _ => { 20 }
     };
     return x;
 }
@@ -10,6 +10,6 @@ fn local(n: i32) -> i32 {
 fn tail(n: i32) -> i32 {
     return match n {
         1 => 10,
-        default => 20
+        _ => 20
     };
 }

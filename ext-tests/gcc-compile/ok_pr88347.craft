@@ -40,7 +40,7 @@ fn test_switch(av: c_long, bv: c_long) -> c_long {
         9 => {
             cv = bv ^ (8 as c_long);
         }
-        default => {
+        _ => {
             cv = bv & (9 as c_long);
         }
     }

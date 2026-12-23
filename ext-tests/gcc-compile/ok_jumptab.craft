@@ -12,7 +12,7 @@ fn jumptab(a: i32) -> i32 {
         3 => { b = 3; }
         4 => { b = 2; }
         5 => { b = 1; }
-        default => { }
+        _ => { }
     }
     return b;
 }

@@ -123,7 +123,7 @@ Operations that can trap are checked, not left to C:
   does not change the counter loops forever.
 - Unlabelled `break` and `continue`.
 - `match` as a **statement**, over integers and enums (payloadless and with
-  payloads), with `_`/`default`. The arms may bind payload fields. `match` in
+  payloads), with `_` wildcards. The arms may bind payload fields. `match` in
   value position (`return match …`, `const x = match …`) is not lowered, and
   a struct pattern is not lowered (§3).
 - `return`, blocks and function calls, including recursion

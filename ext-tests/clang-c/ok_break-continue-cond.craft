@@ -27,7 +27,7 @@ fn err(q: i32) -> i32 {
     for (var k: i32 = 0; k < 1; k += 1) { n += 1; break; }
     for (var m: i32 = 0; m < 1; m += 1) { n += 1; continue; }
     match (q) {
-        default => { n += 1; }
+        _ => { n += 1; }
     }
     return n;
 }
@@ -43,7 +43,7 @@ fn in_outer_loop(q: i32) -> i32 {
         while (i < 1) { i += 1; break; }
         for (var k: i32 = 0; k < 1; k += 1) { n += 1; if (i == 0) { continue; } }
         match (q) {
-            default => { n += 1; }
+            _ => { n += 1; }
         }
         unsafe { n += arr[0]; }
     }
@@ -53,13 +53,13 @@ fn in_outer_switch(y: i32) -> i32 {
     var n: i32 = y * 0;
     var i: i32 = 0;
     match (y) {
-        default => {
+        _ => {
             while (1 == 1) { n += 1; break; }
             i = 0;
             while (i < 1) { i += 1; break; }
             for (var k: i32 = 0; k < 1; k += 1) { n += 1; break; }
             match (y) {
-                default => { n += 1; }
+                _ => { n += 1; }
             }
         }
     }

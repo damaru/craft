@@ -20,7 +20,7 @@ fn foo(x: c_long, y: c_long) -> c_long {
         16515072 => {
             r = r >> (18 as c_long);
         }
-        default => {
+        _ => {
         }
     }
     return r;

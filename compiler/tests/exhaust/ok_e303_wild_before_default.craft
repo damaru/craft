@@ -8,7 +8,7 @@ enum E { A, B }
 fn f(e: E) -> i32 {
     match e {
         _ => { return 0; }
-        default => { return 1; }
+        _ => { return 1; }
     };
     return 2;
 }

@@ -23,7 +23,7 @@ fn f(foo: i32, barv: i32, com: i32) -> i32 {
                     *np = 0 as c_char;
                 }
             }
-            default => {}
+            _ => {}
         }
     }
 }

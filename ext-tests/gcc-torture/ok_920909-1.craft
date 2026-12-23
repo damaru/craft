@@ -15,7 +15,7 @@ fn f(a: i32) -> i32 {
         0x405 => { return a + 4; }
         0x406 => { return 1; }
         0x407 => { return 4; }
-        default => { return 0; }
+        _ => { return 0; }
     }
 }
 fn main() -> i32 {

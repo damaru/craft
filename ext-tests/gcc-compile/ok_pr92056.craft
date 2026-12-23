@@ -35,6 +35,6 @@ fn foo(c: i32, e: ptr c_char, a: ptr const c_char, b: ptr const c_char) -> void 
         4 => {
             io.sprintf(e, a);
         }
-        default => { }
+        _ => { }
     }
 }

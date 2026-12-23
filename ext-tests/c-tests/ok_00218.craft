@@ -28,7 +28,7 @@ fn convert_like_real(convs: ptr tree_node) -> i32 { unsafe {
         152 => {
             return blah();
         }
-        default => { }
+        _ => { }
     }
     var r1: c_int = printf("unsigned enum bit-fields broken\n");
     return 0;

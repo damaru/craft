@@ -26,7 +26,7 @@ fn fn1(p1: E) -> i32 {
                     w[p1 as usize] = 0;
                 }
             }
-            default => {
+            _ => {
             }
         }
     }

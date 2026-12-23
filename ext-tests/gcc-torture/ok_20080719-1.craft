@@ -19,7 +19,7 @@ fn xxx(bpp: i32) -> ptr c_ulonglong {
         8 => { tab = (&cfb_tab8_be[0]) as ptr c_ulonglong; }
         16 => { tab = (&cfb_tab16_be[0]) as ptr c_ulonglong; }
         32 => { tab = (&cfb_tab32[0]) as ptr c_ulonglong; }
-        default => { tab = (&cfb_tab32[0]) as ptr c_ulonglong; }
+        _ => { tab = (&cfb_tab32[0]) as ptr c_ulonglong; }
     }
     return tab;
 }

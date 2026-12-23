@@ -49,7 +49,7 @@ fn classify(p: Point) -> str {
         Point { x: 0, y: 0 } => { "origin" }
         Point { x, y } if x == y => { "diagonal" }
         Point { x: -10..=10, y: -10..=10 } => { "near" }
-        default => { "far" }
+        _ => { "far" }
     };
 }
 
@@ -67,7 +67,7 @@ fn main() -> i32 {
 | Literal | `0`, `-1`, `'a'`, `true` | Exact integer, byte, char, or bool value |
 | Inclusive range | `'a'..='z'`, `-10..=10` | Values `lo <= v && v <= hi` |
 | OR-pattern | `'a'..='z' \| 'A'..='Z'` | Any alternative (all alternatives must bind the same names and types) |
-| Wildcard / catch-all | `_`, `default` | Any value without binding |
+| Wildcard / catch-all | `_` | Any value without binding |
 | Binding | `x` | Binds the matched value (or borrow when matching `&v`/`^v`) |
 | Struct / tuple | `Point { x: 0, y }`, `(a, _)` | Destructures fields or tuple elements |
 | Enum / tagged union | `Option.Some(v)`, `Token.Eof` | Matches variant and binds payload (Chapter 6) |
@@ -75,10 +75,10 @@ fn main() -> i32 {
 
 ### Exhaustiveness and Non-Exhaustive Enums
 
-- **Exhaustiveness is enforced at compile time (E302):** every possible value of the scrutinee must be covered. For open domains (integers, structs, slices) or matches that rely on `if` guards (guarded arms do not count toward exhaustiveness), a `default` (or top-level `_`) arm is required.
-- **No redundant `default` (E303):** on an exhaustive `bool` or `enum` match where every variant is already listed, writing `default` triggers a warning (**E303**), so adding a new enum variant later surfaces every `match` that needs updating.
-- **Library evolution (`pragma(non_exhaustive)`):** an `enum` marked `pragma(non_exhaustive)` requires a `default` arm in `match` expressions outside its declaring unit (**E322**), allowing libraries to add variants without breaking callers.
-- **C99 lowering:** when all arms of a `match` are integer literals plus `default`, Craft lowers it directly to a C99 `switch` statement.
+- **Exhaustiveness is enforced at compile time (E302):** every possible value of the scrutinee must be covered. For open domains (integers, structs, slices) or matches that rely on `if` guards (guarded arms do not count toward exhaustiveness), a top-level `_` arm is required.
+- **No redundant `_` (E303):** on an exhaustive `bool` or `enum` match where every variant is already listed, writing `_` triggers a warning (**E303**), so adding a new enum variant later surfaces every `match` that needs updating.
+- **Library evolution (`pragma(non_exhaustive)`):** an `enum` marked `pragma(non_exhaustive)` requires a `_` arm in `match` expressions outside its declaring unit (**E322**), allowing libraries to add variants without breaking callers.
+- **C99 lowering:** when all arms of a `match` are integer literals plus `_`, Craft lowers it directly to a C99 `switch` statement.
 
 ## 3.3 Loops, Ranges, and Labels
 
@@ -161,7 +161,7 @@ This program prints `0`, `1`, `2` — and stops. Notice the difference from Go:
 1. Write a function `is_ascii_ident_start(b: u8) -> bool` using a single `match` with an OR-pattern covering `'a'..='z'`, `'A'..='Z'`, and `'_'`.
 2. In `labelled_loop.craft`, change `find_zero` to return `Option((usize, usize))` so a grid with no zero returns `None` instead of `(0, 0)`.
 3. Trace what order the following prints and verify your answer: a block with `defer { io.println("first"); }`, an inner `{ defer { io.println("inner"); } }`, and `defer { io.println("second"); }`.
-4. Why does Craft require `default` on `match p` in `classify(p: Point)` even if you add a guarded arm `Point { x, y } if x != y => ...`?
+4. Why does Craft require `_` on `match p` in `classify(p: Point)` even if you add a guarded arm `Point { x, y } if x != y => ...`?
 
 ---
 [← Chapter 2. Types, Operators, and Expressions](ch02-types-and-expressions.md) | [Index](index.md) | [Next: Chapter 4. Functions, Methods, and Modules →](ch04-functions-and-modules.md)

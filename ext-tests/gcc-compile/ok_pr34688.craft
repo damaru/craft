@@ -126,7 +126,7 @@ fn php_conv_open(conv_mode: i32, options: ptr const HashTable, persistent: i32) 
                 var ctor_res: php_conv_err_t = php_conv_qprint_decode_ctor(instp, lbchars as ptr const c_char, lbchars_len, 1, persistent);
             }
         }
-        default => { }
+        _ => { }
     }
     return retval;
 }

@@ -256,7 +256,7 @@ fn compile(source: ptr c_char) -> void {
                             100 => { store(11); }
                             110 => { store(12); }
                             32 => { store(13); }
-                            default => { badpat("Unknown : type", source, s); }
+                            _ => { badpat("Unknown : type", source, s); }
                         }
                     } else {
                         badpat("No : type", source, s);
@@ -274,7 +274,7 @@ fn compile(source: ptr c_char) -> void {
                     store(1);
                     store(ct.tolower(c as c_int) as i32);
                 }
-                default => {
+                _ => {
                     store(1);
                     store(ct.tolower(c as c_int) as i32);
                 }
@@ -410,7 +410,7 @@ fn pmatch(l0: i32, p0: i32) -> i32 {
                 if (e4 != -1) { return e4; }
                 return -1;
             }
-            default => {
+            _ => {
                 io.printf("Bad op code %d\n", op);
                 msg_error("Cannot happen -- match\n");
             }
@@ -511,7 +511,7 @@ fn main(argc: i32, argv: ptr ptr c_char) -> i32 {
                     102 => { unsafe { fflag_g += 1; } }
                     110 => { unsafe { nflag_g += 1; } }
                     118 => { unsafe { vflag_g += 1; } }
-                    default => { usage("Unknown flag"); }
+                    _ => { usage("Unknown flag"); }
                 }
             }
             unsafe { argv[i] = null; }

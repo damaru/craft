@@ -153,14 +153,14 @@ enterloop3:
         41 => {
             var r19: c_int = printf("caseok\n");
         }
-        default => { }
+        _ => { }
     }
     i = 41;
     match (i) {
         42 => {
             var r20: c_int = printf("error4\n");
         }
-        default => {
+        _ => {
             var r21: c_int = printf("caseok2\n");
         }
     }

@@ -42,7 +42,7 @@ fn f(buffer: ptr c_char, var value: c_longlong, typec: c_char) -> ptr c_char {
                 }
             }
         }
-        default => { }
+        _ => { }
     }
     i += 1;
     var rp: ptr c_char = null;

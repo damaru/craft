@@ -42,7 +42,7 @@ fn convert_arguments(fundecl: tree) -> tree {
     }
     match (fc) {
         built_in_function.BUILT_IN_ISFINITE | built_in_function.BUILT_IN_FPCLASSIFY => { type_generic_remove_excess_precision = 1; }
-        default => { }
+        _ => { }
     }
     while (true) {
         var cond: bool = false;

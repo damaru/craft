@@ -20,7 +20,7 @@ fn f1() -> i32 {
     l1: while (1 == 1) { n += 1; break l1; continue l1; }
     l2: for (var i: i32 = 0; i < 1; i += 1) { n += 1; break l2; continue l2; }
     l3: while (1 == 1) { n += 1; break l3; continue l3; }
-    l4: match (1) { 1 => { n += 1; } default => { n += 100; } }
+    l4: match (1) { 1 => { n += 1; } _ => { n += 100; } }
     return n;
 }
 fn f8() -> i32 {

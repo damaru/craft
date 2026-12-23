@@ -29,7 +29,7 @@ fn put_web(type_v: node_type) -> void {
     match (type_v) {
         node_type.INITIAL | node_type.FREE | node_type.FREEZE | node_type.SPILL => { foo(); }
         node_type.PRECOLORED => { bar(); }
-        default => { baz(); }
+        _ => { baz(); }
     }
 }
 fn reset_lists() -> void {

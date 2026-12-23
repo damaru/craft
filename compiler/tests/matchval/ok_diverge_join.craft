@@ -8,6 +8,6 @@ fn from_if(c: bool) -> i32 {
 fn from_match(n: i32) -> i32 {
     return match n {
         1 => { fatal() }
-        default => { 2 }
+        _ => { 2 }
     };
 }

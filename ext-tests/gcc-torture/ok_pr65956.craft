@@ -59,7 +59,7 @@ fn foo_fn(x: ptr const c_char, y: A_s, z: A_s) -> A_s {
             match (first as i32) {
                 124 => {
                 }
-                default => {
+                _ => {
                     fn3(x);
                 }
             }
@@ -87,7 +87,7 @@ fn bar_fn(x: i32, y: ptr A_s) -> i32 {
         220 => {
             foo_fn((&minusarr[0]) as ptr const c_char, yv, zv);
         }
-        default => {
+        _ => {
         }
     }
     return 0;

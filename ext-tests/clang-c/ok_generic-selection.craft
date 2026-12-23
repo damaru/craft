@@ -34,10 +34,10 @@ fn sel_idx(v: i32, kind: i32) -> i32 {
         1 => {
             match (v) {
                 0 => { r = 0; }
-                default => { r = 0; }
+                _ => { r = 0; }
             }
         }
-        default => { r = 0; }
+        _ => { r = 0; }
     }
     return r;
 }
@@ -76,7 +76,7 @@ fn test_fn() -> i32 {
     var r: i32 = 0;
     match (v) {
         4 => { r = testc(4); }
-        default => { r = test_i(4); }
+        _ => { r = test_i(4); }
     }
     return r;
 }
@@ -85,7 +85,7 @@ fn gh50227() -> i32 {
     var v: i32 = 0;
     match (0) {
         0 => { v = 0; }
-        default => { v = 1; }
+        _ => { v = 1; }
     }
     return v;
 }
@@ -94,12 +94,12 @@ fn unreachable_associations(i: i32, t: Test) -> i32 {
     var r: i32 = 0;
     match (i) {
         0 => { r = 4; }
-        default => { r = 5; }
+        _ => { r = 5; }
     }
     var r2: i32 = 0;
     match (t.i) {
         0 => { r2 = 1; }
-        default => { r2 = 3; }
+        _ => { r2 = 3; }
     }
     return r + r2;
 }
@@ -108,7 +108,7 @@ fn gh55562() -> i32 {
     var v: i32 = 0;
     match (1) {
         1 => { v = 0; }
-        default => { v = 0; }
+        _ => { v = 0; }
     }
     var s: S = S { a: 0 };
     var i: i32 = s.a;

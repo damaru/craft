@@ -2012,7 +2012,7 @@ fn foo(i: i32) -> i32 {
         1097 => { unsafe { p = (&x997) as ptr X; } }
         1098 => { unsafe { p = (&x998) as ptr X; } }
         1099 => { unsafe { p = (&x999) as ptr X; } }
-        default => { }
+        _ => { }
     }
     var res: i32 = 0;
     unsafe {

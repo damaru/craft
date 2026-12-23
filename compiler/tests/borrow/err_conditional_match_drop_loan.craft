@@ -11,7 +11,7 @@ fn f(n: i32) -> i32 {
     match n {
         0 => { free(p); }
         1 => { r = &p; }
-        default => { }
+        _ => { }
     }
     return *r;
 }

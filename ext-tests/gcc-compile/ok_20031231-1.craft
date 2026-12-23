@@ -33,7 +33,7 @@ fn test_f(x: i32, y: ptr c_char, z: i32) -> i32 {
                         return b;
                     }
                 }
-                default => {
+                _ => {
                     b += 1;
                 }
             }
@@ -64,7 +64,7 @@ fn test_f(x: i32, y: ptr c_char, z: i32) -> i32 {
                         return b;
                     }
                 }
-                default => {
+                _ => {
                     b += 1;
                 }
             }

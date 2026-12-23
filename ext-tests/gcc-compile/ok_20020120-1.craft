@@ -28,7 +28,7 @@ fn inl(v: c_uint, w: c_uchar, x: c_uchar, y: c_uchar, z: c_uchar) -> c_uint {
         4 => {
             return ((zu << (24 as c_uint)) | (wu << (16 as c_uint)) | (xu << (8 as c_uint)) | yu);
         }
-        default => {
+        _ => {
             return 0;
         }
     }

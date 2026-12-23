@@ -80,7 +80,7 @@ fn load_port(path: str) -> u16 or AppErr {
 fn main() -> i32 {
     const port = load_port("cfg.json") or 8080;
     const port2 = load_port("alt.json") or else (e) {
-        match e { AppErr.BadPort => { return 2; } default => { 8080 } }
+        match e { AppErr.BadPort => { return 2; } _ => { 8080 } }
     };
     return 0;
 }
@@ -145,7 +145,7 @@ const (q, r) = divmod(17, 5);
   - Every call to either function is allowed only inside `unsafe`.
 - A `setjmp` call may appear only in the forms C99 7.13.1.1 allows: the whole controlling expression of `if`, `match`, or `while`, either alone or compared with an integer constant expression by a relational or equality operator, or the operand of `!` in such a position, or an expression statement on its own. Any other use is error E407.
  - **Transparent `unsafe`.** An `unsafe` block whose entire content is a tail `setjmp(...)` call counts as that call, in the alone, comparison and negated forms (`match unsafe { sj.setjmp(^jb) } {... }`, `unsafe { sj.setjmp(^jb) } == 0`); it is lowered bare. A block with anything else (even a declaration) or a nested transparent block is E407.
- - **Binding the result.** A `match` on `setjmp` has only integer-literal arms (or-patterns of literals are allowed) plus a required `default`, and lowers to a C `switch`; a binding pattern, a guard, or a `default` that names the value is E407 (pass data through a field written before `longjmp`). The `if` forms lower to `if`.
+ - **Binding the result.** A `match` on `setjmp` has only integer-literal arms (or-patterns of literals are allowed) plus a required `_` arm, and lowers to a C `switch`; a binding pattern or a guard is E407 (pass data through a field written before `longjmp`). The `if` forms lower to `if`.
 - **Locals modified between `setjmp` and `longjmp` (C99 §7.13.2.1p3 & §6.7.3p5).**
   In a function that calls `sj.setjmp`:
  1. Any non-`JmpBuf` local that is directly assigned (including field/index assignment) on a path after `setjmp` and is **not** address-taken or borrowed (`&`/`^`/`ptr`) is lowered with the C `volatile` qualifier. (`JmpBuf` itself is excluded from `volatile`, since C99 `setjmp(jmp_buf)` takes non-`volatile` `jmp_buf`.)

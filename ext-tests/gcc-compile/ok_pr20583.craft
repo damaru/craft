@@ -21,7 +21,7 @@ fn foo() -> void {
         3 => { ch = 3; }
         4 => { ch = 2; }
         5 => { ch = 1; }
-        default => { ch = 0; }
+        _ => { ch = 0; }
     }
     bar(ch);
 }

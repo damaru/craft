@@ -29,7 +29,7 @@ fn sel_basic() -> i32 {
     var v: i32 = 0;
     match (0) {
         0 => { v = 1; }
-        default => { v = 0; }
+        _ => { v = 0; }
     }
     return v;
 }
@@ -39,7 +39,7 @@ fn sel_bitint() -> i32 {
     match (12) {
         10 => { v = 2; }
         12 => { v = 3; }
-        default => { v = 1; }
+        _ => { v = 1; }
     }
     return v;
 }
@@ -48,7 +48,7 @@ fn sel_default() -> i32 {
     var v: i32 = 0;
     match (0) {
         1 => { v = 1; }
-        default => { v = 0; }
+        _ => { v = 0; }
     }
     return v;
 }
@@ -67,7 +67,7 @@ fn sel_fntype() -> i32 {
     match (1) {
         2 => { v = 0; }
         1 => { v = 1; }
-        default => { v = 0; }
+        _ => { v = 0; }
     }
     return v;
 }
@@ -76,7 +76,7 @@ fn sel_qual() -> i32 {
     var v: i32 = 0;
     match (0) {
         0 => { v = 1; }
-        default => { v = 0; }
+        _ => { v = 0; }
     }
     return v;
 }
@@ -92,7 +92,7 @@ fn sel_ci_expr() -> i32 {
     var v: i32 = 0;
     match (ci) {
         0 => { v = 1; }
-        default => { v = 0; }
+        _ => { v = 0; }
     }
     return v;
 }

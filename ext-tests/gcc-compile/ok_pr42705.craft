@@ -45,7 +45,7 @@ fn r600_1d_tile_helper(rrb: ptr const radeon_renderbuffer, x: GLint, y: GLint, i
             1 => {
                 pixel_number = pixel_number | ((((x >> 0) & 1) << 0));
             }
-            default => {
+            _ => {
             }
         }
         element_offset = sample_offset + (pixel_number * element_bytes);

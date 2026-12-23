@@ -24,7 +24,7 @@ fn bar() -> ptr A {
             8 => {
                 r = (&x) as ptr A;
             }
-            default => {
+            _ => {
                 abort();
             }
         }

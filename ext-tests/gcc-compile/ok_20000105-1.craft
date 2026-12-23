@@ -19,7 +19,7 @@ fn main(na: i32, argv: ptr ptr c_char) -> i32 {
             116 => { tflg = 1; }
             84 => { tflg = 1; }
             100 => { dflg = 1; }
-            default => { }
+            _ => { }
         }
     }
     return 0;

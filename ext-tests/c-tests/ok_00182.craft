@@ -26,7 +26,7 @@ fn topline(d: i32, var p: ptr c_char) -> void { unsafe {
             *p = '_' as c_char;
             p = p + 1;
         }
-        default => {
+        _ => {
             *p = ' ' as c_char;
             p = p + 1;
         }
@@ -40,7 +40,7 @@ fn midline(d: i32, var p: ptr c_char) -> void { unsafe {
             *p = '|' as c_char;
             p = p + 1;
         }
-        default => {
+        _ => {
             *p = ' ' as c_char;
             p = p + 1;
         }
@@ -50,7 +50,7 @@ fn midline(d: i32, var p: ptr c_char) -> void { unsafe {
             *p = '_' as c_char;
             p = p + 1;
         }
-        default => {
+        _ => {
             *p = ' ' as c_char;
             p = p + 1;
         }
@@ -60,7 +60,7 @@ fn midline(d: i32, var p: ptr c_char) -> void { unsafe {
             *p = '|' as c_char;
             p = p + 1;
         }
-        default => {
+        _ => {
             *p = ' ' as c_char;
             p = p + 1;
         }
@@ -72,7 +72,7 @@ fn botline(d: i32, var p: ptr c_char) -> void { unsafe {
             *p = '|' as c_char;
             p = p + 1;
         }
-        default => {
+        _ => {
             *p = ' ' as c_char;
             p = p + 1;
         }
@@ -82,7 +82,7 @@ fn botline(d: i32, var p: ptr c_char) -> void { unsafe {
             *p = '_' as c_char;
             p = p + 1;
         }
-        default => {
+        _ => {
             *p = ' ' as c_char;
             p = p + 1;
         }
@@ -92,7 +92,7 @@ fn botline(d: i32, var p: ptr c_char) -> void { unsafe {
             *p = '|' as c_char;
             p = p + 1;
         }
-        default => {
+        _ => {
             *p = ' ' as c_char;
             p = p + 1;
         }

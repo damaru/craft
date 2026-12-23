@@ -16,7 +16,7 @@ typedef enum TokKind {
 /* the 39 reserved words, alphabetical; KW_NONE = 0 */
 #define KEYWORDS(X) \
     X(KW_ALIGNOF,"alignof") X(KW_AS,"as") X(KW_ASM,"asm") X(KW_BREAK,"break") X(KW_CONST,"const") \
-    X(KW_CONTINUE,"continue") X(KW_DEFAULT,"default") X(KW_DEFER,"defer") X(KW_ELSE,"else") \
+    X(KW_CONTINUE,"continue") X(KW_DEFER,"defer") X(KW_ELSE,"else") \
     X(KW_ENUM,"enum") X(KW_EXTERN,"extern") X(KW_FALSE,"false") X(KW_FN,"fn") X(KW_FOR,"for") \
     X(KW_GOTO,"goto") X(KW_IF,"if") X(KW_IN,"in") X(KW_MATCH,"match") X(KW_NULL,"null") \
     X(KW_OR,"or") X(KW_PUB,"pub") X(KW_QUOTE,"quote") X(KW_RETURN,"return") X(KW_SCOPE,"scope") \

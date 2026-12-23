@@ -23,7 +23,7 @@ fn main() -> i32 { unsafe {
             2 => {
                 var r3: c_int = printf("%d\n", 2);
             }
-            default => {
+            _ => {
                 var r4: c_int = printf("%d\n", 0);
             }
         }

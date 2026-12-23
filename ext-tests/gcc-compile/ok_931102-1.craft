@@ -147,7 +147,7 @@ fn xxx() -> void {
                                 }
                             }
                         }
-                        default => { }
+                        _ => { }
                     }
                 } else {
                     match (a) {
@@ -250,7 +250,7 @@ fn xxx() -> void {
                                 }
                             }
                         }
-                        default => { }
+                        _ => { }
                     }
                 }
             }

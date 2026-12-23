@@ -108,7 +108,7 @@ fn f(ch: i32, fp: ptr c_char, var ap: ptr c_char) -> i32 {
                     }
                 }
             }
-            default => { }
+            _ => { }
         }
         if ((flg & 256) == 0) {
         } else {

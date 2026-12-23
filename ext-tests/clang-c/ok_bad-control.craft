@@ -47,7 +47,7 @@ fn pr8880_9(first: i32) -> i32 {
     }
     match (v) {
         2 => { return 2; }
-        default => { return 0; }
+        _ => { return 0; }
     }
 }
 

@@ -7,7 +7,7 @@ fn handle(is_err: i32, err: i32, val: c_ulonglong) -> c_ulonglong {
         0 => { return 0; }
         1 => { return (err as c_ulonglong) + 4; }
         2 => { return (err as c_ulonglong) + 4; }
-        default => { return 99; }
+        _ => { return 99; }
     }
 }
 fn main() -> i32 {

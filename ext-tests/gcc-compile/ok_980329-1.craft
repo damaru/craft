@@ -90,7 +90,7 @@ fn re_match_2_internal(bufp: ptr re_pattern_buffer, regs: ptr re_registers) -> i
                                 }
                             }
                         }
-                        default => {
+                        _ => {
                         }
                     }
                     var doit: bool = false;
@@ -118,7 +118,7 @@ fn re_match_2_internal(bufp: ptr re_pattern_buffer, regs: ptr re_registers) -> i
                     }
                 }
             }
-            default => {
+            _ => {
             }
         }
     }

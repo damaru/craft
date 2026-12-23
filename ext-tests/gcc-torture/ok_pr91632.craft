@@ -19,7 +19,7 @@ fn foo(x: c_char) -> i32 {
         123 => { return 0; }
         124 => { return 0; }
         125 => { return 0; }
-        default => { return 1; }
+        _ => { return 1; }
     }
 }
 fn main() -> i32 {

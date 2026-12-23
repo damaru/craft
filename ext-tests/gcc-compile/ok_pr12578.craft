@@ -23,10 +23,10 @@ fn trivial_regexp_p(var s: ptr i32, var len: i32) -> void {
                 }
                 match (ch2) {
                     124 => { }
-                    default => { }
+                    _ => { }
                 }
             }
-            default => { }
+            _ => { }
         }
     }
 }

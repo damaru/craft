@@ -6,7 +6,7 @@ fn fatal(msg: str) diverges { trap(msg); }
 fn from_match(n: i32) -> i32 {
     return match n {
         1 => { fatal("one") }
-        default => { unreachable() }
+        _ => { unreachable() }
     };
 }
 

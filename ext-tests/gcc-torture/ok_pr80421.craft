@@ -34,7 +34,7 @@ fn foo(x: c_char) -> c_uint {
             baz((&s_i[0]) as ptr const c_char);
             return 0 as c_uint;
         }
-        default => {
+        _ => {
             baz((&s_def[0]) as ptr const c_char);
             if (x == 'D' as c_char || x == 'I' as c_char) {
                 baz((&s_never[0]) as ptr const c_char);
@@ -148,7 +148,7 @@ fn bar() -> void {
                 h = 2;
                 k = 'D' as c_char;
             }
-            default => {
+            _ => {
             }
         }
         if (k == l) {

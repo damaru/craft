@@ -24,7 +24,7 @@ fn foo(x: i32) -> void {
         1 => {
             bar();
         }
-        default => {
+        _ => {
         }
     }
 }

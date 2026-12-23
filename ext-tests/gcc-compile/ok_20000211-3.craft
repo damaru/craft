@@ -4,6 +4,6 @@
 // c-note: label are dropped.
 fn f_clos(x: i32) -> void {
     match (x) {
-        default => { }
+        _ => { }
     }
 }

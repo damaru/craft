@@ -15,7 +15,7 @@ an arm after a catch-all) as a *warning*, but `pat_dpat.c` reported it through
 `tc_err`, so a valid program with a redundant `default` exited 1. Added
 `tc_warn()` (severity warning, no error count) and used it for both E303 sites.
 
-    match e { E.A => 1, default => 2, _ => 3 }
+    match e { E.A => 1, _ => 2, _ => 3 }
     warning: E303: default arm is redundant          exit 0
 
     match x { 1 => 10, 1 => 20 }                     (no default, i32)

@@ -7,7 +7,7 @@ fn f(n: i32) -> i32 {
     const c: own(i32) = box(1);
     match n {
         1 => { const b: ref(i32) = &c; }
-        default => { }
+        _ => { }
     }
     free(c);
     return 0;

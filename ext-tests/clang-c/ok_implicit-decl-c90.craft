@@ -55,7 +55,7 @@ fn t1(x: i32) -> i32 {
         1 => {
             r = p() + h_stub();
         }
-        default => {
+        _ => {
             r = g_stub();
         }
     }

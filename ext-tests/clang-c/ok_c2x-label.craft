@@ -30,11 +30,11 @@ fn test_label_in_switch(v: i32) -> i32 {
         3 => { }
         4 => { }
         5 => { }
-        default => { }
+        _ => { }
     }
     match (v) {
         6 => { return 6; }
-        default => { }
+        _ => { }
     }
     return 0;
 }

@@ -28,7 +28,7 @@ fn baz() -> i32 {
         }
         match (c) {
             23 => { bar(1); }
-            default => { }
+            _ => { }
         }
     }
     var bs: i32 = 0;

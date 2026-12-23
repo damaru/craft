@@ -173,14 +173,14 @@ fn struct_test4(x: Ty4, n: i32) -> i32 {
         0 => { x.a }
         1 => { x.b }
         2 => { x.c as i32 }
-        default => { x.d as i32 }
+        _ => { x.d as i32 }
     };
 }
 fn struct_test5(x: Ty5, n: i32) -> i32 {
     return match n {
         0 => { x.a }
         1 => { x.b as i32 }
-        default => { x.c as i32 }
+        _ => { x.c as i32 }
     };
 }
 fn struct_test6(x: Ty6, n: i32) -> i32 {
@@ -190,7 +190,7 @@ fn struct_test7(x: Ty7, n: i32) -> i32 {
     return match n {
         0 => { x.a as i32 }
         1 => { x.b as i32 }
-        default => { x.c as i32 }
+        _ => { x.c as i32 }
     };
 }
 fn struct_test14(x: Ty4, n: i32) -> i32 {
@@ -198,14 +198,14 @@ fn struct_test14(x: Ty4, n: i32) -> i32 {
         0 => { x.a }
         1 => { x.b }
         2 => { x.c as i32 }
-        default => { x.d as i32 }
+        _ => { x.d as i32 }
     };
 }
 fn struct_test15(x: Ty5, n: i32) -> i32 {
     return match n {
         0 => { x.a }
         1 => { x.b as i32 }
-        default => { x.c as i32 }
+        _ => { x.c as i32 }
     };
 }
 fn struct_test24() -> Ty4 {

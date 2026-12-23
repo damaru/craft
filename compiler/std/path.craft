@@ -300,20 +300,20 @@ fn comps_equal(a: str, b: str) -> bool {
                     Some(y) => {
                         match x {
                             Component.RootDir => {
-                                match y { Component.RootDir => { } default => { return false; } }
+                                match y { Component.RootDir => { } _ => { return false; } }
                             }
                             Component.CurDir => {
-                                match y { Component.CurDir => { } default => { return false; } }
+                                match y { Component.CurDir => { } _ => { return false; } }
                             }
                             Component.ParentDir => {
-                                match y { Component.ParentDir => { } default => { return false; } }
+                                match y { Component.ParentDir => { } _ => { return false; } }
                             }
                             Component.Normal(xs) => {
                                 match y {
                                     Component.Normal(ys) => {
                                         if !text.equal(xs, ys) { return false; }
                                     }
-                                    default => { return false; }
+                                    _ => { return false; }
                                 }
                             }
                             Component.Prefix(xs) => {
@@ -321,7 +321,7 @@ fn comps_equal(a: str, b: str) -> bool {
                                     Component.Prefix(ys) => {
                                         if !text.equal(xs, ys) { return false; }
                                     }
-                                    default => { return false; }
+                                    _ => { return false; }
                                 }
                             }
                         }
@@ -353,24 +353,24 @@ fn starts_with_str(p: str, base: str) -> bool {
                     Some(pc) => {
                         match bc {
                             Component.RootDir => {
-                                match pc { Component.RootDir => { } default => { return false; } }
+                                match pc { Component.RootDir => { } _ => { return false; } }
                             }
                             Component.CurDir => {
-                                match pc { Component.CurDir => { } default => { return false; } }
+                                match pc { Component.CurDir => { } _ => { return false; } }
                             }
                             Component.ParentDir => {
-                                match pc { Component.ParentDir => { } default => { return false; } }
+                                match pc { Component.ParentDir => { } _ => { return false; } }
                             }
                             Component.Normal(bs) => {
                                 match pc {
                                     Component.Normal(ps) => { if !text.equal(bs, ps) { return false; } }
-                                    default => { return false; }
+                                    _ => { return false; }
                                 }
                             }
                             Component.Prefix(bs) => {
                                 match pc {
                                     Component.Prefix(ps) => { if !text.equal(bs, ps) { return false; } }
-                                    default => { return false; }
+                                    _ => { return false; }
                                 }
                             }
                         }
@@ -417,11 +417,11 @@ fn ends_with_str(p: str, tail: str) -> bool {
                     None => { return false; }
                     Some(pc) => {
                         match tc {
-                            Component.RootDir => { match pc { Component.RootDir => { } default => { return false; } } }
-                            Component.CurDir => { match pc { Component.CurDir => { } default => { return false; } } }
-                            Component.ParentDir => { match pc { Component.ParentDir => { } default => { return false; } } }
-                            Component.Normal(ts) => { match pc { Component.Normal(ps) => { if !text.equal(ts, ps) { return false; } } default => { return false; } } }
-                            Component.Prefix(ts) => { match pc { Component.Prefix(ps) => { if !text.equal(ts, ps) { return false; } } default => { return false; } } }
+                            Component.RootDir => { match pc { Component.RootDir => { } _ => { return false; } } }
+                            Component.CurDir => { match pc { Component.CurDir => { } _ => { return false; } } }
+                            Component.ParentDir => { match pc { Component.ParentDir => { } _ => { return false; } } }
+                            Component.Normal(ts) => { match pc { Component.Normal(ps) => { if !text.equal(ts, ps) { return false; } } _ => { return false; } } }
+                            Component.Prefix(ts) => { match pc { Component.Prefix(ps) => { if !text.equal(ts, ps) { return false; } } _ => { return false; } } }
                         }
                     }
                 }

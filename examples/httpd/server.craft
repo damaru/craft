@@ -65,7 +65,7 @@ fn read_more(T: type, stream: mut(T), pending: ^text.String, pos0: time.Instant,
                     rw.IoErrKind.Interrupted => { continue; }
                     rw.IoErrKind.TimedOut => { continue; }
                     rw.IoErrKind.Cancelled => { return -2; }
-                    default => { return -3; }
+                    _ => { return -3; }
                 }
             }
         }
@@ -360,7 +360,7 @@ pub fn serve(router: &rtm.SharedRouter, cfg: &cfgm.Config) -> i32 {
                     match e.kind {
                         rw.IoErrKind.Interrupted => { }
                         rw.IoErrKind.Cancelled => { shutdown.write(1); }
-                        default => { const _ = sleep(10); }
+                        _ => { const _ = sleep(10); }
                     }
                 }
             }

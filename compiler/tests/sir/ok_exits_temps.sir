@@ -46,38 +46,38 @@ fn scrut decl=22125 at=9:331 entry=B0 locals=5 args=1 blocks=5 points=21 flags=-
     P8: drop temp _4 @9:386#22139
     P9: storage-dead _4 @9:386#22139
     P10: storage-dead _3 @9:382#22137
-    P11: assign _0 = use copy _2 @9:450#22148
+    P11: assign _0 = use copy _2 @9:444#22148
     P12: storage-dead _2 @9:367#22133/e3
     P13: storage-dead _1 @9:340#22126/e3
     P14: storage-dead _0 @9:331#22125/e3
-    P15: return @9:450#22148
+    P15: return @9:444#22148
   block B2 first=P16
     P16: assign _2 = use const 10 @9:405#22144
     P17: goto B1 @0:0#4294967295
   block B3 first=P18
     P18: goto B4 @0:0#4294967295
   block B4 first=P19
-    P19: assign _2 = use const 20 @9:428#22146
+    P19: assign _2 = use const 20 @9:422#22146
     P20: goto B1 @0:0#4294967295
 end
-fn stmt decl=22150 at=9:456 entry=B0 locals=4 args=1 blocks=1 points=13 flags=-
+fn stmt decl=22150 at=9:450 entry=B0 locals=4 args=1 blocks=1 points=13 flags=-
   sig recv=none params=(i32) ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 n : i32 flags=arg,copy
   local _2 x : i32 flags=copy
   local _3 - : own(i32) flags=temp,owner,needs-drop
   block B0 first=P0
-    P0: storage-live _0 @9:456#22150
-    P1: storage-live _1 @9:464#22151
-    P2: storage-live _2 @9:491#22158
-    P3: storage-live _3 @9:504#22163
-    P4: assign _3 = box op=5 traced=0 copy _1 @9:504#22163
-    P5: assign _2 = use copy _3.* @9:500#22161
-    P6: drop temp _3 @9:504#22163
-    P7: storage-dead _3 @9:504#22163
-    P8: assign _0 = use copy _2 @9:520#22166
-    P9: storage-dead _2 @9:491#22158/e3
-    P10: storage-dead _1 @9:464#22151/e3
-    P11: storage-dead _0 @9:456#22150/e3
-    P12: return @9:520#22166
+    P0: storage-live _0 @9:450#22150
+    P1: storage-live _1 @9:458#22151
+    P2: storage-live _2 @9:485#22158
+    P3: storage-live _3 @9:498#22163
+    P4: assign _3 = box op=5 traced=0 copy _1 @9:498#22163
+    P5: assign _2 = use copy _3.* @9:494#22161
+    P6: drop temp _3 @9:498#22163
+    P7: storage-dead _3 @9:498#22163
+    P8: assign _0 = use copy _2 @9:514#22166
+    P9: storage-dead _2 @9:485#22158/e3
+    P10: storage-dead _1 @9:458#22151/e3
+    P11: storage-dead _0 @9:450#22150/e3
+    P12: return @9:514#22166
 end

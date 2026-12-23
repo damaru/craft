@@ -21,7 +21,7 @@ fn a(x: Cst, y: c_longlong) -> i32 {
     match (l1_ptr) {
         0 => { r = x.x; }
         1 => { r = x.x; }
-        default => { r = y as i32; }
+        _ => { r = y as i32; }
     }
     return r;
 }

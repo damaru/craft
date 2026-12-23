@@ -39,7 +39,7 @@ fn applyFunction(cmdline: cmdlineInfo, inpam: pam, outpam: pam, inputRow: ptr pt
                 unsafe { shiftc = cmdline.u.shiftCount; }
                 outSample = (inSample << (shiftc as i32)) & outpam.maxval;
             }
-            default => {}
+            _ => {}
         }
         var res: sample = outSample;
         if (outpam.maxval < outSample) {

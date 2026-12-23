@@ -78,7 +78,7 @@ fn journal_get_superblock(journal: ptr journal_s) -> i32 {
         match (bt) {
             0 => { }
             1 => { }
-            default => { failed = true; }
+            _ => { failed = true; }
         }
     }
     if (!failed) {

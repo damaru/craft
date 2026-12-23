@@ -50,7 +50,7 @@ fn foo(p: ptr Xx, b: i32, c: i32, d_arg: i32) -> i32 {
                         f2();
                     }
                 }
-                default => { }
+                _ => { }
             }
         }
         return d;

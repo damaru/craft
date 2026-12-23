@@ -103,7 +103,7 @@ fn check_integer_overflows(i: i32) -> c_ulonglong {
     match (ci) {
         1 => { return six64; }
         2 => { return seven64 + one64 - one64; }
-        default => { }
+        _ => { }
     }
     var flag: i32 = 0;
     while (flag == 1) {

@@ -70,7 +70,7 @@ fn applyTagInclusionList(list: ptr const c_char) -> void {
                     option_vals.include.enumerators = mode;
                 }
             }
-            default => {
+            _ => {
                 var z: i32 = error_fn(_errorTypes.FATAL, "-i: Invalid tag option '%c'", ch);
             }
         }

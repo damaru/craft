@@ -17,7 +17,9 @@ static const Node *select_arm(Parser *p) {
         n->a = p_pattern(p);
         p_take(p);
     }
-    if (p_accept_kw(p, KW_DEFAULT)) {
+    if (p_peek(p)->kind == TK_UNDERSCORE &&
+        p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_FATARROW) {
+        p_take(p);
         n->aux = SEL_DEFAULT;
         p_expect(p, P_FATARROW);
         n->c = p_block(p);

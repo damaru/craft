@@ -9,6 +9,6 @@ extern "C" {
 fn f() -> void {
     match (struct_test[0 as usize]) {
         1 => { g(); }
-        default => { }
+        _ => { }
     }
 }

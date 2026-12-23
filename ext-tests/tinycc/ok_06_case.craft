@@ -18,7 +18,7 @@ fn main() -> i32 {
         match (Count) {
             1 => { io.printf("%d\n", 1); }
             2 => { io.printf("%d\n", 2); }
-            default => { io.printf("%d\n", 0); }
+            _ => { io.printf("%d\n", 0); }
         }
     }
     return 0;

@@ -25,7 +25,7 @@ fn fred(x: i32) -> void { unsafe {
             var r3: c_int = printf("3\n");
             return;
         }
-        default => { }
+        _ => { }
     }
     var r4: c_int = printf("out\n");
 } }

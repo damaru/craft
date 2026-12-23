@@ -30,14 +30,14 @@ Related: `spec/language.md` (§8.4, §8.5, §8.8), `spec/borrow-checker.md` (§1
 
 Extends `spec/language.md` §8.4 with these pattern forms:
 
-- **Wildcard:** `_` matches any value without binding. It may appear at any depth (inside tuple, struct and variant patterns and in OR-patterns). A top-level unguarded `_` arm is a catch-all with the same meaning as `default`; `default` itself is an arm, not a pattern, and may appear only as the whole pattern of the last arm (language.md §8.4).
+- **Wildcard:** `_` matches any value without binding. It may appear at any depth (inside tuple, struct and variant patterns and in OR-patterns). An unguarded top-level `_` arm is the catch-all arm (language.md §8.4); there is no `default` keyword or arm.
 - **OR-patterns:** `p1 | p2` matches if either pattern matches. Every alternative must bind the exact same set of variable names with identical types.
 - **Inclusive integer/byte ranges:** `lo..=hi` (where `lo` and `hi` are closed integer/char constants with `lo <= hi`).
 - **Struct and tuple destructuring:** `Point { x, y: 0 }` (omitted fields match with `..` or explicit `_`) and `(a, b)`. Outside the unit that declares the struct, a struct pattern may name only `pub` fields; naming a private field is E204, and `..` skips private fields (language.md §6.6).
 - **Guards:** `pattern if cond => { ... }` where `cond: bool` may reference variables bound by `pattern` (read-only).
 
 ### Exhaustiveness and ownership
-- Guarded arms do **not** count toward exhaustiveness and never act as the catch-all; an unguarded `default` or top-level `_` arm is still required when the other arms do not exhaust the type.
+- Guarded arms do **not** count toward exhaustiveness and never act as the catch-all; an unguarded top-level `_` arm is still required when the other arms do not exhaust the type.
 - Destructuring follows `borrow-checker.md` §10.2: `match s` copies `Copy` fields and moves non-`Copy` fields (consuming `s`); `match &s` binds `ref(_, F)`; `match ^s` binds `mut(_, F)`. Owner fields not bound by value (`_`, `..`) are dropped at arm entry in reverse field order, and a guard sees by-value bindings only as shared borrows; moves happen after the guard succeeds.
 
 ---

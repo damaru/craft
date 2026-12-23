@@ -12,7 +12,7 @@ fn g(b: i32, var c: i32, d: i32) -> void {
     match (b) {
         42 | 29 | 48 | 40 | 32 => { c = 2; }
         0 => { c = 1; }
-        default => { }
+        _ => { }
     }
     var av: c_long = 0;
     unsafe {

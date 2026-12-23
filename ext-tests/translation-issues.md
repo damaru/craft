@@ -507,7 +507,7 @@ of a dereferenced array value). Workaround: spell the result type.
 
 ### TI-41 (P4) E303: warnings for match on a literal scrutinee
 
-match 7 { 0..=5 => ..., 6..=20 => ..., default => ... } draws
+match 7 { 0..=5 => ..., 6..=20 => ..., _ => ... } draws
 unreachable-arm warnings, which fail ok_ tests in check mode
 (chibicc ok_control). This may be intended constant reachability;
 recorded as friction. Workaround: match on a variable copy.

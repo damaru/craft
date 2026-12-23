@@ -191,7 +191,7 @@ pub fn read_exact(R: type, r: mut(R), buf: ^[]u8) -> Result(void, IoErr) where R
             Err(e) => {
                 match e.kind {
                     IoErrKind.Interrupted => { }
-                    default => { return Err(e); }
+                    _ => { return Err(e); }
                 }
             }
         }
@@ -213,7 +213,7 @@ pub fn write_all(W: type, w: mut(W), buf: []u8) -> Result(void, IoErr) where Wri
             Err(e) => {
                 match e.kind {
                     IoErrKind.Interrupted => { }
-                    default => { return Err(e); }
+                    _ => { return Err(e); }
                 }
             }
         }
@@ -244,7 +244,7 @@ pub fn write_str(W: type, w: mut(W), s: str) -> Result(void, IoErr) where Writer
                 Err(e) => {
                     match e.kind {
                         IoErrKind.Interrupted => { }
-                        default => { return Err(e); }
+                        _ => { return Err(e); }
                     }
                 }
             }
@@ -276,7 +276,7 @@ pub fn copy_all(R: type, W: type, r: mut(R), w: mut(W)) -> Result(u64, IoErr) wh
                         Err(e) => {
                             match e.kind {
                                 IoErrKind.Interrupted => { }
-                                default => { return Err(e); }
+                                _ => { return Err(e); }
                             }
                         }
                     }
@@ -286,7 +286,7 @@ pub fn copy_all(R: type, W: type, r: mut(R), w: mut(W)) -> Result(u64, IoErr) wh
             Err(e) => {
                 match e.kind {
                     IoErrKind.Interrupted => { }
-                    default => { return Err(e); }
+                    _ => { return Err(e); }
                 }
             }
         }

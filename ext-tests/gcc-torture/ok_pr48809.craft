@@ -45,7 +45,7 @@ fn foo(x: c_schar) -> i32 {
         33 => { y = 10; }
         100 => { y = 18; }
         0 => { y = 19; }
-        default => { y = 0; }
+        _ => { y = 0; }
     }
     return y;
 }

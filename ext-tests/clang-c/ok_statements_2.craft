@@ -67,7 +67,7 @@ fn test11_fn(bit: i32) -> i32 {
     var r: i32 = bit;
     match (env.fpscr) {
         2 => { r = 2; }
-        default => { r = 0; }
+        _ => { r = 0; }
     }
     return r;
 }
@@ -77,7 +77,7 @@ fn test12_fn(num: Numbers) -> i32 {
     if (num == Numbers.kOne) { is_one = 1; }
     match (is_one) {
         1 => { return 1; }
-        default => { return 0; }
+        _ => { return 0; }
     }
 }
 
@@ -90,7 +90,7 @@ fn foo_fn(X: x) -> i32 {
         x.d => { handled = 1; }
         x.e => { handled = 1; }
         x.f => { handled = 1; }
-        default => { handled = 0; }
+        _ => { handled = 0; }
     }
     return handled;
 }

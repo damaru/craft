@@ -62,7 +62,7 @@ fn afn() -> void {
             match (cv) {
                 8 => { goto bh; }
                 4 => { return; }
-                default => {}
+                _ => {}
             }
         bh:
             if (am >= 0) {

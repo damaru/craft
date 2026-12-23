@@ -95,7 +95,7 @@ fn read_bounded(path: str, max_bytes: u64) -> Result(text.String, i32) {
             match e.kind {
                 rw.IoErrKind.NotFound => { return Err(404); }
                 rw.IoErrKind.PermissionDenied => { return Err(403); }
-                default => { return Err(500); }
+                _ => { return Err(500); }
             }
         }
     };
@@ -151,7 +151,7 @@ pub fn static_handler_handle(self: ref(StaticHandler), req: &reqm.Request, param
             match e.kind {
                 rw.IoErrKind.NotFound => { return resp.Response.text(404, "not found\n"); }
                 rw.IoErrKind.PermissionDenied => { return resp.Response.text(403, "forbidden\n"); }
-                default => { return resp.Response.text(500, "i/o error\n"); }
+                _ => { return resp.Response.text(500, "i/o error\n"); }
             }
         }
     };

@@ -27,11 +27,11 @@ fn pragma_is_not_a_statement(x: i32) -> void {
     }
     match (x) {
         1 => { t += 3; }
-        default => { t += 4; }
+        _ => { t += 4; }
     }
     match (x) {
         1 => { t += 5; }
-        default => { t += 6; }
+        _ => { t += 6; }
     }
     t += 7;
 }

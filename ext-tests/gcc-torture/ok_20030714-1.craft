@@ -119,7 +119,7 @@ fn RenderBox_setStyle(thisin: ptr RenderBox, _style: ptr RenderStyle) -> void {
                 var ltrue1: bool = true;
                 (*self).m_positioned = ltrue1;
             }
-            default => {
+            _ => {
                 var tmpf: EFloat = EFloat.FNONE;
                 var tmpp: EPosition = EPosition.STATIC;
                 if (oldpos) {

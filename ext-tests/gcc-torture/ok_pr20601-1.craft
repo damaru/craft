@@ -133,7 +133,7 @@ fn setup2() -> i32 {
                 if (j == 1) { j |= 1536; }
                 return j;
             }
-            default => { }
+            _ => { }
         }
         unsafe {
             var cur: ptr ptr c_char = e_glob;

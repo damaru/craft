@@ -9,7 +9,7 @@ extern "C" {
 fn foo() -> void {
     while (bar() != 0) {
         match (1) {
-            default => { baz(); }
+            _ => { baz(); }
         }
     }
 }

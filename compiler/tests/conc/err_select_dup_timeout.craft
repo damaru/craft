@@ -4,6 +4,6 @@ fn bad() -> i32 {
     return select {
         timeout(10ms) => { 1 }
         timeout(20ms) => { 2 }
-        default => { 0 }
+        _ => { 0 }
     };
 }

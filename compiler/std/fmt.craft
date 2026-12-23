@@ -190,7 +190,7 @@ pub fn Formatter(a: lifetime).write_bytes(self: ^Formatter(a), b: []u8) -> Resul
             Err(e) => {
                 match e.kind {
                     rw.IoErrKind.OutOfSpace => { return Err(FmtErr.Full); }
-                    default => { return Err(FmtErr.Sink(e)); }
+                    _ => { return Err(FmtErr.Sink(e)); }
                 }
             }
         }
@@ -347,7 +347,7 @@ fn fmt_u64_inner(a: lifetime, v_in: u64, neg: bool, f: ^Formatter(a)) -> Result(
         FmtKind.UpperHex => { radix = 16; upper = true; if sp.alt { prefix = "0X"; } }
         FmtKind.Binary   => { radix = 2;  if sp.alt { prefix = "0b"; } }
         FmtKind.Octal    => { radix = 8;  if sp.alt { prefix = "0o"; } }
-        default          => { radix = 10; }
+        _          => { radix = 10; }
     }
     var buf: [65]u8;
     var pos: usize = 65;

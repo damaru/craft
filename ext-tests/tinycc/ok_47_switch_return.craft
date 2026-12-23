@@ -12,7 +12,7 @@ fn fred(x: i32) -> void {
         1 => { io.printf("1\n"); return; }
         2 => { io.printf("2\n"); }
         3 => { io.printf("3\n"); return; }
-        default => { }
+        _ => { }
     }
     io.printf("out\n");
 }

@@ -19,11 +19,11 @@ fn token_fn() -> i32 {
             6 => {
                 var cc: i32 = class(c);
                 match (cc) {
-                    default => { }
+                    _ => { }
                 }
             }
             7 => { }
-            default => { }
+            _ => { }
         }
     }
 }

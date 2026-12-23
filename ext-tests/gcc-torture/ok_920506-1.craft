@@ -19,7 +19,7 @@ fn main() -> i32 {
         2 => {}
         3 => {}
         4 => {}
-        default => {}
+        _ => {}
     }
     abort();
     return 0;

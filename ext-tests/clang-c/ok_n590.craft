@@ -237,7 +237,7 @@ fn main() -> i32 {
         7 => { }
         8 => { }
         9 => { }
-        default => { bad += 1; }
+        _ => { bad += 1; }
     }
     var s590: S590 = S590 { mem0: 1, mem1: 2, mem2: 3 };
     if (s590.mem0 != 1) { bad += 1; }

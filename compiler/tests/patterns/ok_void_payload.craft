@@ -9,6 +9,6 @@ fn empty(r: Result(void, bool)) -> i32 {
 fn empty_default(r: Result(void, bool)) -> i32 {
     return match r {
         Result.Ok() => 0,
-        default => 1,
+        _ => 1,
     };
 }

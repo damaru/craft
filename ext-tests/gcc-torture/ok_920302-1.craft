@@ -54,7 +54,7 @@ fn execute(var ip: ptr c_short) -> void {
                 }
                 return;
             }
-            default => { return; }
+            _ => { return; }
         }
     }
 }

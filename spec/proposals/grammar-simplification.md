@@ -1,6 +1,6 @@
 # Proposal: Grammar Simplification and Surface Reduction
 
-Status: **Partially adopted**: Tier 1 implemented (retired `fn @`/`@`, `law`, `switch` syntax removed); Tier 2 items 2.1 (remove C-style `for`), 2.3 option B (`where R(T)` only), and 2.6 (uniform `[...]` / `{...}` dynamic literals) implemented. Other Tier 2–3 items remain draft.
+Status: **Partially adopted**: Tier 1 implemented; Tier 2 items 2.1 (remove C-style `for`), 2.3 option B (`where R(T)` only), and 2.6 (uniform `[...]` / `{...}` dynamic literals) implemented. Item 2.4 is **skipped** (retain current `Result`/`or` forms). Item 2.5 is **decided but not yet implemented**: retain every surface pointer/borrow spelling and normalize them in the parser to ordinary type-constructor application AST. Item 2.2 (remove `default`; scalar `_` wildcard everywhere, including `select` fallback) implemented. Tier 3 remains draft.
 Amends/relates: `spec/grammar.md`, `spec/language.md` §1.4–§1.5, §4.2, §6–§8, `compiler/src/syntax/tok.h`, `compiler/src/syntax/ast.h`, `compiler/src/syntax/parse_*.c`, `book/`.
 Motivation: Craft's grammar has accumulated **39 reserved keywords**, **~28 contextual keywords**, **13 disambiguation rules**, and multiple synonymous spellings for the same construct. Trimming redundant grammar branches shrinks the parser, simplifies error recovery, reduces the surface area for `libcraft_syntax`, `std/vm`, and future `craft fmt`/`craft lsp` tooling, and makes the language easier for both humans and LLMs to read and write.
 
@@ -54,34 +54,36 @@ Each item below removes a duplicate syntax where Craft currently maintains two w
 
 ### 2.2 Remove `default` in `match` arms
 - **Keep:** `_ => { ... }` (the universal wildcard pattern already allowed at every pattern depth).
-- **Drop:** `default => { ... }` in `arm_head` (`NF_DEFAULT`).
-- **Note:** If `select` also uses `_ => { ... }` instead of `default => { ... }`, `KW_DEFAULT` can be dropped from the reserved keyword list entirely.
+- **Drop:** the `default` keyword and `default => { ... }` arms in `match` and `select`; the select fallback is the bare wildcard arm `_ => { ... }`.
+- **Status:** implemented. `default` is an ordinary identifier and `KW_DEFAULT` is removed.
 
 ### 2.3 Unify `where` constraint syntax
-- **Current:** Both `where R(T)` and `where T: R` (`NF_SUGAR`).
-- **Proposed:**
-  - **Option A (Recommended):** Keep `T: R` for single-parameter requirements and `R(T, U)` only for multi-parameter requirements — *or* keep `R(T)` universally if uniformity is preferred over Rust-style familiarity.
-  - Pick **one** canonical rule and remove `NF_SUGAR` ambiguity from `parse_req.c` and formatter/docs.
+- **Decision:** Option B — universal `where R(T)` only; the former `where T: R` sugar and `NF_SUGAR` ambiguity are removed.
+- **Status:** implemented.
 
 ### 2.4 Unify Result type and `or` fallback forms
 - **Current:** Two type spellings (`Result(T, E)` and `T or E`) plus three expression error operators (`e?`, `e or fallback`, `e or else (err) { ... }`).
-- **Proposed:**
-  - **Types:** Keep `Result(T, E)` only (drops `result_type` precedence level in `parse_type.c` and eliminates disambiguation rule #10 for `or`).
-  - **Expressions:** Keep `e?` for propagation and `match e { Ok(v) => ..., Err(err) => ... }` (or a single `e or fallback` / `e or (err) { ... }` form instead of two separate `or` / `or else` productions).
-  - Dropping `or` in types and collapsing `or`/`or else` removes `KW_OR` if `match` + `?` + `.unwrap_or(...)` are used, or reduces `or_level` to a single clean production.
+- **Decision:** **skipped**. Retain the current type and expression spellings; no grammar or keyword changes.
 
 ### 2.5 Unify pointer/borrow type prefixes (`&`, `^`, `own`, `ptr`, `gc`)
-- **Current:** `prefix_op = "const" | "&" | "^" | ident` where `own`, `ptr`, `gc`, `ref`, `mut` are magic contextual prefix words, while `&T` / `^T` duplicate `ref T` / `mut T`.
-- **Proposed:**
-  - Drop `ref T` and `mut T` prefix-word aliases; keep `&T` / `^T` (and `&a T` / `^a T` or `ref(a, T)` / `mut(a, T)` only when an explicit lifetime is named).
-  - Evaluate writing `own(T)`, `ptr(T)`, `ptr(const T)`, `gc(T)` as ordinary `path(type_arg_list)` type constructors instead of `prefix_op` words — this removes `TYPFX_WORD` guesswork from `parse_type.c` completely!
+- **Decision (locked, not yet implemented):** keep **all** surface forms:
+  `&T`, `^T`, `ref T`, `mut T`, `ref(a, T)`, `mut(a, T)`,
+  `own T`, `own(T)`, `ptr T`, `ptr(T)`, `gc T`, `gc(T)`, and
+  `ptr const T`.
+- **Parser/AST design:** the parser still recognizes the contextual prefix spellings, but normalizes every form to an ordinary type-constructor application AST:
+  `&T` → `ref(T)`, `^T` → `mut(T)`, prefix words → their constructor
+  applications, and `ptr const T` → `ptr(const(T))`. Type elaboration then
+  resolves `ref`, `mut`, `own`, `ptr`, `gc`, and `const` as ordinary
+  constructors rather than special `TYPFX_WORD` forms.
+- **Remaining implementation work:** remove `NK_TY_PREFIX`/`TYPFX_WORD` from
+  elaboration and interfaces, handle `ref(a, T)`/`mut(a, T)` and `const(T)`
+  as builtin constructors, preserve source spelling in diagnostics/printing
+  where needed, and migrate tests/docs.
 
 ### 2.6 Remove the dynamic-only lexical mode (`list[...]` / `map{...}`)
-- **Current:** `list` and `map` are ordinary identifiers in normal Craft files, but become reserved keywords in `pragma(dynamic)` files solely to parse `list[...]` and `map{...}` (`NK_DYN_LIST`, `NK_DYN_MAP`, `NK_MAP_ENTRY`, disambiguation rule #12).
-- **Proposed:** Replace with either:
-  - macro/constructor syntax (`dyn.list(...)`, `dyn.map(...)`, or `list!(...)` / `map!{...}` using the existing `!` token-tree macro sugar), **or**
-  - make `[a, b]` / `{ k: v }` work uniformly without context-sensitive keyword reservation.
-- **Why:** Eliminates the only file-mode-dependent lexical rule in Craft, simplifying both `lexer.c` and `libcraft_syntax` / `std/vm`.
+- **Current:** `list` and `map` were literal prefixes only in `pragma(dynamic)` files.
+- **Decision:** use uniform `[a, b]` / `{ k: v }` dynamic literals; `list` and `map` are ordinary identifiers in every file. No context-sensitive keyword reservation remains.
+- **Status:** implemented (with `spec/dyn.md`, parser, tests, examples, and docs updated).
 
 ---
 
@@ -107,7 +109,7 @@ These are higher-impact syntax changes; they simplify the grammar significantly 
 
 | Metric | Current (`spec/grammar.md`) | After Tier 1 + Tier 2 |
 |---|---|---|
-| Reserved keywords | 39 | ~35 (`-switch`, `-default`, `-or` optional, `-sizeof`/`-alignof` in Tier 3) |
+| Reserved keywords | 39 | ~36 (`-switch`, `-default`, `-or` optional, `-sizeof`/`-alignof` in Tier 3) |
 | Contextual keywords | ~28 | ~18–20 |
 | Lexical modes | 2 (normal vs `pragma(dynamic)`) | **1** (uniform lexer) |
 | Disambiguation rules (§3) | 13 | ~8–9 |

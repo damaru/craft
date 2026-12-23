@@ -118,7 +118,7 @@ fn main() -> i32 {
 ### Synchronization Primitives
 
 - **`Channel(T)` (`std/sync`):** `Channel(T).new(cap)` requires `T: Send`. `send`, `recv`, `try_recv`, and `close` take `ref(_, Channel(T))`, so tasks share a channel via `&ch`. `ch.recv()` returns `Result(T, RecvErr)` (`Closed` or `Cancelled`); `ch.send(v)` returns `Result(void, SendErr(T))`, returning `v` inside the error if the channel is closed or the task is cancelled so no owner is lost.
-- **`select { ... }`:** multiplexes across `r = ch.recv()`, `ch.send(v)`, `timeout(ms)`, `cancelled`, and `default` arms. The `recv` arm binds the entire `Result(T, RecvErr)`. Any `select` that can block (no `default` arm) **must** include a `cancelled` arm (**E316**) so structured cancellation is never ignored.
+- **`select { ... }`:** multiplexes across `r = ch.recv()`, `ch.send(v)`, `timeout(ms)`, `cancelled`, and `_` fallback arms. The `recv` arm binds the entire `Result(T, RecvErr)`. Any `select` that can block (no `_` fallback arm) **must** include a `cancelled` arm (**E316**) so structured cancellation is never ignored.
 - **`Mutex(T)` and `RwLock(T)` (`std/sync`):** own the data they protect — you cannot access `T` without locking.
   - `m.lock()` returns `Result(MutexGuard(a, T), Cancelled)` (`lock_nc()` ignores cancellation for cleanup code; `try_lock()` never blocks).
   - `rw.read()` / `rw.write()` return `ReadGuard` / `WriteGuard` (`RwLock` prefers writers and reads are non-reentrant).

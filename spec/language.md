@@ -50,7 +50,7 @@ Statements end with `;`. A block-bodied statement needs no `;`, except where a f
 ### 1.4 Keywords
 **Reserved words.** A reserved word cannot be used as an identifier anywhere:
 
-`alignof`, `as`, `asm`, `break`, `const`, `continue`, `default`, `defer`, `else`, `enum`, `extern`, `false`, `fn`, `for`, `goto`, `if`, `in`, `match`, `null`, `or`, `pub`, `quote`, `return`, `scope`, `sizeof`, `spawn`, `start`, `static`, `struct`, `test`, `true`, `type`, `union`, `unsafe`, `use`, `var`, `when`, `while`
+`alignof`, `as`, `asm`, `break`, `const`, `continue`, `defer`, `else`, `enum`, `extern`, `false`, `fn`, `for`, `goto`, `if`, `in`, `match`, `null`, `or`, `pub`, `quote`, `return`, `scope`, `sizeof`, `spawn`, `start`, `static`, `struct`, `test`, `true`, `type`, `union`, `unsafe`, `use`, `var`, `when`, `while`
 
 Each has one meaning:
 
@@ -58,7 +58,7 @@ Each has one meaning:
 |---|---|
 | `const`, `var` | bindings and globals (§6.1, §6.4); `const` is also the type qualifier (§4.7) and introduces `const n` parameters (§9.8) |
 | `fn`, `return` | functions (§6.3, §8.7) |
-| `if`, `else`, `while`, `for`, `in`, `break`, `continue`, `match`, `default` | control flow (§7.7, §8); `else` also continues a `when` form (§3.4) |
+| `if`, `else`, `while`, `for`, `in`, `break`, `continue`, `match` | control flow (§7.7, §8); `else` also continues a `when` form (§3.4) |
 | `goto` | allowed only inside an `unsafe` block (§8.6) |
 | `defer` | block-scoped `defer { ... }` and error-exit `defer (e) { ... }` (§8.8) |
 | `unsafe` | unsafe blocks, `unsafe fn`, and `unsafe satisfy` (§12) |
@@ -191,7 +191,7 @@ A compile-time call has the form `name(args)`, with no `@`. A builtin compile-ti
 | `comptime_type_args` | item | a type constructor: a `comptime fn` definition whose result is `type`, or a generic `struct` or `enum` declaration with value parameters | That one constructor accepts compile-time calls in its value arguments (§4.2, rules.md G.5). The opt-in is named by the constructor it precedes, so it never applies to any other constructor; the proof report lists it. |
 | `packed` | item | a `struct` declaration | No padding between fields (`spec/memory.md` §3). |
 | `align(N)` | item | a `struct` declaration | Alignment at least `N`, a power of two given as a compile-time constant (`spec/memory.md` §3). |
-| `non_exhaustive` | item | an `enum` declaration | The enum may gain variants later. Outside the declaring unit (§2.1), a `match` on it needs a `default` arm (§8.4, E322); inside the unit exhaustive matches are allowed. Constructing variants and `==` are unaffected. |
+| `non_exhaustive` | item | an `enum` declaration | The enum may gain variants later. Outside the declaring unit (§2.1), a `match` on it needs a `_` arm (§8.4, E322); inside the unit exhaustive matches are allowed. Constructing variants and `==` are unaffected. |
 | `no_copy` | item | a `struct` or `enum` declaration | The type is not `Copy` even when its fields are, so it is move-only (§9.8). It implies no `Drop`; `Zeroable`, `Send` and `Sync` are unaffected. |
 | `may_dangle(P,...)` | item | an `unsafe satisfy` of `Drop` | The named type parameters of the satisfaction may dangle when the type is dropped (`spec/borrow-checker.md` §10.4). Every `P` is a type parameter of the satisfaction and appears in no `where` constraint of it; a violation is E505 (§9.8, `spec/generics.md` §4). |
 | `fp(contract)`, `fp(reassoc)` | file | the file | Relaxed floating-point evaluation for the functions written in this file (§4.1). |
@@ -492,7 +492,7 @@ enum Shape { Circle(f32), Rect(f32, f32), Empty }
   ```
 
   - Payload binding mode follows the scrutinee: matching a copyable payload copies it; matching an owned enum by value (`match s`) moves non-copyable payloads (owners, exclusive views; §9.8) out and consumes `s`; matching a borrow (`match &s` or `match ^s`) binds payloads as `ref(_, T)` or `mut(_, T)`.
-  - A `default` arm is required only when the arms do not exhaust every variant of the enum (§8.4). When every variant is listed, `default` is omitted (writing a redundant `default` emits a warning).
+  - A `_` arm is required only when the arms do not exhaust every variant of the enum (§8.4). When every variant is listed, `_` is omitted (writing a redundant `_` emits a warning).
   - Further pattern forms (wildcard `_`, OR-patterns, ranges, struct and tuple destructuring, nested patterns, and guards) are defined in `spec/control-flow.md` §2 and §8.4; the grammar is `spec/grammar.md` §2.7.
 - **Lowering.** An enum with a payload lowers to a C struct with a tag member and a union member, and one C struct for each payload variant. The member names are not part of the language. For `Shape`:
 
@@ -871,17 +871,17 @@ In statement position, `if cond { ... }` has an optional `else { ... }` or `else
 match value {
     1 => { ... }
     -1 => { ... }
-    default => { ... }
+    _ => { ... }
 }
 ```
 
 - Each arm is a pattern, `=>`, and a block.
 - Patterns include integer/byte literals, inclusive ranges (`lo..=hi`), `bool` values, wildcard `_`, OR-patterns (`p1 | p2`), struct/tuple destructuring, enumeration and tagged-union payload bindings (§4.3b), and `if` guards (`spec/control-flow.md` §2).
-- A `default` arm is required when the arms do not exhaust the scrutinee's type (for example, integer matches or partial enum matches). For an exhaustive `enum` or `bool` match where every variant/value is listed, `default` is omitted; writing a redundant `default` emits a warning.
-- **`default` and `_`.** `default` is a catch-all *arm*: it may appear only as the whole pattern of the last arm, binds nothing, and is checked by the exhaustiveness rules above (required when the other arms do not exhaust the type, a warning when they do). `_` is a wildcard *pattern*: it may appear anywhere a pattern may, including inside tuple, struct and variant patterns and in OR-patterns, and binds nothing. A top-level `_` arm is accepted as the catch-all arm too; it has the same meaning as `default` and the same exhaustiveness rules, and the diagnostics suggest `default` for it. A guarded arm (`p if c`) never counts as the catch-all.
-- For an enumeration or tagged union, every variant must be covered (either explicitly or by `default` when intentionally non-exhaustive), or the diagnostic lists the missing variants (FR-14.5).
-- **`pragma(non_exhaustive)` enums.** A `match` on an enum declared with `pragma(non_exhaustive)` (§3.1) that is written outside the declaring unit and has no `default` arm (or top-level `_` arm) is error E322, naming the pragma, even when every current variant is listed. Inside the declaring unit the exhaustiveness rules above apply unchanged, and listing every variant there leaves `default` out. Constructing variants, equality tests and `as` are unaffected.
-- `match` lowers to a C99 `switch` when every pattern is an integer literal or `default`, and to an `if` chain otherwise.
+- A `_` arm is required when the arms do not exhaust the scrutinee's type (for example, integer matches or partial enum matches). For an exhaustive `enum` or `bool` match where every variant/value is listed, `_` is omitted; writing a redundant `_` emits a warning.
+- **`_` wildcard.** `_` is a wildcard *pattern*: it may appear anywhere a pattern may, including inside tuple, struct and variant patterns and in OR-patterns, and binds nothing. An unguarded top-level `_` arm is the catch-all arm; it is checked by the exhaustiveness rules above (required when the other arms do not exhaust the type, a warning when they do). There is no `default` keyword or arm: `default` is an ordinary identifier. A guarded arm (`p if c`) never counts as the catch-all.
+- For an enumeration or tagged union, every variant must be covered (either explicitly or by `_` when intentionally non-exhaustive), or the diagnostic lists the missing variants (FR-14.5).
+- **`pragma(non_exhaustive)` enums.** A `match` on an enum declared with `pragma(non_exhaustive)` (§3.1) that is written outside the declaring unit and has no top-level `_` arm is error E322, naming the pragma, even when every current variant is listed. Inside the declaring unit the exhaustiveness rules above apply unchanged, and listing every variant there leaves `_` out. Constructing variants, equality tests and `as` are unaffected.
+- `match` lowers to a C99 `switch` when every pattern is an integer literal or `_`, and to an `if` chain otherwise.
 
 ### 8.5 Loops
 - `while cond [decreases(e)] { ... }` repeats while `cond` is `true`.
@@ -1390,8 +1390,8 @@ Codes already in use keep their numbers. E511 is a compile-time evaluation error
 | E214 | Use of a feature whose binding is not selected: `gc(T)`, `gc.new`, `gc.zeroed`, `gc.try_new`, `gc.from_box`, `Dyn` or a dynamic file with `--gc-binding=none`; or a use of a **binding-backed item** of a library module whose binding family is not selected (for example `fs.read_dir` with `--os-binding=none`) or whose target C-library capability is false (for example `setjmp` without `c_setjmp`). Reported at the use (the call or function-value expression), never at an import, naming the item and the option or target-file field, with a fix-it | §0.3, §11.4, `spec/bindings.md` §1.4, `spec/modules-and-tooling.md` §5 |
 | E300 | Type mismatch | §4.8 |
 | E301 | Declaration, literal element or field without an initializer whose type is not `Zeroable` | §4.3, §4.3a, §6.1 |
-| E302 | Non-exhaustive `match`: missing variants (listed) or a missing `default` arm | §8.4 |
-| E303 | Redundant `default` arm on an exhaustive `match` (warning) | §8.4 |
+| E302 | Non-exhaustive `match`: missing variants (listed) or a missing `_` arm | §8.4 |
+| E303 | Redundant `_` arm on an exhaustive `match` (warning) | §8.4 |
 | E304 | Value moved into, or borrow captured by, a task whose type is not `Send` (or not `Sync` for a shared borrow); task result not `Send` | `spec/concurrency.md` §3 |
 | E305 | Inference would have to choose an ownership or borrow mode for an omitted type; the diagnostic suggests the written form | `spec/type-inference.md` §2 |
 | E306 | Range index, or `raw_ptr` of an array, applied to a value that is not a place (and, for a range index, not of type `slice`, `slice_mut` or `str`) in run-time code | §4.3, §13.1 |
@@ -1404,13 +1404,13 @@ Codes already in use keep their numbers. E511 is a compile-time evaluation error
 | E313 | Integer literal out of range for its type | §5 |
 | E314 | Conversion with `as` that the language does not allow | §4.8 |
 | E315 | `const(T)` used other than as the pointee of a raw pointer | §4.2 |
-| E316 | `select` that can wait but has no `cancelled` arm, or a `select` arm whose operation is not `recv`, `send`, `timeout`, `cancelled` or `default` | `spec/concurrency.md` §5.5 |
+| E316 | `select` that can wait but has no `cancelled` arm, or a `select` arm whose operation is not `recv`, `send`, `timeout`, `cancelled` or `_` | `spec/concurrency.md` §5.5 |
 | E317 | `start` children of one `scope` with different `Result` error types | `spec/concurrency.md` §2 |
 | E318 | Constant memory ordering not allowed for the atomic operation | `spec/concurrency.md` §5.3 |
 | E319 | `void` used as the type of a binding, parameter, array or slice element, or pointee of `own`/`ref`/`mut`/`gc`, or a `void` payload given a value | §4.3c |
 | E320 | Arena allocation (`alloc`, `alloc_slice`) of a type that needs a drop | `spec/memory.md` §1 |
 | E321 | A type that satisfies `Deref` declares a method with a `self` receiver; its operations are qualified associated functions | §6.7, §7.2 |
-| E322 | `match` outside the declaring unit on an enum declared with `pragma(non_exhaustive)`, with no `default` arm; the diagnostic names the pragma | §3.1, §8.4 |
+| E322 | `match` outside the declaring unit on an enum declared with `pragma(non_exhaustive)`, with no `_` arm; the diagnostic names the pragma | §3.1, §8.4 |
 | E323 | `typeof` applied to a type; its operand is a value expression | §4.2 |
 | E324 | `typeof` result mentions a lifetime in a `pub` signature or a field, where it cannot be named | §4.2 |
 | E325 | Circular `typeof`: the operand's type depends on the type being declared | §4.2 |
@@ -1428,7 +1428,7 @@ Codes already in use keep their numbers. E511 is a compile-time evaluation error
 | E404 | Missing or stale interface of an imported unit, including one recorded under a different target configuration, when the implementation reports instead of rebuilding | §2.1, `spec/modules-and-tooling.md` §5 |
 | E405 | The C compiler rejected the generated C (an internal error unless foreign C is involved) | `spec/modules-and-tooling.md` §5 |
 | E406 | Link failure: an unresolved or duplicate C symbol, a binding built for another ABI, or units that cannot be rebuilt (prebuilt interface and object without source, a hand-assembled link) compiled under different target configurations | §2.1, `spec/modules-and-tooling.md` §5 |
-| E407 | `setjmp` used outside the C99 7.13.1.1 positions or as a value (a transparent `unsafe { setjmp(..) }` block counts as the call; a `match` on `setjmp` with a binding pattern, a guard or a `default` that names the value is a use as a value), or a function that calls `setjmp` declares an owner local or contains `defer` | `spec/errors.md` §5 |
+| E407 | `setjmp` used outside the C99 7.13.1.1 positions or as a value (a transparent `unsafe { setjmp(..) }` block counts as the call; a `match` on `setjmp` with a binding pattern, a guard or a `_` arm that names the value is a use as a value), or a function that calls `setjmp` declares an owner local or contains `defer` | `spec/errors.md` §5 |
 | E408 | Layout-model disagreement: the generated C layout check of a compile-time `sizeof`, `alignof` or `meta.offset_of` failed; the diagnostic names the type, the target and both values | §7.1, §14.3 |
 | E409 | A C compiler option that breaks IEEE 754 semantics was given to the build driver: `-ffast-math`, `-Ofast`, `-funsafe-math-optimizations`, `-ffinite-math-only`, `-fassociative-math` or `/fp:fast` (a build error naming the option) | §4.1, `spec/modules-and-tooling.md` §5 |
 | E410 | Attribute, primitive type or lowering not available on the selected target or C compiler family | §0.3, §13.1 |

@@ -40,7 +40,7 @@ fn r7todouble(storage: ptr i32, count: ptr i32) -> void {
             2 | 5 | 6 => {
                 r3decimalvalue(cc);
             }
-            default => {
+            _ => {
             }
         }
         i += 1;

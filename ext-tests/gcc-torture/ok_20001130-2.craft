@@ -27,7 +27,7 @@ fn output_25() -> ptr const c_char {
             1 => { return i960_output_ldconst(); }
             2 => { return raw_ptr(lit2) as ptr const c_char; }
             3 => { return raw_ptr(lit3) as ptr const c_char; }
-            default => { return null; }
+            _ => { return null; }
         }
     }
 }

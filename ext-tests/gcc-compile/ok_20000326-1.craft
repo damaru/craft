@@ -10,6 +10,6 @@ fn sys_reboot(magic1: i32, magic2: i32, cmd: i32, arg: ptr void) -> c_long {
         0xCDEF0123 => { return 3 as c_long; }
         0x4321FEDC => { return 4 as c_long; }
         0xA1B2C3D4 => { return 5 as c_long; }
-        default => { return 0 as c_long; }
+        _ => { return 0 as c_long; }
     }
 }

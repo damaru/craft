@@ -12,7 +12,7 @@ fn test_ped() -> i32 {
     var v: i32 = 0;
     match (0) {
         0 => { v = 0; }
-        default => { v = 1; }
+        _ => { v = 1; }
     }
     return v;
 }
@@ -21,7 +21,7 @@ fn test_expr() -> i32 {
     var v: i32 = 0;
     match (12) {
         12 => { v = 0; }
-        default => { v = 1; }
+        _ => { v = 1; }
     }
     return v;
 }

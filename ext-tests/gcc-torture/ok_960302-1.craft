@@ -14,7 +14,7 @@ fn foo() -> i32 {
     match (v) {
         0 => { return 0; }
         1 => { return 1; }
-        default => { return -1; }
+        _ => { return -1; }
     }
 }
 fn main() -> i32 {

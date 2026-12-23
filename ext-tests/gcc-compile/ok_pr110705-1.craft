@@ -25,7 +25,7 @@ fn g(h: d_u, i: c_long) -> void {
                     }
                 }
             }
-            default => { }
+            _ => { }
         }
     }
 }

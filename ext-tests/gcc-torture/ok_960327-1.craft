@@ -24,7 +24,7 @@ fn f() -> void {
     }
     match (g() as i32) {
         10 => { }
-        default => { }
+        _ => { }
     }
     unsafe {
         sp = sp - (1 as usize);

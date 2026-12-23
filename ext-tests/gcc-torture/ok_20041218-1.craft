@@ -78,7 +78,7 @@ fn foo(x: ptr c_uint, y: c_uint, z: ptr ptr void) -> i32 {
         }
         match (j) {
             1 => { cval = bar(j, pv); }
-            default => { cval = null; }
+            _ => { cval = null; }
         }
         if (cval != null) {
             unsafe {

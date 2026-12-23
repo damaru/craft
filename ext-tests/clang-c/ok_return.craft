@@ -187,7 +187,7 @@ fn test21(i: i32) -> i32 {
 
 fn test22(i: i32) -> i32 {
     match (i) {
-        default => { }
+        _ => { }
     }
     return 0;
 }
@@ -196,7 +196,7 @@ fn test23(i: i32) -> i32 {
     match (i) {
         0 => { return 0; }
         2 => { return 2; }
-        default => { }
+        _ => { }
     }
     return 0;
 }
@@ -205,7 +205,7 @@ fn test24(i: i32) -> i32 {
     match (i) {
         0 => { return 0; }
         2 => { return 2; }
-        default => { return -1; }
+        _ => { return -1; }
     }
 }
 
@@ -227,7 +227,7 @@ fn test27() -> i32 {
         4 => { return 1; }
         5 => { return 1; }
         6 => { halt2(); return 0; }
-        default => { return 1; }
+        _ => { return 1; }
     }
 }
 
@@ -291,7 +291,7 @@ fn test_enum_cases(c: i32) -> i32 {
         1 => { return 2; }
         3 => { return 3; }
         2 => { return 4; }
-        default => { return 0; }
+        _ => { return 0; }
     }
 }
 
@@ -327,7 +327,7 @@ fn test36b(b: i32) -> i32 {
 fn pr19074(x: i32) -> i32 {
     match (x) {
         0 => { return 0; }
-        default => {
+        _ => {
             if (1 != 1) { halt2(); }
             return 0;
         }
@@ -337,7 +337,7 @@ fn pr19074(x: i32) -> i32 {
 fn pr19074_positive(x: i32) -> i32 {
     match (x) {
         0 => { return 0; }
-        default => { }
+        _ => { }
     }
     return 0;
 }

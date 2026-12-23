@@ -9,7 +9,7 @@ extern "C" {
 fn f(y: i32) -> i32 {
     match (y) {
         1 => { return 1; }
-        default => {}
+        _ => {}
     }
     return 0;
 }

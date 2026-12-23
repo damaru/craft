@@ -16,7 +16,7 @@ fn all(a: i32, b: i32, f: i32, m: i32) -> i32 {
     const cl4 = () use [] -> i32 => 7;
     const cl5 = (x,) => x;
     const ife = if a < b { 1 } else { 2 };
-    const mat = match a { 1 => { f(); } default => { f(); } };
+    const mat = match a { 1 => { f(); } _ => { f(); } };
     const blk = { f(); };
     const uns = unsafe { f(); };
     const sl = P { x: 1, y: 2 };
@@ -38,7 +38,7 @@ fn all(a: i32, b: i32, f: i32, m: i32) -> i32 {
         s = out2.send(x) => { f(); }
         timeout(250ms) => { f(); }
         cancelled => { f(); }
-        default => { f(); }
+        _ => { f(); }
     }
     const sel = select { jobs.recv() => { f(); } };
     const sc = scope { f(); };

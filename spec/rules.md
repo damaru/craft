@@ -269,7 +269,7 @@ sort_sorted        tested over sample(10000) of [8]i32   sort.craft:10
 1. both sides are closed: `eq(u8, 255 + 1, 0)` and `eq(i8, -128 - 1, 127)` are proved by `refl()`;
 2. both sides reduce to the same neutral term after unfolding and substitution: `eq(u32, add(x, y), x + y)`, where `fn add(a: u32, b: u32) -> u32 { return a + b; }`, is proved by `refl()`.
 
-An identity that needs an algebraic step on a neutral term, such as `x + 0 == x` or `x + y == y + x`, is not proved by the core. It is a prelude entry, or a user lemma that cites one. A case split does not help, even at 8 bits: in an exhaustive `match` with no `default`, an arm is taken only when a fact selects it, and in a `default` arm `x` stays neutral (C.3).
+An identity that needs an algebraic step on a neutral term, such as `x + 0 == x` or `x + y == y + x`, is not proved by the core. It is a prelude entry, or a user lemma that cites one. A case split does not help, even at 8 bits: in an exhaustive `match` with no `_` arm, an arm is taken only when a fact selects it, and in a `_` arm `x` stays neutral (C.3).
 
 ---
 
@@ -331,13 +331,13 @@ These are the only terms with proof meaning. Everything else is ordinary Craft, 
 - Normal forms are compared structurally, up to renaming of bound variables: by type, then recursively by normal form of each element/field in declaration or iteration order, never by pointer identity (arrays by elements in order, length is part of the type; structs by fields in declaration order; enums by tag then payload; slices and `str` by length then elements/bytes). Neutral aggregates (e.g. `[x, 1, 2]` of type `[3]i32` for free `x`) compare structurally as well. `union` and any aggregate containing a non-C.5 type (`own`, `gc`, `ptr`, `f32`, `f64`, `union`) are excluded from `eq`. Aggregate comparison charges fuel per element/field compared.
 
 **Case refinement.** A *fact* is a pair (`bool` term, value). The facts in scope apply to the goal, to the hypotheses, and to every function body the normaliser unfolds while checking that part of the proof.
-- `match x { c1 => B1 ... ck => Bk }`, with an optional `default => D` arm, where `x` is a value parameter (as in Bend, the scrutinee is a variable; payload bindings are those of language §4.3b):
+- `match x { c1 => B1 ... ck => Bk }`, with an optional `_ => D` arm, where `x` is a value parameter (as in Bend, the scrutinee is a variable; payload bindings are those of language §4.3b):
   - in arm `ci`, `x := ci` is substituted in the goal, the hypotheses and the facts, and `Bi` is checked;
-  - in the `default` arm, nothing is substituted. The arm adds exactly the facts (`x == c1`, false), ..., (`x == ck`, false), one for each literal or variant listed in *this* `match`, and nothing else. In particular, `default` after listing every variant but one does not fix `x` to the remaining variant.
-  - an exhaustive `match` (language §8.4) has no `default`; each listed pattern's arm is checked with its substitution, as above.
+  - in the `_` arm, nothing is substituted. The arm adds exactly the facts (`x == c1`, false), ..., (`x == ck`, false), one for each literal or variant listed in *this* `match`, and nothing else. In particular, `_` after listing every variant but one does not fix `x` to the remaining variant.
+  - an exhaustive `match` (language §8.4) has no `_` arm; each listed pattern's arm is checked with its substitution, as above.
 - `if c { T } else { E }`: `T` is checked with the fact (`c`, true), and `E` with (`c`, false). `c` may be any `bool` expression.
 - Fall-through: after `if c { T }` with no `else`, where every path through `T` leaves the block (it ends in `return`, in a call of a function declared `diverges` or of `trap`, `unreachable` or `longjmp` (language §8.2), or in `break` or `continue` of an enclosing loop), the rest of the block has the fact (`c`, false). (`is_sorted` in B.8 relies on this; `assert(i < n)` expands to `if !(i < n) { trap(msg) }` and so discharges `requires(i < n)`.) The same rule applies to a `match` arm only where this section has an arm-wise equivalent; it has none today, so nothing changes for `match`.
-- The normaliser uses facts in three places. A term whose normal form equals a fact's term, up to renaming, reduces to the fact's value. Given (`x == c`, false), `x != c` reduces to `true`. A `match` on a neutral `x` takes the arm whose pattern is `c` when there is a fact (`x == c`, true); it takes its `default` arm when the `match` has one and there is a fact (`x == c`, false) for every pattern `c` that this `match` lists; otherwise it is stuck. An exhaustive `match` with no `default` is stuck unless a fact selects one of its arms.
+- The normaliser uses facts in three places. A term whose normal form equals a fact's term, up to renaming, reduces to the fact's value. Given (`x == c`, false), `x != c` reduces to `true`. A `match` on a neutral `x` takes the arm whose pattern is `c` when there is a fact (`x == c`, true); it takes its `_` arm when the `match` has one and there is a fact (`x == c`, false) for every pattern `c` that this `match` lists; otherwise it is stuck. An exhaustive `match` with no `_` arm is stuck unless a fact selects one of its arms.
 - No other reasoning is done with facts. In particular, (`x == 0`, false) does not reduce `x > 0` on a `u32`.
 
 **Integer identities** are covered by B.9: the core proves one only when both sides reduce to the same term under wrap-around. All others are prelude entries. The core has no arithmetic rules (G.2).
@@ -399,7 +399,7 @@ Example (complete):
 fn count_down(n: u32) -> u32 {
     match n {
         0 => { return 0; }
-        default => { return count_down(n - 1); }
+        _ => { return count_down(n - 1); }
     }
 }
 
@@ -408,7 +408,7 @@ theorem count_down_zero(n: u32) -> eq(u32, count_down(n), 0) by proof;
 comptime fn count_down_zero(n: u32) -> eq(u32, count_down(n), 0) {
     match n {
         0 => { return refl(); }
-        default => { return count_down_zero(n - 1); }
+        _ => { return count_down_zero(n - 1); }
     }
 }
 ```
@@ -417,10 +417,10 @@ Check, line by line, against C.3 and this section:
 
 | Line | Facts | Goal, normalised | Why the line checks |
 |---|---|---|---|
-| `count_down` | | | passes C.4: in `default`, (`n == 0`, false) holds and `n` is unsigned, so `n - 1` is smaller; `count_down_zero` therefore records no termination assumption |
+| `count_down` | | | passes C.4: in `_`, (`n == 0`, false) holds and `n` is unsigned, so `n - 1` is smaller; `count_down_zero` therefore records no termination assumption |
 | `match n` | none | `eq(u32, count_down(n), 0)` | `count_down(n)` is stuck: its `match n` is on a neutral `n` with no facts |
 | `0 => return refl();` | none (`n := 0` substituted) | `eq(u32, count_down(0), 0)` becomes `eq(u32, 0, 0)` | the closed `match 0` takes arm `0`; both sides are `0` |
-| `default => return count_down_zero(n - 1);` | (`n == 0`, false) | `eq(u32, count_down(n - 1), 0)` | `count_down`'s `match n` lists only `0`, and the fact covers it, so the default arm is taken and the call unfolds to `count_down(n - 1)`. That call is stuck (no fact on `n - 1`). The induction hypothesis has the type `eq(u32, count_down(n - 1), 0)`, which is the same term; its argument is smaller by the first row |
+| `_ => return count_down_zero(n - 1);` | (`n == 0`, false) | `eq(u32, count_down(n - 1), 0)` | `count_down`'s `match n` lists only `0`, and the fact covers it, so the `_` arm is taken and the call unfolds to `count_down(n - 1)`. That call is stuck (no fact on `n - 1`). The induction hypothesis has the type `eq(u32, count_down(n - 1), 0)`, which is the same term; its argument is smaller by the first row |
 
 Example with a hypothesis parameter and `absurd`:
 
@@ -517,11 +517,11 @@ error[E500]: proof of law count_down_plus_one does not check
   fix:        rewrite with count_down_zero(n) (C.2)
 ```
 
-A termination failure, from `default => { return count_down_zero(n); }`, gives the call instead of `expected` and `observed`, because the types agree there:
+A termination failure, from `_ => { return count_down_zero(n); }`, gives the call instead of `expected` and `observed`, because the types agree there:
 
 ```
 error[E504]: recursive call in proof of count_down_zero is not smaller
-  step:       count_down_zero > match n > default > return
+  step:       count_down_zero > match n > _ > return
   span:       proof.craft:7:29
   call:       count_down_zero(n)   argument 1: n, not smaller than n
   facts:      (n == 0, false)

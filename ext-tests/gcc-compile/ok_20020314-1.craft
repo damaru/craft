@@ -41,7 +41,7 @@ fn user_send_buffer(req: ptr Req, cachemiss: i32) -> void {
                     done = true;
                 }
             }
-            default => {
+            _ => {
                 add_req_to_workqueue(req);
                 done = true;
             }

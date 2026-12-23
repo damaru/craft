@@ -109,7 +109,7 @@ fn kb_wait_4() -> void { unsafe {
                 1 => {
                     var r12: c_int = printf("timeout is 1");
                 }
-                default => {
+                _ => {
                     var r13: c_int = printf("timeout is 0?");
                 }
             }

@@ -10,7 +10,7 @@ fn foo(a: c_uint, b: c_uint) -> void {
             match (b) {
                 0 => {
                 }
-                default => {
+                _ => {
                     a1 = 0;
                 }
             }

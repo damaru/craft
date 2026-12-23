@@ -15,7 +15,7 @@ fn foo(d: i32) -> i32 {
         0 | 2 => {
             return 0;
         }
-        default => {
+        _ => {
             return 1;
         }
     }

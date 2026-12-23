@@ -18,7 +18,7 @@ fn debug_register(reg: c_uint) -> ptr const c_char {
         0x8923 => { unsafe { return raw_ptr(reg2_str) as ptr const c_char; } }
         0 => { unsafe { return raw_ptr(zero_str) as ptr const c_char; } }
         1 => { unsafe { return raw_ptr(one_str) as ptr const c_char; } }
-        default => { unsafe { return raw_ptr(unk_str) as ptr const c_char; } }
+        _ => { unsafe { return raw_ptr(unk_str) as ptr const c_char; } }
     }
 }
 fn find_tmpreg(op: ptr texture_stage_op) -> c_uint {

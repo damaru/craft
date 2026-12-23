@@ -10,7 +10,7 @@ fn f(n: i32) -> i32 {
     const b: ref(i32) = &c;
     match n {
         1 => { free(c); }
-        default => { }
+        _ => { }
     }
     return *b;
 }

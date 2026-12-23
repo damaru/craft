@@ -21,7 +21,7 @@ fn condition() -> i32 {
 fn scrutinee() -> i32 {
     return match *make() {
         1 => 10,
-        default => 20
+        _ => 20
     };
 }
 

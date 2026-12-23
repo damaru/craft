@@ -64,7 +64,7 @@ Craft diagnostic codes follow the pattern `E` plus three digits, partitioned int
 |---|---|---|
 | **E300** | Type mismatch | Convert explicitly with `as` or fix the expression type |
 | **E301** | Uninitialized declaration/field whose type is not `Zeroable` | Provide an explicit initializer |
-| **E302** / **E303** | Non-exhaustive `match` (error) / redundant `default` (warning) | Add missing variants or `default` (or remove redundant `default`) |
+| **E302** / **E303** | Non-exhaustive `match` (error) / redundant `_` arm (warning) | Add missing variants or `_` (or remove the redundant `_`) |
 | **E304** | Non-`Send` value moved into/out of task, or non-`Sync` value shared across tasks | Use `Arc`/`Mutex`/`Atomic` or keep non-`Send` types on one task |
 | **E305** / **E311** | Inference cannot guess ownership mode / unconstrained type | Add an explicit type annotation |
 | **E306** | Slice range or `raw_ptr` applied to a non-place rvalue | Bind the array/value to a local variable first |
@@ -76,7 +76,7 @@ Craft diagnostic codes follow the pattern `E` plus three digits, partitioned int
 | **E319** | `void` used as value/variable/element/pointee type | Use `ptr u8` for untyped memory or remove the binding |
 | **E320** | Arena allocation of a type needing `Drop` | Allocate only non-`Drop` types in an `Arena` |
 | **E321** | Type satisfying `Deref` declares a `self` method | Make the operation a qualified associated function |
-| **E322** | `match` on external `pragma(non_exhaustive)` enum without `default` | Add a `default` arm |
+| **E322** | `match` on external `pragma(non_exhaustive)` enum without `_` | Add a `_` arm |
 | **E326**–**E329** | Invalid enum underlying type or discriminant | Use a fixed-width/C-ABI integer type and unique constant discriminants |
 | **E332** | Unused lifetime parameter on a type | Remove it or wrap with `Held(a, T)` |
 

@@ -16,7 +16,7 @@ fn as_match() -> i32 {
     var jb: sj.JmpBuf;
     match unsafe { sj.setjmp(^jb) } {
         0 => { return 1; }
-        default => { return 2; }
+        _ => { return 2; }
     }
 }
 

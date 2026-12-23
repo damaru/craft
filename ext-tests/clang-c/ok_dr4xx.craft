@@ -141,7 +141,7 @@ fn dr489() -> i32 {
     match (i) {
         0 => { }
         2 => { }
-        default => { }
+        _ => { }
     }
     return bad;
 }

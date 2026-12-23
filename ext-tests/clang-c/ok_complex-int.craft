@@ -56,11 +56,11 @@ fn a_fn() -> i32 {
     match (ii) {
         1 => { result = result + 1; }
         2 => { result = result + 2; }
-        default => { result = result; }
+        _ => { result = result; }
     }
     match (result) {
         29 => { result = result; }
-        default => { result = result + 29; }
+        _ => { result = result + 29; }
     }
     return result + aa + bb - 29;
 }

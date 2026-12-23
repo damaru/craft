@@ -3,6 +3,6 @@
 fn f(r: Result(void, bool)) -> i32 {
     return match r {
         Result.Ok(1) => 0,
-        default => 1,
+        _ => 1,
     };
 }

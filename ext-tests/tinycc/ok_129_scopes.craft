@@ -70,7 +70,7 @@ fn main_1() -> i32 {
     {
         myassert(inn == 0, 15, "!in");
         match (1) {
-            default => {
+            _ => {
                 var inn1: i32 = 1;
                 myassert(inn1 != 0, 16, "in");
             }

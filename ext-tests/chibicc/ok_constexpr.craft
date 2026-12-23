@@ -27,7 +27,7 @@ fn main() -> i32 {
         var i: i32 = 0;
         match 3 {
             3 => { i += 1; }
-            default => { }
+            _ => { }
         }
         i
     });

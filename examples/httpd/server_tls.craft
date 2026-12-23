@@ -78,7 +78,7 @@ fn h2_conn_loop(ts: ^tls.TlsStream, router: &rtm.SharedRouter, cfg: &cfgm.Config
                 match e.kind {
                     rw.IoErrKind.TimedOut => { continue; }
                     rw.IoErrKind.Interrupted => { continue; }
-                    default => { break; }
+                    _ => { break; }
                 }
             }
         }
@@ -270,7 +270,7 @@ pub fn serve(router: &rtm.SharedRouter, cfg: &cfgm.Config) -> i32 {
                     match e.kind {
                         rw.IoErrKind.Interrupted => { }
                         rw.IoErrKind.Cancelled => { shutdown.write(1); }
-                        default => { const _ = sleep(10); }
+                        _ => { const _ = sleep(10); }
                     }
                 }
             }

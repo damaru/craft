@@ -18,7 +18,7 @@ fn main() -> i32 {
     var v: i32 = sc as i32;
     match v {
         255 => { abort(); }
-        default => { exit(0); }
+        _ => { exit(0); }
     }
     return 0;
 }

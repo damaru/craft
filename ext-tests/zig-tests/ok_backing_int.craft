@@ -28,7 +28,7 @@ fn main() -> i32 {
     match (e) {
         E1.b => {
         }
-        default => {
+        _ => {
             return 1;
         }
     }
@@ -36,7 +36,7 @@ fn main() -> i32 {
     match (e2) {
         E2.z => {
         }
-        default => {
+        _ => {
             return 1;
         }
     }

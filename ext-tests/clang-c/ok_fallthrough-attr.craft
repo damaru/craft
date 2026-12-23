@@ -25,7 +25,7 @@ fn fallthrough_attribute_spelling(n: i32) -> i32 {
         2 => {
             r += 1;
         }
-        default => {}
+        _ => {}
     }
     return r;
 }

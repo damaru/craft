@@ -39,7 +39,7 @@ Lexical rules:
 - A numeric literal must not be followed directly by an identifier character, except for a duration suffix on a decimal integer and the exponent of a float (`10u8`, `5sec`, `0x10s` and `1.5s` are errors, §5).
 - A raw string starts where the letter `r` is immediately followed by `"` or `#`; otherwise `r` begins an `ident`. A raw string takes its body as the source bytes verbatim (no escapes, line ends normalised to `\n`) up to the first `"` followed by the same number `n` of `#` as opened it (for `r"` the first `"`); one that is not closed before the end of the file is E115 (§5).
 - `@` is not part of Craft; the lexer rejects it as an invalid character (E100). `$` is only valid as part of a `splice`.
-- The reserved words of language.md §1.4 are tokens of their own and never `ident`: `alignof as asm break const continue default defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct test true type union unsafe use var when while`.
+- The reserved words of language.md §1.4 are tokens of their own and never `ident`: `alignof as asm break const continue defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct test true type union unsafe use var when while`.
 - Contextual words are `ident` tokens that the syntactic grammar names in specific positions (shown in the grammar as quoted words with a `(* ctx *)` note): `requirement satisfy theorem requires ensures by old decreases where timeout pragma lifetime`, `comptime` immediately before `fn` in a function declaration (after an optional `vis`), `macro` at the head of a declaration, `exists` and `forall` when immediately followed by `(` (the quantifier, §2.9), and the pragma names.
 - The `_` token alone is the hole/wildcard; `_x` is an ordinary identifier.
 - Punctuators: `( ) [ ] { } , ; : . .. ..= -> => ? $` and the operators of §2.8.
@@ -260,7 +260,6 @@ scope_block    = "scope" [ "timeout" "(" expr ")" ] block ;      (* concurrency.
 if_expr        = "if" cond_expr block [ "else" ( if_expr | block ) ] ;
 match_expr     = "match" cond_expr "{" { arm } "}" ;
 arm            = arm_head "=>" ( block | expr "," ) ;
-arm_head = "default" (* catch-all arm; only as the last arm, no guard *)
                | pattern [ "if" expr ] ;
                                                    (* expression arms only in errors.md desugaring; user arms use blocks, §8.4 *)
 
@@ -279,7 +278,7 @@ A loop may be labelled by a `label_stmt` written directly before it (`outer: whi
 ```
 pattern        = or_pattern ;
 or_pattern     = single_pattern { "|" single_pattern } ;
-single_pattern = "_" (* wildcard, allowed at any depth; a top-level unguarded "_" arm is a catch-all like "default" *)
+single_pattern = "_" (* wildcard, allowed at any depth; a top-level unguarded "_" arm is the catch-all *)
                | [ "-" ] int_literal [ "..=" [ "-" ] int_literal ]
                | char_literal [ "..=" char_literal ]
                | "true" | "false"
@@ -366,9 +365,10 @@ expr_list      = expr { "," expr } [ "," ] ;
 start_expr     = "start" expr ;                                    (* concurrency.md §2 *)
 spawn_expr     = "spawn" expr ;
 select_expr = "select" "{" { select_arm } "}"; (* contextual, concurrency.md §5.5 *)
-select_arm     = [ pattern "=" ] select_op "=>" block ;
+select_arm     = "_" "=>" block
+               | [ pattern "=" ] select_op "=>" block ;
 select_op      = postfix_level                                     (* a .recv() or .send(v) method call *)
-               | "timeout" "(" expr ")" | "cancelled" | "default" ;
+               | "timeout" "(" expr ")" | "cancelled" ;
 
 ```
 

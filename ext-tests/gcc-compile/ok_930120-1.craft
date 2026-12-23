@@ -268,7 +268,7 @@ fn f(fcount: c_short, ifp: ptr c_char, itype: i32, ptype: i32) -> ptr c_char {
                     dotinc = 8;
                 }
             }
-            default => {
+            _ => {
             }
         }
     }

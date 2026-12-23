@@ -14,7 +14,7 @@ fn foo(val: c_longlong) -> c_uchar {
         0 => { result = 1; }
         1 => { result = 2; }
         2 => { result = 3; }
-        default => { }
+        _ => { }
     }
     return result;
 }
@@ -24,7 +24,7 @@ fn bar(val: c_longlong) -> c_uchar {
         0 => { result = 8; }
         1 => { result = 31; }
         2 => { result = 72; }
-        default => { }
+        _ => { }
     }
     return result;
 }

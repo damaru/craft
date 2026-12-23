@@ -30,7 +30,7 @@ fn check(z: i32, arg1: S, arg2: S) -> void {
                     arg = arg2;
                 }
             }
-            default => {
+            _ => {
                 unsafe {
                     fails += 1;
                 }

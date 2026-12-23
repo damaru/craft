@@ -68,7 +68,7 @@ fn rc_init_pict(fieldpic: i32) -> void {
                     }
                 }
             }
-            default => {
+            _ => {
             }
         }
         if ((itype == 0) && (ncp > 0)) {

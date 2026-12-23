@@ -38,7 +38,7 @@ fn foo(x: i32) -> void {
             bar(-1);
             tail(x);
         }
-        default => { }
+        _ => { }
     }
 }
 fn main() -> i32 {

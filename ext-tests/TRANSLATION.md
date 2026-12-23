@@ -143,7 +143,7 @@ expression"): sequence it through a temporary `var`, or flatten to an
   is a redeclaration (`E201`): give later loops a distinct counter name.
 * `do { B } while (c);` → `while (true) { B; if (!c) { break; } }`, with a
   `c-note:`.
-* `switch` → `match (v) { 1 => { ... } 2 | 3 => { ... } default => { ... } }`.
+* `switch` → `match (v) { 1 => { ... } 2 | 3 => { ... } _ => { ... } }`.
   Patterns may be literals, `|` lists and ranges (`'a' ..= 'z'`, `0 ..= 2`).
   The checker accepts `|`, and the emitter lowers a `|` arm whose alternatives
   bind no names (literal and range sets). An arm whose alternatives bind is

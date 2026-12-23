@@ -6,19 +6,19 @@ fn cmp(a: ref(E), b: ref(E)) -> bool {
         E.A(x) => {
             return match b {
                 E.A(y) => x == y,
-                default => false,
+                _ => false,
             };
         }
         E.B => {
             return match b {
                 E.B => true,
-                default => false,
+                _ => false,
             };
         }
         E.C => {
             return match b {
                 E.C => true,
-                default => false,
+                _ => false,
             };
         }
     };
