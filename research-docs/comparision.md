@@ -1,8 +1,8 @@
-# Language Feature Comparison: C, Rust, Zig, Marvin, and SafeC
+# Language Feature Comparison: C, Rust, Zig, Marvin, and Craft
 
-Date: 2026-12-04. Non-normative reference comparing SafeC (`spec/language.md`, `spec/rules.md`, `spec/borrow-checker.md`, `spec/type-inference.md`, `spec/dyn.md`, `spec/concurrency.md`, `spec/generics.md`, `spec/errors.md`, `spec/control-flow.md`, `spec/memory.md`, `spec/modules-and-tooling.md`) against C99, Rust, Zig, and Marvin (`research-docs/marvin.md`).
+Date: 2026-12-04. Non-normative reference comparing Craft (`spec/language.md`, `spec/rules.md`, `spec/borrow-checker.md`, `spec/type-inference.md`, `spec/dyn.md`, `spec/concurrency.md`, `spec/generics.md`, `spec/errors.md`, `spec/control-flow.md`, `spec/memory.md`, `spec/modules-and-tooling.md`) against C99, Rust, Zig, and Marvin (`research-docs/marvin.md`).
 
-| Feature | C (C99) | Rust | Zig | Marvin | SafeC |
+| Feature | C (C99) | Rust | Zig | Marvin | Craft |
 |---|---|---|---|---|---|
 | **Target / lowering** | Native (via compiler) | Native (LLVM/Cranelift) | Native (self-hosted/LLVM) | Static x86-64 Linux binary | Strictly-conforming C99 |
 | **Memory model** | Manual `malloc`/`free` | Ownership + NLL borrow checker | Explicit allocators (manual) | Bump arenas (`mark`/`release`), no `free` | `own(T)` + NLL borrow checker + borrow-checked `Arena` + `Rc`/`Arc` + optional `gc(T)` |

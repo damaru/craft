@@ -1,4 +1,4 @@
-# SafeC candidate features
+# Craft candidate features
 
 Status: remaining uncovered candidates (pruned on 2026-12-05; the 30 covered candidates — F1–F6, F8–F9, G1–G8, G10–G11, H1, H4, H6–H9, H12–H14, H16, H19, H21 — are now specified in `spec/*.md`).
 Each candidate must be checked against the design rules in `spec/requirements.md` §0 before adoption.
@@ -21,7 +21,7 @@ Each candidate must be checked against the design rules in `spec/requirements.md
 - **H20.** Explicit unchecked memory builtins: `mkslice(ptr, len)` (slice from raw pointer + length) and unchecked `memcopy`/`memfill` under `unsafe` (FR-9.2).
 - **H23.** Built-in vector and matrix types: `vec2`, `vec3`, `vec4`, `quat`, `mat4` as `f32` values. Pro: graphics support, C-compatible layout. Con: specialized; belongs in an external library unless graphics is a target.
 
-## Superseded by other SafeC designs (kept for reference)
+## Superseded by other Craft designs (kept for reference)
 
 - **G9:** replaced by `Result(T, E)` + `or`/`?` (`spec/errors.md`) instead of `(T, str)` error tuples.
 - **G12:** replaced by explicit-capture closures `use [&x, ^y]` (`spec/language.md` §7.6).
