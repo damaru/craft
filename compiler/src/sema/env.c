@@ -10,7 +10,7 @@
    definition's own `where` predicates, their prerequisite closure
    (`Hash(K)` implies `Eq(K)` implies `PartialEq(K)`), and - added by the
    caller, because only the caller knows which definition this is - the implied
-   bounds of the type whose own method or satisfaction it is
+   bounds of the type whose own method or implementation it is
    (`env_add_implied`: the `where` of `S(params)`, substituted with the
    application's arguments).
 

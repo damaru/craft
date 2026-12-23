@@ -5,7 +5,7 @@
 #include "sema/traits.h"
 
 /* The level-0 host answers the compiler-provided requirements Copy, Zeroable and Integer from
-   the type alone; it owns no satisfaction table and keeps `self` NULL. The type context arrives
+   the type alone; it owns no implementation table and keeps `self` NULL. The type context arrives
    as the `tc` parameter (decision recorded in typer.h), so a static host needs no caller
    convention. The protocol is recognised by its declared name through TyHost.name. */
 

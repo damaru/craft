@@ -1,7 +1,7 @@
 /* Unit checks for Send/Sync (spec/concurrency.md §3; Q57):
  *   - every row of tab/sendsync.def through the structural rule engine
  *     (structural Send/Sync, nested types, recursive ADTs, library guards,
- *     Task, dyn bounds, cells/Rc, opt-in `unsafe satisfy`);
+ *     Task, dyn bounds, cells/Rc, opt-in `unsafe implement`);
  *   - the M4 GenHooks installation (check_register_gen_hooks) and the
  *     exported sendsync_is_send/sendsync_is_sync predicates;
  *   - sendsync_run E304 at hand-built IN_TASK_START calls: moved child,
@@ -279,13 +279,13 @@ static void test_rows(void) {
         CHECK(ss_tv_is_send(&f.view, dmut, &why));
     }
 
-    /* Explicit `unsafe satisfy` opt-in overrides the structural opt-out. */
+    /* Explicit `unsafe implement` opt-in overrides the structural opt-out. */
     HB_set_sat(lock, SRQ_SEND, true);
     CHECK(ss_tv_is_send(&f.view, lock, &why));
     CHECK(!ss_tv_is_sync(&f.view, lock, &why));
     HB_set_sat(lock, SRQ_SYNC, true);
     CHECK(ss_tv_is_sync(&f.view, lock, &why));
-    /* Explicit satisfaction propagates through a containing struct and a
+    /* Explicit implementation propagates through a containing struct and a
      * borrow; an opt-in applies to the exact component, not every raw
      * pointer field. */
     {
@@ -356,7 +356,7 @@ static void test_type_api_and_hooks(void) {
     CHECK(sendsync_is_sync(&cx, wrap_ty, &why));
     CHECK(!sendsync_is_send(&cx, lock_ty, &why));
 
-    /* Explicit unsafe satisfy Send(Lock)/Sync(Lock). */
+    /* Explicit unsafe implement Send(Lock)/Sync(Lock). */
     rs = fx_prelude_req(&fx, PR_SEND, 1);
     ry = fx_prelude_req(&fx, PR_SYNC, 1);
     cu = u;
@@ -564,7 +564,7 @@ static void test_run_e304(void) {
     CHECK_EQ_INT(e304_count(&x), 1);
     fix_close(&x);
 
-    /* Explicit `unsafe satisfy Send/Lock` opts the capture in. */
+    /* Explicit `unsafe implement Send/Lock` opts the capture in. */
     fix_open(&x);
     ptr = HB_ptr(&x.f, x.f.t_i32);
     lock = named_struct1(&x.f, "Lock", ptr);

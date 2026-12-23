@@ -1,6 +1,6 @@
 # Verified Binary TLV Packet Parser & Accounting Ledger
 
-A **zero-`unsafe`** Craft showcase demonstrating the **rules and proofs engine** (`theorem`, `by proof`, `by test(all())`, `by test(sample(...))`, `requires`, `ensures`, `decreases`, `protocol`/`satisfy`, `--require=tested --judge --proof-report=text`) applied to two historically bug-prone C systems domains:
+A **zero-`unsafe`** Craft showcase demonstrating the **rules and proofs engine** (`theorem`, `by proof`, `by test(all())`, `by test(sample(...))`, `requires`, `ensures`, `decreases`, `protocol`/`implement`, `--require=tested --judge --proof-report=text`) applied to two historically bug-prone C systems domains:
 
 | Classic C Failure Mode | How Craft Hardens It Here |
 |---|---|
@@ -9,7 +9,7 @@ A **zero-`unsafe`** Craft showcase demonstrating the **rules and proofs engine**
 | **Wire tag validation bugs** | `tag_id_proved` (`by proof`, verified by Core `--judge`) + `valid_tags_exhaustive` / `invalid_tags_rejected` (`by test(all())` over all 256 `u8` values). |
 | **Access-control policy regressions** | `admin_can_exec_all`, `guest_cannot_mutate`, `operator_cannot_credit` (`by test(all())`). |
 | **Integer underflow / money creation** | `checked_debit` & `checked_credit` contracts + `transfer_conserves_supply` theorem (`by test(sample(4096))`). |
-| **Checksum algebraic laws** | `protocol XorChecksum` / `satisfy XorChecksum(u8)` with `theorem self_cancel by test(all())`. |
+| **Checksum algebraic laws** | `protocol XorChecksum` / `implement XorChecksum(u8)` with `theorem self_cancel by test(all())`. |
 
 ## Check Proofs, Build & Run
 

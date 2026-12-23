@@ -31,7 +31,7 @@
   (cexport raw fn "sc_U18ok_iface_all_declsU5craftF3raw" pub)
 )
 (@laws
-  (prelude-sha256 "48f4b3f46336e0260adcfa00ffc00f65d5e37bc39e1d31e9ada9a275fb1210ac")
+  (prelude-sha256 "8b8ffbb61f52011dbefc2caf5856fa6d57291be667706343dd73ee6b641d0151")
 )
 (@inline
   (fn "ok_iface_all_decls.craft" add (body (block (stmts (return (binary 1 (local (local a)) (local (local b))))) (tail _))))

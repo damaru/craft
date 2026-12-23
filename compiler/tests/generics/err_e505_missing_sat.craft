@@ -1,6 +1,6 @@
 // expect: E505 line 12
 // q: Q1
-// Calling a `where Ord(T)` function with a type that satisfies no `Ord`.
+// Calling a `where Ord(T)` function with a type that implements no `Ord`.
 struct P { x: i32 }
 
 fn need(T: type, x: T) -> T where Ord(T) {

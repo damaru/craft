@@ -33,7 +33,7 @@ pub fn TimeErr.message(a: lifetime, self: ref(a, TimeErr)) -> str(a) {
     return self.msg;
 }
 
-satisfy error.Error(TimeErr) {
+implement error.Error(TimeErr) {
     const message = TimeErr.message;
 }
 
@@ -96,8 +96,8 @@ pub fn dur_le(a: &Duration, b: &Duration) -> bool {
     return dur_lt(a, b) || dur_eq(a, b);
 }
 
-satisfy PartialEq(Duration) { const equals = dur_eq; }
-satisfy PartialOrd(Duration) { const lt = dur_lt; const le = dur_le; }
+implement PartialEq(Duration) { const equals = dur_eq; }
+implement PartialOrd(Duration) { const lt = dur_lt; const le = dur_le; }
 
 // ---- DateTime (Tier 1, pure) ----
 
@@ -217,7 +217,7 @@ pub fn SystemTimeErr.message(a: lifetime, self: ref(a, SystemTimeErr)) -> str(a)
     return "system clock went backwards";
 }
 
-satisfy error.Error(SystemTimeErr) {
+implement error.Error(SystemTimeErr) {
     const message = SystemTimeErr.message;
 }
 

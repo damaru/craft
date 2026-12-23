@@ -1,4 +1,4 @@
-// A protocol declared in one unit and satisfied in another (SW-1).
+// A protocol declared in one unit and implemented in another (SW-1).
 // Its parameters, operations and prerequisite must cross the .sci boundary.
 pub protocol Q(T: type) { fn g(a: ref(T)) -> bool; }
 pub protocol R(T: type) where Q(T) { fn f(a: ref(T)) -> bool; }

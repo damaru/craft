@@ -155,7 +155,7 @@ static const char *kind_name(DefKind k) {
     case DK_VAR: return "var";
     case DK_REQ: return "protocol";
     case DK_REQ_OP: return "req-op";
-    case DK_SATISFY: return "satisfy";
+    case DK_SATISFY: return "implement";
     case DK_LAW: return "law";
     case DK_TEST: return "test";
     case DK_MODULE: return "module";
@@ -812,7 +812,7 @@ static SexpNode *satisfy_rec(W *w, const HirDef *d) {
     Sn b;
 
     sn_init(&b, w->a);
-    sn_push(&b, atom(w, "satisfy"));
+    sn_push(&b, atom(w, "implement"));
     sn_push(&b, pair(w, "req", def_ref(w, d->as.sat.req)));
     {
         Sn ar;
@@ -825,7 +825,7 @@ static SexpNode *satisfy_rec(W *w, const HirDef *d) {
     }
     sn_push(&b, generics_rec(w, &d->as.sat.gen));
     {
-        /* (Q192/Q207): the may_dangle bitmask of a Drop satisfaction,
+        /* (Q192/Q207): the may_dangle bitmask of a Drop implementation,
            computed from the AST so it is written even by the pre-generics
            interface path (ensure_current). Absent means zero: every
            parameter is used on drop, which is sound. */

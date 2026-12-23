@@ -8,7 +8,7 @@ protocol Writer(T: type) {
 
 struct Buf { n: i32 }
 fn buf_value(self: ref(Buf)) -> i32 { return self.n; }
-satisfy Writer(Buf) { const value = buf_value; }
+implement Writer(Buf) { const value = buf_value; }
 
 fn take_ref(a: lifetime, d: dyn_ref(a, Writer)) -> i32 {
     return d.value();
@@ -18,7 +18,7 @@ fn mk_ref(a: lifetime, b: ref(a, Buf)) -> dyn_ref(a, Writer) {
     return b;
 }
 
-// MC-4 (SI-049): a compiler-satisfied marker protocol answers the vtable
+// MC-4 (SI-049): a compiler-implemented marker protocol answers the vtable
 // with no operations, and a protocol assumed in the generic environment is
 // formed over the abstract payload.
 fn marker(a: lifetime, x: ref(a, i32)) -> dyn_ref(a, Copy) {

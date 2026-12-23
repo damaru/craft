@@ -70,14 +70,14 @@ pub fn CliErr.exit_code(self: &CliErr) -> i32 {
     }
 }
 
-satisfy error.Error(CliErr) {
+implement error.Error(CliErr) {
     const message = CliErr.message;
 }
 
 pub enum ArgKind { Flag, Option, Positional }
 pub struct ArgParseErr { pub msg: str(static) }
 pub fn ArgParseErr.message(self: &ArgParseErr) -> str(static) { return self.msg; }
-satisfy error.Error(ArgParseErr) { const message = ArgParseErr.message; }
+implement error.Error(ArgParseErr) { const message = ArgParseErr.message; }
 
 pub protocol FromArg(T: type) {
     fn from_arg(s: str) -> Result(T, ArgParseErr);
@@ -86,31 +86,31 @@ pub protocol FromArg(T: type) {
 pub fn u32_from_arg(s: str) -> Result(u32, ArgParseErr) {
     match num.parse_u32(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
 }
-satisfy FromArg(u32) { const from_arg = u32_from_arg; }
+implement FromArg(u32) { const from_arg = u32_from_arg; }
 pub fn u64_from_arg(s: str) -> Result(u64, ArgParseErr) {
     match num.parse_u64(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
 }
-satisfy FromArg(u64) { const from_arg = u64_from_arg; }
+implement FromArg(u64) { const from_arg = u64_from_arg; }
 pub fn i32_from_arg(s: str) -> Result(i32, ArgParseErr) {
     match num.parse_i32(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
 }
-satisfy FromArg(i32) { const from_arg = i32_from_arg; }
+implement FromArg(i32) { const from_arg = i32_from_arg; }
 pub fn i64_from_arg(s: str) -> Result(i64, ArgParseErr) {
     match num.parse_i64(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
 }
-satisfy FromArg(i64) { const from_arg = i64_from_arg; }
+implement FromArg(i64) { const from_arg = i64_from_arg; }
 pub fn usize_from_arg(s: str) -> Result(usize, ArgParseErr) {
     match num.parse_usize(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
 }
-satisfy FromArg(usize) { const from_arg = usize_from_arg; }
+implement FromArg(usize) { const from_arg = usize_from_arg; }
 pub fn bool_from_arg(s: str) -> Result(bool, ArgParseErr) {
     if s.len == 4 && s[0] == 116 && s[1] == 114 && s[2] == 117 && s[3] == 101 { return Ok(true); }
     if s.len == 5 && s[0] == 102 && s[1] == 97 && s[2] == 108 && s[3] == 115 && s[4] == 101 { return Ok(false); }
     return Err(ArgParseErr { msg: "not a boolean" });
 }
-satisfy FromArg(bool) { const from_arg = bool_from_arg; }
+implement FromArg(bool) { const from_arg = bool_from_arg; }
 pub fn string_from_arg(s: str) -> Result(text.String, ArgParseErr) { return Ok(text.String.from_str(s)); }
-satisfy FromArg(text.String) { const from_arg = string_from_arg; }
+implement FromArg(text.String) { const from_arg = string_from_arg; }
 
 pub struct Arg {
     name: str(static),

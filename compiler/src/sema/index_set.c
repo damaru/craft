@@ -19,7 +19,7 @@
    the place, the coercion of the value, the compound operator over the
    element type, and the write rewrite of §7.1:
 
-       x[k] = e set(^x, k, e) when T satisfies IndexSet
+       x[k] = e set(^x, k, e) when T implements IndexSet
                        *get_mut(^x, k) = e otherwise
        x[k] op= e get_mut(^x, k) as the place, when T has IndexMut
                        { const kk = k; set(^x, kk, get(&x, kk) op e) }
@@ -29,7 +29,7 @@
 
    A built-in element (`HK_INDEX_BI`) is already the place the value is
    written to, so it keeps the statement shape. A user target is rewritten
-   to the protocol form when the level-0 SatHost finds the satisfaction;
+   to the protocol form when the level-0 SatHost finds the implementation;
    when it cannot decide (a `TY_PARAM`, an inference variable, or a missing
    host) the node is left in place and only typed, as D06 does for reads. */
 
@@ -89,7 +89,7 @@ static const Type *no_compound(Tc *tc, Pos at, const Type *T, const Type *K) {
     ty_str_buf(tc->tctx, T, ts, sizeof ts);
     ty_str_buf(tc->tctx, K, ks, sizeof ks);
     return tc_err(tc, at, E_505,
-                  "type '%s' does not satisfy 'IndexMut' for key type '%s'",
+                  "type '%s' does not implement 'IndexMut' for key type '%s'",
                   ts, ks);
 }
 

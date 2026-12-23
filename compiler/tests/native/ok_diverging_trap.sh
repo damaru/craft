@@ -158,7 +158,7 @@ else
     bad "no generated C at $C"
 fi
 
-# The emitted C must satisfy C99, so compile it with both C compilers under
+# The emitted C must implement C99, so compile it with both C compilers under
 # -Wpedantic -Werror rather than trusting `craft build`, which does not use
 # -Werror.  #pragma STDC FP_CONTRACT is accepted by gcc with a warning, so that
 # one pragma warning is masked exactly as `craft build` masks it.

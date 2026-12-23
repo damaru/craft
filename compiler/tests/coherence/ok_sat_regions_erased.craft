@@ -9,4 +9,4 @@ struct Map { x: i32 }
 
 fn map_find(self: ref(Map), k: i32) -> ref(i32) { return &self.x; }
 
-satisfy Lookup(Map) { const find = map_find; }
+implement Lookup(Map) { const find = map_find; }

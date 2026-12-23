@@ -8,7 +8,7 @@
  * `GenHooks.send_sync` callback and `sendsync_is_send`/`sendsync_is_sync`).
  *
  * Order of the answer:
- *   1. an explicit `unsafe satisfy Send`/`Sync` (the generics stage's satisfaction table;
+ *   1. an explicit `unsafe implement Send`/`Sync` (the generics stage's implementation table;
  *      for TyView the `sat` callback, which for the real view goes through
  *      `req_resolve`);
  *   2. a GC-carrying type (including `Dyn` and `gc((A) -> R)`): never
@@ -22,7 +22,7 @@
  * by their head name before the field rule; a component with a no/no row
  * (`ptr`, `gc`, `Rc`, guards, `JmpBuf`) is the structural opt-out that makes
  * an enclosing ADT neither `Send` nor `Sync`. Recursive ADTs are
- * coinductive: a type already on the walk stack is assumed to satisfy the
+ * coinductive: a type already on the walk stack is assumed to implement the
  * question, so `struct Node { next: own(Node) }` is `Send`/`Sync` when its
  * other fields are.
  *
@@ -34,9 +34,9 @@
  * `check_register_gen_hooks` installs the structural answer as the generics stage's
  * `GenHooks.send_sync` callback. The callback never re-enters
  * `req_resolve`: it answers structurally, and the generics stage's dispatch consults the
- * explicit satisfaction table itself when the structural answer is no (the
+ * explicit implementation table itself when the structural answer is no (the
  * engine also consults `sattab_candidates` directly, so nested explicit
- * satisfactions are honoured without recursion). */
+ * implementations are honoured without recursion). */
 
 #include <stdio.h>
 #include <string.h>
@@ -789,7 +789,7 @@ static uint8_t tyv_ss_dyn_bounds(void *cx, SirTy t) {
 static bool ss_ts_eval(TySs *c, const Type *t, bool want_sync,
                        const char **reason);
 
-/* Direct explicit `unsafe satisfy Send`/`Sync` lookup: the same candidate
+/* Direct explicit `unsafe implement Send`/`Sync` lookup: the same candidate
  * match the generics stage's req_resolve performs after req_builtin, without recursing
  * through the hook this file installs. A bare type parameter also reads
  * the body environment (an assumed `where Send(T)`). */
@@ -832,7 +832,7 @@ static bool ss_explicit_direct(TySs *c, SirTy t, bool want_sync) {
         subst_init(&sb, g->ar);
         if (!ty_match(g->tc, s->args[0], ty, s->def, &sb))
             continue;
-        /* An explicit blanket satisfaction `Send(Vec(T)) where Send(T)`
+        /* An explicit blanket implementation `Send(Vec(T)) where Send(T)`
            carries its condition in `where`: match the outer shape only when
            every Send/Sync prerequisite also holds for the instantiated
            argument, so `Vec(ptr(T))` is not made Send by the generic line. */

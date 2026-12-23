@@ -42,12 +42,12 @@ One new reserved keyword, `or`, serves both type position and short-circuit fall
   protocol ErrFrom(E: type, F: type) { fn from_err(f: F) -> E; }
   ```
 
- A satisfaction is written under the orphan rule (`spec/rules.md` §H.3), normally in the unit that declares the target error type `E`. There is no identity satisfaction: when `F` and `E` are the same type no conversion is inserted. Whether `F` differs from `E` is a **type comparison made before any satisfaction lookup**: the compiler compares the two types first, and only when they differ does it look for `ErrFrom(E, F)`. So the identity case never consults the satisfactions, and an `E` such as `own(ErrObj)` needs no `ErrFrom(own(ErrObj), own(ErrObj))` (the generic `ErrFrom(own(ErrObj), F) where Error(F)` of `std/errobj` is never asked about the identity case). A missing satisfaction is E505 at the `?`, naming `ErrFrom(E, F)`.
-- **`From` fallback.** If no `ErrFrom(E, F)` satisfaction exists, `?` looks
-  for a visible `From(E, F)` satisfaction (`std/convert.craft`) and inserts
+ An implementation is written under the orphan rule (`spec/rules.md` §H.3), normally in the unit that declares the target error type `E`. There is no identity implementation: when `F` and `E` are the same type no conversion is inserted. Whether `F` differs from `E` is a **type comparison made before any implementation lookup**: the compiler compares the two types first, and only when they differ does it look for `ErrFrom(E, F)`. So the identity case never consults the implementations, and an `E` such as `own(ErrObj)` needs no `ErrFrom(own(ErrObj), own(ErrObj))` (the generic `ErrFrom(own(ErrObj), F) where Error(F)` of `std/errobj` is never asked about the identity case). A missing implementation is E505 at the `?`, naming `ErrFrom(E, F)`.
+- **`From` fallback.** If no `ErrFrom(E, F)` implementation exists, `?` looks
+  for a visible `From(E, F)` implementation (`std/convert.craft`) and inserts
   `From.from(f)` instead. The two protocols are independent, so this never
-  creates a coherence overlap with concrete `ErrFrom` satisfactions; when
-  both exist, `ErrFrom` is used. If neither exists, the missing-satisfaction
+  creates a coherence overlap with concrete `ErrFrom` implementations; when
+  both exist, `ErrFrom` is used. If neither exists, the missing-implementation
   diagnostic is E505 at the `?`.
 - Also valid on `Option(T)` inside a function returning `Option(U)` (`None => { return None; }`).
 - `?` never converts between `Option` and `Result`: `?` on an `Option` in a function returning `Result`, or the reverse, is a type error (E300; it was listed as E301, which is the `Zeroable` code). The conversions are written with the prelude methods `o.ok_or(e)` and `r.ok()` (`spec/language.md` §4.3c).
@@ -66,8 +66,8 @@ use json = include(std/json.craft);
 
 enum AppErr { Io(IoErr), Json(JsonErr), BadPort }
 
-satisfy ErrFrom(AppErr, IoErr)   { const from_err = (e: IoErr) -> AppErr => AppErr.Io(e); }
-satisfy ErrFrom(AppErr, JsonErr) { const from_err = (e: JsonErr) -> AppErr => AppErr.Json(e); }
+implement ErrFrom(AppErr, IoErr)   { const from_err = (e: IoErr) -> AppErr => AppErr.Io(e); }
+implement ErrFrom(AppErr, JsonErr) { const from_err = (e: JsonErr) -> AppErr => AppErr.Json(e); }
 
 fn load_port(path: str) -> u16 or AppErr {
     const raw = io.read_file(path)?;                          // IoErr converted by ErrFrom
@@ -106,7 +106,7 @@ fn main() -> i32 {
     }
     ```
 
- `ErrObj.new(code: i64, msg: str(a)) -> own(ErrObj)` copies the message into a `String` (`String.from_str`) and allocates the object with `box` (both mechanisms are named by the API, `spec/language.md` §11.1); `e.with_cause(c: own(ErrObj)) -> own(ErrObj)` chains a cause. `new` records an empty span in `at`, because a plain function cannot see its caller; `ErrObj.new_at(code, msg, at: Location)` takes it explicitly and the `comptime fn` front-end `errobj.here(code, msg)` (was `error.here`) fills it at the call site. `ErrObj` satisfies `Error`; `message` returns `self.msg.as_str()`, a `str(a)` with the receiver's lifetime. It is an owner: it is not `Copy`, and dropping it drops the message and the cause chain in reverse field order. `own(ErrObj)` is the usual error type `E` for applications.
+ `ErrObj.new(code: i64, msg: str(a)) -> own(ErrObj)` copies the message into a `String` (`String.from_str`) and allocates the object with `box` (both mechanisms are named by the API, `spec/language.md` §11.1); `e.with_cause(c: own(ErrObj)) -> own(ErrObj)` chains a cause. `new` records an empty span in `at`, because a plain function cannot see its caller; `ErrObj.new_at(code, msg, at: Location)` takes it explicitly and the `comptime fn` front-end `errobj.here(code, msg)` (was `error.here`) fills it at the call site. `ErrObj` implements `Error`; `message` returns `self.msg.as_str()`, a `str(a)` with the receiver's lifetime. It is an owner: it is not `Copy`, and dropping it drops the message and the cause chain in reverse field order. `own(ErrObj)` is the usual error type `E` for applications.
 
 ---
 

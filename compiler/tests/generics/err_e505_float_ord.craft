@@ -1,6 +1,6 @@
 // expect: E505 line 12
 // q: Q94
-// f64 satisfies PartialOrd but never Ord (generics.md §4, Q94): a call with
+// f64 implements PartialOrd but never Ord (generics.md §4, Q94): a call with
 // `where Ord(T)` is E505.
 fn max2(T: type, a: T, b: T) -> T where Ord(T) {
     return a;

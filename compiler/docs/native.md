@@ -260,8 +260,8 @@ lowering and prints only the include section.
 | pointer dereference `*p` (including `*own`, `*gc`) | emitter gap | `E600-slice: cannot lower <file>` |
 | borrow expressions `&x`, `^x` | emitter gap | `E600-slice: cannot lower <file>` |
 | borrow checking (loans, moves, drops, aliasing) | not enforced at all; the typer accepts programs the full language would reject | none |
-| `satisfy` method dispatch (`r.area()`) | emitter gap | `E600-slice: cannot lower <file>` |
-| `==` on a struct or other aggregate | rejected by the typer | `error: E505: '==' is not defined for 'P': no satisfaction of PartialEq` |
+| `implement` method dispatch (`r.area()`) | emitter gap | `E600-slice: cannot lower <file>` |
+| `==` on a struct or other aggregate | rejected by the typer | `error: E505: '==' is not defined for 'P': no implementation of PartialEq` |
 | `?` on `Option`/`Result` | emitter gap after sugar expansion | `E600-slice: cannot lower <file>` |
 | `or` / `or else` | emitter gap after sugar expansion | `E600-slice: cannot lower <file>` |
 | `vec(T, N)` and `mask` | `ctype_of` returns NULL | `E600-slice: cannot lower <file>` |

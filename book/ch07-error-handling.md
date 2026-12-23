@@ -75,7 +75,7 @@ enum AppErr {
     BadFormat,
 }
 
-satisfy ErrFrom(AppErr, rw.IoErr) {
+implement ErrFrom(AppErr, rw.IoErr) {
     const from_err = (e: rw.IoErr) -> AppErr => AppErr.Io(e);
 }
 
@@ -115,9 +115,9 @@ Flat error enums are ideal for libraries and hot paths (zero allocation, exhaust
       fn message(a: lifetime, self: ref(a, T)) -> str(a);
   }
   ```
-  Every standard library error type satisfies `Error`. `std/error` also exposes `Errno`, `errno()`, and `set_errno(v)` for C interop.
+  Every standard library error type implements `Error`. `std/error` also exposes `Errno`, `errno()`, and `set_errno(v)` for C interop.
 - **`std/errobj` (Tier 2, allocating):** defines `ErrObj`, an owned error carrying a heap message, an integer code, a source span, and an `Option(own(ErrObj))` cause chain. Construct one with `ErrObj.new(code, msg)` or `errobj.here(code, msg)` (which automatically captures the call site's file and line).
-- **Universal `?` conversion:** `std/errobj` provides `satisfy(F: type) ErrFrom(own(ErrObj), F) where Error(F)`. A function returning `T or own(ErrObj)` can therefore use `?` on any library error directly without defining a custom wrapper enum.
+- **Universal `?` conversion:** `std/errobj` provides `implement(F: type) ErrFrom(own(ErrObj), F) where Error(F)`. A function returning `T or own(ErrObj)` can therefore use `?` on any library error directly without defining a custom wrapper enum.
 
 ## 7.4 Multiple Returns and `setjmp`/`longjmp`
 

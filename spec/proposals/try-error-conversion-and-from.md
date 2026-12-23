@@ -2,9 +2,9 @@
 
 Status: **Adopted and implemented**: `std/convert.craft` (`From`, `TryFrom`), the
 `?` fallback through `From`, `derive.Error`/`derive.ErrFrom` in `std/derive`,
-`Result.map_err`, `errobj.with_context`, and `meta.satisfies`.
+`Result.map_err`, `errobj.with_context`, and `meta.implements`.
 Amends/relates: `spec/errors.md` §2.2–§2.3, `spec/lib/error.md`, `spec/lib/errobj.md`, `compiler/prelude/core.craft`, `compiler/src/sema/sugar_try.c`, `spec/proposals/item-and-derive-macros.md`.
-Motivation: Craft already has the prelude `ErrFrom(E, F)` protocol used by `?` (`sugar_try.c`) and `own(ErrObj)` in `std/errobj`. However, writing typed application error enums still requires repetitive manual `satisfy ErrFrom(AppErr, LibErr)` blocks, and Craft lacks general value-conversion requirements (`From`/`TryFrom`) and lightweight error context attachment.
+Motivation: Craft already has the prelude `ErrFrom(E, F)` protocol used by `?` (`sugar_try.c`) and `own(ErrObj)` in `std/errobj`. However, writing typed application error enums still requires repetitive manual `implement ErrFrom(AppErr, LibErr)` blocks, and Craft lacks general value-conversion requirements (`From`/`TryFrom`) and lightweight error context attachment.
 
 ---
 
@@ -12,16 +12,16 @@ Motivation: Craft already has the prelude `ErrFrom(E, F)` protocol used by `?` (
 
 In real Craft applications combining multiple modules (`std/rw`, `std/json`, `std/net`, `std/cli`, user errors):
 
-1. **Repetitive `ErrFrom` boilerplate:** Every single-payload variant of an application error enum requires a hand-written `satisfy` block:
+1. **Repetitive `ErrFrom` boilerplate:** Every single-payload variant of an application error enum requires a hand-written `implement` block:
    ```craft
    pub enum AppErr {
        Io(rw.IoErr),
        Json(json.JsonErr),
        Net(net.NetErr),
    }
-   satisfy ErrFrom(AppErr, rw.IoErr)     { const from_err = (e: rw.IoErr) -> AppErr => AppErr.Io(e); }
-   satisfy ErrFrom(AppErr, json.JsonErr) { const from_err = (e: json.JsonErr) -> AppErr => AppErr.Json(e); }
-   satisfy ErrFrom(AppErr, net.NetErr)   { const from_err = (e: net.NetErr) -> AppErr => AppErr.Net(e); }
+   implement ErrFrom(AppErr, rw.IoErr)     { const from_err = (e: rw.IoErr) -> AppErr => AppErr.Io(e); }
+   implement ErrFrom(AppErr, json.JsonErr) { const from_err = (e: json.JsonErr) -> AppErr => AppErr.Json(e); }
+   implement ErrFrom(AppErr, net.NetErr)   { const from_err = (e: net.NetErr) -> AppErr => AppErr.Net(e); }
    ```
 2. **No standard `From` / `TryFrom` value conversions:** Converting between domain types (`SocketAddr`, `Path`, `String`, `c_int`, custom wrappers) has no canonical protocol, leading to inconsistent `from_*` / `to_*` method names.
 3. **Error context attachment is verbose:** Adding a static or formatted context message before `?` requires manual `or else (e) { return Err(...); }` or `.map_err(...)`.
@@ -45,12 +45,12 @@ pub protocol TryFrom(T: type, U: type, out E: type) {
 **Relationship to `ErrFrom`:**
 - `ErrFrom(E, F)` remains the protocol `?` tries first (`sugar_try.c`),
   preserving coherence and the orphan rule (`spec/rules.md` H.3).
-- When no `ErrFrom(E, F)` satisfaction exists, `?` falls back to the
+- When no `ErrFrom(E, F)` implementation exists, `?` falls back to the
   `From(E, F)` protocol declared in `std/convert.craft` and calls
-  `From.from(f)`. A blanket `satisfy(E, F) ErrFrom(E, F) where From(E, F)`
+  `From.from(f)`. A blanket `implement(E, F) ErrFrom(E, F) where From(E, F)`
   was rejected: by H.2 it would overlap every concrete `ErrFrom`
-  satisfaction. The fallback keeps the two requirements independent, and
-  `ErrFrom` wins when both are satisfied. Identity `?` (`E == F`) still
+  implementation. The fallback keeps the two requirements independent, and
+  `ErrFrom` wins when both are implemented. Identity `?` (`E == F`) still
   bypasses both lookups.
 
 ### 2.2 Automatic `ErrFrom` & `Error` Derivation (`derive(d.Error)`)
@@ -70,10 +70,10 @@ pub enum AppErr {
 ```
 
 Rules for `derive(d.Error)`:
-1. Generates `satisfy error.Error(AppErr)` forwarding `.message()` for variants whose single payload satisfies `error.Error`, or returning the variant's string/name otherwise.
-2. For every single-payload variant `V(P)` whose payload type `P` is **unique** among single-payload variants of `AppErr` and satisfies `error.Error(P)`, generates:
+1. Generates `implement error.Error(AppErr)` forwarding `.message()` for variants whose single payload implements `error.Error`, or returning the variant's string/name otherwise.
+2. For every single-payload variant `V(P)` whose payload type `P` is **unique** among single-payload variants of `AppErr` and implements `error.Error(P)`, generates:
    ```craft
-   satisfy ErrFrom(AppErr, P) {
+   implement ErrFrom(AppErr, P) {
        const from_err = (e: P) -> AppErr => AppErr.V(e);
    }
    ```
@@ -94,8 +94,8 @@ Rules for `derive(d.Error)`:
 
 ## 3. Coherence & Orphan Rule Check
 
-- `derive(d.Error)` emits `satisfy ErrFrom(AppErr, P)` in `AppErr`'s defining unit, which always satisfies the orphan rule (`spec/rules.md` H.3) because `AppErr` is local.
-- Library modules continue to avoid cross-library `ErrFrom` satisfactions (preserving `spec/lib/README.md`'s rule).
+- `derive(d.Error)` emits `implement ErrFrom(AppErr, P)` in `AppErr`'s defining unit, which always implements the orphan rule (`spec/rules.md` H.3) because `AppErr` is local.
+- Library modules continue to avoid cross-library `ErrFrom` implementations (preserving `spec/lib/README.md`'s rule).
 
 ---
 
@@ -105,11 +105,11 @@ All three stages are implemented:
 
 1. **Stage 1:** `compiler/std/convert.craft` declares `From(T, U)` and
    `TryFrom(T, U, out E)`; `?` in `sema/sugar_try.c` falls back from
-   `ErrFrom` to `From`, and no overlapping blanket satisfaction is needed.
+   `ErrFrom` to `From`, and no overlapping blanket implementation is needed.
 2. **Stage 2:** `std/derive.craft` exposes `derive.Error`/`Error` and
    `derive.ErrFrom`/`ErrFrom`; `Error` emits the `error.Error` message and
    unique single-payload `ErrFrom` conversions (duplicate payload types are
-   skipped). `meta.satisfies(T, R)` answers the payload `Error` check at
+   skipped). `meta.implements(T, R)` answers the payload `Error` check at
    expansion time.
 3. **Stage 3:** `Result.map_err` and `errobj.with_context` are available, with
    end-to-end conformance tests under `tests/meta`, `tests/sugar` and

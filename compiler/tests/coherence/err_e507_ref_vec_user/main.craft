@@ -4,4 +4,4 @@
 // unit is neither the protocol's unit nor the head's, so it is E507.
 include("lib.craft");
 
-satisfy Show(ref(Vec(i32))) { }
+implement Show(ref(Vec(i32))) { }

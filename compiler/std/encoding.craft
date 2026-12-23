@@ -4,7 +4,7 @@
 // Every operation works between caller-provided buffers and nothing
 // allocates.  An encoder writes into `dst: ^[]u8` and returns the count
 // written; on `Err(_)` it validates input and capacity before writing, so no
-// byte of `dst` is modified.  `EncodingErr` satisfies `error.Error`.
+// byte of `dst` is modified.  `EncodingErr` implements `error.Error`.
 //
 // The fixed-width integer byte forms are assembled byte by byte, so they do
 // not depend on the host's byte order, alignment or `memcpy` of an integer.
@@ -37,7 +37,7 @@ pub const BASE64_STD: Base64Cfg = Base64Cfg { url_safe: false, pad: true };
 pub const BASE64_URL: Base64Cfg = Base64Cfg { url_safe: true, pad: true };
 pub const BASE64_URL_NOPAD: Base64Cfg = Base64Cfg { url_safe: true, pad: false };
 
-// ---- Error satisfaction ----
+// ---- Error implementation ----
 
 pub fn encoding_err_message(a: lifetime, self: ref(a, EncodingErr)) -> str(a) {
     return match *self {
@@ -50,7 +50,7 @@ pub fn encoding_err_message(a: lifetime, self: ref(a, EncodingErr)) -> str(a) {
     };
 }
 
-satisfy error.Error(EncodingErr) { const message = encoding_err_message; }
+implement error.Error(EncodingErr) { const message = encoding_err_message; }
 
 // ---- Shared digit helpers ----
 

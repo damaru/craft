@@ -35,7 +35,7 @@
        whether a `requires` clause is present ('s contract-line rule);
      - laws: one `ReqLaw` per `NK_LAW` member, kept opaque (`hir` is the node,
        `nparams` the number of its declared parameters, `def` a synthesized
-       `DK_LAW` declaration so a satisfaction's law line can name it);
+       `DK_LAW` declaration so an implementation's law line can name it);
      - `req_bind_known` binds the record to a prelude name when `GenHost.wk`
        returns its declaration (`RQ_*` flags and `req_known`).
 

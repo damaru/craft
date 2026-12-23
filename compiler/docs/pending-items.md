@@ -36,7 +36,7 @@ Sources:
 - **Wave 4 (`fd6353a`, `45c1e51`, `3afe50a`, `b8ad50f` — Final M6–M10 Depth Pass):**
   - **M6 (`emit`):** Fixed UBSan null-deref in `sema/sexp.c:sexp_make_list`; added `hir_static_init` fallback in `lower/consts.c` + `scan_init_fns` reachability for non-scalar-`CtVal` const tables (`emit/ok_const_fn_table.craft`); implemented `own`/`gc` heap closure creation/drop/call (`emit/ok_closures_heap.craft`); flipped `TABLE=live` in `tools/gen_ints.sh`, added `TY_PRIM` method lookup + associated generic method calls + `lower/intrin_int.c` for all Q179 integer methods (**1,236 intrinsics, 0 missing**, `emit/ok_int_methods_q179.craft`, closes `ISS-652` & `ISS-704` MD-4); fixed `lower/names.c` method mangling using `d->as.fn.self_ty` when `d->parent == NULL`.
   - **CT / M2 / M3 carries:** Parameter-dependent `when` inside `comptime fn` (`hir_build_stmt.c` + `ct/ok_when_param_ctfn.craft`, `ISS-651`); `meta.type_of` on destructured tuple/struct locals (`hir_build_stmt.c`, `interp_stmt.c`, `meta/ok_typeof_destructured.craft`, `ISS-670`); CT string/bytes byte indexing in `ct/interp_expr.c`; 16/32/64-bit shift-helper tests in `test_lw_chelp_conv.c` (`ISS-667`).
-  - **M7 (`proof`):** Unblocked all 24 `// BLOCKED` `Eq`/`Ord` generic satisfactions in `tools/laws.tab` and regenerated `prelude/laws.craft` (**0 `BLOCKED` entries**); added `M7-002` `holds`/`eq` proposition type-checking in `proof/from_hir_prop.c` + `proof/err_law_holds_nonbool.craft`.
+  - **M7 (`proof`):** Unblocked all 24 `// BLOCKED` `Eq`/`Ord` generic implementations in `tools/laws.tab` and regenerated `prelude/laws.craft` (**0 `BLOCKED` entries**); added `M7-002` `holds`/`eq` proposition type-checking in `proof/from_hir_prop.c` + `proof/err_law_holds_nonbool.craft`.
   - **M9 (`conc`):** Added strict C99 closure/fn-ptr task thunk generation in `conc/conc_emit.c` (`conc/ok_task_closure_thunk.craft`), real `sc_select_arm` channel-arm dispatch in `conc/conc_sir.c` + `conc_emit.c`, and full `E318` constant atomic-ordering validation (`Atomic.load`/`store`/`cas`/`fence`) in `conc/conc_sir.c` (`conc/err_atomic_ordering.craft`).
   - **M10 (`dyn` / `stdlib` / `conformance`):** Implemented RFC 8259 compile-time `json.lit` validator in `std/json.craft` (`dyn/ok_json_lit.craft`, `dyn/err_json_lit.craft`), extended `m10_dyn_e2e` with `sc_dyn_*` arithmetic/comparison ops, added `stdlib/ok_std_core_modules.sh` (`std/rand`, `std/hash` runtime E2E) and `dyn/ok_std_modules_qrows.craft`, raising `qcheck` to **205 / 205 Q-rows (0 untested)**.
 
@@ -44,7 +44,7 @@ Sources:
   - All 10 baseline conformance failures fixed (`dropck/ok_dropck_sci_dump`, `sci/ok_iface_private_alias`, `sci/ok_iface_all_decls`, 5 `generics/ok_*`, `methods/ok_str_result`, `scripts/test_exit_codes`).
   - `ISS-741` (`CB-004`, `dyn_mut`/`dyn_ref` elaboration; removed workaround in `std/fmt.craft`).
   - `ISS-743` (`CB-013`, `TY_PARAM` field receiver auto-borrow; removed workaround in `std/io.craft`).
-  - `ISS-582` (`ok_reqdispatch.craft` xfail → pass, `for`-in-`Iterator`, generic satisfaction `targs`, user `Drop` elaboration).
+  - `ISS-582` (`ok_reqdispatch.craft` xfail → pass, `for`-in-`Iterator`, generic implementation `targs`, user `Drop` elaboration).
   - `ISS-177` & `ISS-128` (plain enum layout, closure/enum-underlying/vec/mask `layout_type`).
   - `ISS-711` (const `c_ulonglong` chunk mul width), `ISS-712` (`raw_ptr`), `ISS-713` (`goto` in `unsafe`), `ISS-653` (stack/plain closure literal lowering).
   - `ISS-716`, `ISS-719`, `ISS-721`, `ISS-724`, `ISS-728`, `ISS-732`, `ISS-733`, `ISS-737` (deep pointer chains), `ISS-738` (deep struct nesting).
@@ -62,7 +62,7 @@ Sources:
   - `ISS-726` (documented leading-zero decimal literal rule vs C octal in `ext-tests/TRANSLATION.md`).
   - `ISS-725` (silenced `-Wunused-variable` on locals referenced only in `typeof(x)` in `lower/emit_stmt.c` + `emit/ok_sizeof_typeof_unused.craft`).
   - `ISS-723` (parameter shadowing enclosing struct/enum/union/alias/req now reports `E201` in `sema/hir_build_fn.c` + `resolve/err_param_shadow_struct.craft`).
-  - `ISS-703` (`ok_std_user_error_where.craft` now builds and runs end-to-end via M6 monomorphiser: fixed `op_lookup.c` `DK_REQ_OP` attachment, `sir/build_call.c` receiver + `GenCtx` `DK_REQ_OP` lookup, `lower/reqcall.c` 1-arg receiver type inference, `lower/emit_unit.c` lifetime-only `body_generic` & satisfaction reachability, `sir/build_match.c` `RV_DISCR` `i32` scratch type, and `driver/lchk_coh.c` `(req ...)(args ...)` coherence key).
+  - `ISS-703` (`ok_std_user_error_where.craft` now builds and runs end-to-end via M6 monomorphiser: fixed `op_lookup.c` `DK_REQ_OP` attachment, `sir/build_call.c` receiver + `GenCtx` `DK_REQ_OP` lookup, `lower/reqcall.c` 1-arg receiver type inference, `lower/emit_unit.c` lifetime-only `body_generic` & implementation reachability, `sir/build_match.c` `RV_DISCR` `i32` scratch type, and `driver/lchk_coh.c` `(req ...)(args ...)` coherence key).
   - `ISS-668` (`parse_targ.c` parses `a.b <op> c` expressions in `holds(...)` parameter types; `book/verify.sh` now 41/41, 0 xfail).
   - `ISS-742`, `ISS-744`, `ISS-745`, `ISS-746` (resolved spec-vs-spec name collisions in `SI-104` and aligned `spec/lib/{rand,process,log,dyn}.md` + `compiler/std/*.craft` to `shuffle_slice`, `Command.launch`, `log.err`, `Dyn.nil`).
   - `ISS-665` (wired `--cc`/`--cflag`/`-D`/`-U` into `SemaOpts` across all 6 driver commands + `cinclude/ok_define_flag/`; diagnosed runtime `error()` as `E608` + `ct/err_runtime_error_call.craft`), `ISS-666` (verified `meta.embed` runtime & unqualified `cinclude` typedefs working), `ISS-670` (runtime `str == literal` lowering via inline `sc_str_eq_h` + `emit/ok_str_eq_rt.craft`).
@@ -92,7 +92,7 @@ Sources:
 - `generics/ok_smoke_generic_fn` — exited 1, expected 0
 - `methods/ok_str_result` — exited 1, expected 0
 - `scripts/test_exit_codes` — script exited 1
-- `emit/ok_reqdispatch` (**XFAIL**, `ISS-582`) — requires M5 SIR `for`-in-`Iterator`/`IntoIter` protocol lowering (`sir/build_for.c`), generic satisfaction `targs` propagation (`sir/build_call.c`), and user `Drop` elaboration.
+- `emit/ok_reqdispatch` (**XFAIL**, `ISS-582`) — requires M5 SIR `for`-in-`Iterator`/`IntoIter` protocol lowering (`sir/build_for.c`), generic implementation `targs` propagation (`sir/build_call.c`), and user `Drop` elaboration.
 
 ### 2.2 Milestone Codegen / Runtime Depth Gaps
 - **M6 (`emit`):**
@@ -171,10 +171,10 @@ Sources:
 | **ISS-704** | high | `m4, m4d, carries` | M4d final review carries: MD-1 (`map.craft`), MD-2 (`TY_DYN` checker wiring), MD-4 `checked_from`, MD-5/6 |
 | **ISS-650** | medium | `m4, sema, carries` | M4a review carries: dispatch/coherence & env/builtin findings (`CD-4..7`, `EB-2..6`) |
 | **ISS-651** | medium | `m2, ct, carries` | M2d carries: param-dependent `when`, untyped comptime bodies, token-field structs |
-| **ISS-652** | medium | `m4, prelude, carries` | M4p prelude blockers: flat unit scope, generic `satisfy` params out of scope, curried implication in `prop_expr` |
+| **ISS-652** | medium | `m4, prelude, carries` | M4p prelude blockers: flat unit scope, generic `implement` params out of scope, curried implication in `prop_expr` |
 | **ISS-665** | medium | `m2g, defect, driver` | M2g carries: `--cc`/`-D`/`-U` to `cinclude`, `@imports` abs path, `stop-after`, runtime `error()`, 7 codes without `err_` |
 | **ISS-666** | medium | `m2g, defect, carries` | M2g fixtures: `meta.embed` `HX_CTBYTES`, imported `comptime fn` alias, unqualified `cinclude` typedefs |
-| **ISS-671** | medium | `m4, carries` | M4b collect carries: `satisfy`/alias `E200`, generic body skip, `ADF_HAS_DROP`, `gen_free`, imported `ReqOp`, `CONST_NEUTRAL` |
+| **ISS-671** | medium | `m4, carries` | M4b collect carries: `implement`/alias `E200`, generic body skip, `ADF_HAS_DROP`, `gen_free`, imported `ReqOp`, `CONST_NEUTRAL` |
 | **ISS-701** | medium | `m4, m4c, m4d, carries` | M4c review carries `MC-1..MC-8` (`dyn_own`, payload arg, vtable builtin, messages) |
 | **ISS-702** | medium | `stdlib, spec-choice` | p11/p12/p13 choices: hardcoded errno (no `c_errno` cap), `provided` mark on std runtime units, `slice_mut` writes |
 | **ISS-654** | low | `spec, carries` | Small carries & spec notes (local-const intrinsics, enum cast policy, cinctool truncation, §4.3/§12.3) |
@@ -467,7 +467,7 @@ notes = 2
 ##### Description
 M6c1 c58 (test, depends c43).
 
-CREATE `tests/emit/ok_reqdispatch.craft` (primitive, user and generic satisfaction with `where`, `Drop`, `Iterator` in `for`; `// q: Q71`)
+CREATE `tests/emit/ok_reqdispatch.craft` (primitive, user and generic implementation with `where`, `Drop`, `Iterator` in `for`; `// q: Q71`)
 
 Done when `make -C compiler test`.
 
@@ -476,7 +476,7 @@ Plan: `docs/plans/compiler-m6-emit-build.md` §Stage M6c1. Umbrella: ISS-540.
 ##### Notes & Activity Log
 - Initial issue created.
 - **1797676037** (user): t55 implemented c58 ok_reqdispatch.craft in commit a1f4fe1 (merged ed64b0b): check PASS; XFAIL in run mode because legacy build lacks SIR generic/where/Iterator lowering (ISS-749 / M6c2 wiring). Keep open until passes.
-- **1797682455** (user): Per m6-progress.md at c0d61be: only remaining M6c1 emit xfail; blocked on M5 SIR `for`-in-Iterator lowering in sir/build_for.c, generic satisfaction type-argument propagation in sir/build_call.c, and Drop(Guard) elaboration.
+- **1797682455** (user): Per m6-progress.md at c0d61be: only remaining M6c1 emit xfail; blocked on M5 SIR `for`-in-Iterator lowering in sir/build_for.c, generic implementation type-argument propagation in sir/build_call.c, and Drop(Guard) elaboration.
 
 ---
 
@@ -538,7 +538,7 @@ Carries from the M4a review (`docs/reviews/m4a-coherence-dispatch.md`, `m4a-env-
 
 **Dispatch / coherence / host (CD-4..CD-7):**
 - **CD-4** `RM_QUERY` passes `RES_CYCLE` through and `sat_host` maps it to `SAT_NOMATCH`, so a cyclic `where` clause is never reported as a cycle.
-- **CD-5** E507 prints an empty type name for `satisfy Drop(ref(a, Vec(T)))` (the display path drops the argument).
+- **CD-5** E507 prints an empty type name for `implement Drop(ref(a, Vec(T)))` (the display path drops the argument).
 - **CD-6** three chain depth limits (32/16/8) in one path — probably meant to be one number.
 - **CD-7** two matching dispatch candidates silently resolve to the first; the hit list is computed and unused.
 
@@ -593,7 +593,7 @@ Method note: items 2–4 are real gaps in the type layer, not just carries, and 
 
 ---
 
-### ISS-652: M4p prelude blockers: flat unit scope (TABLE=blocked), satisfactions' generic parameters out of scope, prop_expr cannot parse curried implication
+### ISS-652: M4p prelude blockers: flat unit scope (TABLE=blocked), implementations' generic parameters out of scope, prop_expr cannot parse curried implication
 
 +++
 assignee = ""
@@ -602,7 +602,7 @@ id = "ISS-652"
 labels = ["m4", "prelude", "carries"]
 priority = "medium"
 state = "open"
-title = "M4p prelude blockers: flat unit scope (TABLE=blocked), satisfactions' generic parameters out of scope, prop_expr cannot parse curried implication"
+title = "M4p prelude blockers: flat unit scope (TABLE=blocked), implementations' generic parameters out of scope, prop_expr cannot parse curried implication"
 updated_at = 1797321708
 
 [stats]
@@ -610,13 +610,13 @@ days_open = 0
 notes = 0
 +++
 
-#### [ISS-652] M4p prelude blockers: flat unit scope (TABLE=blocked), satisfactions' generic parameters out of scope, prop_expr cannot parse curried implication
+#### [ISS-652] M4p prelude blockers: flat unit scope (TABLE=blocked), implementations' generic parameters out of scope, prop_expr cannot parse curried implication
 
 ##### Description
 The three prelude blockers recorded in the roadmap at the M4p close and lost in the cleanup. Re-checked on master `d48b98c`: **blocker 1 still stands** — `u32.to_le()` gives `E200: type 'u32' has no method 'to_le'`, and `compiler/prelude/ints.craft` line 31 still says the table is commented pending `TABLE=live`.
 
 1. **The unit scope declares every method flat**, so `u32.to_le` and `u64.to_le` collide as E201 and the whole Q179 integer table (914 errors over 1077 items) is emitted commented as `TABLE=blocked`. Unblocking this is the M2g unit-scope method-name fix plus `TABLE=live's regeneration.
-2. **A satisfaction's generic parameters are out of scope** (`satisfy(a: lifetime, T: type)` gives E200/E206), which blocks the forwarding `Iterator` and every generic satisfaction in `cmp.craft` — they are in place but commented.
+2. **An implementation's generic parameters are out of scope** (`implement(a: lifetime, T: type)` gives E200/E206), which blocks the forwarding `Iterator` and every generic implementation in `cmp.craft` — they are in place but commented.
 3. **`spec/language.md` §2.9 `prop_expr = expr` cannot parse** the curried implication `rules.md` B.1 defines, so `Eq.symmetric`/`Eq.transitive`/`Ord.transitive` are `blocked` in `laws.tab` and emitted as `assume` with the canonical text kept.
 
 Two documentation items from the same close, still outstanding:
@@ -1022,7 +1022,7 @@ notes = 0
 ##### Description
 Carries from the ISS-662/663/669 branch (merged `32a07d5`), not fixed there.
 
-1. **Run-time `==` on `str(static)` and a string literal is `E505: '==' is not defined for 'str(static)': no satisfaction of PartialEq`.** E.g. `if tn(a) == "i32" { … }` at run time (outside a `comptime fn`) fails; the same comparison inside a `comptime fn` works because the CT interpreter has its own string comparison. Either `str` should have a `PartialEq` satisfaction in the prelude/cored, or the language should state that string comparison is not an operator. It blocks the most natural use of `meta.type_name` at run time (compare to a literal), so worth a decision.
+1. **Run-time `==` on `str(static)` and a string literal is `E505: '==' is not defined for 'str(static)': no implementation of PartialEq`.** E.g. `if tn(a) == "i32" { … }` at run time (outside a `comptime fn`) fails; the same comparison inside a `comptime fn` works because the CT interpreter has its own string comparison. Either `str` should have a `PartialEq` implementation in the prelude/cored, or the language should state that string comparison is not an operator. It blocks the most natural use of `meta.type_name` at run time (compare to a literal), so worth a decision.
 2. **`meta.type_of` on a destructured local** (`const (a, b) = pair;` or a struct pattern) is still `E399`; `record_local_ty` deliberately skips non-simple binders because the binder's `st->ty` is the whole pattern type, not the field type. Needs the typer's field types (after inference), same fix as untyped locals.
 3. **`type_name` spellings for string views** — `str`, `str(static)`, `str(_)`, `str(a)` are distinct and a literal reports `str(_)` (the inference variable is printed). A dispatch macro has to match all four; either `type_name` should normalise a string view to `str` for printing, or the book/`meta.md` should say what spelling each form gives.
 
@@ -1031,7 +1031,7 @@ Carries from the ISS-662/663/669 branch (merged `32a07d5`), not fixed there.
 
 ---
 
-### ISS-671: M4b collect-batch carries: satisfy/alias E200, generic body skip, ADF_HAS_DROP writer, gen_free, imported ReqOp signatures, CONST_NEUTRAL rekeying
+### ISS-671: M4b collect-batch carries: implement/alias E200, generic body skip, ADF_HAS_DROP writer, gen_free, imported ReqOp signatures, CONST_NEUTRAL rekeying
 
 +++
 assignee = ""
@@ -1040,7 +1040,7 @@ id = "ISS-671"
 labels = ["m4", "carries", "low"]
 priority = "medium"
 state = "open"
-title = "M4b collect-batch carries: satisfy/alias E200, generic body skip, ADF_HAS_DROP writer, gen_free, imported ReqOp signatures, CONST_NEUTRAL rekeying"
+title = "M4b collect-batch carries: implement/alias E200, generic body skip, ADF_HAS_DROP writer, gen_free, imported ReqOp signatures, CONST_NEUTRAL rekeying"
 updated_at = 1797414258
 
 [stats]
@@ -1048,12 +1048,12 @@ days_open = 0
 notes = 2
 +++
 
-#### [ISS-671] M4b collect-batch carries: satisfy/alias E200, generic body skip, ADF_HAS_DROP writer, gen_free, imported ReqOp signatures, CONST_NEUTRAL rekeying
+#### [ISS-671] M4b collect-batch carries: implement/alias E200, generic body skip, ADF_HAS_DROP writer, gen_free, imported ReqOp signatures, CONST_NEUTRAL rekeying
 
 ##### Description
 Carries the M4b code-1 collect batch (`99de9bd`, B04–B06) recorded in its commit messages but did not fix. All are pre-existing M2/M3 gaps that B18 (or a later M4b task) must handle; filed so they are not lost when the collect code starts running for real.
 
-1. **Generic `satisfy` and alias E200 diagnostics are not emitted** — a generic satisfaction or alias that names an unknown protocol/item produces no E200 at collection time; the diagnostic phase (B18's driver or the decl-rules pass) must report it.
+1. **Generic `implement` and alias E200 diagnostics are not emitted** — a generic implementation or alias that names an unknown protocol/item produces no E200 at collection time; the diagnostic phase (B18's driver or the decl-rules pass) must report it.
 2. **Generic method body skip is not implemented** — M3 skips generic items' bodies when generics are not installed (`typer.h`'s note); with the passes wired the body must be checked once in its `Env` (that is B15's `check_body`, worth confirming against this).
 3. **`ADF_HAS_DROP` has no writer** (also noted on ISS-650 EB-6) — `traits.c` reads it, and nothing sets it; B18's collection must.
 4. **`gen_free` teardown is missing** (ISS-650 carry) — the `GenCtx` has no free path; add `gen_free`/`sattab_free`/`insts_free` when the session teardown is written.
@@ -1134,7 +1134,7 @@ Choices made while shipping std/error and std/encoding (parent ISS-686, P1; reco
 2. std/error.craft and std/encoding.craft are compiler-provided (std dir) yet have run-time bodies: cmd_build emits/links a toolchain std unit that has run-time definitions; interface-only units (std/meta, std/target) stay unlinked (SI-041).
 3. Imported protocol operations carry signatures: requirement_rec writes (op NAME req-op (generics...) (params...) (ret TYPE) (flags...)), exports.c reads, collect_imported rebuilds ReqOp.sig re-keyed to the protocol owner — fixes ISS-671 item 5 (SI-042 note).
 4. Writes through an exclusive slice view: dst[i] = v on ^[]u8 / slice_mut(a, u8) allowed like mut(T).
-5. Imported satisfactions are still not attached across a .sci: ensure_current writes an interface before generics collect satisfactions (@sats empty), and iface_sats.c:rebuild_arg handles only primitives and protocol parameters, not ADTs — calling message() on an imported EncodingErr or Cancelled from another unit is still E200. Needed: collect/write @sats in ensure_current and resolve ADT argument names to the importing module's type stubs.
+5. Imported implementations are still not attached across a .sci: ensure_current writes an interface before generics collect implementations (@sats empty), and iface_sats.c:rebuild_arg handles only primitives and protocol parameters, not ADTs — calling message() on an imported EncodingErr or Cancelled from another unit is still E200. Needed: collect/write @sats in ensure_current and resolve ADT argument names to the importing module's type stubs.
 6. On-demand type definitions in a multi-unit header (once-table keeps one definition in the shared header; prelude ADTs defined on first use).
 
 Items 1, 2, 4, 5, 6 remain open; item 3 is done.
@@ -1166,11 +1166,11 @@ notes = 0
 ##### Description
 Restored re-registration of the agent-written generic-lowering carry (was file-only ISS-701, accidentally overwritten when the tracker allocated a fresh 701 for a new issue — the tracker did not know the agent-written ids; assigning the next free id here):
 
-p12 (parent ISS-686, P1): the P1 std units are non-generic except the generic satisfaction `satisfy(T: type) Error(own(T)) where Error(T)` in `std/error.craft`, which is checked but not instantiated by any P1 fixture. A user `where Error(T)` function that calls `e.message()` now checks (after the imported protocol op signatures and the method.c satisfaction lookup fix) but `craft build` of a call to it fails with:
+p12 (parent ISS-686, P1): the P1 std units are non-generic except the generic implementation `implement(T: type) Error(own(T)) where Error(T)` in `std/error.craft`, which is checked but not instantiated by any P1 fixture. A user `where Error(T)` function that calls `e.message()` now checks (after the imported protocol op signatures and the method.c implementation lookup fix) but `craft build` of a call to it fails with:
 
     E600-slice: call to generic function 'describe' is not lowered yet
 
-The HIR of a generic body is checked once with abstract parameters: a protocol call such as `e.message()` stays an unresolved member call and its result is abstract, so lowering needs the M6 monomorphiser (re-elaborate or substitute the body per concrete instantiation and dispatch protocol operations to the satisfaction's bound function). This is the plan's Handoff item 1 ("Emitter/lowering gaps (M6 slice): no generic function/struct lowering").
+The HIR of a generic body is checked once with abstract parameters: a protocol call such as `e.message()` stays an unresolved member call and its result is abstract, so lowering needs the M6 monomorphiser (re-elaborate or substitute the body per concrete instantiation and dispatch protocol operations to the implementation's bound function). This is the plan's Handoff item 1 ("Emitter/lowering gaps (M6 slice): no generic function/struct lowering").
 
 Consequences in P1: `compiler/std/error.craft` ships and checks `Error(own(T))`; its generic `own_message` is skipped by the emitter; `compiler/tests/stdlib/ok_std_user_error.sh` builds and runs the concrete user-error fixture and runs `craft check` on `fixtures/ok_std_user_error_where.craft` (the `where Error(T)` form) — it does not build/run the latter. Remove the check-only split when M6 lowers generic functions.
 
@@ -1201,20 +1201,20 @@ notes = 2
 ##### Description
 Findings from `docs/reviews/m4d-final.md` (merged `904e618`). None fixed at M4d (recorded as MD-n; some need M5/M6):
 
-- **MD-1 (high) — Requirement 33 not met: `spec/examples/map.craft` does not type-check against the D03/D04 stubs; D05 `map_check.sh` and D13 `ok_alias_hashmap.craft` were not added.** Three independent gaps: (1) no type-application receiver path (`Vec(usize).new()`, `Map(K,V).has` — parser reads `Vec(usize)` as a call of the type head; `check_method_call` only handles a bare type name receiver); (2) included units (`include(std/vec.craft)`) come back from `exports_from_sci` as fresh stub declarations while M4's tables are keyed by the *source* declarations — `Vec`'s `Index` satisfactions never match a query whose first arg is the importing unit's stub `Vec` (this is ISS-702 item 5's general form: `@sats` empty for source units; `iface_sats.c` can't rebuild ADT args). (3) map.craft's `Hash.hash(SipHash13, &k, ^h)` needed the new `req_op` checker path (implemented).
-  Next: canonicalise interface stub declarations to the source declarations M4 collects (or collect satisfactions for the stub view and carry `@sats` with ADT args), then add the type-application receiver path.
+- **MD-1 (high) — Requirement 33 not met: `spec/examples/map.craft` does not type-check against the D03/D04 stubs; D05 `map_check.sh` and D13 `ok_alias_hashmap.craft` were not added.** Three independent gaps: (1) no type-application receiver path (`Vec(usize).new()`, `Map(K,V).has` — parser reads `Vec(usize)` as a call of the type head; `check_method_call` only handles a bare type name receiver); (2) included units (`include(std/vec.craft)`) come back from `exports_from_sci` as fresh stub declarations while M4's tables are keyed by the *source* declarations — `Vec`'s `Index` implementations never match a query whose first arg is the importing unit's stub `Vec` (this is ISS-702 item 5's general form: `@sats` empty for source units; `iface_sats.c` can't rebuild ADT args). (3) map.craft's `Hash.hash(SipHash13, &k, ^h)` needed the new `req_op` checker path (implemented).
+  Next: canonicalise interface stub declarations to the source declarations M4 collects (or collect implementations for the stub view and carry `@sats` with ADT args), then add the type-application receiver path.
 - **MD-2 (high) — trait-object coercion, calls and reborrow are not wired into M3's checker (D11/D12 remainder).** `ty_ctor_dyn` + M4c library exist and `tests/dynobj/` tests formation, but `&x`→`dyn_ref`, `^x`→`dyn_mut`, `own(x)`→`dyn_own`, `d.m()`, `R.op(d)`, `&d`/`^d`, E300 (ref→dyn_mut), E003 (dyn_ref calling `self: mut`) are absent: `coerce.c`, `method.c`, `call.c` have no `TY_DYN` branch and nothing calls `dyn_coerce`/`dyn_can_call`/`dyn_reborrow_type` (SI-064). This is the M4d checker completion for Requirement 25/26.
 - **MD-4 (medium) — D09's `T.checked_from(I, x)` untested**: the prelude integer method table is blocked on M2-methods (a method name can only be declared for one type; the twelve `T.checked_from` collide E201). Waits on the M2 method-name fix + table unblocking.
 - **MD-5 (low)** — `req_op_rec` operation `where` interface change has no unit round-trip test; `collect_imported` rebuilds op generics from `as.fn.params` (fragile if M2 normalises).
-- **MD-6 (low)** — dispatch semantics refined (first-arg unsolved var `RES_STUCK` only; later var filled from matched satisfaction; `RES_NONE` for concrete-head no-match) — documented in `dispatch.c`; fine.
-- **MD-3 (medium, accepted)** — M4d unblocked the prelude generic satisfactions (spec-driven) and installed the table-backed SatHost before typeck; five legacy fixtures adjusted to spec, `ok_reqs_dump.reqs` regenerated (+35 lines). No fixture weakened.
+- **MD-6 (low)** — dispatch semantics refined (first-arg unsolved var `RES_STUCK` only; later var filled from matched implementation; `RES_NONE` for concrete-head no-match) — documented in `dispatch.c`; fine.
+- **MD-3 (medium, accepted)** — M4d unblocked the prelude generic implementations (spec-driven) and installed the table-backed SatHost before typeck; five legacy fixtures adjusted to spec, `ok_reqs_dump.reqs` regenerated (+35 lines). No fixture weakened.
 
 Also see **ISS-701** (M4c carries): MC-8 accepted, MC-7 recorded SI-048, rest still open (MC-3 depends on MD-2).
 
 ##### Notes & Activity Log
 - Initial issue created.
 - **1797487288** (user): **MD-2 done** — merged to master as `648e7a3` (branch `craft-704-md2`, commit `af0d11a`; **SI-068** closes SI-064's "not wired" and resolves MC-3/MC-4/MC-5). - Checker wiring (`src/sema/dyn_check.c/.h`, +582/+46): `dyn_*` coercion at every `tc_coerce` site and explicit `as` (`ref`→`dyn_ref`, `mut`→`dyn_mut`, `own`→`dyn_own` via `dyn_coerce`; `CO_DYN` node); shared borrow to `dyn_mut` is **E300**; unsatisfied protocol / failed Send/Sync bound **E505**; written-payload mismatch E300 (MC-3). - Dispatch: `d.m()` and `R.op(d)` on trait objects via `dyn_can_call`, receiver reborrows (`dyn_mut`/`dyn_own` + `self: ref`, `var dyn_own` + `self: mut`), `self: mut` through `dyn_ref` or non-`var` `dyn_own` is **E003**, `self: own` records the move; rewritten to `HK_REQCALL` with new `RQ_DYN` flag (M6 resolves through vtable). - Reborrow: `&d`/`^d` via `dyn_reborrow_type`; `^d` on `dyn_ref` or non-`var` `dyn_own` is E003. MC-4: builtin/assumed marker requirements yield empty table or NULL-fn entries; structural Send/Sync answer remains M5. MC-5: E505 message distinguishes protocol-level vs operation-level const param. - Also `adjust.c`/`borrow.c`/`cast.c`/`coerce.c`/`method.c` hooks, `gen_hooks.c`, `hir_core.h/tydump` (`CO_DYN`/`RQ_DYN`), `dynobj_coerce/ctor/safe/vtable` updates; 6 new err fixtures + 5 ok fixtures in `tests/dynobj/`, unit test extensions `test_dyn_coerce.c`/`test_dyn_safe.c`. - Merge verification: `build` ok, `dynobj` 16/16 pass, `generics methods types` 158/158 pass, `hdrcheck` 0, `qcheck` 0. - Still open in ISS-704: **MD-1** (map.craft vs stubs, D05/D13 — agent running), MD-4 (checked_from), MD-6 notes; M5/M6 C lowering of trait objects unchanged.
-- **1797489639** (user): **MD-1 done** — merged to master as `af6e1bb` (branch `craft-704-md1`, commit `2ac662b`; **SI-069**). `craft --check -I compiler/tests/generics/map_stubs spec/examples/map.craft` now exits 0 with no diagnostics. - Type-application receivers: `type_expr.c` elaborates call-shaped `Vec(usize)`/`Map(K,V)` as a type application; `method.c` resolves methods on the applied type, `gen_hooks.hooks_type_app_call` binds head params (`gcall_apply_head`); bound method values `const has = Map(K, V).has;` via `hooks_type_app_value` (`type_app_value`). - Stub/source identity: `modules_import` resolves the parsed source unit when the interface is current; `genh_canon_def` maps interface stub declarations to source items, used in ty_elab/req collect/item types/literals/variants/patterns, so requirements/satisfactions share one `req_by_decl` identity and `@sats` need not rebuild ADT args (ISS-702 item 5 avoided). ParamOracle normalises param keys by name/owner. - Prelude/law cleanup: removed leftover M2 `Hash` protocol from `prelude/core.craft` (Q156 puts `Hash` in `std/hash`; `WK_HASH` gone; two Q156 fixtures declare a local stand-in); Eq/Ord implication laws re-spelled with hypothesis params (`h: holds(...)`) in `tools/laws.tab`, `prelude/laws.craft` regenerated, `ok_reqs_dump.reqs` updated; D03 stub private field `len`→`n` (avoids field/method same-name conflict). - D05/D13 added: `tests/scripts/ok_map_check.sh` (map.craft vs stubs, exit 0) and `tests/generics/ok_alias_hashmap.craft`; `docs/generics-impl.md` updated (45 files total). - Merge interaction fix (in merge commit `af6e1bb`): MD-1's unconditional `check_item` in `tc_item_type` caused a demand-retry to re-type generic bodies, duplicating trait-object diagnostics (three MD-2 dynobj fixtures) and risking duplicate body checks; added `HirDef.item_body_checked` so `tc_item_type` invokes `check_item` at most once per item while `gen_check_bodies_unit` still does the authoritative pass (keeps E505 WF check). - Merge verification: build ok; `dynobj generics methods types patterns flow unsafe dropck sci` 291/291 pass; `ok_map_check.sh` exit 0; `qcheck` 0; `hdrcheck` 0. - Remaining in ISS-704: MD-4 `T.checked_from` (blocked on M2 method-name fix), MD-5 low (req_op_rec round-trip unit test). High carries MD-1/MD-2 are complete.
+- **1797489639** (user): **MD-1 done** — merged to master as `af6e1bb` (branch `craft-704-md1`, commit `2ac662b`; **SI-069**). `craft --check -I compiler/tests/generics/map_stubs spec/examples/map.craft` now exits 0 with no diagnostics. - Type-application receivers: `type_expr.c` elaborates call-shaped `Vec(usize)`/`Map(K,V)` as a type application; `method.c` resolves methods on the applied type, `gen_hooks.hooks_type_app_call` binds head params (`gcall_apply_head`); bound method values `const has = Map(K, V).has;` via `hooks_type_app_value` (`type_app_value`). - Stub/source identity: `modules_import` resolves the parsed source unit when the interface is current; `genh_canon_def` maps interface stub declarations to source items, used in ty_elab/req collect/item types/literals/variants/patterns, so requirements/implementations share one `req_by_decl` identity and `@sats` need not rebuild ADT args (ISS-702 item 5 avoided). ParamOracle normalises param keys by name/owner. - Prelude/law cleanup: removed leftover M2 `Hash` protocol from `prelude/core.craft` (Q156 puts `Hash` in `std/hash`; `WK_HASH` gone; two Q156 fixtures declare a local stand-in); Eq/Ord implication laws re-spelled with hypothesis params (`h: holds(...)`) in `tools/laws.tab`, `prelude/laws.craft` regenerated, `ok_reqs_dump.reqs` updated; D03 stub private field `len`→`n` (avoids field/method same-name conflict). - D05/D13 added: `tests/scripts/ok_map_check.sh` (map.craft vs stubs, exit 0) and `tests/generics/ok_alias_hashmap.craft`; `docs/generics-impl.md` updated (45 files total). - Merge interaction fix (in merge commit `af6e1bb`): MD-1's unconditional `check_item` in `tc_item_type` caused a demand-retry to re-type generic bodies, duplicating trait-object diagnostics (three MD-2 dynobj fixtures) and risking duplicate body checks; added `HirDef.item_body_checked` so `tc_item_type` invokes `check_item` at most once per item while `gen_check_bodies_unit` still does the authoritative pass (keeps E505 WF check). - Merge verification: build ok; `dynobj generics methods types patterns flow unsafe dropck sci` 291/291 pass; `ok_map_check.sh` exit 0; `qcheck` 0; `hdrcheck` 0. - Remaining in ISS-704: MD-4 `T.checked_from` (blocked on M2 method-name fix), MD-5 low (req_op_rec round-trip unit test). High carries MD-1/MD-2 are complete.
 
 ---
 
@@ -2216,7 +2216,7 @@ notes = 0
 ##### Description
 Source: TI-56. Severity: P3 (valid translation rejected; workaround exists).
 
-Summary: For `best_paths: ptr [250]c_char`, the natural chained form `(&(*best_paths)[n as usize][0]) as ptr c_char` is rejected at the second index with E505 "type c_char does not satisfy IndexRef for key type ?0" (ok_pr41181). Single indexing through ptr works inside unsafe; chained indexing through a ptr-to-array does not.
+Summary: For `best_paths: ptr [250]c_char`, the natural chained form `(&(*best_paths)[n as usize][0]) as ptr c_char` is rejected at the second index with E505 "type c_char does not implement IndexRef for key type ?0" (ok_pr41181). Single indexing through ptr works inside unsafe; chained indexing through a ptr-to-array does not.
 Observed: E505 at `[0]`; expected the first index on `(*best_paths)` produces an array place/lvalue and the second indexes `[250]c_char` as ordinary array indexing.
 Workaround: cast the pointer-to-array to `ptr c_char` inside unsafe and add `n * 250` with pointer arithmetic.
 Affected: ext-tests/gcc-torture/ok_pr41181.craft.

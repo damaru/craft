@@ -17,7 +17,7 @@
 // types only and `gcd` for the unsigned types only (num.md §6.1, Q183); c_char
 // takes both families because its signedness is the target's (§13.2, and this
 // file is static).  char is not an integer type and takes no method; bool
-// takes none either (Q179, §4.1).  Both take the comparison satisfactions at
+// takes none either (Q179, §4.1).  Both take the comparison implementations at
 // the end of the file.
 //
 // Eq and Ord for these types state laws, so they are in prelude/laws.craft
@@ -1049,188 +1049,188 @@ pub fn c_ssize.min_value() -> c_ssize;
 pub fn c_ssize.max_value() -> c_ssize;
 pub fn c_ssize.checked_from(I: type, x: I) -> Option(c_ssize) where Integer(I);
 
-// ---- the comparison satisfactions (generics.md §4, Q140) ----
+// ---- the comparison implementations (generics.md §4, Q140) ----
 //
 // The operators lower to PartialEq.equals and PartialOrd.lt/le with borrowed
 // operands (language §7.1, Q140); the bound functions are intrinsic, and a
 // primitive operand lowers inline to the C == and < operators.  bool has
-// PartialEq only: it has no ordering and no PartialOrd/Ord satisfaction
+// PartialEq only: it has no ordering and no PartialOrd/Ord implementation
 // (Q191, decision R3-5).  char has both, and every type here also has Eq
-// and Ord in laws.craft.  The floats are in prelude/floats.craft and satisfy only
+// and Ord in laws.craft.  The floats are in prelude/floats.craft and implement only
 // the partial requirements (NaN, generics.md §4); ptr(T) and function
-// values have the built-in == and no satisfaction at all (Q136).
+// values have the built-in == and no implementation at all (Q136).
 
 pub fn i8_equals(a: ref(i8), b: ref(i8)) -> bool;
-satisfy PartialEq(i8) { const equals = i8_equals; }
+implement PartialEq(i8) { const equals = i8_equals; }
 
 pub fn i8_lt(a: ref(i8), b: ref(i8)) -> bool;
 pub fn i8_le(a: ref(i8), b: ref(i8)) -> bool;
-satisfy PartialOrd(i8) { const lt = i8_lt; const le = i8_le; }
+implement PartialOrd(i8) { const lt = i8_lt; const le = i8_le; }
 
 pub fn i16_equals(a: ref(i16), b: ref(i16)) -> bool;
-satisfy PartialEq(i16) { const equals = i16_equals; }
+implement PartialEq(i16) { const equals = i16_equals; }
 
 pub fn i16_lt(a: ref(i16), b: ref(i16)) -> bool;
 pub fn i16_le(a: ref(i16), b: ref(i16)) -> bool;
-satisfy PartialOrd(i16) { const lt = i16_lt; const le = i16_le; }
+implement PartialOrd(i16) { const lt = i16_lt; const le = i16_le; }
 
 pub fn i32_equals(a: ref(i32), b: ref(i32)) -> bool;
-satisfy PartialEq(i32) { const equals = i32_equals; }
+implement PartialEq(i32) { const equals = i32_equals; }
 
 pub fn i32_lt(a: ref(i32), b: ref(i32)) -> bool;
 pub fn i32_le(a: ref(i32), b: ref(i32)) -> bool;
-satisfy PartialOrd(i32) { const lt = i32_lt; const le = i32_le; }
+implement PartialOrd(i32) { const lt = i32_lt; const le = i32_le; }
 
 pub fn i64_equals(a: ref(i64), b: ref(i64)) -> bool;
-satisfy PartialEq(i64) { const equals = i64_equals; }
+implement PartialEq(i64) { const equals = i64_equals; }
 
 pub fn i64_lt(a: ref(i64), b: ref(i64)) -> bool;
 pub fn i64_le(a: ref(i64), b: ref(i64)) -> bool;
-satisfy PartialOrd(i64) { const lt = i64_lt; const le = i64_le; }
+implement PartialOrd(i64) { const lt = i64_lt; const le = i64_le; }
 
 pub fn isize_equals(a: ref(isize), b: ref(isize)) -> bool;
-satisfy PartialEq(isize) { const equals = isize_equals; }
+implement PartialEq(isize) { const equals = isize_equals; }
 
 pub fn isize_lt(a: ref(isize), b: ref(isize)) -> bool;
 pub fn isize_le(a: ref(isize), b: ref(isize)) -> bool;
-satisfy PartialOrd(isize) { const lt = isize_lt; const le = isize_le; }
+implement PartialOrd(isize) { const lt = isize_lt; const le = isize_le; }
 
 pub fn u8_equals(a: ref(u8), b: ref(u8)) -> bool;
-satisfy PartialEq(u8) { const equals = u8_equals; }
+implement PartialEq(u8) { const equals = u8_equals; }
 
 pub fn u8_lt(a: ref(u8), b: ref(u8)) -> bool;
 pub fn u8_le(a: ref(u8), b: ref(u8)) -> bool;
-satisfy PartialOrd(u8) { const lt = u8_lt; const le = u8_le; }
+implement PartialOrd(u8) { const lt = u8_lt; const le = u8_le; }
 
 pub fn u16_equals(a: ref(u16), b: ref(u16)) -> bool;
-satisfy PartialEq(u16) { const equals = u16_equals; }
+implement PartialEq(u16) { const equals = u16_equals; }
 
 pub fn u16_lt(a: ref(u16), b: ref(u16)) -> bool;
 pub fn u16_le(a: ref(u16), b: ref(u16)) -> bool;
-satisfy PartialOrd(u16) { const lt = u16_lt; const le = u16_le; }
+implement PartialOrd(u16) { const lt = u16_lt; const le = u16_le; }
 
 pub fn u32_equals(a: ref(u32), b: ref(u32)) -> bool;
-satisfy PartialEq(u32) { const equals = u32_equals; }
+implement PartialEq(u32) { const equals = u32_equals; }
 
 pub fn u32_lt(a: ref(u32), b: ref(u32)) -> bool;
 pub fn u32_le(a: ref(u32), b: ref(u32)) -> bool;
-satisfy PartialOrd(u32) { const lt = u32_lt; const le = u32_le; }
+implement PartialOrd(u32) { const lt = u32_lt; const le = u32_le; }
 
 pub fn u64_equals(a: ref(u64), b: ref(u64)) -> bool;
-satisfy PartialEq(u64) { const equals = u64_equals; }
+implement PartialEq(u64) { const equals = u64_equals; }
 
 pub fn u64_lt(a: ref(u64), b: ref(u64)) -> bool;
 pub fn u64_le(a: ref(u64), b: ref(u64)) -> bool;
-satisfy PartialOrd(u64) { const lt = u64_lt; const le = u64_le; }
+implement PartialOrd(u64) { const lt = u64_lt; const le = u64_le; }
 
 pub fn usize_equals(a: ref(usize), b: ref(usize)) -> bool;
-satisfy PartialEq(usize) { const equals = usize_equals; }
+implement PartialEq(usize) { const equals = usize_equals; }
 
 pub fn usize_lt(a: ref(usize), b: ref(usize)) -> bool;
 pub fn usize_le(a: ref(usize), b: ref(usize)) -> bool;
-satisfy PartialOrd(usize) { const lt = usize_lt; const le = usize_le; }
+implement PartialOrd(usize) { const lt = usize_lt; const le = usize_le; }
 
 pub fn c_char_equals(a: ref(c_char), b: ref(c_char)) -> bool;
-satisfy PartialEq(c_char) { const equals = c_char_equals; }
+implement PartialEq(c_char) { const equals = c_char_equals; }
 
 pub fn c_char_lt(a: ref(c_char), b: ref(c_char)) -> bool;
 pub fn c_char_le(a: ref(c_char), b: ref(c_char)) -> bool;
-satisfy PartialOrd(c_char) { const lt = c_char_lt; const le = c_char_le; }
+implement PartialOrd(c_char) { const lt = c_char_lt; const le = c_char_le; }
 
 pub fn c_schar_equals(a: ref(c_schar), b: ref(c_schar)) -> bool;
-satisfy PartialEq(c_schar) { const equals = c_schar_equals; }
+implement PartialEq(c_schar) { const equals = c_schar_equals; }
 
 pub fn c_schar_lt(a: ref(c_schar), b: ref(c_schar)) -> bool;
 pub fn c_schar_le(a: ref(c_schar), b: ref(c_schar)) -> bool;
-satisfy PartialOrd(c_schar) { const lt = c_schar_lt; const le = c_schar_le; }
+implement PartialOrd(c_schar) { const lt = c_schar_lt; const le = c_schar_le; }
 
 pub fn c_uchar_equals(a: ref(c_uchar), b: ref(c_uchar)) -> bool;
-satisfy PartialEq(c_uchar) { const equals = c_uchar_equals; }
+implement PartialEq(c_uchar) { const equals = c_uchar_equals; }
 
 pub fn c_uchar_lt(a: ref(c_uchar), b: ref(c_uchar)) -> bool;
 pub fn c_uchar_le(a: ref(c_uchar), b: ref(c_uchar)) -> bool;
-satisfy PartialOrd(c_uchar) { const lt = c_uchar_lt; const le = c_uchar_le; }
+implement PartialOrd(c_uchar) { const lt = c_uchar_lt; const le = c_uchar_le; }
 
 pub fn c_short_equals(a: ref(c_short), b: ref(c_short)) -> bool;
-satisfy PartialEq(c_short) { const equals = c_short_equals; }
+implement PartialEq(c_short) { const equals = c_short_equals; }
 
 pub fn c_short_lt(a: ref(c_short), b: ref(c_short)) -> bool;
 pub fn c_short_le(a: ref(c_short), b: ref(c_short)) -> bool;
-satisfy PartialOrd(c_short) { const lt = c_short_lt; const le = c_short_le; }
+implement PartialOrd(c_short) { const lt = c_short_lt; const le = c_short_le; }
 
 pub fn c_ushort_equals(a: ref(c_ushort), b: ref(c_ushort)) -> bool;
-satisfy PartialEq(c_ushort) { const equals = c_ushort_equals; }
+implement PartialEq(c_ushort) { const equals = c_ushort_equals; }
 
 pub fn c_ushort_lt(a: ref(c_ushort), b: ref(c_ushort)) -> bool;
 pub fn c_ushort_le(a: ref(c_ushort), b: ref(c_ushort)) -> bool;
-satisfy PartialOrd(c_ushort) { const lt = c_ushort_lt; const le = c_ushort_le; }
+implement PartialOrd(c_ushort) { const lt = c_ushort_lt; const le = c_ushort_le; }
 
 pub fn c_int_equals(a: ref(c_int), b: ref(c_int)) -> bool;
-satisfy PartialEq(c_int) { const equals = c_int_equals; }
+implement PartialEq(c_int) { const equals = c_int_equals; }
 
 pub fn c_int_lt(a: ref(c_int), b: ref(c_int)) -> bool;
 pub fn c_int_le(a: ref(c_int), b: ref(c_int)) -> bool;
-satisfy PartialOrd(c_int) { const lt = c_int_lt; const le = c_int_le; }
+implement PartialOrd(c_int) { const lt = c_int_lt; const le = c_int_le; }
 
 pub fn c_uint_equals(a: ref(c_uint), b: ref(c_uint)) -> bool;
-satisfy PartialEq(c_uint) { const equals = c_uint_equals; }
+implement PartialEq(c_uint) { const equals = c_uint_equals; }
 
 pub fn c_uint_lt(a: ref(c_uint), b: ref(c_uint)) -> bool;
 pub fn c_uint_le(a: ref(c_uint), b: ref(c_uint)) -> bool;
-satisfy PartialOrd(c_uint) { const lt = c_uint_lt; const le = c_uint_le; }
+implement PartialOrd(c_uint) { const lt = c_uint_lt; const le = c_uint_le; }
 
 pub fn c_long_equals(a: ref(c_long), b: ref(c_long)) -> bool;
-satisfy PartialEq(c_long) { const equals = c_long_equals; }
+implement PartialEq(c_long) { const equals = c_long_equals; }
 
 pub fn c_long_lt(a: ref(c_long), b: ref(c_long)) -> bool;
 pub fn c_long_le(a: ref(c_long), b: ref(c_long)) -> bool;
-satisfy PartialOrd(c_long) { const lt = c_long_lt; const le = c_long_le; }
+implement PartialOrd(c_long) { const lt = c_long_lt; const le = c_long_le; }
 
 pub fn c_ulong_equals(a: ref(c_ulong), b: ref(c_ulong)) -> bool;
-satisfy PartialEq(c_ulong) { const equals = c_ulong_equals; }
+implement PartialEq(c_ulong) { const equals = c_ulong_equals; }
 
 pub fn c_ulong_lt(a: ref(c_ulong), b: ref(c_ulong)) -> bool;
 pub fn c_ulong_le(a: ref(c_ulong), b: ref(c_ulong)) -> bool;
-satisfy PartialOrd(c_ulong) { const lt = c_ulong_lt; const le = c_ulong_le; }
+implement PartialOrd(c_ulong) { const lt = c_ulong_lt; const le = c_ulong_le; }
 
 pub fn c_longlong_equals(a: ref(c_longlong), b: ref(c_longlong)) -> bool;
-satisfy PartialEq(c_longlong) { const equals = c_longlong_equals; }
+implement PartialEq(c_longlong) { const equals = c_longlong_equals; }
 
 pub fn c_longlong_lt(a: ref(c_longlong), b: ref(c_longlong)) -> bool;
 pub fn c_longlong_le(a: ref(c_longlong), b: ref(c_longlong)) -> bool;
-satisfy PartialOrd(c_longlong) { const lt = c_longlong_lt; const le = c_longlong_le; }
+implement PartialOrd(c_longlong) { const lt = c_longlong_lt; const le = c_longlong_le; }
 
 pub fn c_ulonglong_equals(a: ref(c_ulonglong), b: ref(c_ulonglong)) -> bool;
-satisfy PartialEq(c_ulonglong) { const equals = c_ulonglong_equals; }
+implement PartialEq(c_ulonglong) { const equals = c_ulonglong_equals; }
 
 pub fn c_ulonglong_lt(a: ref(c_ulonglong), b: ref(c_ulonglong)) -> bool;
 pub fn c_ulonglong_le(a: ref(c_ulonglong), b: ref(c_ulonglong)) -> bool;
-satisfy PartialOrd(c_ulonglong) { const lt = c_ulonglong_lt; const le = c_ulonglong_le; }
+implement PartialOrd(c_ulonglong) { const lt = c_ulonglong_lt; const le = c_ulonglong_le; }
 
 pub fn c_ssize_equals(a: ref(c_ssize), b: ref(c_ssize)) -> bool;
-satisfy PartialEq(c_ssize) { const equals = c_ssize_equals; }
+implement PartialEq(c_ssize) { const equals = c_ssize_equals; }
 
 pub fn c_ssize_lt(a: ref(c_ssize), b: ref(c_ssize)) -> bool;
 pub fn c_ssize_le(a: ref(c_ssize), b: ref(c_ssize)) -> bool;
-satisfy PartialOrd(c_ssize) { const lt = c_ssize_lt; const le = c_ssize_le; }
+implement PartialOrd(c_ssize) { const lt = c_ssize_lt; const le = c_ssize_le; }
 
 pub fn char_equals(a: ref(char), b: ref(char)) -> bool;
-satisfy PartialEq(char) { const equals = char_equals; }
+implement PartialEq(char) { const equals = char_equals; }
 
 pub fn char_lt(a: ref(char), b: ref(char)) -> bool;
 pub fn char_le(a: ref(char), b: ref(char)) -> bool;
-satisfy PartialOrd(char) { const lt = char_lt; const le = char_le; }
+implement PartialOrd(char) { const lt = char_lt; const le = char_le; }
 
 pub fn bool_equals(a: ref(bool), b: ref(bool)) -> bool;
-satisfy PartialEq(bool) { const equals = bool_equals; }
+implement PartialEq(bool) { const equals = bool_equals; }
 
-// ---- the arithmetic satisfactions (generics.md §4, Q140) ----
+// ---- the arithmetic implementations (generics.md §4, Q140) ----
 //
 // The operators lower to Add/Sub/Mul/Div/Rem with shared-borrow operands
 // (language §7.1, Q140); the bound functions are intrinsic, and a primitive
 // operand lowers inline to the C operator.  Every integer type here has all
 // five, as language §13.2/§7.1 says for the c_* types too; bool, char and
-// the floats have no Rem (language §7.1), and the floats satisfy Add..Div
+// the floats have no Rem (language §7.1), and the floats implement Add..Div
 // in prelude/floats.craft.
 
 pub fn i8_add(a: ref(i8), b: ref(i8)) -> i8;
@@ -1238,239 +1238,239 @@ pub fn i8_sub(a: ref(i8), b: ref(i8)) -> i8;
 pub fn i8_mul(a: ref(i8), b: ref(i8)) -> i8;
 pub fn i8_div(a: ref(i8), b: ref(i8)) -> i8;
 pub fn i8_rem(a: ref(i8), b: ref(i8)) -> i8;
-satisfy Add(i8) { const add = i8_add; }
-satisfy Sub(i8) { const sub = i8_sub; }
-satisfy Mul(i8) { const mul = i8_mul; }
-satisfy Div(i8) { const div = i8_div; }
-satisfy Rem(i8) { const rem = i8_rem; }
+implement Add(i8) { const add = i8_add; }
+implement Sub(i8) { const sub = i8_sub; }
+implement Mul(i8) { const mul = i8_mul; }
+implement Div(i8) { const div = i8_div; }
+implement Rem(i8) { const rem = i8_rem; }
 
 pub fn i16_add(a: ref(i16), b: ref(i16)) -> i16;
 pub fn i16_sub(a: ref(i16), b: ref(i16)) -> i16;
 pub fn i16_mul(a: ref(i16), b: ref(i16)) -> i16;
 pub fn i16_div(a: ref(i16), b: ref(i16)) -> i16;
 pub fn i16_rem(a: ref(i16), b: ref(i16)) -> i16;
-satisfy Add(i16) { const add = i16_add; }
-satisfy Sub(i16) { const sub = i16_sub; }
-satisfy Mul(i16) { const mul = i16_mul; }
-satisfy Div(i16) { const div = i16_div; }
-satisfy Rem(i16) { const rem = i16_rem; }
+implement Add(i16) { const add = i16_add; }
+implement Sub(i16) { const sub = i16_sub; }
+implement Mul(i16) { const mul = i16_mul; }
+implement Div(i16) { const div = i16_div; }
+implement Rem(i16) { const rem = i16_rem; }
 
 pub fn i32_add(a: ref(i32), b: ref(i32)) -> i32;
 pub fn i32_sub(a: ref(i32), b: ref(i32)) -> i32;
 pub fn i32_mul(a: ref(i32), b: ref(i32)) -> i32;
 pub fn i32_div(a: ref(i32), b: ref(i32)) -> i32;
 pub fn i32_rem(a: ref(i32), b: ref(i32)) -> i32;
-satisfy Add(i32) { const add = i32_add; }
-satisfy Sub(i32) { const sub = i32_sub; }
-satisfy Mul(i32) { const mul = i32_mul; }
-satisfy Div(i32) { const div = i32_div; }
-satisfy Rem(i32) { const rem = i32_rem; }
+implement Add(i32) { const add = i32_add; }
+implement Sub(i32) { const sub = i32_sub; }
+implement Mul(i32) { const mul = i32_mul; }
+implement Div(i32) { const div = i32_div; }
+implement Rem(i32) { const rem = i32_rem; }
 
 pub fn i64_add(a: ref(i64), b: ref(i64)) -> i64;
 pub fn i64_sub(a: ref(i64), b: ref(i64)) -> i64;
 pub fn i64_mul(a: ref(i64), b: ref(i64)) -> i64;
 pub fn i64_div(a: ref(i64), b: ref(i64)) -> i64;
 pub fn i64_rem(a: ref(i64), b: ref(i64)) -> i64;
-satisfy Add(i64) { const add = i64_add; }
-satisfy Sub(i64) { const sub = i64_sub; }
-satisfy Mul(i64) { const mul = i64_mul; }
-satisfy Div(i64) { const div = i64_div; }
-satisfy Rem(i64) { const rem = i64_rem; }
+implement Add(i64) { const add = i64_add; }
+implement Sub(i64) { const sub = i64_sub; }
+implement Mul(i64) { const mul = i64_mul; }
+implement Div(i64) { const div = i64_div; }
+implement Rem(i64) { const rem = i64_rem; }
 
 pub fn isize_add(a: ref(isize), b: ref(isize)) -> isize;
 pub fn isize_sub(a: ref(isize), b: ref(isize)) -> isize;
 pub fn isize_mul(a: ref(isize), b: ref(isize)) -> isize;
 pub fn isize_div(a: ref(isize), b: ref(isize)) -> isize;
 pub fn isize_rem(a: ref(isize), b: ref(isize)) -> isize;
-satisfy Add(isize) { const add = isize_add; }
-satisfy Sub(isize) { const sub = isize_sub; }
-satisfy Mul(isize) { const mul = isize_mul; }
-satisfy Div(isize) { const div = isize_div; }
-satisfy Rem(isize) { const rem = isize_rem; }
+implement Add(isize) { const add = isize_add; }
+implement Sub(isize) { const sub = isize_sub; }
+implement Mul(isize) { const mul = isize_mul; }
+implement Div(isize) { const div = isize_div; }
+implement Rem(isize) { const rem = isize_rem; }
 
 pub fn u8_add(a: ref(u8), b: ref(u8)) -> u8;
 pub fn u8_sub(a: ref(u8), b: ref(u8)) -> u8;
 pub fn u8_mul(a: ref(u8), b: ref(u8)) -> u8;
 pub fn u8_div(a: ref(u8), b: ref(u8)) -> u8;
 pub fn u8_rem(a: ref(u8), b: ref(u8)) -> u8;
-satisfy Add(u8) { const add = u8_add; }
-satisfy Sub(u8) { const sub = u8_sub; }
-satisfy Mul(u8) { const mul = u8_mul; }
-satisfy Div(u8) { const div = u8_div; }
-satisfy Rem(u8) { const rem = u8_rem; }
+implement Add(u8) { const add = u8_add; }
+implement Sub(u8) { const sub = u8_sub; }
+implement Mul(u8) { const mul = u8_mul; }
+implement Div(u8) { const div = u8_div; }
+implement Rem(u8) { const rem = u8_rem; }
 
 pub fn u16_add(a: ref(u16), b: ref(u16)) -> u16;
 pub fn u16_sub(a: ref(u16), b: ref(u16)) -> u16;
 pub fn u16_mul(a: ref(u16), b: ref(u16)) -> u16;
 pub fn u16_div(a: ref(u16), b: ref(u16)) -> u16;
 pub fn u16_rem(a: ref(u16), b: ref(u16)) -> u16;
-satisfy Add(u16) { const add = u16_add; }
-satisfy Sub(u16) { const sub = u16_sub; }
-satisfy Mul(u16) { const mul = u16_mul; }
-satisfy Div(u16) { const div = u16_div; }
-satisfy Rem(u16) { const rem = u16_rem; }
+implement Add(u16) { const add = u16_add; }
+implement Sub(u16) { const sub = u16_sub; }
+implement Mul(u16) { const mul = u16_mul; }
+implement Div(u16) { const div = u16_div; }
+implement Rem(u16) { const rem = u16_rem; }
 
 pub fn u32_add(a: ref(u32), b: ref(u32)) -> u32;
 pub fn u32_sub(a: ref(u32), b: ref(u32)) -> u32;
 pub fn u32_mul(a: ref(u32), b: ref(u32)) -> u32;
 pub fn u32_div(a: ref(u32), b: ref(u32)) -> u32;
 pub fn u32_rem(a: ref(u32), b: ref(u32)) -> u32;
-satisfy Add(u32) { const add = u32_add; }
-satisfy Sub(u32) { const sub = u32_sub; }
-satisfy Mul(u32) { const mul = u32_mul; }
-satisfy Div(u32) { const div = u32_div; }
-satisfy Rem(u32) { const rem = u32_rem; }
+implement Add(u32) { const add = u32_add; }
+implement Sub(u32) { const sub = u32_sub; }
+implement Mul(u32) { const mul = u32_mul; }
+implement Div(u32) { const div = u32_div; }
+implement Rem(u32) { const rem = u32_rem; }
 
 pub fn u64_add(a: ref(u64), b: ref(u64)) -> u64;
 pub fn u64_sub(a: ref(u64), b: ref(u64)) -> u64;
 pub fn u64_mul(a: ref(u64), b: ref(u64)) -> u64;
 pub fn u64_div(a: ref(u64), b: ref(u64)) -> u64;
 pub fn u64_rem(a: ref(u64), b: ref(u64)) -> u64;
-satisfy Add(u64) { const add = u64_add; }
-satisfy Sub(u64) { const sub = u64_sub; }
-satisfy Mul(u64) { const mul = u64_mul; }
-satisfy Div(u64) { const div = u64_div; }
-satisfy Rem(u64) { const rem = u64_rem; }
+implement Add(u64) { const add = u64_add; }
+implement Sub(u64) { const sub = u64_sub; }
+implement Mul(u64) { const mul = u64_mul; }
+implement Div(u64) { const div = u64_div; }
+implement Rem(u64) { const rem = u64_rem; }
 
 pub fn usize_add(a: ref(usize), b: ref(usize)) -> usize;
 pub fn usize_sub(a: ref(usize), b: ref(usize)) -> usize;
 pub fn usize_mul(a: ref(usize), b: ref(usize)) -> usize;
 pub fn usize_div(a: ref(usize), b: ref(usize)) -> usize;
 pub fn usize_rem(a: ref(usize), b: ref(usize)) -> usize;
-satisfy Add(usize) { const add = usize_add; }
-satisfy Sub(usize) { const sub = usize_sub; }
-satisfy Mul(usize) { const mul = usize_mul; }
-satisfy Div(usize) { const div = usize_div; }
-satisfy Rem(usize) { const rem = usize_rem; }
+implement Add(usize) { const add = usize_add; }
+implement Sub(usize) { const sub = usize_sub; }
+implement Mul(usize) { const mul = usize_mul; }
+implement Div(usize) { const div = usize_div; }
+implement Rem(usize) { const rem = usize_rem; }
 
 pub fn c_char_add(a: ref(c_char), b: ref(c_char)) -> c_char;
 pub fn c_char_sub(a: ref(c_char), b: ref(c_char)) -> c_char;
 pub fn c_char_mul(a: ref(c_char), b: ref(c_char)) -> c_char;
 pub fn c_char_div(a: ref(c_char), b: ref(c_char)) -> c_char;
 pub fn c_char_rem(a: ref(c_char), b: ref(c_char)) -> c_char;
-satisfy Add(c_char) { const add = c_char_add; }
-satisfy Sub(c_char) { const sub = c_char_sub; }
-satisfy Mul(c_char) { const mul = c_char_mul; }
-satisfy Div(c_char) { const div = c_char_div; }
-satisfy Rem(c_char) { const rem = c_char_rem; }
+implement Add(c_char) { const add = c_char_add; }
+implement Sub(c_char) { const sub = c_char_sub; }
+implement Mul(c_char) { const mul = c_char_mul; }
+implement Div(c_char) { const div = c_char_div; }
+implement Rem(c_char) { const rem = c_char_rem; }
 
 pub fn c_schar_add(a: ref(c_schar), b: ref(c_schar)) -> c_schar;
 pub fn c_schar_sub(a: ref(c_schar), b: ref(c_schar)) -> c_schar;
 pub fn c_schar_mul(a: ref(c_schar), b: ref(c_schar)) -> c_schar;
 pub fn c_schar_div(a: ref(c_schar), b: ref(c_schar)) -> c_schar;
 pub fn c_schar_rem(a: ref(c_schar), b: ref(c_schar)) -> c_schar;
-satisfy Add(c_schar) { const add = c_schar_add; }
-satisfy Sub(c_schar) { const sub = c_schar_sub; }
-satisfy Mul(c_schar) { const mul = c_schar_mul; }
-satisfy Div(c_schar) { const div = c_schar_div; }
-satisfy Rem(c_schar) { const rem = c_schar_rem; }
+implement Add(c_schar) { const add = c_schar_add; }
+implement Sub(c_schar) { const sub = c_schar_sub; }
+implement Mul(c_schar) { const mul = c_schar_mul; }
+implement Div(c_schar) { const div = c_schar_div; }
+implement Rem(c_schar) { const rem = c_schar_rem; }
 
 pub fn c_uchar_add(a: ref(c_uchar), b: ref(c_uchar)) -> c_uchar;
 pub fn c_uchar_sub(a: ref(c_uchar), b: ref(c_uchar)) -> c_uchar;
 pub fn c_uchar_mul(a: ref(c_uchar), b: ref(c_uchar)) -> c_uchar;
 pub fn c_uchar_div(a: ref(c_uchar), b: ref(c_uchar)) -> c_uchar;
 pub fn c_uchar_rem(a: ref(c_uchar), b: ref(c_uchar)) -> c_uchar;
-satisfy Add(c_uchar) { const add = c_uchar_add; }
-satisfy Sub(c_uchar) { const sub = c_uchar_sub; }
-satisfy Mul(c_uchar) { const mul = c_uchar_mul; }
-satisfy Div(c_uchar) { const div = c_uchar_div; }
-satisfy Rem(c_uchar) { const rem = c_uchar_rem; }
+implement Add(c_uchar) { const add = c_uchar_add; }
+implement Sub(c_uchar) { const sub = c_uchar_sub; }
+implement Mul(c_uchar) { const mul = c_uchar_mul; }
+implement Div(c_uchar) { const div = c_uchar_div; }
+implement Rem(c_uchar) { const rem = c_uchar_rem; }
 
 pub fn c_short_add(a: ref(c_short), b: ref(c_short)) -> c_short;
 pub fn c_short_sub(a: ref(c_short), b: ref(c_short)) -> c_short;
 pub fn c_short_mul(a: ref(c_short), b: ref(c_short)) -> c_short;
 pub fn c_short_div(a: ref(c_short), b: ref(c_short)) -> c_short;
 pub fn c_short_rem(a: ref(c_short), b: ref(c_short)) -> c_short;
-satisfy Add(c_short) { const add = c_short_add; }
-satisfy Sub(c_short) { const sub = c_short_sub; }
-satisfy Mul(c_short) { const mul = c_short_mul; }
-satisfy Div(c_short) { const div = c_short_div; }
-satisfy Rem(c_short) { const rem = c_short_rem; }
+implement Add(c_short) { const add = c_short_add; }
+implement Sub(c_short) { const sub = c_short_sub; }
+implement Mul(c_short) { const mul = c_short_mul; }
+implement Div(c_short) { const div = c_short_div; }
+implement Rem(c_short) { const rem = c_short_rem; }
 
 pub fn c_ushort_add(a: ref(c_ushort), b: ref(c_ushort)) -> c_ushort;
 pub fn c_ushort_sub(a: ref(c_ushort), b: ref(c_ushort)) -> c_ushort;
 pub fn c_ushort_mul(a: ref(c_ushort), b: ref(c_ushort)) -> c_ushort;
 pub fn c_ushort_div(a: ref(c_ushort), b: ref(c_ushort)) -> c_ushort;
 pub fn c_ushort_rem(a: ref(c_ushort), b: ref(c_ushort)) -> c_ushort;
-satisfy Add(c_ushort) { const add = c_ushort_add; }
-satisfy Sub(c_ushort) { const sub = c_ushort_sub; }
-satisfy Mul(c_ushort) { const mul = c_ushort_mul; }
-satisfy Div(c_ushort) { const div = c_ushort_div; }
-satisfy Rem(c_ushort) { const rem = c_ushort_rem; }
+implement Add(c_ushort) { const add = c_ushort_add; }
+implement Sub(c_ushort) { const sub = c_ushort_sub; }
+implement Mul(c_ushort) { const mul = c_ushort_mul; }
+implement Div(c_ushort) { const div = c_ushort_div; }
+implement Rem(c_ushort) { const rem = c_ushort_rem; }
 
 pub fn c_int_add(a: ref(c_int), b: ref(c_int)) -> c_int;
 pub fn c_int_sub(a: ref(c_int), b: ref(c_int)) -> c_int;
 pub fn c_int_mul(a: ref(c_int), b: ref(c_int)) -> c_int;
 pub fn c_int_div(a: ref(c_int), b: ref(c_int)) -> c_int;
 pub fn c_int_rem(a: ref(c_int), b: ref(c_int)) -> c_int;
-satisfy Add(c_int) { const add = c_int_add; }
-satisfy Sub(c_int) { const sub = c_int_sub; }
-satisfy Mul(c_int) { const mul = c_int_mul; }
-satisfy Div(c_int) { const div = c_int_div; }
-satisfy Rem(c_int) { const rem = c_int_rem; }
+implement Add(c_int) { const add = c_int_add; }
+implement Sub(c_int) { const sub = c_int_sub; }
+implement Mul(c_int) { const mul = c_int_mul; }
+implement Div(c_int) { const div = c_int_div; }
+implement Rem(c_int) { const rem = c_int_rem; }
 
 pub fn c_uint_add(a: ref(c_uint), b: ref(c_uint)) -> c_uint;
 pub fn c_uint_sub(a: ref(c_uint), b: ref(c_uint)) -> c_uint;
 pub fn c_uint_mul(a: ref(c_uint), b: ref(c_uint)) -> c_uint;
 pub fn c_uint_div(a: ref(c_uint), b: ref(c_uint)) -> c_uint;
 pub fn c_uint_rem(a: ref(c_uint), b: ref(c_uint)) -> c_uint;
-satisfy Add(c_uint) { const add = c_uint_add; }
-satisfy Sub(c_uint) { const sub = c_uint_sub; }
-satisfy Mul(c_uint) { const mul = c_uint_mul; }
-satisfy Div(c_uint) { const div = c_uint_div; }
-satisfy Rem(c_uint) { const rem = c_uint_rem; }
+implement Add(c_uint) { const add = c_uint_add; }
+implement Sub(c_uint) { const sub = c_uint_sub; }
+implement Mul(c_uint) { const mul = c_uint_mul; }
+implement Div(c_uint) { const div = c_uint_div; }
+implement Rem(c_uint) { const rem = c_uint_rem; }
 
 pub fn c_long_add(a: ref(c_long), b: ref(c_long)) -> c_long;
 pub fn c_long_sub(a: ref(c_long), b: ref(c_long)) -> c_long;
 pub fn c_long_mul(a: ref(c_long), b: ref(c_long)) -> c_long;
 pub fn c_long_div(a: ref(c_long), b: ref(c_long)) -> c_long;
 pub fn c_long_rem(a: ref(c_long), b: ref(c_long)) -> c_long;
-satisfy Add(c_long) { const add = c_long_add; }
-satisfy Sub(c_long) { const sub = c_long_sub; }
-satisfy Mul(c_long) { const mul = c_long_mul; }
-satisfy Div(c_long) { const div = c_long_div; }
-satisfy Rem(c_long) { const rem = c_long_rem; }
+implement Add(c_long) { const add = c_long_add; }
+implement Sub(c_long) { const sub = c_long_sub; }
+implement Mul(c_long) { const mul = c_long_mul; }
+implement Div(c_long) { const div = c_long_div; }
+implement Rem(c_long) { const rem = c_long_rem; }
 
 pub fn c_ulong_add(a: ref(c_ulong), b: ref(c_ulong)) -> c_ulong;
 pub fn c_ulong_sub(a: ref(c_ulong), b: ref(c_ulong)) -> c_ulong;
 pub fn c_ulong_mul(a: ref(c_ulong), b: ref(c_ulong)) -> c_ulong;
 pub fn c_ulong_div(a: ref(c_ulong), b: ref(c_ulong)) -> c_ulong;
 pub fn c_ulong_rem(a: ref(c_ulong), b: ref(c_ulong)) -> c_ulong;
-satisfy Add(c_ulong) { const add = c_ulong_add; }
-satisfy Sub(c_ulong) { const sub = c_ulong_sub; }
-satisfy Mul(c_ulong) { const mul = c_ulong_mul; }
-satisfy Div(c_ulong) { const div = c_ulong_div; }
-satisfy Rem(c_ulong) { const rem = c_ulong_rem; }
+implement Add(c_ulong) { const add = c_ulong_add; }
+implement Sub(c_ulong) { const sub = c_ulong_sub; }
+implement Mul(c_ulong) { const mul = c_ulong_mul; }
+implement Div(c_ulong) { const div = c_ulong_div; }
+implement Rem(c_ulong) { const rem = c_ulong_rem; }
 
 pub fn c_longlong_add(a: ref(c_longlong), b: ref(c_longlong)) -> c_longlong;
 pub fn c_longlong_sub(a: ref(c_longlong), b: ref(c_longlong)) -> c_longlong;
 pub fn c_longlong_mul(a: ref(c_longlong), b: ref(c_longlong)) -> c_longlong;
 pub fn c_longlong_div(a: ref(c_longlong), b: ref(c_longlong)) -> c_longlong;
 pub fn c_longlong_rem(a: ref(c_longlong), b: ref(c_longlong)) -> c_longlong;
-satisfy Add(c_longlong) { const add = c_longlong_add; }
-satisfy Sub(c_longlong) { const sub = c_longlong_sub; }
-satisfy Mul(c_longlong) { const mul = c_longlong_mul; }
-satisfy Div(c_longlong) { const div = c_longlong_div; }
-satisfy Rem(c_longlong) { const rem = c_longlong_rem; }
+implement Add(c_longlong) { const add = c_longlong_add; }
+implement Sub(c_longlong) { const sub = c_longlong_sub; }
+implement Mul(c_longlong) { const mul = c_longlong_mul; }
+implement Div(c_longlong) { const div = c_longlong_div; }
+implement Rem(c_longlong) { const rem = c_longlong_rem; }
 
 pub fn c_ulonglong_add(a: ref(c_ulonglong), b: ref(c_ulonglong)) -> c_ulonglong;
 pub fn c_ulonglong_sub(a: ref(c_ulonglong), b: ref(c_ulonglong)) -> c_ulonglong;
 pub fn c_ulonglong_mul(a: ref(c_ulonglong), b: ref(c_ulonglong)) -> c_ulonglong;
 pub fn c_ulonglong_div(a: ref(c_ulonglong), b: ref(c_ulonglong)) -> c_ulonglong;
 pub fn c_ulonglong_rem(a: ref(c_ulonglong), b: ref(c_ulonglong)) -> c_ulonglong;
-satisfy Add(c_ulonglong) { const add = c_ulonglong_add; }
-satisfy Sub(c_ulonglong) { const sub = c_ulonglong_sub; }
-satisfy Mul(c_ulonglong) { const mul = c_ulonglong_mul; }
-satisfy Div(c_ulonglong) { const div = c_ulonglong_div; }
-satisfy Rem(c_ulonglong) { const rem = c_ulonglong_rem; }
+implement Add(c_ulonglong) { const add = c_ulonglong_add; }
+implement Sub(c_ulonglong) { const sub = c_ulonglong_sub; }
+implement Mul(c_ulonglong) { const mul = c_ulonglong_mul; }
+implement Div(c_ulonglong) { const div = c_ulonglong_div; }
+implement Rem(c_ulonglong) { const rem = c_ulonglong_rem; }
 
 pub fn c_ssize_add(a: ref(c_ssize), b: ref(c_ssize)) -> c_ssize;
 pub fn c_ssize_sub(a: ref(c_ssize), b: ref(c_ssize)) -> c_ssize;
 pub fn c_ssize_mul(a: ref(c_ssize), b: ref(c_ssize)) -> c_ssize;
 pub fn c_ssize_div(a: ref(c_ssize), b: ref(c_ssize)) -> c_ssize;
 pub fn c_ssize_rem(a: ref(c_ssize), b: ref(c_ssize)) -> c_ssize;
-satisfy Add(c_ssize) { const add = c_ssize_add; }
-satisfy Sub(c_ssize) { const sub = c_ssize_sub; }
-satisfy Mul(c_ssize) { const mul = c_ssize_mul; }
-satisfy Div(c_ssize) { const div = c_ssize_div; }
-satisfy Rem(c_ssize) { const rem = c_ssize_rem; }
+implement Add(c_ssize) { const add = c_ssize_add; }
+implement Sub(c_ssize) { const sub = c_ssize_sub; }
+implement Mul(c_ssize) { const mul = c_ssize_mul; }
+implement Div(c_ssize) { const div = c_ssize_div; }
+implement Rem(c_ssize) { const rem = c_ssize_rem; }

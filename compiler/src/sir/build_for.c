@@ -7,7 +7,7 @@
    array, slice, slice_mut or str (directly, or through a `ref`/`mut` borrow).
    Iteration over a user Iterator/IntoIter type is not a built-in form and is
    left to the protocol lowering; this file only lowers the forms the type
-   checker resolves without a satisfaction (sugar_for.c).
+   checker resolves without an implementation (sugar_for.c).
 
    Both forms lower to a header test with a SW_FOR_ITER switch, a body block,
    a continue/increment block and an exit block. The loop header is marked
@@ -462,7 +462,7 @@ static bool for_resolve_req(GenCtx *g, const Env *env, ReqId rid,
         return false;
     }
     /* Unknown second type (IntoIter's iterator type I or Iterator's Item):
-       one-way match the first argument against each candidate satisfaction. */
+       one-way match the first argument against each candidate implementation. */
     cands = sattab_candidates(g, rid, recv_ty);
     for (i = 0; i < cands.n; i++) {
         const Sat *sat = sat_get(g, cands.ids[i]);

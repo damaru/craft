@@ -8,7 +8,7 @@ module's source as `FILE.crafti`. It records what an importer needs in order to
 check and build against the module without re-reading its source: the unit
 identity and source hash, the target configuration, the imports and the hash
 of the interface each was compiled against, and every exported declaration
-with its full signature. Later milestones add their own sections: satisfactions
+with its full signature. Later milestones add their own sections: implementations
 and inline bodies, law status, function summaries, layout and C exports, and
 dynamic-unit records.
 
@@ -71,7 +71,7 @@ produce identical bytes.
 | `@decls` | M2 | hidden names, exported declarations, compile-time records | yes |
 | `@embeds` | M2 | embedded-file records, bytes never stored | read only, see §9 |
 | `@cincs` | M2 | `cinclude` records | read only, see §9 |
-| `@sats`, `@inline` | M4 | satisfactions with argument tuples, C.5 inline bodies | registry |
+| `@sats`, `@inline` | M4 | implementations with argument tuples, C.5 inline bodies | registry |
 | `@laws` | M7 | law status, body hashes | registry |
 | `@fnsum`, `@layout`, `@cexports` | M6 | function summaries, layout checks, C names | registry |
 | `@dyn` | M10 | dynamic-unit name records | registry |
@@ -157,7 +157,7 @@ generic-parameter tags use the short set (`fn`, `ctfn`, `method`,
 `hidden-export` record uses the long set (`fn`, `ctfn`, `method`,
 `foreign-fn`, `protocol-op`, `type-param`, `const-param`,
 `lifetime-param`, …). Both sets otherwise share `prim ctor struct enum union
-alias variant field const var protocol satisfy law test module local param
+alias variant field const var protocol implement law test module local param
 label none`.
 
 ## 4. M2 sections
@@ -225,7 +225,7 @@ Records appear in this order:
 
 1. one `hidden` record per private top-level item, in hidden-list order;
 2. one declaration record per exported item, in declaration order
-   (`pub` items, plus every `law` and `satisfy`, which are recorded even
+   (`pub` items, plus every `law` and `implement`, which are recorded even
    when private);
 3. compile-time records appended by the `@decls` compile-time writer (§4.4.10).
 
@@ -303,22 +303,22 @@ three-element `(op NAME req-op)` is still read, with no signature). The
 signature is rebuilt as the operation's `TY_FN` on import so a constraint on
 an imported protocol can be resolved (SI-041).
 
-#### 4.4.8 Satisfy
+#### 4.4.8 Implement
 
 ```
-(satisfy (req REF) (args TYPE...) (generics ...) [(may-dangle N)]
+(implement (req REF) (args TYPE...) (generics ...) [(may-dangle N)]
   (op NAME KIND)... (law NAME KIND)...)
 ```
 
-A satisfaction has no name or `pub` flag and is recorded even when private.
+An implementation has no name or `pub` flag and is recorded even when private.
 `req` is `_` when the protocol is unresolved.
 
-`(may-dangle N)` is written for a `Drop` satisfaction whose `may_dangle`
+`(may-dangle N)` is written for a `Drop` implementation whose `may_dangle`
 parameter bitmask `N` is non-zero (ISS-705, Q192/Q207,
 `spec/borrow-checker.md` §10.4): bit `i` (counted from 0) is set when the
 `i`-th entry of `(generics ...)` is a `may_dangle` type parameter. The child
 is omitted when the mask is zero; a reader that does not know the child
-ignores the satisfy record as before, and an absent mask means zero (every
+ignores the implement record as before, and an absent mask means zero (every
 parameter is used on drop, the conservative reading). The same bitmask is
 carried by the `(sat ...)` record of the `@sats` section (§6) as
 `(may-dangle N)`.
@@ -448,7 +448,7 @@ typedef int (*IfaceReadFn)(Sema *, Module *, const struct SexpNode *section);
 int iface_register_kind(const char *section, IfaceWriteFn, IfaceReadFn);
 ```
 
-The M4 `@sats` section writes one record per satisfaction of the unit:
+The M4 `@sats` section writes one record per implementation of the unit:
 
 ```
 (@sats

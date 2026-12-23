@@ -1,8 +1,8 @@
 #include "gfix.h"
 
-/* M4a A24a: the satisfaction table (sattab.c, A10, Key decision 3).
+/* M4a A24a: the implementation table (sattab.c, A10, Key decision 3).
 
-   A satisfaction is filed under the head of its first argument after stripping
+   An implementation is filed under the head of its first argument after stripping
    the transparent wrappers (ref, mut, own, gc, []T, slice_mut, [N]T), so
    `Iterator` over `mut(a, VecIter(a, T))` reaches the `VecIter` bucket;
    `sattab_candidates` always scans the headless (WILD) bucket afterwards, where
@@ -68,11 +68,11 @@ static void buckets(void) {
     CHECK(l.ids[0] == ids[4]);
     CHECK(l.ids[1] == ids[5]);
 
-    /* A type nothing satisfies: no bucket, no WILD entry for it. */
+    /* A type nothing implements: no bucket, no WILD entry for it. */
     l = sattab_candidates(fx.g, r, fx_prim(&fx, P_U8));
     CHECK_EQ_INT(l.n, 2);                       /* the two headless ones */
 
-    /* `sattab_of_req` is every satisfaction of the protocol, in insert
+    /* `sattab_of_req` is every implementation of the protocol, in insert
      * order (coherence uses it when the new first argument has no head). */
     l = sattab_of_req(fx.g, r);
     CHECK_EQ_INT(l.n, 6);

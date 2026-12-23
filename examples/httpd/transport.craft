@@ -21,7 +21,7 @@ pub fn tcp_tr_write_str(self: mut(net.TcpStream), s: str) -> Result(void, rw.IoE
     return rw.write_str(^self, s);
 }
 
-satisfy Transport(net.TcpStream) {
+implement Transport(net.TcpStream) {
     const tr_read = tcp_tr_read;
     const tr_write = tcp_tr_write;
     const tr_write_str = tcp_tr_write_str;

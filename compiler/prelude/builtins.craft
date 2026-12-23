@@ -40,7 +40,7 @@ pub fn gc.from_box(T: type, p: own(T)) -> gc(T);
 pub fn raw_ptr(T: type, s: ref(T)) -> ptr(T);
 
 // Consumes an owner and releases it here.  Writing T.drop(...) or x.drop() is
-// an error: the drop operation of the Drop satisfaction is never called by
+// an error: the drop operation of the Drop implementation is never called by
 // name (§9.8).
 pub fn drop(T: type, x: own(T));
 

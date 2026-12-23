@@ -1,16 +1,16 @@
-// Craft prelude, unit 7 of 9: the indexing satisfactions of language §7.1
+// Craft prelude, unit 7 of 9: the indexing implementations of language §7.1
 // (rules.md B.7).
 //
 // `x[k]` is `Index.get`, `&x[k]` is `IndexRef.get_ref`, `^x[k]` is
 // `IndexMut.get_mut` and `x[k] = e` is `IndexSet.set` or
 // `*get_mut(^x, k) = e`.  Arrays, slices, slice_mut and str take an integer
-// key of any integer type, so every satisfaction carries `where Integer(K)`
-// (§4.3, Q179), and the prelude satisfactions bounds-check the key: the
+// key of any integer type, so every implementation carries `where Integer(K)`
+// (§4.3, Q179), and the prelude implementations bounds-check the key: the
 // `requires(has(self, key))` of Index/IndexRef/IndexMut is the run-time check
 // of a trap on absence (rules.md B.4).
 //
-// str and []T satisfy only Index and IndexRef (a str is a shared view and a
-// slice cannot be written through); arrays and ^[]T (slice_mut) satisfy all
+// str and []T implement only Index and IndexRef (a str is a shared view and a
+// slice cannot be written through); arrays and ^[]T (slice_mut) implement all
 // four; Index exists only when the element type is Copy, because `get` returns
 // V by value (§7.1).  Range indexing `a[i..j]` is not an Index* call: it goes
 // through AsSlice, AsSliceMut or AsStr (prelude/reqs.craft, Q139).
@@ -20,7 +20,7 @@
 // substitution (rules.md B.3, B.5, Q154); has, get and set return a value with
 // no lifetime.
 //
-// Every satisfaction here is generic in T, K or n.  A satisfaction's own
+// Every implementation here is generic in T, K or n.  An implementation's own
 // compile-time parameters are in scope for its argument list (rules.md B.5,
 // Q97); M4d unblocked these rows (the M4p text had them commented out for
 // want of M2g).
@@ -34,22 +34,22 @@ pub fn array_get_ref(l: lifetime, const n: u64, T: type, K: type, s: ref(l, [n]T
 pub fn array_get_mut(l: lifetime, const n: u64, T: type, K: type, s: mut(l, [n]T), key: K) -> mut(l, T) where Integer(K);
 pub fn array_set(const n: u64, T: type, K: type, s: mut([n]T), key: K, value: T) where Integer(K);
 
-satisfy(const n: u64, T: type, K: type) Index([n]T, K, T) where Integer(K), Copy(T) {
+implement(const n: u64, T: type, K: type) Index([n]T, K, T) where Integer(K), Copy(T) {
     const has = array_has;
     const get = array_get;
 }
 
-satisfy(const n: u64, T: type, K: type) IndexRef([n]T, K, T) where Integer(K) {
+implement(const n: u64, T: type, K: type) IndexRef([n]T, K, T) where Integer(K) {
     const has = array_has;
     const get_ref = array_get_ref;
 }
 
-satisfy(const n: u64, T: type, K: type) IndexMut([n]T, K, T) where Integer(K) {
+implement(const n: u64, T: type, K: type) IndexMut([n]T, K, T) where Integer(K) {
     const has = array_has;
     const get_mut = array_get_mut;
 }
 
-satisfy(const n: u64, T: type, K: type) IndexSet([n]T, K, T) where Integer(K) {
+implement(const n: u64, T: type, K: type) IndexSet([n]T, K, T) where Integer(K) {
     const set = array_set;
 }
 
@@ -61,12 +61,12 @@ pub fn slice_has(a: lifetime, T: type, K: type, s: ref(slice(a, T)), key: K) -> 
 pub fn slice_get(a: lifetime, T: type, K: type, s: ref(slice(a, T)), key: K) -> T where Integer(K), Copy(T);
 pub fn slice_get_ref(l: lifetime, a: lifetime, T: type, K: type, s: ref(l, slice(a, T)), key: K) -> ref(l, T) where Integer(K);
 
-satisfy(a: lifetime, T: type, K: type) Index(slice(a, T), K, T) where Integer(K), Copy(T) {
+implement(a: lifetime, T: type, K: type) Index(slice(a, T), K, T) where Integer(K), Copy(T) {
     const has = slice_has;
     const get = slice_get;
 }
 
-satisfy(a: lifetime, T: type, K: type) IndexRef(slice(a, T), K, T) where Integer(K) {
+implement(a: lifetime, T: type, K: type) IndexRef(slice(a, T), K, T) where Integer(K) {
     const has = slice_has;
     const get_ref = slice_get_ref;
 }
@@ -81,22 +81,22 @@ pub fn slice_mut_get_ref(l: lifetime, a: lifetime, T: type, K: type, s: ref(l, s
 pub fn slice_mut_get_mut(l: lifetime, a: lifetime, T: type, K: type, s: mut(l, slice_mut(a, T)), key: K) -> mut(l, T) where Integer(K);
 pub fn slice_mut_set(a: lifetime, T: type, K: type, s: mut(slice_mut(a, T)), key: K, value: T) where Integer(K);
 
-satisfy(a: lifetime, T: type, K: type) Index(slice_mut(a, T), K, T) where Integer(K), Copy(T) {
+implement(a: lifetime, T: type, K: type) Index(slice_mut(a, T), K, T) where Integer(K), Copy(T) {
     const has = slice_mut_has;
     const get = slice_mut_get;
 }
 
-satisfy(a: lifetime, T: type, K: type) IndexRef(slice_mut(a, T), K, T) where Integer(K) {
+implement(a: lifetime, T: type, K: type) IndexRef(slice_mut(a, T), K, T) where Integer(K) {
     const has = slice_mut_has;
     const get_ref = slice_mut_get_ref;
 }
 
-satisfy(a: lifetime, T: type, K: type) IndexMut(slice_mut(a, T), K, T) where Integer(K) {
+implement(a: lifetime, T: type, K: type) IndexMut(slice_mut(a, T), K, T) where Integer(K) {
     const has = slice_mut_has;
     const get_mut = slice_mut_get_mut;
 }
 
-satisfy(a: lifetime, T: type, K: type) IndexSet(slice_mut(a, T), K, T) where Integer(K) {
+implement(a: lifetime, T: type, K: type) IndexSet(slice_mut(a, T), K, T) where Integer(K) {
     const set = slice_mut_set;
 }
 
@@ -109,12 +109,12 @@ pub fn str_has(a: lifetime, K: type, s: ref(str(a)), key: K) -> bool where Integ
 pub fn str_get(a: lifetime, K: type, s: ref(str(a)), key: K) -> u8 where Integer(K);
 pub fn str_get_ref(l: lifetime, a: lifetime, K: type, s: ref(l, str(a)), key: K) -> ref(l, u8) where Integer(K);
 
-satisfy(a: lifetime, K: type) Index(str(a), K, u8) where Integer(K) {
+implement(a: lifetime, K: type) Index(str(a), K, u8) where Integer(K) {
     const has = str_has;
     const get = str_get;
 }
 
-satisfy(a: lifetime, K: type) IndexRef(str(a), K, u8) where Integer(K) {
+implement(a: lifetime, K: type) IndexRef(str(a), K, u8) where Integer(K) {
     const has = str_has;
     const get_ref = str_get_ref;
 }

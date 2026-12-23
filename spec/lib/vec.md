@@ -1,7 +1,7 @@
 # std/vec: growable array `Vec(T)`
 
 - **Tier:** 2 (allocated; with a GC binding, `Vec` of a GC-carrying `T` uses traced storage).
-- **Depends on:** `std/mem` (`AllocErr`, resolved), `std/rw` (`Writer`, `IoErr`: the `Writer(Vec(u8))` satisfaction of §4), `std/hash` (`Hash`: the `Hash(Vec(T))` satisfaction of §4). Otherwise prelude only. `std/str` builds `String` on `Vec(u8)`; `std/map` builds `Map` on `Vec`.
+- **Depends on:** `std/mem` (`AllocErr`, resolved), `std/rw` (`Writer`, `IoErr`: the `Writer(Vec(u8))` implementation of §4), `std/hash` (`Hash`: the `Hash(Vec(T))` implementation of §4). Otherwise prelude only. `std/str` builds `String` on `Vec(u8)`; `std/map` builds `Map` on `Vec`.
 - **Replaces:** hand-written `malloc`/`realloc`/length/capacity triples of C.
 
 ## 1. Purpose and scope
@@ -17,7 +17,7 @@ use vec = include(std/vec.craft);     // vec.Vec(T), vec.VecIter, ...
 include(std/vec.craft);                // Vec, VecIter, ... unqualified
 ```
 
-After import: `Vec`, `VecIntoIter`, `VecIter`, `VecIterMut` and the satisfactions of §4. `AllocErr` is declared in `std/mem` and is **not** re-exported: a program that names it imports `std/mem`. No prelude name is redeclared.
+After import: `Vec`, `VecIntoIter`, `VecIter`, `VecIterMut` and the implementations of §4. `AllocErr` is declared in `std/mem` and is **not** re-exported: a program that names it imports `std/mem`. No prelude name is redeclared.
 
 ## 3. Types
 
@@ -31,51 +31,51 @@ pub struct VecIterMut(a: lifetime, T: type) { /* private */ }             // yie
 | Property | `Vec(T)` | Source |
 |---|---|---|
 | Owner | always: it owns a buffer that must be released exactly once | `memory.md` §2a, §9.8 |
-| `Copy`, `Zeroable` | never (it satisfies `Drop`, `language.md` §9.8) | `language.md` §9.8, §6.1 |
-| `Drop` | satisfied for every `T`; dropping drops the live elements in reverse index order, then frees the buffer. Element drops run only when `T` needs a drop | `memory.md` §2a |
-| `Send` / `Sync` | `unsafe satisfy(T: type) Send(Vec(T)) where Send(T)` and likewise `Sync` where `Sync(T)`; without these lines the `ptr(T)` field would make `Vec` neither | `concurrency.md` §3 |
+| `Copy`, `Zeroable` | never (it implements `Drop`, `language.md` §9.8) | `language.md` §9.8, §6.1 |
+| `Drop` | implemented for every `T`; dropping drops the live elements in reverse index order, then frees the buffer. Element drops run only when `T` needs a drop | `memory.md` §2a |
+| `Send` / `Sync` | `unsafe implement(T: type) Send(Vec(T)) where Send(T)` and likewise `Sync` where `Sync(T)`; without these lines the `ptr(T)` field would make `Vec` neither | `concurrency.md` §3 |
 | GC-carrying | exactly when `T` is | `language.md` §11.4 |
 | Variance | invariant in `T` (stored under `ptr(T)`, and mutable access through `^v`) | `borrow-checker.md` §10.6 |
 | C layout | `struct { T *ptr; size_t len; size_t cap; }`, one per instantiation, mangled per `language.md` §6.8 | §9 |
 
-`AllocErr` (allocation failure of a `try_*` operation) is the plain struct `AllocErr { size: usize }` of `std/mem` (`mem.AllocErr`, `mem.md` §Types): `Copy`, `Send`, `Sync`, satisfies `Error`. It is declared in `std/mem`; `std/vec`, `std/str` and `std/map` import it.
+`AllocErr` (allocation failure of a `try_*` operation) is the plain struct `AllocErr { size: usize }` of `std/mem` (`mem.AllocErr`, `mem.md` §Types): `Copy`, `Send`, `Sync`, implements `Error`. It is declared in `std/mem`; `std/vec`, `std/str` and `std/map` import it.
 
-`VecIntoIter(T)` is an owner (it owns the not-yet-yielded elements) and satisfies `Drop`: dropping it drops the remaining elements in reverse order and frees the buffer. `VecIter(a, T)` and `VecIterMut(a, T)` hold the borrow of the vector for `a` (§8.5: the iterator holds the borrow for the whole loop). `VecIter` is `Copy` (it is a shared view); `VecIterMut` is not.
+`VecIntoIter(T)` is an owner (it owns the not-yet-yielded elements) and implements `Drop`: dropping it drops the remaining elements in reverse order and frees the buffer. `VecIter(a, T)` and `VecIterMut(a, T)` hold the borrow of the vector for `a` (§8.5: the iterator holds the borrow for the whole loop). `VecIter` is `Copy` (it is a shared view); `VecIterMut` is not.
 
-## 4. Protocols and satisfactions
+## 4. Protocols and implementations
 
-`std/vec` declares no protocol. It writes these satisfactions (all in the unit that declares `Vec`, `rules.md` H.3 place 2; the `ref(a, Vec(T))` and `mut(a, Vec(T))` rows are legal there because the head is found by peeling `ref`/`mut`). Method names are the protocol operation names of `language.md` §7.1.
+`std/vec` declares no protocol. It writes these implementations (all in the unit that declares `Vec`, `rules.md` H.3 place 2; the `ref(a, Vec(T))` and `mut(a, Vec(T))` rows are legal there because the head is found by peeling `ref`/`mut`). Method names are the protocol operation names of `language.md` §7.1.
 
 ```
-satisfy(T: type) Index(Vec(T), usize, T) where Copy(T)    { const has = Vec(T).has; const get = Vec(T).get; }
-satisfy(T: type) IndexRef(Vec(T), usize, T)               { const has = Vec(T).has; const get_ref = Vec(T).get_ref; }
-satisfy(T: type) IndexMut(Vec(T), usize, T)               { const has = Vec(T).has; const get_mut = Vec(T).get_mut; }
-satisfy(T: type) IndexSet(Vec(T), usize, T)               { const set = Vec(T).set; }
+implement(T: type) Index(Vec(T), usize, T) where Copy(T)    { const has = Vec(T).has; const get = Vec(T).get; }
+implement(T: type) IndexRef(Vec(T), usize, T)               { const has = Vec(T).has; const get_ref = Vec(T).get_ref; }
+implement(T: type) IndexMut(Vec(T), usize, T)               { const has = Vec(T).has; const get_mut = Vec(T).get_mut; }
+implement(T: type) IndexSet(Vec(T), usize, T)               { const set = Vec(T).set; }
 
-satisfy(T: type) AsSlice(Vec(T), T)                       { const as_slice = Vec(T).as_slice; }
-satisfy(T: type) AsSliceMut(Vec(T), T)                    { const as_slice_mut = Vec(T).as_slice_mut; }
+implement(T: type) AsSlice(Vec(T), T)                       { const as_slice = Vec(T).as_slice; }
+implement(T: type) AsSliceMut(Vec(T), T)                    { const as_slice_mut = Vec(T).as_slice_mut; }
 
-satisfy(T: type) PartialEq(Vec(T)) where PartialEq(T)     { const equals = Vec(T).equals; }
-satisfy(T: type) Eq(Vec(T)) where Eq(T)                   { /* laws by assume or induction, rules.md B.9 */ }
-satisfy(T: type) PartialOrd(Vec(T)) where PartialEq(T), PartialOrd(T) { const lt = Vec(T).lt; const le = Vec(T).le; }
-satisfy(T: type) Ord(Vec(T)) where Ord(T)                 { /* laws by assume or induction, rules.md B.9 */ }
-satisfy(T: type) Hash(Vec(T)) where Hash(T)               { const hash = Vec(T).hash; }   // delegates to []T; std/hash is imported
+implement(T: type) PartialEq(Vec(T)) where PartialEq(T)     { const equals = Vec(T).equals; }
+implement(T: type) Eq(Vec(T)) where Eq(T)                   { /* laws by assume or induction, rules.md B.9 */ }
+implement(T: type) PartialOrd(Vec(T)) where PartialEq(T), PartialOrd(T) { const lt = Vec(T).lt; const le = Vec(T).le; }
+implement(T: type) Ord(Vec(T)) where Ord(T)                 { /* laws by assume or induction, rules.md B.9 */ }
+implement(T: type) Hash(Vec(T)) where Hash(T)               { const hash = Vec(T).hash; }   // delegates to []T; std/hash is imported
 
-satisfy(T: type) IntoIter(Vec(T), VecIntoIter(T))                         { const into_iter = Vec(T).into_iter; }
-satisfy(a: lifetime, T: type) IntoIter(ref(a, Vec(T)), VecIter(a, T))    { const into_iter = Vec(T).iter; }
-satisfy(a: lifetime, T: type) IntoIter(mut(a, Vec(T)), VecIterMut(a, T)) { const into_iter = Vec(T).iter_mut; }
-satisfy(T: type) Iterator(VecIntoIter(T), T)                              { const next = VecIntoIter(T).next; }
-satisfy(a: lifetime, T: type) Iterator(VecIter(a, T), ref(a, T))         { const next = VecIter(a, T).next; }
-satisfy(a: lifetime, T: type) Iterator(VecIterMut(a, T), mut(a, T))      { const next = VecIterMut(a, T).next; }
+implement(T: type) IntoIter(Vec(T), VecIntoIter(T))                         { const into_iter = Vec(T).into_iter; }
+implement(a: lifetime, T: type) IntoIter(ref(a, Vec(T)), VecIter(a, T))    { const into_iter = Vec(T).iter; }
+implement(a: lifetime, T: type) IntoIter(mut(a, Vec(T)), VecIterMut(a, T)) { const into_iter = Vec(T).iter_mut; }
+implement(T: type) Iterator(VecIntoIter(T), T)                              { const next = VecIntoIter(T).next; }
+implement(a: lifetime, T: type) Iterator(VecIter(a, T), ref(a, T))         { const next = VecIter(a, T).next; }
+implement(a: lifetime, T: type) Iterator(VecIterMut(a, T), mut(a, T))      { const next = VecIterMut(a, T).next; }
 ```
 
 - `Index` needs `Copy(T)` because `get` returns the element by value (`language.md` §7.1: "`Index` only when `V: Copy`"); the other three need nothing.
-- The index type is `usize`. `language.md` §7.1 says "a growable array takes an integer index" and §4.3 lets array indices have any integer type; the satisfactions above are for `usize` only.
+- The index type is `usize`. `language.md` §7.1 says "a growable array takes an integer index" and §4.3 lets array indices have any integer type; the implementations above are for `usize` only.
 - The `ref(a, Vec(T))` and `mut(a, Vec(T))` rows are the ones `modules-and-tooling.md` §2 assigns to `std/vec`; `rules.md` H.3 lets this unit write them because the head type is found through `ref`/`mut`.
-- `AsSlice` and `AsSliceMut` give `v[lo..hi]` and `^v[lo..hi]` (§5, `language.md` §4.3). `Vec(T)` does not satisfy `AsStr`.
+- `AsSlice` and `AsSliceMut` give `v[lo..hi]` and `^v[lo..hi]` (§5, `language.md` §4.3). `Vec(T)` does not implement `AsStr`.
 - Resulting statements: `v[i]` reads (copy) or borrows (`&v[i]`, `^v[i]`); `v[i] = e` is `IndexSet.set`; `v[i] += e` uses `IndexMut` (`language.md` §7.1); `v[i].f = e` borrows exclusively with `get_mut`. `for x in v` consumes `v` and yields `T`; `for x in &v` yields `ref(a, T)`; `for x in ^v` yields `mut(a, T)`.
-- `satisfy Writer(Vec(u8)) { const write = Vec(u8).write_bytes; const flush = Vec(u8).flush_bytes; }` with `pub fn Vec(u8).write_bytes(self: mut(Vec(u8)), b: []u8) -> Result(usize, IoErr)` and `pub fn Vec(u8).flush_bytes(self: mut(Vec(u8))) -> Result(void, IoErr)`: `write_bytes` appends all of `b` (`try_extend_from_slice`) and returns `b.len`; an allocation failure is `Err(IoErr { kind: OutOfMemory, os: 0 })`, never a trap, and `flush_bytes` is a no-op. So `fmt.write(^v, &x)` appends text to a byte vector and `rw.write_all` works on it. Legal here by `rules.md` H.3 place 2 (head type `Vec`; `Writer` is declared in `std/rw`). There is no other `Writer(Vec(u8))`; `std/io` does not write one.
-- Equality and order: the operations take `ref` operands, so `Vec(T)` satisfies `PartialEq`/`Eq` and `PartialOrd`/`Ord` by delegation to the slice rules of `generics.md` §4 (`equals(a, b)` is `a.as_slice() == b.as_slice()`; first differing element decides, else length), and `Hash` by delegation to `[]T` in `std/vec` (which imports `std/hash`; the hash of a `Vec(T)` equals the hash of its slice view, `hash.md`). Float elements satisfy only the partial pair.
+- `implement Writer(Vec(u8)) { const write = Vec(u8).write_bytes; const flush = Vec(u8).flush_bytes; }` with `pub fn Vec(u8).write_bytes(self: mut(Vec(u8)), b: []u8) -> Result(usize, IoErr)` and `pub fn Vec(u8).flush_bytes(self: mut(Vec(u8))) -> Result(void, IoErr)`: `write_bytes` appends all of `b` (`try_extend_from_slice`) and returns `b.len`; an allocation failure is `Err(IoErr { kind: OutOfMemory, os: 0 })`, never a trap, and `flush_bytes` is a no-op. So `fmt.write(^v, &x)` appends text to a byte vector and `rw.write_all` works on it. Legal here by `rules.md` H.3 place 2 (head type `Vec`; `Writer` is declared in `std/rw`). There is no other `Writer(Vec(u8))`; `std/io` does not write one.
+- Equality and order: the operations take `ref` operands, so `Vec(T)` implements `PartialEq`/`Eq` and `PartialOrd`/`Ord` by delegation to the slice rules of `generics.md` §4 (`equals(a, b)` is `a.as_slice() == b.as_slice()`; first differing element decides, else length), and `Hash` by delegation to `[]T` in `std/vec` (which imports `std/hash`; the hash of a `Vec(T)` equals the hash of its slice view, `hash.md`). Float elements implement only the partial pair.
 
 ## 5. Functions and methods
 
@@ -148,7 +148,7 @@ pub fn Vec(T: type).get_mut(a: lifetime, self: mut(a, Vec(T)), key: usize) -> mu
 pub fn Vec(T: type).set(self: mut(Vec(T)), key: usize, value: T);              // replaces; the old element is dropped
 ```
 
-`get`, `get_ref` and `get_mut` carry the `requires` of the protocol; failing it is the bounds-check trap `index out of bounds`. `set` has no `requires` (`language.md` §7.1) and bounds-checks like the prelude array satisfaction: `key >= len` traps. `set` never grows the vector; it replaces an existing element (assignment drops the old value). Appending is `push`.
+`get`, `get_ref` and `get_mut` carry the `requires` of the protocol; failing it is the bounds-check trap `index out of bounds`. `set` has no `requires` (`language.md` §7.1) and bounds-checks like the prelude array implementation: `key >= len` traps. `set` never grows the vector; it replaces an existing element (assignment drops the old value). Appending is `push`.
 
 Checked, non-trapping access ():
 
@@ -198,7 +198,7 @@ For `std/str`, `std/io` and FFI. `from_raw_parts` requires that `p` came from `i
 
 ### 5.8 Equality, order and hash ()
 
-The functions bound by the `PartialEq`, `PartialOrd` and `Hash` satisfactions of §4 are qualified associated functions with the protocols' operand shapes (`ref` operands, lifetimes elided independently), not `self` methods:
+The functions bound by the `PartialEq`, `PartialOrd` and `Hash` implementations of §4 are qualified associated functions with the protocols' operand shapes (`ref` operands, lifetimes elided independently), not `self` methods:
 
 ```
 pub fn Vec(T: type).equals(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialEq(T);
@@ -218,7 +218,7 @@ pub fn Vec(T: type).hash(H: type, x: ref(Vec(T)), h: mut(H)) where Hash(T), Hash
 - `unsafe` surface: the buffer is a raw `ptr(T)`; `std/vec` is written with `unsafe` (`memory.md` §2a). The public API is safe except `from_raw_parts` and `set_len` (§5.7).
 - Invariants relied on: `len <= cap`; elements `[0, len)` are initialised and exclusively owned; `ptr` is null exactly when `cap == 0`; elements are never duplicated by growth (bitwise move, no drop); no element is dropped twice (`pop`/`remove` move out).
 - Growth moves elements bitwise and never drops them (`memory.md` §2a); the borrow checker is what keeps a stale `ref(a, T)` from surviving it (E015).
-- `unsafe satisfy Send/Sync` lines of §3 assert thread safety exactly when `T` has it.
+- `unsafe implement Send/Sync` lines of §3 assert thread safety exactly when `T` has it.
 - A trap inside `drop` of an element aborts (`language.md` §9.8), so no half-dropped vector is observable.
 
 ## 8. C lowering and platform

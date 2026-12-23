@@ -15,7 +15,7 @@ fn MyErr.message(a: lifetime, self: ref(a, MyErr)) -> str(a) {
     };
 }
 
-satisfy error.Error(MyErr) { const message = MyErr.message; }
+implement error.Error(MyErr) { const message = MyErr.message; }
 
 fn describe(T: type, e: ref(T)) -> str where error.Error(T) {
     return e.message();

@@ -1,6 +1,6 @@
 #include "gfix.h"
 
-/* M4a A25: where a satisfaction may be written (orphan.c, A11, rules.md H.3,
+/* M4a A25: where an implementation may be written (orphan.c, A11, rules.md H.3,
    language Q95/Q138).
 
    Place 1 is the unit that declares the protocol, place 2 the unit that
@@ -16,7 +16,7 @@
 
    `Drop`, `Deref`, `DerefMut` and `Send`/`Sync` (RQ_UNIT_ONLY) do not move with
    the head: the type's own unit, with the declared type itself as the first
-   argument, so `satisfy Drop(ref(a, Vec(T)))` is bad everywhere. */
+   argument, so `implement Drop(ref(a, Vec(T)))` is bad everywhere. */
 
 typedef struct World {
     Fx fx;
@@ -51,7 +51,7 @@ static void world_close(World *w) {
     fx_free(&w->fx);
 }
 
-/* place 2: the head of the first argument, including `satisfy Show(Vec(Point))`
+/* place 2: the head of the first argument, including `implement Show(Vec(Point))`
    belonging to Vec's unit and not to Point's (H.8). */
 static void head_placement(void) {
     World w;
@@ -62,7 +62,7 @@ static void head_placement(void) {
 
     world_open(&w);
     f = &w.fx;
-    gd = fx_sat_decl(f, w.vec_unit, 1);        /* the generic satisfaction's own decl */
+    gd = fx_sat_decl(f, w.vec_unit, 1);        /* the generic implementation's own decl */
     t = fx_param(f, gd, 0);
     vi32 = fx_ty(f, w.vec, fx_prim(f, P_I32));
 
@@ -81,8 +81,8 @@ static void head_placement(void) {
                                    args, 1, NULL, 0)) == 1);
     CHECK_EQ_INT(diags_count(f->tf.diags, SEV_ERROR), 2);
 
-    /* A generic satisfaction over Vec's own parameter: `satisfy(T) Show(Vec(T))`
-       belongs to Vec's unit.  It overlaps the satisfactions of `Show(Vec(i32))`
+    /* A generic implementation over Vec's own parameter: `implement(T) Show(Vec(T))`
+       belongs to Vec's unit.  It overlaps the implementations of `Show(Vec(i32))`
        forms above, so coherence refuses it (E506) - the placement is what this
        case checks, so the unit is the fresh one. */
     args[0] = fx_ty(f, w.vec, t);
@@ -145,7 +145,7 @@ static void heads(void) {
     h = orphan_head(f->g, fx_ty0(f, w.point));
     CHECK(h.has && h.decl == w.point);
 
-    /* `satisfy(T) Show(T)` has no head, so only the protocol's unit is
+    /* `implement(T) Show(T)` has no head, so only the protocol's unit is
        legal; a wrapped parameter is the same. */
     args[0] = t;
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 1), w.rshow, w.user,
@@ -158,7 +158,7 @@ static void heads(void) {
     world_close(&w);
 }
 
-/* `satisfy(a: lifetime, T: type) IntoIter(ref(a, Vec(T)), VecIter(a, T))` is
+/* `implement(a: lifetime, T: type) IntoIter(ref(a, Vec(T)), VecIter(a, T))` is
    legal in Vec's unit (H.8), illegal in a user unit. */
 static void prelude_head(void) {
     World w;
@@ -169,7 +169,7 @@ static void prelude_head(void) {
 
     world_open(&w);
     f = &w.fx;
-    /* T is the satisfaction's own parameter; the lifetime is elided here (M4
+    /* T is the implementation's own parameter; the lifetime is elided here (M4
        does not model a lifetime parameter's position in a type). */
     satdecl = fx_sat_decl(f, w.vec_unit, 1);
     t = fx_param(f, satdecl, 0);
@@ -240,7 +240,7 @@ static void unit_only(void) {
                                    args, 2, NULL, 0)) == 1);
 
     /* A wrapper in front of the declared type: `Deref` does not move with the
-       head, so `satisfy Deref(ref(a, Point), i32)` is E507 even in Point's own
+       head, so `implement Deref(ref(a, Point), i32)` is E507 even in Point's own
        unit.  Under the two-place rule alone the head of `ref(a, Point)` is
        Point, which is in user.craft, and this was accepted. */
     {
@@ -253,7 +253,7 @@ static void unit_only(void) {
     }
 
     /* Place 1 is the protocol's unit, and `Deref` is declared in the
-       prelude: a prelude-unit satisfaction is still E507 unless the first
+       prelude: a prelude-unit implementation is still E507 unless the first
        argument is the declared type itself.  `Vec(t)` is Vec's business, not
        the prelude's. */
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, f->prelude_unit, 1), w.rderef,
@@ -285,14 +285,14 @@ static void prelude_as_one_unit(void) {
 
     world_open(&w);
     f = &w.fx;
-    /* A protocol declared in one prelude unit and satisfied in another: both
+    /* A protocol declared in one prelude unit and implemented in another: both
        are the prelude, so it is place 1. */
     rints = fx_req(f, "FromPrelude", w.prelude2, 1, (ReqId)0);
     args[0] = fx_prim(f, P_I32);
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, f->prelude_unit, 0), rints,
                                    f->prelude_unit, args, 1, NULL, 0)) == 0);
 
-    /* A primitive satisfied for a prelude protocol only in a prelude unit:
+    /* A primitive implemented for a prelude protocol only in a prelude unit:
        a user unit has no head to fall back on. */
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 0), w.rshow, w.user,
                                    args, 1, NULL, 0)) == 1);

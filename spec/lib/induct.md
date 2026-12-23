@@ -28,7 +28,7 @@ None. The module declares no type. Motives have the function type `(T) -> prop` 
 
 ## 4. Protocols
 
-None declared and none satisfied. The unit relies on the prelude protocols only through the types it mentions (`Option`, `Result`).
+None declared and none implemented. The unit relies on the prelude protocols only through the types it mentions (`Option`, `Result`).
 
 ## 5. Functions and methods
 
@@ -136,7 +136,7 @@ An application that leaves a law `open` (a `todo()` inside an argument) reports 
 
 ## 7. Safety
 
-No `unsafe`, no `unsafe satisfy`. The module adds nothing to the trusted base: each pattern is proved by the checker of `rules.md` §D and re-checked by `judge` from the core file (`rules.md` §D.3), and no pattern here relies on a prelude law (§5.2), so each reports `proved` with an empty assumption set (`rules.md` §C.6, §I.4). A future pattern that does rely on a prelude entry must list it in its own assumption set, which a user sees in their report.
+No `unsafe`, no `unsafe implement`. The module adds nothing to the trusted base: each pattern is proved by the checker of `rules.md` §D and re-checked by `judge` from the core file (`rules.md` §D.3), and no pattern here relies on a prelude law (§5.2), so each reports `proved` with an empty assumption set (`rules.md` §C.6, §I.4). A future pattern that does rely on a prelude entry must list it in its own assumption set, which a user sees in their report.
 
 ## 8. C lowering and platform
 

@@ -140,7 +140,7 @@ pub fn arena_drop(self: ^Arena) -> void {
     self.cursor = 0;
 }
 
-satisfy Drop(Arena) {
+implement Drop(Arena) {
     const drop = arena_drop;
 }
 
@@ -190,6 +190,6 @@ pub fn scratch_drop(a: lifetime, self: ^Scratch(a)) -> void {
     self.arena.cursor = self.saved_cursor;
 }
 
-satisfy (a: lifetime) Drop(Scratch(a)) {
+implement (a: lifetime) Drop(Scratch(a)) {
     const drop = scratch_drop;
 }

@@ -1,6 +1,6 @@
 // expect: E508 line 11
 // q: Q140
-// Every law of the protocol needs a theorem line in the satisfaction; a
+// Every law of the protocol needs a theorem line in the implementation; a
 // type never meets a law silently.
 protocol Sort(T: type) {
     fn lt(a: ref(T), b: ref(T)) -> bool;
@@ -8,6 +8,6 @@ protocol Sort(T: type) {
 }
 struct A { x: i32 }
 fn a_lt(a: ref(A), b: ref(A)) -> bool { return a.x < b.x; }
-satisfy Sort(A) {
+implement Sort(A) {
     const lt = a_lt;
 }

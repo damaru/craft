@@ -510,7 +510,7 @@ static uint32_t call_e505(GenCtx *g, const char *name, Pos def_at, Pos call_at,
         const char *what = gen_fmt_pred(g, sp);
 
         id = diag_add(g->dg, SEV_ERROR, E_505, call_at,
-                      "no satisfaction of %s: `%s` requires it", what, name);
+                      "no implementation of %s: `%s` requires it", what, name);
         diag_note(g->dg, id, sp->at, "required by the `where` clause of `%s`", name);
         diag_note(g->dg, id, def_at, "`%s` is declared here", name);
     }

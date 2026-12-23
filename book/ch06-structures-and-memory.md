@@ -6,7 +6,7 @@ Craft preserves C's flat, predictable data layouts — no hidden vtables, no obj
 
 ### Structs
 
-Struct fields are private by default; prefix individual fields with `pub` to expose them outside the declaring unit. In a struct literal `S { a: 1 }`, any omitted field is zero-initialized **only** if its type satisfies `Zeroable` (otherwise **E301**).
+Struct fields are private by default; prefix individual fields with `pub` to expose them outside the declaring unit. In a struct literal `S { a: 1 }`, any omitted field is zero-initialized **only** if its type implements `Zeroable` (otherwise **E301**).
 
 ### Tagged Unions (`enum`)
 
@@ -89,7 +89,7 @@ How the borrow checker makes arenas memory-safe with zero runtime checks:
 `Rc(T)` (single-threaded) and `Arc(T)` (thread-safe, using `Atomic(usize)`) provide deterministic shared ownership:
 
 - Neither is `Copy`; create one with `Rc.new(v)` / `Arc.new(v)` and increment the count explicitly with `.clone()`.
-- Neither satisfies `Deref`, so reading the inner value is always visible as `r.get()` (returning `ref(_, T)`).
+- Neither implements `Deref`, so reading the inner value is always visible as `r.get()` (returning `ref(_, T)`).
 - To break reference cycles (such as parent back-pointers in a tree), call `r.downgrade()` to obtain a `Weak(T)` or `ArcWeak(T)`, and `w.upgrade()` (returning `Option(Rc(T))` / `Option(Arc(T))`) when accessing it.
 
 ### Garbage Collection (`gc(T)`)

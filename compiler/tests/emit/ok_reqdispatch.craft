@@ -1,8 +1,8 @@
 // q: Q71
-// Requirement dispatch (Requirement 37): a primitive satisfaction is the
-// built-in operator (`Ord(i32)` gives `<`), a user satisfaction calls the
+// Requirement dispatch (Requirement 37): a primitive implementation is the
+// built-in operator (`Ord(i32)` gives `<`), a user implementation calls the
 // bound function's instance (`Talk(Dog)` -> `dog_speak`), a generic
-// satisfaction with a `where` clause resolves under its own instance
+// implementation with a `where` clause resolves under its own instance
 // (`Talk(Pair(T)) where Ord(T)`), `Drop(Guard)` resolves to the drop glue,
 // and `for v in c` goes through `IntoIter(Cnt, It)` / `Iterator(It, i32)`.
 // The emitted instantiations are `static` C definitions in the using unit.
@@ -15,7 +15,7 @@ protocol Talk(T: type) {
 
 struct Dog { age: i32 }
 fn dog_speak(self: ref(Dog)) -> i32 { return self.age; }
-satisfy Talk(Dog) { const speak = dog_speak; }
+implement Talk(Dog) { const speak = dog_speak; }
 
 struct Pair(T: type) { a: T, b: T }
 fn pair_speak(T: type, self: ref(Pair(T))) -> i32 where Ord(T) {
@@ -24,7 +24,7 @@ fn pair_speak(T: type, self: ref(Pair(T))) -> i32 where Ord(T) {
     if a < b { return 1; }
     return 0;
 }
-satisfy(T: type) Talk(Pair(T)) where Ord(T) { const speak = pair_speak; }
+implement(T: type) Talk(Pair(T)) where Ord(T) { const speak = pair_speak; }
 
 var dropped: i32 = 0;
 struct Guard { id: i32 }
@@ -32,7 +32,7 @@ fn guard_drop(self: mut(Guard)) -> void {
     unsafe { dropped = dropped + 1; }
     self.id = 0;
 }
-satisfy Drop(Guard) { const drop = guard_drop; }
+implement Drop(Guard) { const drop = guard_drop; }
 
 struct Cnt { n: i32 }
 struct It { i: i32, n: i32 }
@@ -42,9 +42,9 @@ fn It.next(self: mut(It)) -> Option(i32) {
     self.i = self.i + 1;
     return Option.Some(v);
 }
-satisfy Iterator(It, i32) { const next = It.next; }
+implement Iterator(It, i32) { const next = It.next; }
 fn Cnt.into_iter(self: Cnt) -> It { return It { i: 0, n: self.n }; }
-satisfy IntoIter(Cnt, It) { const into_iter = Cnt.into_iter; }
+implement IntoIter(Cnt, It) { const into_iter = Cnt.into_iter; }
 
 fn sum(c: Cnt) -> i32 {
     var s: i32 = 0;

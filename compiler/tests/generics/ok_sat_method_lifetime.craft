@@ -2,8 +2,8 @@
 // exit: 1
 // q: Q93 Q128 Q140
 // p12 / ISS-692: a protocol operation with a lifetime parameter and a
-// method bound by a `satisfy` is found when M4's table-backed SatHost is
-// installed.  `method.c` compared the host's `Sat *` with the `satisfy`
+// method bound by a `implement` is found when M4's table-backed SatHost is
+// installed.  `method.c` compared the host's `Sat *` with the `implement`
 // item (`hit != s`) and treated every bound method as missing (E200) once a
 // lifetime operation installed M4's host.
 pub protocol Error(T: type) {
@@ -19,7 +19,7 @@ fn E.message(a: lifetime, self: ref(a, E)) -> str(a) {
     };
 }
 
-satisfy Error(E) { const message = E.message; }
+implement Error(E) { const message = E.message; }
 
 fn main() -> i32 {
     const e: E = E.A;

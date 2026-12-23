@@ -173,12 +173,12 @@ static const Type *unbuilt(Tc *tc, HirExpr *e, const HirExpr *operand,
     e->ty = ty_err(tc->tctx);
     if (place_expr)
         return tc_err(tc, e->pos, E_300,
-                      excl ? "cannot dereference a value of type '%s': it does not satisfy DerefMut"
-                           : "cannot dereference a value of type '%s': it does not satisfy Deref",
+                      excl ? "cannot dereference a value of type '%s': it does not implement DerefMut"
+                           : "cannot dereference a value of type '%s': it does not implement Deref",
                       ts);
     return tc_err(tc, e->pos, E_300,
-                  excl ? "cannot exclusively borrow a value of type '%s': it does not satisfy DerefMut"
-                       : "cannot borrow a value of type '%s': it does not satisfy Deref",
+                  excl ? "cannot exclusively borrow a value of type '%s': it does not implement DerefMut"
+                       : "cannot borrow a value of type '%s': it does not implement Deref",
                   ts);
 }
 

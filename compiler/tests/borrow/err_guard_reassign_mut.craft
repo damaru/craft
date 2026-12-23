@@ -17,9 +17,9 @@ fn guard_deref_mut(T: type, self: mut(Guard(T))) -> mut(T) {
 
 fn guard_drop(T: type, self: mut(Guard(T))) -> void { }
 
-satisfy(T: type) Deref(Guard(T), T) { const deref = guard_deref; }
-satisfy(T: type) DerefMut(Guard(T), T) { const deref_mut = guard_deref_mut; }
-satisfy(T: type) Drop(Guard(T)) { const drop = guard_drop; }
+implement(T: type) Deref(Guard(T), T) { const deref = guard_deref; }
+implement(T: type) DerefMut(Guard(T), T) { const deref_mut = guard_deref_mut; }
+implement(T: type) Drop(Guard(T)) { const drop = guard_drop; }
 fn f(var g: Guard(i32)) -> i32 {
     const m: mut(i32) = ^g;
     g = Guard { inner: 5 };

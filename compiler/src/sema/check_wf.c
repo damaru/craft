@@ -10,11 +10,11 @@
 
    A type expression `S(A1,..., An)` must meet S's declaration `where`
    clause after substituting the arguments. Concrete arguments are answered
-   by the satisfaction table (`req_resolve`; a failure is `diag_unsat`'s
+   by the implementation table (`req_resolve`; a failure is `diag_unsat`'s
    E505); abstract arguments only by the definition's environment (`env_has`,
    Requirement 14) - the E505 carries the "restate the constraint" hint,
    because an implied bound of S holds only in S's own methods, in
-   satisfactions whose first argument is S(params), and - - in a
+   implementations whose first argument is S(params), and - - in a
    function or method whose parameter or result types mention `S(args...)`
    (Q156). A holder type propagates the constraint through its fields:
    `wf_check_unit` checks the fields and variant payloads of every
@@ -364,13 +364,13 @@ static uint32_t check_app(GenCtx *g, const Env *e, const Type *adt, Pos at) {
                     (void)type_spelling(g, adt, tb, sizeof tb);
                     if (g->dg) {
                         id = diag_add(g->dg, SEV_ERROR, E_505, at,
-                                      "no satisfaction of %s: `%s` requires it for `%s`",
+                                      "no implementation of %s: `%s` requires it for `%s`",
                                       what, dn, tb);
                         diag_note(g->dg, id, p->at,
                                   "the `where` clause of `%s` is `%s`", dn, what);
                         diag_note(g->dg, id, at,
                                   "the implied bound of `%s` holds in its own methods, in a "
-                                  "function, method or satisfaction whose parameter or result "
+                                  "function, method or implementation whose parameter or result "
                                   "types mention `%s(...)`; restate `%s` in the `where` "
                                   "clause", dn, dn, what);
                     }

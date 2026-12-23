@@ -59,8 +59,8 @@ static void ck_drop(Fx *f, const Type *t, const uint8_t *want, uint32_t n) {
         CHECK_EQ_INT(mask[i], want[i]);
 }
 
-/* A Drop satisfaction over TARGET whose pattern has the given arguments and
- * lifetimes (the satisfaction declaration owns any TY_PARAMs in TARGS). */
+/* A Drop implementation over TARGET whose pattern has the given arguments and
+ * lifetimes (the implementation declaration owns any TY_PARAMs in TARGS). */
 static SatId add_drop_sat(Fx *f, ReqId rd, FxUnit *u, Decl sd, Decl target,
                           const Type *const *targs, uint32_t ntargs,
                           const Region *const *rgs, uint32_t nrgs,
@@ -630,7 +630,7 @@ static void drop_own_held_and_recursion(void) {
     fx_free(&f);
 }
 
-/* A drop-bearing declaration with no satisfaction table entry is read
+/* A drop-bearing declaration with no implementation table entry is read
  * conservatively: every slot live. */
 static void drop_conservative(void) {
     Fx f;
@@ -658,7 +658,7 @@ static void drop_conservative(void) {
 }
 
 /* SI-067: the may_dangle bit index is the parameter's position in the
- * satisfaction's whole generics list (a leading lifetime shifts T's bit). */
+ * implementation's whole generics list (a leading lifetime shifts T's bit). */
 static void drop_may_dangle_bit(void) {
     Fx f;
     FxUnit *u;
@@ -779,7 +779,7 @@ static void tyview_real_wiring(void) {
     CHECK_EQ_INT(tv->drop_slots(tv->cx, (SirTy)vapp, NULL, 0), 1);
 
     /* No GenCtx: slots still work, while a drop-bearing declaration with no
-       satisfaction table is read conservatively (every slot live). */
+       implementation table is read conservatively (every slot live). */
     cx.gen = NULL;
     tv = tyview_real(&cx, NULL);
     CHECK(tv != NULL);

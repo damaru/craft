@@ -12,7 +12,7 @@ protocol R(T: type) {
     law refl(a: ref(T)) -> prop;
 }
 
-satisfy R(u8) {
+implement R(u8) {
     law refl by test(all());
 }
 

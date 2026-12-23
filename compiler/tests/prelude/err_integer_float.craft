@@ -1,6 +1,6 @@
 // expect: E505 line 10
 // q: Q179
-// f64 is not an integer type: Integer(f64) has no satisfaction.
+// f64 is not an integer type: Integer(f64) has no implementation.
 fn same(T: type, x: T) -> T where Integer(T) {
     return x;
 }

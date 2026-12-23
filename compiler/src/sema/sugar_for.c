@@ -8,13 +8,13 @@
 
 /* typeck D12: `for x in e` (language.md §8.5, Q85, Q185).
 
-   The built-in forms are tried first and need no satisfaction: a range
+   The built-in forms are tried first and need no implementation: a range
    (`a..b`, `a..=b`) has one integer bound type and yields that integer; an
    array or slice yields its element, copied when Copy and shared-borrowed
    otherwise (or exclusively borrowed for `^s`); a str yields its u8 byte.
 
-   Any other operand type goes through the level-0 satisfaction host: when the
-   type satisfies Iterator(I, T) it is the iterator, otherwise it must satisfy
+   Any other operand type goes through the level-0 implementation host: when the
+   type implements Iterator(I, T) it is the iterator, otherwise it must implement
    IntoIter(C, I) with Iterator(I, T). The two requirements are queried
    with their spec arity (iterated type, item type); before generics installs the
    full tables a missing chain is E505, and the diagnostic says which step is
@@ -189,7 +189,7 @@ static const Type *not_iterable(Tc *tc, HirStmt *st, const Type *it) {
 
     ty_str_buf(tc->tctx, it, ts, sizeof ts);
     return tc_err(tc, st->e->pos, E_505,
-                  "type '%s' is not iterable: no satisfaction of Iterator or "
+                  "type '%s' is not iterable: no implementation of Iterator or "
                   "IntoIter (Q185 chain unavailable at M3)", ts);
 }
 
@@ -200,7 +200,7 @@ static const Type *chain_broken(Tc *tc, HirStmt *st, const Type *it,
     ty_str_buf(tc->tctx, it, cs, sizeof cs);
     ty_str_buf(tc->tctx, iter, is, sizeof is);
     return tc_err(tc, st->e->pos, E_505,
-                  "type '%s' satisfies IntoIter yielding '%s', but '%s' "
+                  "type '%s' implements IntoIter yielding '%s', but '%s' "
                   "is not an Iterator (Q185 chain unavailable at M3)",
                   cs, is, is);
 }
@@ -215,7 +215,7 @@ static const Type *user_elem(Tc *tc, HirStmt *st, const Type *it) {
         /* An integer literal is already an integer, so it can never be
            iterable; a general variable may still resolve to an iterator. A
            hole inside a constructor (`Option(_)`) is not a bare variable: the
-           range head is known and no satisfaction of Iterator or IntoIter has
+           range head is known and no implementation of Iterator or IntoIter has
            it, so the loop reports E505 rather than typing its body with an
            error type. */
         if (it->kind == TY_VAR && it->var && it->var->vk == VK_INT)

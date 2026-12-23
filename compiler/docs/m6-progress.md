@@ -177,7 +177,7 @@ Pending M6c1 follow-ups:
 - **ISS-747** view.h include/accessor cleanup (`lv_def_variants` added in
   `fe57167`).
 - Remaining xfail: `ok_reqdispatch` (`ISS-582`, blocked on M5 SIR
-  `for`-in-Iterator lowering in `sir/build_for.c`, generic satisfaction
+  `for`-in-Iterator lowering in `sir/build_for.c`, generic implementation
   type-argument propagation in `sir/build_call.c`, and `Drop(Guard)`
   elaboration). `ok_main_forms` (`ISS-583`) and `ok_vec_ops` (`ISS-586`)
   are now **PASS**.

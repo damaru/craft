@@ -30,11 +30,11 @@
    (Q140(3), §7.5) and a `ref`/`mut` operand compares through to its pointee
    (Q140(2)). The result type is always `bool`.
 
-   Satisfaction checking is not D09's: the level-0 host (D13) and the generics stage's tables
+   Implementation checking is not D09's: the level-0 host (D13) and the generics stage's tables
    answer it, so when a real host is installed an unsatisfied concrete type is
    E505 here, while the builtin host (which knows only Copy/Zeroable/Integer)
    leaves the call for generics/lower to resolve. This keeps the D09 worktree, whose
-   host is the builtin one, able to lower user `satisfy` items. */
+   host is the builtin one, able to lower user `implement` items. */
 
 static bool has_err(const Type *t) {
     return t && (t->flags & TF_HAS_ERR);
@@ -259,7 +259,7 @@ static const void *req_for(Tc *tc, bool eq) {
     return d;
 }
 
-/* A definitive "no satisfaction" is E505 when a real host is installed. The
+/* A definitive "no implementation" is E505 when a real host is installed. The
    builtin host answers only Copy/Zeroable/Integer, so its NOMATCH here would
    be a false negative and the call is left to generics/lower. */
 static bool sat_missing(Tc *tc, const void *req, const Type *t) {
@@ -310,7 +310,7 @@ static const Type *bad_missing(Tc *tc, HirExpr *e, const char *req,
 
     ty_str_buf(tc->tctx, t, ts, sizeof ts);
     return e->ty = tc_err(tc, e->pos, E_505,
-                          "'%s' is not defined for '%s': no satisfaction of %s",
+                          "'%s' is not defined for '%s': no implementation of %s",
                           bin_name(e->op), ts, req);
 }
 

@@ -171,12 +171,12 @@ pub fn tls_config_drop(self: ^TlsConfig) -> void {
     }
 }
 
-satisfy Drop(TlsConfig) { const drop = tls_config_drop; }
+implement Drop(TlsConfig) { const drop = tls_config_drop; }
 
 // SSL_CTX is immutable after configuration; sharing it across worker tasks is
 // safe (documented OpenSSL contract for SSL_CTX_new + SSL_new).
-unsafe satisfy Send(TlsConfig) { }
-unsafe satisfy Sync(TlsConfig) { }
+unsafe implement Send(TlsConfig) { }
+unsafe implement Sync(TlsConfig) { }
 
 pub struct TlsStream {
     ssl_obj: ptr void,
@@ -339,7 +339,7 @@ pub fn tls_stream_drop(self: ^TlsStream) -> void {
     }
 }
 
-satisfy Drop(TlsStream) { const drop = tls_stream_drop; }
+implement Drop(TlsStream) { const drop = tls_stream_drop; }
 
 pub fn tls_tr_read(self: mut(TlsStream), buf: ^[]u8) -> Result(usize, rw.IoErr) {
     return self.read(buf);
@@ -353,7 +353,7 @@ pub fn tls_tr_write_str(self: mut(TlsStream), s: str) -> Result(void, rw.IoErr) 
     return self.write_str(s);
 }
 
-satisfy tr.Transport(TlsStream) {
+implement tr.Transport(TlsStream) {
     const tr_read = tls_tr_read;
     const tr_write = tls_tr_write;
     const tr_write_str = tls_tr_write_str;

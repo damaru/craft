@@ -92,7 +92,7 @@ Any `while` loop may attach a `decreases(e)` clause to prove loop termination to
 
 ### Iterators and Combinators
 
-Any type satisfying `Iterator(I, T)`, or `IntoIter(C, I)` where `I` satisfies `Iterator(I, T)`, can drive a `for` loop. Core containers and readers — `Vec`, slices, `str`/`String`, `HashMap`/`Set`, `BufReader.lines`, and `fs.ReadDir` — provide iterator support. The `std/iter` module adds lazy adapters and eager consumers over any iterator:
+Any type implementing `Iterator(I, T)`, or `IntoIter(C, I)` where `I` implements `Iterator(I, T)`, can drive a `for` loop. Core containers and readers — `Vec`, slices, `str`/`String`, `HashMap`/`Set`, `BufReader.lines`, and `fs.ReadDir` — provide iterator support. The `std/iter` module adds lazy adapters and eager consumers over any iterator:
 
 ```craft
 use vec = include(std/vec.craft);

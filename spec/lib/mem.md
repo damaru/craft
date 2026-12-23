@@ -33,7 +33,7 @@ pub struct AllocErr { pub size: usize }          // failed allocation of `size` 
 
 ## Protocols
 
-The module declares no protocol. It provides one satisfaction, written in the unit that declares the type (`spec/rules.md` H.3, place 2):
+The module declares no protocol. It provides one implementation, written in the unit that declares the type (`spec/rules.md` H.3, place 2):
 
 - `Error(AllocErr)`: `message` returns `"out of memory"`, a `str(static)`. This module imports only `std/error` (Tier 1, `error.md`).
 
@@ -62,7 +62,7 @@ pub fn zero(T: type, dst: ^[]T) where Copy(T), Zeroable(T);
 ## Errors
 
 - `AllocErr` (§Types) is the module's one error type; `mem` itself returns no `Result`. Failures are traps (`language.md` §14.4): a failed `requires` of the slice helpers.
-- Diagnostics raised by misuse: **E505** (a missing `Copy`/`Zeroable` satisfaction for the slice helpers).
+- Diagnostics raised by misuse: **E505** (a missing `Copy`/`Zeroable` implementation for the slice helpers).
 
 ## Safety
 

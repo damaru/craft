@@ -12,6 +12,6 @@ fn bump() -> void
   let (bind b : Box) : Box = (structlit Box x=(lit 0) : i32) : Box
   let (bind i : i32) : i32 = (lit 0) : i32
   (block
-    let (bind $kk609 : i32) : i32 = (call (def next_key) : () -> i32) : i32
-    (reqcall IndexSet.set (borrow excl index (local b) : Box) : mut(_, Box) (local $kk609 copy) : i32 (binop + (reqcall Index.get (borrow shared index (local b) : Box) : ref(_, Box) (local $kk609 copy) : i32) : i32 (lit 1) : i32) : i32) : void)
+    let (bind $kk613 : i32) : i32 = (call (def next_key) : () -> i32) : i32
+    (reqcall IndexSet.set (borrow excl index (local b) : Box) : mut(_, Box) (local $kk613 copy) : i32 (binop + (reqcall Index.get (borrow shared index (local b) : Box) : ref(_, Box) (local $kk613 copy) : i32) : i32 (lit 1) : i32) : i32) : void)
   (assign += (index (local b) : Box (local i) : i32) : i32 (lit 2) : i32)

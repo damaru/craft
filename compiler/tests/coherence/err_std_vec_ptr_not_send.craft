@@ -1,5 +1,5 @@
 // q: Q57
-// The explicit Send(Vec(T)) satisfaction requires Send(T); a raw pointer is
+// The explicit Send(Vec(T)) implementation requires Send(T); a raw pointer is
 // neither Send nor Sync, so Vec(ptr(void)) is not Send.
 // expect: E505 line 10
 use vec = include(std/vec.craft);

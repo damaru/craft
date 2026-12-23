@@ -9,14 +9,14 @@
  *         constant is visible to every task, so safe shared state requires
  *         `Sync` (concurrency.md §3, borrow-checker.md §10.9);
  *
- *   E300 the lifetime half of Q154 for every satisfaction of the unit:
+ *   E300 the lifetime half of Q154 for every implementation of the unit:
  *         each recorded `(substituted operation signature, bound function)`
  *         pair (`sat_pairs`) is elided by `sig_elide` on both sides and the
  *         bound function must be a lifetime subtype of the operation
  *         (spec/generics.md §4, amended by). `sig_alpha_equal` is
  *         the exact-renaming fast path; otherwise the helper below searches
  *         for a mapping of the bound function's lifetimes onto the
- *         operation's lifetimes / `static` satisfying the variance
+ *         operation's lifetimes / `static` implementing the variance
  *         constraints and the bound function's declared/implied outlives
  *         bounds, so a more general bound function (for example returning
  *         `static`, or accepting independent input lifetimes) is accepted
@@ -407,7 +407,7 @@ done:
     return ok;
 }
 
-/* ---- satisfaction signatures over the generics stage's recorded pairs (E300) ---- */
+/* ---- implementation signatures over the generics stage's recorded pairs (E300) ---- */
 
 static int uc_check_sat_sigs(CheckCx *cx, const HirUnit *u) {
     GenCtx *g;

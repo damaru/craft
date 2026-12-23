@@ -14,7 +14,7 @@ static URes unify(Infer *in, const Type *a, const Type *b, InferOrigin o);
 
 /* Bind the variable v to the pruned type t, checking the kind restriction of
    VK_INT/VK_FLOAT and the occurs check. The more general of two variables is
-   always the one bound, so a later concrete type still has to satisfy a
+   always the one bound, so a later concrete type still has to implement a
    literal variable's kind. */
 static URes bind_var(Infer *in, const Type *v, const Type *t, InferOrigin o) {
     char vs[192], ts[192];

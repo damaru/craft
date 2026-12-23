@@ -15,7 +15,7 @@
 
    What the merged sema HIR gives (src/sema/hir.h):
      - `HirGenerics { params (DK_TPARAM/DK_CPARAM/DK_LPARAM), where, nwhere }` on
-       aggregate, function (incl. method, foreign fn), protocol, satisfaction
+       aggregate, function (incl. method, foreign fn), protocol, implementation
        and law items. A method's `as.fn.gen` is built from its type head's
        generics (hir_build_fn.c: build_generics(n->a->a)), which is what the generics stage's
        `Generics.nhead` counts; the method's OWN `T: type` parameters arrive as

@@ -340,9 +340,9 @@ static bool block_keyword(const Atom *a) {
     }
 }
 
-/* Requirement and satisfy are contextual words (ident tokens). */
+/* Requirement and implement are contextual words (ident tokens). */
 static bool contextual_block_word(const Atom *a) {
-    return text_eq(a, "protocol") || text_eq(a, "satisfy") ||
+    return text_eq(a, "protocol") || text_eq(a, "implement") ||
            text_eq(a, "theorem") ||
            text_eq(a, "select") || text_eq(a, "scope");
 }

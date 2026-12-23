@@ -7,7 +7,7 @@ pub struct AppErr { pub code: i32 }
 pub struct LibErr { pub n: i32 }
 
 fn lib_to_app(e: LibErr) -> AppErr { return AppErr { code: e.n }; }
-satisfy convert.From(AppErr, LibErr) {
+implement convert.From(AppErr, LibErr) {
     const from = lib_to_app;
 }
 
@@ -25,7 +25,7 @@ fn small_try(i: i32) -> Result(Small, ParseErr) {
     return Result.Ok(Small { v: i });
 }
 
-satisfy convert.TryFrom(Small, i32, ParseErr) {
+implement convert.TryFrom(Small, i32, ParseErr) {
     const try_from = small_try;
 }
 

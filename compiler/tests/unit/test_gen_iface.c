@@ -41,7 +41,7 @@ static Sym sym_of(Sema *s, const char *name) {
 }
 
 /* A HirUnit with no source file: the section writer only compares the unit
-   pointer of the satisfactions it writes. */
+   pointer of the implementations it writes. */
 static HirUnit *fake_unit(Sema *s, const char *rel) {
     HirUnit *u = arena_alloc(s->arena, sizeof *u);
 

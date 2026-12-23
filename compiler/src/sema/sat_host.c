@@ -13,16 +13,16 @@
    values are the type checker's, not ours:
 
      SAT_MATCH found (or assumed, or a compiler answer) - and
-                        `out_args` carries the satisfaction's arguments, which
+                        `out_args` carries the implementation's arguments, which
                         typeck uses to learn the item type of a `for`;
      SAT_NOMATCH nothing matched;
      SAT_WHERE_FAILED a candidate matched and its `where` failed. typeck turns
-                        this into E505 *except* for the "satisfies Iterator"
+                        this into E505 *except* for the "implements Iterator"
                         query of §8.5 (Q185), where it falls through to
                         IntoIter - so the host must report it, not hide it;
      SAT_STUCK an argument still holds an inference variable.
 
-   `op` returns the function a satisfaction binds to an operation of the
+   `op` returns the function an implementation binds to an operation of the
    protocol (Requirement 26: the vtable and the lowering stage's monomorphisation read the
    same list). `self` is NULL: the GenCtx is recovered from the TyCtx the
    caller passes, so a context can be installed without a shared mutable host
@@ -30,7 +30,7 @@
    that was never installed (or was forgotten when its GenCtx was freed)
    answers "nothing" instead of dereferencing a null GenCtx.
 
-   A satisfaction that claims to satisfy a protocol but does not bind one
+   An implementation that claims to implement a protocol but does not bind one
    of its declared operations is a *declaration* error: B.5 makes the bindings
    complete, and the generics stage's check_sat rejects the missing one with
    E508. generics has no declaration checker yet, so until generics lands, `op` returns
@@ -79,9 +79,9 @@ static SatResult host_query(void *self, TyCtx *tc, const void *req, const Type *
             *out_sat = res.sat;
         if (out_args) {
             /* Requirement 22: a determining protocol improves the rest of
-               the tuple from the unique satisfaction, so `for x in it` needs no
+               the tuple from the unique implementation, so `for x in it` needs no
                annotation of the item type. Otherwise Requirement 20's
-               `out_args` is the matched satisfaction's argument tuple after
+               `out_args` is the matched implementation's argument tuple after
                substitution, which fills a hole the caller passed (the type checker's index
                desugar queries `Index*` with a fresh variable for the element
                type and reads it back from here; the host contract,

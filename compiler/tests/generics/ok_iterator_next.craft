@@ -6,7 +6,7 @@ struct Counter { n: i32 }
 fn counter_next(self: mut(Counter)) -> Option(i32) {
     return Some(self.n);
 }
-satisfy Iterator(Counter, i32) { const next = counter_next; }
+implement Iterator(Counter, i32) { const next = counter_next; }
 
 fn nextv(I: type, T: type, var it: I) -> Option(T) where Iterator(I, T) {
     return it.next();

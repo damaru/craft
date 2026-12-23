@@ -9,7 +9,7 @@ struct S { x: i32 }
 
 fn S.equals(a: ref(S), b: ref(S)) -> bool { return a.x == b.x; }
 
-satisfy PartialEq(S) { const equals = S.equals; }
+implement PartialEq(S) { const equals = S.equals; }
 
 fn condition() -> i32 {
     var n: i32 = 0;

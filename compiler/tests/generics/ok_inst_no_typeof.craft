@@ -15,8 +15,8 @@ protocol Inc(T: type) {
 
 fn bump_i32(x: i32) -> i32 { return x + 1; }
 fn bump_f64(x: f64) -> f64 { return x + 1.0; }
-satisfy Inc(i32) { const step = bump_i32; }
-satisfy Inc(f64) { const step = bump_f64; }
+implement Inc(i32) { const step = bump_i32; }
+implement Inc(f64) { const step = bump_f64; }
 
 fn twice(T: type, x: T) -> T where Inc(T) {
     return Inc.step(Inc.step(x));

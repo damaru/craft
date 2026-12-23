@@ -1,7 +1,7 @@
 /* Program check 1 (spec/rules.md §H.2/H.3, spec/modules-and-tooling.md §5):
-   cross-unit protocol satisfaction coherence check. Inspects every unit's
-   .sci interface for `(satisfy...)` records and reports E406 naming both
-   units when two distinct units satisfy the same (protocol, head) pair. */
+   cross-unit protocol implementation coherence check. Inspects every unit's
+   .sci interface for `(implement...)` records and reports E406 naming both
+   units when two distinct units implement the same (protocol, head) pair. */
 
 #include "link.h"
 
@@ -58,9 +58,9 @@ static void collect_sats(const SexpNode *n, Arena *a, const char *unit,
 
     if (!n || n->kind != SEXP_LIST)
         return;
-    if (sexp_is_atom(sexp_head(n), "satisfy") && n->kids->next) {
-        /* Canonical key: "(req arg1...)" from the first two children after "satisfy"
-           or the full head list when formatted as (satisfy (Req Type...)). */
+    if (sexp_is_atom(sexp_head(n), "implement") && n->kids->next) {
+        /* Canonical key: "(req arg1...)" from the first two children after "implement"
+           or the full head list when formatted as (implement (Req Type...)). */
         Sb sb;
         const SexpNode *c = n->kids->next;
 
@@ -132,7 +132,7 @@ int lchk_coh(LinkCtx *c) {
             if (strcmp(sats[i].key, sats[j].key) == 0 &&
                 strcmp(sats[i].unit, sats[j].unit) != 0) {
                 coh_diag(c->d, E_406,
-                         "coherence check: duplicate satisfaction '%s' in '%s' and '%s'",
+                         "coherence check: duplicate implementation '%s' in '%s' and '%s'",
                          sats[i].key, sats[i].unit, sats[j].unit);
                 rc = 1;
             }

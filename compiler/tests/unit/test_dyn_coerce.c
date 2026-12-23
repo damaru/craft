@@ -4,7 +4,7 @@
 /* M4c C12: dyn_coerce (dynobj_coerce.c; generics.md §5, Q135, Q154;
    Requirements 25).
 
-   Every DynCoerceRes outcome: the protocol must be satisfied and object
+   Every DynCoerceRes outcome: the protocol must be implemented and object
    safe, a shared borrow never becomes dyn_mut, a borrow payload never becomes
    dyn_own, the bounds written in the object type must hold of the source
    (through GenHooks.send_sync), and a `dyn_own(R + a)` coercion records one
@@ -28,7 +28,7 @@ typedef struct World {
     const Type *pt_ty;
     ReqId r;                   /* safe: `speak(self: ref(T)) -> i32` */
     ReqId unsafe;              /* object-unsafe: `equals(self: ref(T), other: ref(T)) -> bool` */
-    ReqId lonely;              /* safe, no satisfaction */
+    ReqId lonely;              /* safe, no implementation */
     Decl fn;                   /* the enclosing definition of obligations */
 } World;
 
@@ -167,7 +167,7 @@ static void outcomes(void) {
         CHECK(out.vt == NULL);
     }
 
-    /* DCO_NO_SAT: object-safe, but R(payload) has no satisfaction. */
+    /* DCO_NO_SAT: object-safe, but R(payload) has no implementation. */
     src = fx_ref(f, w.pt_ty);
     CHECK_EQ_INT(dyn_coerce(f->g, NULL, src, makes(&w, DYN_REF, ((const Req *)req_get(f->g, w.lonely))->def, a, 0),
                             &out, NULL, f->tf.at),
@@ -208,7 +208,7 @@ static void bound_checks(void) {
     f->g->hooks.ud = &hk;
     f->g->hooks.send_sync = hook_send_sync;
 
-    /* dyn_ref(a, R + Send) from &x: the source `ref(a, Point)` must satisfy
+    /* dyn_ref(a, R + Send) from &x: the source `ref(a, Point)` must implement
        Send; the hook is asked about the source type, with PR_SEND. */
     src = fx_ref_r(f, a, w.pt_ty);
     dyn = makes(&w, DYN_REF, w.reqd, a, DB_SEND);

@@ -5,7 +5,7 @@ struct Ring { n: i32 }
 
 fn ring_has(self: ref(Ring), k: i32) -> bool { return k < self.n; }
 fn ring_get(self: ref(Ring), k: i32) -> i32 { return k; }
-satisfy Index(Ring, i32, i32) { const has = ring_has; const get = ring_get; }
+implement Index(Ring, i32, i32) { const has = ring_has; const get = ring_get; }
 
 fn at(T: type, K: type, V: type, x: T, k: K) -> V where Index(T, K, V) {
     return x[k];

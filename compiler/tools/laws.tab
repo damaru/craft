@@ -14,24 +14,24 @@
 # Columns, tab separated.  A "-" means the column does not apply.
 #
 #   kind      reqdecl | reqlaw | satdecl | satlaw | freelaw
-#   owner     the protocol (reqdecl, reqlaw); the protocol a satisfaction
-#             is of (satdecl); the satisfaction key Req(args) (satlaw); "free"
+#   owner     the protocol (reqdecl, reqlaw); the protocol an implementation
+#             is of (satdecl); the implementation key Req(args) (satlaw); "free"
 #             (freelaw)
 #   name      the law name (reqlaw, satlaw, freelaw)
 #   sig       reqdecl: the declaration "Eq(T: type)"; satdecl: everything after
-#             "satisfy", e.g. "Eq(i8)" or "(a: lifetime, T: type) Eq(slice(a, T))";
+#             "implement", e.g. "Eq(i8)" or "(a: lifetime, T: type) Eq(slice(a, T))";
 #             reqlaw, freelaw: the parameter list
 #   body      reqdecl, satdecl: the where clause or "-"; reqlaw, freelaw: the
 #             proposition
 #   discharge satlaw, freelaw: the whole text after "by", e.g. "test(all())" or
 #             "assume(\"§4.1: ...\")"; reqlaw: "-", because a protocol law has
-#             no by clause and each satisfaction gives the mode (rules.md B.3)
+#             no by clause and each implementation gives the mode (rules.md B.3)
 #   flags     "blocked" when the canonical line cannot be parsed: the M4p
 #             front end has no expression spelling for a curried proposition
 #             implication "(P) -> Q" (spec/grammar.md §2.9 says prop_expr = expr,
 #             while rules.md B.1 defines the implication as a type).  A blocked
 #             line is generated commented out, with its canonical text, and its
-#             satisfaction lines are blocked with it (a satisfaction may line
+#             implementation lines are blocked with it (an implementation may line
 #             only the laws its protocol has).
 #
 # Modes (rules.md B.9, B.2): an entry whose domain is at most 2^20 values uses
@@ -57,14 +57,14 @@ reqlaw	Ord	transitive	a: ref(T), b: ref(T), c: ref(T), h1: holds(lt(a, b)), h2: 
 reqlaw	Ord	le_total	a: ref(T), b: ref(T)	eq(bool, le(a, b), !lt(b, a))	-	-
 reqlaw	Ord	lt_equals	a: ref(T), b: ref(T)	eq(bool, equals(a, b), !lt(a, b) && !lt(b, a))	-	-
 
-# ---- the primitive Eq and Ord satisfactions (generics.md §4) ----
+# ---- the primitive Eq and Ord implementations (generics.md §4) ----
 #
-# Every integer type of §13.2, bool and char satisfy Eq; bool has no ordering
+# Every integer type of §13.2, bool and char implement Eq; bool has no ordering
 # and no Ord (language §7.1, Q191, decision R3-5).  Eq and Ord have no operations
-# of their own, only laws, so these satisfactions bind nothing and only line the
+# of their own, only laws, so these implementations bind nothing and only line the
 # laws; the equals/lt/le bodies they would use are the T_equals, T_lt and T_le
 # intrinsics of prelude/ints.craft.  The float types are absent: Eq's reflexive law
-# fails for NaN, so f32 and f64 satisfy only the partial requirements
+# fails for NaN, so f32 and f64 implement only the partial requirements
 # (prelude/floats.craft, generics.md §4).
 
 # i8
@@ -320,17 +320,17 @@ satlaw	Ord(char)	transitive	-	-	assume("§4.1: < on char is transitive")
 satlaw	Ord(char)	le_total	-	-	assume("§4.1: <= on char is the total order, le(a, b) == !lt(b, a)")	-
 satlaw	Ord(char)	lt_equals	-	-	assume("§4.1: == on char is neither less, Q140")	-
 
-# bool: Eq only.  It has no ordering, so no Ord satisfaction and no
+# bool: Eq only.  It has no ordering, so no Ord implementation and no
 # PartialOrd (language §7.1, Q191, decision R3-5).
 satdecl	Eq	-	Eq(bool)	-	-	-
 satlaw	Eq(bool)	reflexive	-	-	test(all())	-
 satlaw	Eq(bool)	symmetric	-	-	test(all())
 satlaw	Eq(bool)	transitive	-	-	assume("§7.1: == on bool is transitive")
 
-# ---- the generic Eq and Ord satisfactions (generics.md §4, "Content
+# ---- the generic Eq and Ord implementations (generics.md §4, "Content
 # equality and order for builtin types") ----
 #
-# These mirror the PartialEq/PartialOrd satisfactions of prelude/cmp.craft and use
+# These mirror the PartialEq/PartialOrd implementations of prelude/cmp.craft and use
 # the same bound functions.  A compound protocol needs the elementwise one in
 # its where clause, because a compound PartialOrd is
 # where PartialEq(T), PartialOrd(T).  A generic law is never by test: an

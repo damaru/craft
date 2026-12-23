@@ -8,8 +8,8 @@ fn wrap_deref_mut(self: mut(Wrap)) -> mut(i32) {
     return ^w.inner;
 }
 
-satisfy Deref(Wrap, i32) { const deref = wrap_deref; }
-satisfy DerefMut(Wrap, i32) { const deref_mut = wrap_deref_mut; }
+implement Deref(Wrap, i32) { const deref = wrap_deref; }
+implement DerefMut(Wrap, i32) { const deref_mut = wrap_deref_mut; }
 
 fn read(w: Wrap) -> i32 {
     return *w;

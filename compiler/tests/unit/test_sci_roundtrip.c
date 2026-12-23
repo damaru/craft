@@ -144,7 +144,7 @@ static const char *rich_src =
     "pub fn S.get(self: ref(S)) -> i32 { return 1; }\n"
     "pub fn gen(T: type, x: T) -> T { return x; }\n"
     "pub protocol Req(T: type, out U: type) { fn op(x: ref(T)) -> U; }\n"
-    "satisfy Req(u32) { const op = f; }\n"
+    "implement Req(u32) { const op = f; }\n"
     "pub theorem L(x: u32) -> x >= 0 by proof;\n"
     "fn hidden_fn() { }\n";
 
@@ -157,7 +157,7 @@ static void check_tags(const char *t) {
         "(method pub get ", "(foreign pub cputs ", "(foreign type pub FILE ",
         "(const pub C ", "(var pub V ", "(protocol pub Req ",
         "(out 2)",  /* ISS-681: the `out` parameter mask of a protocol */
-        "(satisfy (req ", "(law pub L ", "(mode proof)", "(req-op hash req-op)",
+        "(implement (req ", "(law pub L ", "(mode proof)", "(req-op hash req-op)",
         "(field pub x (ty (prim i32)))",
         "(generics (tparam K) (tparam V))", "(variant B (payload) (expr 5))",
         /* `ptr u8` keeps its constructor: a prefix type has no `def` in HIR,

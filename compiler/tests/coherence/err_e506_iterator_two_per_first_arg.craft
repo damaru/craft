@@ -1,6 +1,6 @@
 // expect: E506 line 16
 // q: Q95
-// Iterator is determining on its first argument: at most one satisfaction may
+// Iterator is determining on its first argument: at most one implementation may
 // exist for a given iterated type, whatever item type it names.
 struct It { i: i32 }
 
@@ -12,5 +12,5 @@ fn next_u8(self: mut(It)) -> Option(u8) {
     return Option.None;
 }
 
-satisfy Iterator(It, i32) { const next = next_i32; }
-satisfy Iterator(It, u8) { const next = next_u8; }
+implement Iterator(It, i32) { const next = next_i32; }
+implement Iterator(It, u8) { const next = next_u8; }

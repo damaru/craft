@@ -362,7 +362,7 @@ are not all fixed by the P0/P1 passes above.
 - **E3 `std/hash.craft`** — added the `Hash` consistency law required by
   `spec/lib/hash.md` (`law consistent(a, b, h) -> eq(ByteLog, log_of(a), log_of(b))`)
   with `ByteLog` equality, `log_of`, and `law consistent by test(sample(256))`
-  on every `Hash` satisfaction. `examples/map` now checks clean of E508.
+  on every `Hash` implementation. `examples/map` now checks clean of E508.
   Also added the P2 hash surface: `Hasher.keyed`, `SipHash13`, `SipHash24/13`
   `keyed`/`from_key`/one-shot forms, `Sha256.reset`, `ct_eq`, `write_u8/u32/u64/str`,
   `hash_with`, and fixed `Fnv1a64.keyed` (ignores the key), `hash_bytes`/`hash_str`
@@ -432,7 +432,7 @@ never monomorphized — is fixed in the SIR lowering path.
   be runtime-tested; the rest of the 29-module list still needs per-module
   lowerability work.
 - `Vec.into_iter` moves `self` by value while `Vec(T)` has a `Drop`
-  satisfaction; the generated drop at the end of `into_iter` frees the buffer
+  implementation; the generated drop at the end of `into_iter` frees the buffer
   now owned by `VecIntoIter` (consuming `for x in vec` therefore reads freed
   memory).  `Vec.iter()`/`VecIter.next` iteration works and is what
   `ok_std_vec` exercises.  This is a consume/drop interaction in the
@@ -453,7 +453,7 @@ combined tree: `make -C compiler` and `build` succeed; `hdrcheck` passes;
   `std/str.craft` (`Split`, `Lines`, `Bytes`, `split`/`split_once`/`lines`/`join`,
   ASCII helpers, `String.from_bytes`/`from_utf8_lossy`/`into_cstring`/
   `try_format`/`iter`/`bytes`, `CString.from_string`), `std/map.craft`
-  (`MapIter`/`MapKeys`/`MapValues`/`SetIter` + iterator satisfactions),
+  (`MapIter`/`MapKeys`/`MapValues`/`SetIter` + iterator implementations),
   `std/slice.craft` (`ChunksMut`, `split_at_mut`, `chunks_mut`, `par_chunks`), and
   `std/arena.craft` (`alloc_slice`, `try_alloc_slice`).
 - **I/O, filesystem, OS, CLI, log** — `std/io.craft` (`flush_stdout`, `Lines`,
@@ -531,12 +531,12 @@ underlying lowering/linkage issues are fixed.
   surrogate, out-of-range, truncated, encode/decode/validate/boundaries).
 - **`std/dyn.craft`** — spec surface `DynTag`, `DynFn`, `DynIter`, `HostObj`,
   `DynStr`, `HostVtable`, non-exhaustive `DynErrKind` + `DynErr` Error message,
-  `IntoDyn`/`FromDyn` satisfactions (bool, i64, u64, f64, static str), `Dyn.from`,
+  `IntoDyn`/`FromDyn` implementations (bool, i64, u64, f64, static str), `Dyn.from`,
   tag predicates/extractors (`as_*`/`try_as_*`/`to_f64`), container methods
   (`len`, `push`, `pop`, `insert_at`, `remove`, `keys`, `at`, `has`, `get`,
   `set`, `deep_copy`), `iter`/`DynIter.next`, `call`/`invoke`,
   `Dyn.from_fn`/`from_closure` and host vtable dispatch, indexing/iteration/
-  `PartialEq` satisfactions, and the
+  `PartialEq` implementations, and the
   `dyn_*` arithmetic/equality/truthiness helpers.  Runtime test:
   `tests/stdlib/ok_std_dyn.sh` (execute, out-dir; exact stdout including host
   callback, GC closure and dynamic function call).  Runtime additions:
@@ -567,7 +567,7 @@ Supporting compiler/runtime fixes landed with this slice (all SIR/out-dir):
   linkage + extern declaration for imported public constants; function-value
   reachability; field names through `const` pointees; complete aggregate
   definitions for pointer roots/field access; prototype signature elaboration
-  for imported satisfaction bound functions.
+  for imported implementation bound functions.
 - `consts.c` public constants external linkage; pointer aggregate definitions
   forced through `cty_define` at field access; legacy HIR tuple results/params
   use the named tuple typedef (`emit_item.c`); `caps/capmap.c`/`driver/sumry.c`
@@ -622,7 +622,7 @@ The remaining `examples/repros/r04_index_access` failure (`v[i]` breaks the
 program while other Vec methods work) had two root causes:
 
 - **Receiver component missing from the first naming of a protocol-bound
-  method.**  `Index.get` dispatches to Vec's satisfaction-bound `Vec.get`, but
+  method.**  `Index.get` dispatches to Vec's implementation-bound `Vec.get`, but
   that imported method's `self_ty` (receiver type `Vec`) is attached only when
   its generic body is first checked.  `mono_reqcall` named the instance before
   that check, producing `...scM3get...` while body emission later produced
@@ -630,13 +630,13 @@ program while other Vec methods work) had two root causes:
   of `mono_body`) to attach/typecheck an imported generic body before any
   instance name is computed.
 - **Unresolved literal index key stayed `i32`.**  `v[1]` passes sema through
-  the satisfaction query (the host matches the key against `usize`), but the
+  the implementation query (the host matches the key against `usize`), but the
   literal's integer variable was not committed to the matched key type, so SIR
   built `Index(Vec(i32), i32, i32)` instead of `(Vec(i32), usize, i32)`.
-  `sema/index.c` now captures the matched key type from the satisfaction tuple
+  `sema/index.c` now captures the matched key type from the implementation tuple
   and binds unresolved key variables to it.  Shared/`&v[i]` lowering in
   `sir/build_place.c` also selects `IndexRef`/`IndexMut` from the result type
-  (`ref`/`mut`) rather than re-querying the imported satisfaction.
+  (`ref`/`mut`) rather than re-querying the imported implementation.
 
 Verification:
 
@@ -664,7 +664,7 @@ exit 2.  `compiler/tests/cli/build.sh` covers this regression.
 
 E4's compiler-side gaps are fixed (details in `compiler/docs/spec-issues.md`
 SI-105).  `craft check examples/tensor/tensor.craft` now reports only the
-example's own incomplete `Index` satisfaction (`E508`: operation `has` not
+example's own incomplete `Index` implementation (`E508`: operation `has` not
 bound), which is a spec protocol (rules.md B.5), not a compiler gap.
 
 - **Const parameters as values and const arguments.** `fn offset_of(R: u64)`
@@ -709,7 +709,7 @@ E1 (`std/fmt.craft` and `examples/print`) is fixed on the normal SIR build path.
   (per-protocol vtable struct and per-access-mode object typedefs).  For
   each concrete `(protocol, payload)` the emitter builds the vtable
   constant and one static call thunk per protocol operation, resolving the
-  bound function through the satisfaction (instantiating generic bound
+  bound function through the implementation (instantiating generic bound
   functions when needed) and dispatching `d.<op>(...)`/qualified protocol
   calls through the vtable slot.  Imported bound functions are type-elaborated
   before prototype emission; thunk definitions are queued until the enclosing
@@ -721,7 +721,7 @@ E1 (`std/fmt.craft` and `examples/print`) is fixed on the normal SIR build path.
   exclusive-borrow rules.
 - **Method C names (`lower/names.c`)** — method mangling recovers the receiver
   type head from the method AST or first parameter type when an interface stub
-  or satisfaction binding arrives without `parent`/`self_ty`, so method names
+  or implementation binding arrives without `parent`/`self_ty`, so method names
   include the receiver type consistently (`...T5PointM6origin`).
 - **Inline generic parameters (`sema/ty_elab.c`, `sema/check_call.c`,
   `sema/sig.c`)** — type/const/lifetime parameters written in a function's
@@ -805,7 +805,7 @@ Root causes fixed:
   instantiations).
 - **Method receiver naming:** `name_method_recv` derives the receiver type
   from `parent`, `self_ty`, or the method's type-head AST and unit scope, so
-  imported generic methods (`Vec.get<V>`, `Satisfy` bound methods) share one
+  imported generic methods (`Vec.get<V>`, `Implement` bound methods) share one
   mangled name across units (`sc_U3vec...T3VecM3get...`).  The interface golden
   for `Point.origin` was updated to its receiver-qualified cexport name.
 - **Requirement-operation lowering:** qualified `Req.op(...)` calls resolve the
@@ -829,7 +829,7 @@ Root causes fixed:
   recorded type arguments; memory intrinsics use the SIR declarator
   (`em_type_decl`) so cross-unit ADTs spell their declaring unit.
 - **Driver/interface fixes:** the `@sats` section writer emits `(args "T" ...)`
-  matching its reader (previously imported modules with satisfactions failed
+  matching its reader (previously imported modules with implementations failed
   with `E114: malformed @sats record`); default built-in binding include paths
   are found without a PATH binding; `sync` opaque lock/condvar buffers are
   sized for all reference bindings (96/192/128 bytes: `[12]u64`, `[24]u64`,
@@ -878,7 +878,7 @@ preserving all wave-2 behavior:
 - `names.c`: kept both `name_method_recv` (scope lookup) and
   `method_recv_text` (AST/first-parameter fallback used by mangling).
 - `reqcall.c`: kept `ensure_bound_typed`, `emit_pub_import_proto`, the
-  `satisfaction`-inferred bound generic type arguments, and the fmt vtable
+  `implementation`-inferred bound generic type arguments, and the fmt vtable
   include.
 - `sema/ty_elab.c` and `sema/check_call.c`: unified M3/M4 generic parameter
   indexing over head generics plus function-owned `T`/`const`/lifetime
@@ -914,14 +914,14 @@ Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
   is **38/38**.
 - **`VecIntoIter` ownership fixed.** `Vec.into_iter` now moves the fields out
   of its by-value `self` (nulling them before the Vec's own drop runs), and
-  `VecIntoIter(T)` satisfies `Drop` (frees the buffer).  `ok_std_vec` covers
+  `VecIntoIter(T)` implements `Drop` (frees the buffer).  `ok_std_vec` covers
   both exhausted and `break`-dropped consuming iteration (`consume sum`, `consume break`).
   Element drop loops for non-`Copy`/Drop elements remain unimplemented in
   `vec_drop`/`vec_into_iter_drop`.
 - **`own(T)` and `dyn_own` drop glue.** `emit_drop` now releases `own(T)`
   (payload `Drop` + `free`) and `dyn_own(R)` (vtable `drop` slot).  Trait-object
   vtables now carry a drop thunk (`lower/vtable.c`) that runs the payload's
-  `Drop` satisfaction, if any, and frees the boxed allocation.  New runtime
+  `Drop` implementation, if any, and frees the boxed allocation.  New runtime
   test `tests/emit/ok_dyn_own_drop.craft` checks scope drop and consuming
   `self: own(T)` operation behavior.
 - **Dynamic `Dyn` method resolution.** A dynamic file's `d.m(args)` now
@@ -960,7 +960,7 @@ Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
   `sc_dyn_*` constructors.  Covered by `tests/stdlib/ok_std_dyn_literals`.
 - **Non-integer user `Index` keys.** `sema/index.c` now requires an integer
   key only for built-in array/slice/str/pointer indexing; a user type with
-  `satisfy Index(T, K, V)` takes a key of type `K` (so `Dyn[idx]` for
+  `implement Index(T, K, V)` takes a key of type `K` (so `Dyn[idx]` for
   `Index(Dyn, Dyn, Dyn)` checks and lowers). Covered by `ok_std_dyn_literals`.
 - **`std/poll` cancellation wake-up.** `sc_poll_wait` now uses the task wake
   object (`sc_wake_poll`) with the cancel hook on the POSIX archive (and

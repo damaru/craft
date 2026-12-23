@@ -7,13 +7,13 @@
 
 /* generics A14: the diagnostics of the protocol tables.
 
-   E505 has three shapes (rules.md H.4 step 3, H.7): no satisfaction, a
+   E505 has three shapes (rules.md H.4 step 3, H.7): no implementation, a
    candidate whose `where` clause failed (naming the failing clause and the
    candidate), and a cycle (naming the chain). Every form names the
    protocol and its type arguments, and the caller's `why` becomes a note so
    generics can say "required by the where clause of max" and "in the call at...".
 
-   E506 names both satisfactions and the unified argument tuple; E507 names the
+   E506 names both implementations and the unified argument tuple; E507 names the
    two legal places. GenHost.unit_name spells a unit ("std/vec", "user.craft");
    when it is absent the place is described by the declaration that defines it
    ("the unit that declares the protocol `Ord`"), which is what a reader
@@ -111,7 +111,7 @@ uint32_t diag_unsat(GenCtx *g, Pos at, const Resolution *res, ReqId r,
         return 0;
 
     case RES_NONE:
-        id = diag_add(g->dg, SEV_ERROR, E_505, at, "no satisfaction of %s", what);
+        id = diag_add(g->dg, SEV_ERROR, E_505, at, "no implementation of %s", what);
         if (why && *why)
             diag_note(g->dg, id, at, "%s", why);
         return 1;
@@ -119,11 +119,11 @@ uint32_t diag_unsat(GenCtx *g, Pos at, const Resolution *res, ReqId r,
     case RES_WHERE_FAILED: {
         const char *clause = gen_fmt_pred(g, &res->failed);
 
-        id = diag_add(g->dg, SEV_ERROR, E_505, at, "no satisfaction of %s", what);
-        diag_note(g->dg, id, res->failed.at, "the `where` clause `%s` is not satisfied",
+        id = diag_add(g->dg, SEV_ERROR, E_505, at, "no implementation of %s", what);
+        diag_note(g->dg, id, res->failed.at, "the `where` clause `%s` is not implemented",
                   clause);
         if (res->sat)
-            diag_note(g->dg, id, res->sat->at, "the candidate satisfaction of %s",
+            diag_note(g->dg, id, res->sat->at, "the candidate implementation of %s",
                       fmt_sat(g, res->sat));
         if (why && *why)
             diag_note(g->dg, id, at, "%s", why);
@@ -132,7 +132,7 @@ uint32_t diag_unsat(GenCtx *g, Pos at, const Resolution *res, ReqId r,
 
     case RES_CYCLE:
         id = diag_add(g->dg, SEV_ERROR, E_505, at,
-                      "no satisfaction of %s: the resolution is cyclic", what);
+                      "no implementation of %s: the resolution is cyclic", what);
         for (i = 0; i < res->nchain; i++)
             diag_note(g->dg, id, res->chain[i].at, "requires %s",
                       gen_fmt_pred(g, &res->chain[i]));
@@ -162,11 +162,11 @@ uint32_t diag_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *
     if (!g->dg)
         return 0;
     id = diag_add(g->dg, SEV_ERROR, E_506, b->at,
-                  "satisfactions of `%s` overlap on (%s)", reqname, tup);
+                  "implementations of `%s` overlap on (%s)", reqname, tup);
     if (a)
-        diag_note(g->dg, id, a->at, "first satisfaction of %s%s", fmt_sat(g, a),
+        diag_note(g->dg, id, a->at, "first implementation of %s%s", fmt_sat(g, a),
                   fmt_in_unit(g, a->unit));
-    diag_note(g->dg, id, b->at, "second satisfaction of %s%s", what,
+    diag_note(g->dg, id, b->at, "second implementation of %s%s", what,
               fmt_in_unit(g, b->unit));
     return 1;
 }
@@ -182,11 +182,11 @@ uint32_t diag_possible_overlap(GenCtx *g, const Sat *a, const Sat *b,
     if (!g->dg)
         return 0;
     id = diag_add(g->dg, SEV_ERROR, E_506, b->at,
-                  "satisfactions of `%s` may overlap on (%s)", reqname, tup);
+                  "implementations of `%s` may overlap on (%s)", reqname, tup);
     if (a)
-        diag_note(g->dg, id, a->at, "first satisfaction of %s%s", fmt_sat(g, a),
+        diag_note(g->dg, id, a->at, "first implementation of %s%s", fmt_sat(g, a),
                   fmt_in_unit(g, a->unit));
-    diag_note(g->dg, id, b->at, "second satisfaction of %s%s", what,
+    diag_note(g->dg, id, b->at, "second implementation of %s%s", what,
               fmt_in_unit(g, b->unit));
     diag_note(g->dg, id, b->at,
               "the two unify only if a neutral const term equals a closed one, and a "
@@ -202,13 +202,13 @@ uint32_t diag_view_twice(GenCtx *g, const Sat *a, const Sat *b, const Type *cons
     if (!g->dg || !a || !b)
         return 0;
     id = diag_add(g->dg, SEV_ERROR, E_506, b->at,
-                  "the range-index view of (%s) is satisfied twice", tup);
-    diag_note(g->dg, id, a->at, "satisfaction of %s%s", fmt_sat(g, a),
+                  "the range-index view of (%s) is implemented twice", tup);
+    diag_note(g->dg, id, a->at, "implementation of %s%s", fmt_sat(g, a),
               fmt_in_unit(g, a->unit));
-    diag_note(g->dg, id, b->at, "satisfaction of %s%s", fmt_sat(g, b),
+    diag_note(g->dg, id, b->at, "implementation of %s%s", fmt_sat(g, b),
               fmt_in_unit(g, b->unit));
     diag_note(g->dg, id, b->at,
-              "a type may satisfy `AsSlice` or `AsStr`, not both (language Q139)");
+              "a type may implement `AsSlice` or `AsStr`, not both (language Q139)");
     return 1;
 }
 
@@ -219,7 +219,7 @@ uint32_t diag_provided(GenCtx *g, const Sat *s, const char *why) {
     if (!g->dg || !s)
         return 0;
     id = diag_add(g->dg, SEV_ERROR, E_506, s->at,
-                  "`satisfy` may not be written for %s%s", what, fmt_in_unit(g, s->unit));
+                  "`implement` may not be written for %s%s", what, fmt_in_unit(g, s->unit));
     if (why && *why)
         diag_note(g->dg, id, s->at, "%s", why);
     return 1;
@@ -240,7 +240,7 @@ uint32_t diag_placement(GenCtx *g, const Sat *s) {
         if (s->nargs && s->args[0] && g->host.decl_name)
             decl = tyctx_sym_str(g->tc, g->host.decl_name(g->host.ud, s->args[0]->decl));
         id = diag_add(g->dg, SEV_ERROR, E_507, s->at,
-                      "a satisfaction of %s may only be written in the unit that declares "
+                      "an implementation of %s may only be written in the unit that declares "
                       "`%s`, with the declared type itself as the first argument", what, decl);
         diag_note(g->dg, id, s->at,
                   "`%s` describes the representation of its type, so it does not move with "
@@ -255,7 +255,7 @@ uint32_t diag_placement(GenCtx *g, const Sat *s) {
     }
 
     id = diag_add(g->dg, SEV_ERROR, E_507, s->at,
-                  "a satisfaction of %s belongs in the unit that declares the protocol "
+                  "an implementation of %s belongs in the unit that declares the protocol "
                   "`%s` or the unit that declares the head type of its first argument",
                   what, reqname);
     if (req)

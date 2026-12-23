@@ -26,7 +26,7 @@ X(NK_FILE,       "file",        "pragma","","","","", "items","",   AUX_NONE) \
 X(NK_PRAGMA,     "pragma",      "","","","","", "args","",          AUX_NONE) /* name */ \
 X(NK_IMPORT,     "import",      "path","","","","", "","",          AUX_IMPORT) /* name = alias of `use` form or 0 */ \
 X(NK_BARE_PATH,  "bare-path",   "","","","","", "","",              AUX_NONE) /* name = "std/vec.craft" verbatim */ \
-X(NK_CONST,      "const",       "type","init","","","", "","",      AUX_NONE) /* name; also a satisfy member */ \
+X(NK_CONST,      "const",       "type","init","","","", "","",      AUX_NONE) /* name; also an implementation member */ \
 X(NK_VAR,        "var",         "type","init","","","", "","",      AUX_NONE) \
 X(NK_STRUCT,     "struct",      "generics","where","","","", "fields","", AUX_NONE) /* NF_INTRINSIC: `struct S;` */ \
 X(NK_UNION,      "union",       "generics","where","","","", "fields","", AUX_NONE) \
@@ -51,7 +51,7 @@ X(NK_EXTERN,     "extern",      "","","","","", "members","",       AUX_NONE) /*
 X(NK_FOREIGN_TYPE,"foreign-type","","","","","", "","",             AUX_NONE) /* name */ \
 X(NK_REQUIREMENT,"protocol", "generics","where","","","", "members","", AUX_NONE) /* name; members: NK_FN (NF_REQ_OP), NK_LAW */ \
 X(NK_LAW,        "law",         "prop","discharge","","","", "params","", AUX_NONE) /* name; discharge NULL inside a protocol */ \
-X(NK_SATISFY,    "satisfy",     "generics","where","req","","", "args","members", AUX_NONE) /* NF_UNSAFE; req = NK_PATH; args = types; members: NK_CONST, NK_SAT_LAW, NK_SAT_CONTRACT */ \
+X(NK_SATISFY,    "implement",     "generics","where","req","","", "args","members", AUX_NONE) /* NF_UNSAFE; req = NK_PATH; args = types; members: NK_CONST, NK_SAT_LAW, NK_SAT_CONTRACT */ \
 X(NK_SAT_LAW,    "sat-law",     "prop","discharge","","","", "params","", AUX_NONE) /* name */ \
 X(NK_SAT_CONTRACT,"sat-contract","discharge","","","","", "","",    AUX_CONTRACT) /* requires | ensures */ \
 X(NK_TEST,       "test",        "name","body","","","", "","",      AUX_NONE) /* name: any expression (normally NK_STRING); sema reports E212/E213 */ \
@@ -202,7 +202,7 @@ struct Node {
 
 typedef struct Origin { Span quote; Span call; OriginId parent; Sym macro; } Origin;
 typedef struct Words {             /* pre-interned contextual words */
-    Sym protocol, satisfy, theorem, comptime, macro, requires, ensures, by, old, decreases,
+    Sym protocol, implement, theorem, comptime, macro, requires, ensures, by, old, decreases,
         where, timeout, pragma, lifetime, exists, forall, diverges, select, cancelled,
         proof, assume, check, all, sample, dynamic;
 } Words;

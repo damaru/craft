@@ -25,7 +25,7 @@ bool tc_excl_gc_gate(Tc *tc, HirExpr *e, const HirExpr *place, const Type *t);
    exclusive view (E003). A `mut` base or an exclusive context makes the view
    mutable, and a mutable view of a `ref` base, a shared `slice` or `str` is
    E003. Library types route through the prelude requirements AsSlice,
-   AsSliceMut and AsStr with the satisfaction host; a type that satisfies both
+   AsSliceMut and AsStr with the implementation host; a type that implements both
    AsSlice and AsStr is E506. */
 
 static bool has_err(const Type *t) {
@@ -206,7 +206,7 @@ static HirTy *view_tyarg(Tc *tc, const Type *t, Pos at) {
 }
 
 /* Rewrite a range index on a library type through its AsSlice/AsSliceMut
- * satisfaction:
+ * implementation:
  *
  *     { const vv = AsSlice.as_slice(&v); vv[lo..hi] }
  *
@@ -389,9 +389,9 @@ static const Type *view_stop(Tc *tc, HirExpr *e, const Type *T, SatResult r,
     if (r == SAT_WHERE_FAILED)
         return tc_err(tc, e->pos, E_505,
                       "range-index view of '%s': the where-clause of '%s' is "
-                      "not satisfied", ts, req);
+                      "not implemented", ts, req);
     return tc_err(tc, e->pos, E_505,
-                  "type '%s' does not satisfy '%s' for range indexing", ts,
+                  "type '%s' does not implement '%s' for range indexing", ts,
                   req);
 }
 
@@ -429,8 +429,8 @@ static const Type *user_view(Tc *tc, HirExpr *e, const Type *T,
             ty_str_buf(tc->tctx, T, ts, sizeof ts);
             e->ty = ty_err(tc->tctx);
             return tc_err(tc, e->pos, E_506,
-                          "range-index view of '%s' is satisfied twice: the "
-                          "type satisfies both AsSlice and AsStr", ts);
+                          "range-index view of '%s' is implemented twice: the "
+                          "type implements both AsSlice and AsStr", ts);
         }
         if (out_req)
             *out_req = tc->wk ? tc->wk->req_as_slice : NULL;

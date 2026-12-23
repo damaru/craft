@@ -10,7 +10,7 @@ struct Map { x: i32 }
 fn map_has(self: ref(Map), k: i32) -> bool { return true; }
 fn map_get(self: ref(Map), k: i32) -> i32 { return self.x; }
 
-satisfy Checked(Map) {
+implement Checked(Map) {
     const has = map_has;
     const get = map_get;
     requires by assume("caller checked");

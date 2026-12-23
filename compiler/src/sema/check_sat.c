@@ -8,20 +8,20 @@
 #include "strbuf.h"
 #include "syntax/ast.h"
 
-/* the satisfaction checks of Requirement 11 (rules.md B.3, B.5,
+/* the implementation checks of Requirement 11 (rules.md B.3, B.5,
    Q154, Q156, Q175).
 
    `sat_collect_unit` has already built every `Sat` of the unit and
    handed it to `coh_add`. This pass reads the collected record back through
-   the satisfaction table and checks each satisfaction where it is written:
+   the implementation table and checks each implementation where it is written:
 
      1. arity: the argument tuple must have one entry per protocol
         parameter (E300, the same code ty_elab uses for a type's argument
         count);
      2. prerequisites: each `R`'s `where` predicate, with the protocol's
-        parameters substituted by the satisfaction's arguments, resolved in
-        the satisfaction's environment (`req_resolve`, E505 at the
-        satisfaction). The environment is the satisfaction's own `where`
+        parameters substituted by the implementation's arguments, resolved in
+        the implementation's environment (`req_resolve`, E505 at the
+        implementation). The environment is the implementation's own `where`
         (with its prerequisite closure) plus - Q156 - the implied bounds of
         the type whose application is the first argument, exactly what
         `env_add_implied` gives a type's own methods;
@@ -29,10 +29,10 @@
         `const` line, and no `const` line names an operation the protocol
         does not declare (E508);
      4. each bound function against the operation signature, substituted
-        with the satisfaction's arguments. A bound function with parameters
+        with the implementation's arguments. A bound function with parameters
         of its own (or a method of a generic type: its head parameters) is
         first unified against the operation signature by `sig_bind_generic`
-        (its parameters flexible, the operation's own and the satisfaction's
+        (its parameters flexible, the operation's own and the implementation's
         arguments rigid, rules.md B.5); the resulting signature is compared
         with the operation's region-erased (`Type.shape`): the non-lifetime
         structure must match exactly (E300 at the `const` line), and - - the region-kind direction rules of Q154 are checked on the
@@ -48,7 +48,7 @@
         skipped - recorded as a carry rather than given a diagnostic the
         spec does not name;
      5. the bound function's own `where` predicates, substituted with the
-        substitution (4) found, must be implied by the satisfaction's
+        substitution (4) found, must be implied by the implementation's
         environment plus the operation's own `where` (Q175), E505 at the
         `const` line;
      6. every law of the protocol needs exactly one law line; a missing
@@ -58,14 +58,14 @@
         the protocol's operation has; `SatClause.op == UINT32_MAX` (from
         collect_sat: no operation or more than one carries that clause) is
         E508;
-     8. `unsafe satisfy` is allowed only for `Send`/`Sync` (E508 elsewhere);
+     8. `unsafe implement` is allowed only for `Send`/`Sync` (E508 elsewhere);
      9. the bound function's body is checked once in its own `Env` (its
         `where` and, for a method of a generic type, the type's implied
         bounds). A non-generic body was already checked by the type checker's unit pass;
         `tc_check_fn_body` is idempotent, so this pass only adds the generic
         bound functions typeck skipped.
 
-   `unsafe satisfy` on a non-`Send`/`Sync` protocol and every other check
+   `unsafe implement` on a non-`Send`/`Sync` protocol and every other check
    use only existing diagnostic codes (E300, E505, E508). */
 
 struct SatPairTable {
@@ -132,7 +132,7 @@ static bool ty_has_var(const Type *t) {
     return !u || u->kind == TY_VAR || (u->flags & TF_HAS_VAR);
 }
 
-/* The name the resolver's AST gives the i-th `kind` member of the satisfaction, found
+/* The name the resolver's AST gives the i-th `kind` member of the implementation, found
    by source position (collect_sat records `node_pos` of the member), with the
    i-th member as the fallback when positions are absent. `SatBind` and
    `SatLaw` carry no name of their own (reqs.h); this is how an unknown name
@@ -166,7 +166,7 @@ static const char *sym_text(GenCtx *g, Sym s) {
     return s ? tyctx_sym_str(g->tc, s) : "?";
 }
 
-/* ---- the satisfaction's environment (Q156) ---- */
+/* ---- the implementation's environment (Q156) ---- */
 
 static Env *sat_env(GenCtx *g, const Sat *s) {
     Env *e = env_new(g, &s->gen);
@@ -177,7 +177,7 @@ static Env *sat_env(GenCtx *g, const Sat *s) {
 }
 
 /* Requirement parameters (owner = the protocol declaration, index = its
-   position in `Req.gen.params`) to the satisfaction's arguments. A
+   position in `Req.gen.params`) to the implementation's arguments. A
    value/const argument is not representable in `Sat.args`: collect_sat
    elaborates every argument as a type (`collect_ast_type`), so a constant or
    lifetime argument is reported there (E308) and never reaches this pass. */
@@ -209,13 +209,13 @@ static uint32_t check_arity(GenCtx *g, const Sat *s, const Req *req) {
         return 0;
     if (g->dg) {
         DiagId id = diag_add(g->dg, SEV_ERROR, E_300, s->at,
-            "`satisfy %s` gives %u argument%s, but protocol `%s` takes %u",
+            "`implement %s` gives %u argument%s, but protocol `%s` takes %u",
             req->name ? tyctx_sym_str(g->tc, req->name) : "?",
             s->nargs, s->nargs == 1 ? "" : "s",
             req->name ? tyctx_sym_str(g->tc, req->name) : "?", want);
 
         diag_note(g->dg, id, req->at,
-                  "a satisfaction supplies one argument for each parameter of its protocol");
+                  "an implementation supplies one argument for each parameter of its protocol");
     }
     return 1;
 }
@@ -252,7 +252,7 @@ static uint32_t check_prereqs(GenCtx *g, const Sat *s, const Req *req, const Sub
         if (res.kind == RES_FOUND || res.kind == RES_ASSUMED || res.kind == RES_BUILTIN)
             continue;
         snprintf(why, sizeof why,
-                 "required as a prerequisite of `%s` by this satisfaction", fmt_sat(g, s));
+                 "required as a prerequisite of `%s` by this implementation", fmt_sat(g, s));
         errs += diag_unsat(g, s->at, &res, p->req, ap, p->nargs, why);
         if (!g->dg)
             errs++;
@@ -348,8 +348,8 @@ static uint32_t count_contract_ops(const Req *req, bool ensures) {
     return n;
 }
 
-/* Check one bound function's `where` predicates against the satisfaction's
-   environment (the satisfaction's `where`, Q156 implied bounds of the first
+/* Check one bound function's `where` predicates against the implementation's
+   environment (the implementation's `where`, Q156 implied bounds of the first
    argument, and the operation's own `where`, Q175). `out` substitutes the
    bound function's parameters with what `sig_bind_generic` bound them to. */
 static uint32_t check_fn_where(GenCtx *g, const Sat *s, const ReqOp *op,
@@ -410,7 +410,7 @@ static uint32_t check_fn_where(GenCtx *g, const Sat *s, const ReqOp *op,
    (sema_check_unit); a generic one was skipped by the type checker's check_item and is
    typed here. tc_check_fn_body is idempotent through `fn->state`, so a body
    is never checked twice. 's driver installs the generics stage's TcGenHooks
-   before the satisfactions are checked, so abstract operations in the body
+   before the implementations are checked, so abstract operations in the body
    are routed to op_lookup's param_use. */
 static uint32_t check_bound_body(GenCtx *g, const HirDef *fd, const Generics *fgen, HirUnit *hu) {
     Tc *tc = collect_tc(g);
@@ -573,7 +573,7 @@ static uint32_t check_bound_sig(GenCtx *g, const Sat *s, const Req *req, const R
                 fname, oname, fmt_sat(g, s), fname);
 
             diag_note(g->dg, id, fd->pos,
-                      "a `const` line of a satisfaction must name a function or method (rules.md B.5)");
+                      "a `const` line of an implementation must name a function or method (rules.md B.5)");
         }
         return 1;
     }
@@ -596,7 +596,7 @@ static uint32_t check_bound_sig(GenCtx *g, const Sat *s, const Req *req, const R
             diag_note(g->dg, id, b->at, "the bound function's signature is `%s`", c);
             diag_note(g->dg, id, b->at,
                 "a generic bound function is unified against the operation signature with its "
-                "own parameters flexible and the satisfaction's arguments rigid (rules.md B.5)");
+                "own parameters flexible and the implementation's arguments rigid (rules.md B.5)");
         }
         return 1;
     }
@@ -662,7 +662,7 @@ static uint32_t check_bound_sig(GenCtx *g, const Sat *s, const Req *req, const R
     return errs;
 }
 
-/* Record the (operation signature, bound function) pairs of one satisfaction
+/* Record the (operation signature, bound function) pairs of one implementation
    for the borrow checker's Q154 check (`sat_pairs`). Replaces an earlier record for the same
    id, so a second check does not duplicate it. */
 static void pairs_put(GenCtx *g, SatId id, const SatPair *pairs, uint32_t n) {
@@ -699,7 +699,7 @@ static void pairs_put(GenCtx *g, SatId id, const SatPair *pairs, uint32_t n) {
     t->n++;
 }
 
-/* ---- per-satisfaction driver ---- */
+/* ---- per-implementation driver ---- */
 
 static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
     Tc *tc = collect_tc(g);
@@ -740,7 +740,7 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
                     sym_text(g, nm), req->name ? tyctx_sym_str(g->tc, req->name) : "?");
 
                 diag_note(g->dg, id, b->at,
-                          "a satisfaction binds only the operations its protocol declares");
+                          "an implementation binds only the operations its protocol declares");
             }
             errs++;
             continue;
@@ -766,7 +766,7 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
             continue;
         if (g->dg) {
             DiagId id = diag_add(g->dg, SEV_ERROR, E_508, s->at,
-                "satisfaction of `%s` does not bind operation `%s`", fmt_sat(g, s),
+                "implementation of `%s` does not bind operation `%s`", fmt_sat(g, s),
                 req->ops[i].name ? tyctx_sym_str(g->tc, req->ops[i].name) : "?");
 
             diag_note(g->dg, id, req->ops[i].at,
@@ -811,7 +811,7 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
         if (hits == 0) {
             if (g->dg) {
                 DiagId id = diag_add(g->dg, SEV_ERROR, E_508, s->at,
-                    "satisfaction of `%s` has no line for law `%s`", fmt_sat(g, s),
+                    "implementation of `%s` has no line for law `%s`", fmt_sat(g, s),
                     req->laws[i].name ? tyctx_sym_str(g->tc, req->laws[i].name) : "?");
 
                 diag_note(g->dg, id, req->laws[i].at,
@@ -822,7 +822,7 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
         } else if (hits > 1) {
             if (g->dg) {
                 DiagId id = diag_add(g->dg, SEV_ERROR, E_508, second,
-                    "satisfaction of `%s` states law `%s` more than once", fmt_sat(g, s),
+                    "implementation of `%s` states law `%s` more than once", fmt_sat(g, s),
                     req->laws[i].name ? tyctx_sym_str(g->tc, req->laws[i].name) : "?");
 
                 diag_note(g->dg, id, s->at,
@@ -841,7 +841,7 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
                 req->name ? tyctx_sym_str(g->tc, req->name) : "?");
 
             diag_note(g->dg, id, s->laws[j].at,
-                      "a satisfaction lines only the laws its protocol declares (rules.md B.5)");
+                      "an implementation lines only the laws its protocol declares (rules.md B.5)");
         }
         errs++;
     }
@@ -867,19 +867,19 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
         errs++;
     }
 
-    /* 8. `unsafe satisfy` only for Send/Sync, and for Drop with may_dangle
-       (Q207: `pragma(may_dangle(P)) unsafe satisfy (...) Drop(...)`). */
+    /* 8. `unsafe implement` only for Send/Sync, and for Drop with may_dangle
+       (Q207: `pragma(may_dangle(P)) unsafe implement (...) Drop(...)`). */
     prelude_of = (uint32_t)req_prelude_of(g, s->req);
     if (s->is_unsafe && !(req->flags & RQ_UNSAFE_OK) &&
         prelude_of != (uint32_t)PR_SEND && prelude_of != (uint32_t)PR_SYNC &&
         prelude_of != (uint32_t)PR_DROP) {
         if (g->dg) {
             DiagId id = diag_add(g->dg, SEV_ERROR, E_508, s->at,
-                "`unsafe satisfy` is only allowed for `Send`, `Sync` and `Drop`, not for `%s`",
+                "`unsafe implement` is only allowed for `Send`, `Sync` and `Drop`, not for `%s`",
                 req->name ? tyctx_sym_str(g->tc, req->name) : "?");
 
             diag_note(g->dg, id, s->at,
-                      "a satisfaction is trusted unless `unsafe`; `Send`/`Sync` assert thread safety "
+                      "an implementation is trusted unless `unsafe`; `Send`/`Sync` assert thread safety "
                       "and `Drop` supports `pragma(may_dangle)` (concurrency.md §3, borrow-checker.md §10.4)");
         }
         errs++;

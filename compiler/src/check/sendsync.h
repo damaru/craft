@@ -6,9 +6,9 @@
  * points are `sendsync_is_send`, `sendsync_is_sync`,
  * `check_register_gen_hooks` and `sendsync_run` in check.h.
  *
- * The structural table is `tab/sendsync.def`. An explicit `unsafe satisfy
+ * The structural table is `tab/sendsync.def`. An explicit `unsafe implement
  * Send`/`Sync` is honoured before the structural rule, both through the generics stage's
- * satisfaction table (for real `Type *` values) and through the TyView
+ * implementation table (for real `Type *` values) and through the TyView
  * `sat` callback (for hand-built SIR in unit tests). An ADT derives
  * `Send`/`Sync` from its fields when every field is `Send`/`Sync`; a
  * component of a row that is never `Send`/`Sync` (`ptr`, `gc`, `Rc`,

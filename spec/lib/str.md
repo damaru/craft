@@ -42,7 +42,7 @@ pub struct Lines(a: lifetime) { /* private: str(a) rest */ }                    
 | `Copy` | no (copy with `String.from_str(s.as_str())`) | no | yes | yes | yes |
 | `Drop` | yes: frees the buffer | yes | no | no | no |
 | `Zeroable` | no (`Drop`) | no | no (zero is a null pointer without a NUL) | yes | yes |
-| `Send` / `Sync` | yes, as `Vec(u8)` (`concurrency.md` §3) | yes (anchor) | yes (new, `unsafe satisfy`, read-only bytes) | yes | yes |
+| `Send` / `Sync` | yes, as `Vec(u8)` (`concurrency.md` §3) | yes (anchor) | yes (new, `unsafe implement`, read-only bytes) | yes | yes |
 | GC-carrying | no | no | no | no | no |
 | Lifetime variance | n/a | n/a | covariant in `a` | n/a | covariant in `a` |
 
@@ -54,17 +54,17 @@ pub struct Lines(a: lifetime) { /* private: str(a) rest */ }                    
 
 ## Protocols
 
-None declared. Satisfactions provided:
+None declared. Implementations provided:
 
 - `Drop(String)`, `Drop(CString)`.
 - `Error(NulErr)` (`spec/errors.md` §3): `message` returns the literal `"string contains an interior NUL byte"`.
 - `IndexRef(String, usize, u8)` (anchor): `has(self, i)` is `i < len`; `get_ref(a, self, i)` is `ref(a, u8)`. `s[i]` in shared-place context.
 - `Index(String, usize, u8)`: value-context `s[i]` needs `Index` (`language.md` §7.1), which the anchor does not list; `get` returns the byte. Out-of-range is the `requires(has(...))` trap. No `IndexMut`/`IndexSet`: bytes are changed by `push_*`/`clear`/`truncate`.
-- `satisfy(a: lifetime) IntoIter(ref(a, String), Bytes(a))` and `satisfy(a: lifetime) Iterator(Bytes(a), u8)`: `for b in &s` yields each byte as `u8` by value, "over its bytes as `[]u8` does" (`memory.md` §4a, `language.md` §8.5). There is no `IntoIter` for `String` by value.
-- `satisfy(a: lifetime) Iterator(Split(a), str(a))` and `Iterator(Lines(a), str(a))`.
-- `unsafe satisfy(a: lifetime) Send(CStr(a)) { }` and `Sync(CStr(a))`.
-- `AsStr(String) { const as_str = String.as_str; }`: `s[lo..hi]` is `String.as_str(&s)[lo..hi]` of type `str(a)` (`language.md` §4.3). `String` satisfies no `AsSlice` (bytes through the explicit `s.as_bytes()[lo..hi]`). `satisfy AsSlice(CString, u8) { const as_slice = CString.as_bytes; }` and `satisfy(a: lifetime) AsSlice(CStr(a), u8)`: the bytes without the NUL; neither is `AsStr` (their `as_str()` is fallible, see below).
-- `PartialEq`, `Eq`, `PartialOrd`, `Ord` for `String`, by delegation to `str` (bytewise: `equals(a, b)` is `equal(a.as_str(), b.as_str())`; order is `compare`), so `==`, `<` on `String` operands work through borrows (`language.md` §7.1). `Hash(String)` (hashes `as_str()`, the owner/view invariant of `hash.md`) and `StrKey(String)` (`law... by test(sample(n))`, because `String` needs a drop) are written here, since `std/str` imports `std/hash`. `satisfy fmt.Format(String) { const fmt = String.fmt; }` is written here too (place 2: `String` is declared here; `std/fmt` is Tier 1 and cannot import `std/str`): `pub fn String.fmt(self: &String, f: ^fmt.Formatter(_)) -> Result(void, fmt.FmtErr)` runs the `Format(str(a))` satisfaction of `std/fmt` on `self.as_str()`, so `Display` and `Debug` render a `String` as the `str` it views (this is what `io.println(name)` of a `String` relies on, `io.md` §6.1).
+- `implement(a: lifetime) IntoIter(ref(a, String), Bytes(a))` and `implement(a: lifetime) Iterator(Bytes(a), u8)`: `for b in &s` yields each byte as `u8` by value, "over its bytes as `[]u8` does" (`memory.md` §4a, `language.md` §8.5). There is no `IntoIter` for `String` by value.
+- `implement(a: lifetime) Iterator(Split(a), str(a))` and `Iterator(Lines(a), str(a))`.
+- `unsafe implement(a: lifetime) Send(CStr(a)) { }` and `Sync(CStr(a))`.
+- `AsStr(String) { const as_str = String.as_str; }`: `s[lo..hi]` is `String.as_str(&s)[lo..hi]` of type `str(a)` (`language.md` §4.3). `String` implements no `AsSlice` (bytes through the explicit `s.as_bytes()[lo..hi]`). `implement AsSlice(CString, u8) { const as_slice = CString.as_bytes; }` and `implement(a: lifetime) AsSlice(CStr(a), u8)`: the bytes without the NUL; neither is `AsStr` (their `as_str()` is fallible, see below).
+- `PartialEq`, `Eq`, `PartialOrd`, `Ord` for `String`, by delegation to `str` (bytewise: `equals(a, b)` is `equal(a.as_str(), b.as_str())`; order is `compare`), so `==`, `<` on `String` operands work through borrows (`language.md` §7.1). `Hash(String)` (hashes `as_str()`, the owner/view invariant of `hash.md`) and `StrKey(String)` (`law... by test(sample(n))`, because `String` needs a drop) are written here, since `std/str` imports `std/hash`. `implement fmt.Format(String) { const fmt = String.fmt; }` is written here too (place 2: `String` is declared here; `std/fmt` is Tier 1 and cannot import `std/str`): `pub fn String.fmt(self: &String, f: ^fmt.Formatter(_)) -> Result(void, fmt.FmtErr)` runs the `Format(str(a))` implementation of `std/fmt` on `self.as_str()`, so `Display` and `Debug` render a `String` as the `str` it views (this is what `io.println(name)` of a `String` relies on, `io.md` §6.1).
 
 ## Functions and methods
 
@@ -113,7 +113,7 @@ pub fn String.format(T: type, v: &T) -> String where Format(T);                 
 pub fn String.try_format(T: type, v: &T) -> String or FmtErr where Format(T);       // Sink(IoErr OutOfMemory) on out-of-memory
 pub fn String.write_bytes(self: mut(String), b: []u8) -> usize or IoErr; // the Writer operation
 pub fn String.flush_bytes(self: mut(String)) -> void or IoErr; // no-op
-satisfy Writer(String) { const write = String.write_bytes; const flush = String.flush_bytes; } //
+implement Writer(String) { const write = String.write_bytes; const flush = String.flush_bytes; } //
 ```
 
 - `with_capacity`, `reserve`: allocate (trap on failure). `capacity`: current buffer size in bytes. `is_empty`: `len == 0`.
@@ -138,7 +138,7 @@ pub fn CString.into_string(self: CString) -> String;
 
 - `from_str`, `from_bytes`: copy the bytes and append one NUL; `Err(NulErr { pos })` with the index of the first interior 0. Allocate; O(n).
 - `as_ptr`: a pointer to the first byte, valid for the borrow `a`. Safe to call: the result carries the loan of `self` (`borrow-checker.md` §10.6), so the `CString` stays alive and unmodified. Passing it to a foreign function is the usual `unsafe` call (`language.md` §13.3); using it after `a` ends is undefined, as for any raw pointer. O(1).
-- `as_str`: the bytes without the NUL, checked as UTF-8: `Err(Utf8Err)` when they are not (a C string need not be text); O(n) for the check. The rule is: `CString` and `CStr` satisfy `AsSlice(_, u8)` (the bytes without the NUL, so `c[lo..hi]` is a byte range) but not `AsStr`, because an infallible `str` view would hide the validity check; `String` satisfies `AsStr` only.
+- `as_str`: the bytes without the NUL, checked as UTF-8: `Err(Utf8Err)` when they are not (a C string need not be text); O(n) for the check. The rule is: `CString` and `CStr` implement `AsSlice(_, u8)` (the bytes without the NUL, so `c[lo..hi]` is a byte range) but not `AsStr`, because an infallible `str` view would hide the validity check; `String` implements `AsStr` only.
 - `into_string`: drops the NUL and returns the buffer as a `String`, no copy. O(1).
 
 :
@@ -238,14 +238,14 @@ pub fn ascii_lower(s: str) -> String;    pub fn ascii_upper(s: str) -> String;
 
 ## Errors
 
-- `NulErr { pos: usize }` (anchor): the index of the first interior NUL (or `b.len` for a missing terminator in `from_bytes_with_nul`, new). A plain struct, `Copy`, satisfies `Error`; usable as `E` in `T or NulErr` and with `?` through a user `ErrFrom`.
+- `NulErr { pos: usize }` (anchor): the index of the first interior NUL (or `b.len` for a missing terminator in `from_bytes_with_nul`, new). A plain struct, `Copy`, implements `Error`; usable as `E` in `T or NulErr` and with `?` through a user `ErrFrom`.
 - `Utf8Err` (`std/utf8`) from `String.from_utf8`.
 - Traps (`language.md` §14.4): allocation failure in any allocating operation; a failed `requires` (`sep.len > 0`, an out-of-range `s[i]` on a `String`). The `try_*` allocation variants return `AllocErr` (`std/mem`).
-- Diagnostics raised by misuse: **E001** (growth or clear while an `as_str`/`as_bytes` borrow is live, or `s.push_str(s.as_str())`), **E002** (use of a `String` after a consuming `into_*` or move), **E010** (a function returning `str(a)` not tied to its source), **E505** (`StrKey` or `Hash` used for a type without the satisfaction), **E601** (interior NUL in the argument of `cstr`, naming the byte offset; a non-compile-time argument is E308), **E400** (`CStr.from_ptr`, or use of an `as_ptr` result, outside `unsafe`).
+- Diagnostics raised by misuse: **E001** (growth or clear while an `as_str`/`as_bytes` borrow is live, or `s.push_str(s.as_str())`), **E002** (use of a `String` after a consuming `into_*` or move), **E010** (a function returning `str(a)` not tied to its source), **E505** (`StrKey` or `Hash` used for a type without the implementation), **E601** (interior NUL in the argument of `cstr`, naming the byte offset; a non-compile-time argument is E308), **E400** (`CStr.from_ptr`, or use of an `as_ptr` result, outside `unsafe`).
 
 ## Safety
 
-- `unsafe` surface: `CStr.from_ptr` (public); internally the `Vec(u8)` reinterpretation as `str`/`slice`, the NUL handling in `CString`, and the `unsafe satisfy Send/Sync(CStr(a))`.
+- `unsafe` surface: `CStr.from_ptr` (public); internally the `Vec(u8)` reinterpretation as `str`/`slice`, the NUL handling in `CString`, and the `unsafe implement Send/Sync(CStr(a))`.
 - Invariants relied on by the safe API: (1) a `CString`'s buffer is `len` non-zero bytes followed by exactly one 0, always; (2) a `CStr(a)`'s pointer addresses `len` bytes followed by a 0, valid for `a` (established by `cstr`, `from_bytes_with_nul`, views derived from `CString.as_ptr`, or the caller's assertion in `from_ptr`); (3) the `str`/`slice` views returned by `String` borrow its buffer, so mutation and growth are E001 while they are live; (4) lengths never exceed the buffer, so safe indexing is bounds-checked.
 - The `Send`/`Sync` claim for `CStr(a)` rests on the bytes being immutable for `a` (the borrow of the owning `CString` or the `from_ptr` contract).
 

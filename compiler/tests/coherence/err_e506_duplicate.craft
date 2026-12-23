@@ -1,7 +1,7 @@
 // expect: E506 line 16
 // q: Q97
-// Two satisfactions of one protocol for the same argument tuple are an
-// error: at most one satisfaction may exist for a protocol and a tuple.
+// Two implementations of one protocol for the same argument tuple are an
+// error: at most one implementation may exist for a protocol and a tuple.
 protocol Show(T: type) {
     fn show(x: ref(T)) -> i32;
 }
@@ -12,5 +12,5 @@ fn a_show(x: ref(A)) -> i32 {
     return x.x;
 }
 
-satisfy Show(A) { const show = a_show; }
-satisfy Show(A) { const show = a_show; }
+implement Show(A) { const show = a_show; }
+implement Show(A) { const show = a_show; }

@@ -77,7 +77,7 @@ fn main() -> i32 {
 }
 ```
 
-When you write `var h: Header;` without an initializer, Craft **zero-initializes** `h` — and permits the declaration **only** if `Header` satisfies `Zeroable` (otherwise error **E301**). The same rule applies to omitted fields in struct literals (`Header { flags: 6 }`) and zero-filled array literals (`const buf: [64]u8 = [..];`).
+When you write `var h: Header;` without an initializer, Craft **zero-initializes** `h` — and permits the declaration **only** if `Header` implements `Zeroable` (otherwise error **E301**). The same rule applies to omitted fields in struct literals (`Header { flags: 6 }`) and zero-filled array literals (`const buf: [64]u8 = [..];`).
 
 | `Zeroable` (all-zero bits valid) | Not `Zeroable` (initializer always required) |
 |---|---|

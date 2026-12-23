@@ -4,7 +4,7 @@
 protocol Talk(T: type) { fn speak(x: ref(T)) -> i32; }
 struct Dog { age: i32 }
 fn dog_speak(x: ref(Dog)) -> i32 { return x.age; }
-satisfy Talk(Dog) {
+implement Talk(Dog) {
     const speak = dog_speak;
     requires by assume("caller checked");
 }

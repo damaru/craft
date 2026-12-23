@@ -734,7 +734,7 @@ int cmd_doc(Session *s) {
                         sd.sig = extract_head(&D, src, len, d->ast->span.lo, d->ast->span.hi);
                     } else {
                         sb_init(&sbp);
-                        sb_printf(&sbp, "satisfy %s", rn);
+                        sb_printf(&sbp, "implement %s", rn);
                         if (d->as.sat.args.n) {
                             sb_putc(&sbp, '(');
                             for (uint32_t z = 0; z < d->as.sat.args.n; z++) {

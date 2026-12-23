@@ -70,7 +70,7 @@ enum {
     E_318 = 318,   /* Constant memory ordering not allowed for the atomic operation */
     E_319 = 319,   /* `void` used as the type of a binding, parameter, array or slice element, or pointee of `own`/`ref`/`mut`/`gc`, or a `void` payload given a value */
     E_320 = 320,   /* Arena allocation (`alloc`, `alloc_slice`) of a type that needs a drop */
-    E_321 = 321,   /* A type that satisfies `Deref` declares a method with a `self` receiver; its operations are qualified associated functions */
+    E_321 = 321,   /* A type that implements `Deref` declares a method with a `self` receiver; its operations are qualified associated functions */
     E_322 = 322,   /* `match` outside the declaring unit on an enum declared with `pragma(non_exhaustive)`, with no `default` arm; the diagnostic names the pragma (Q173) */
     E_323 = 323,   /* `typeof` applied to a type; its operand is a value expression */
     E_324 = 324,   /* `typeof` result mentions a lifetime in a `pub` signature or a field, where it cannot be named */
@@ -98,10 +98,10 @@ enum {
     E_502 = 502,   /* Neutral type where equality is needed; a fact is required */
     E_503 = 503,   /* Proof depends on unsafe, foreign, allocation, mut writes or var globals */
     E_504 = 504,   /* Recursive proof definition fails the structural termination check */
-    E_505 = 505,   /* Requirement has no satisfaction for the given type arguments */
-    E_506 = 506,   /* Two satisfactions of one protocol for the same type arguments, or two overlapping generic satisfactions, or a type that satisfies both `AsSlice` and `AsStr` ("range-index view satisfied twice") */
-    E_507 = 507,   /* Satisfaction written outside the unit that declares the protocol or the head type of its first argument after peeling transparent wrappers (and, for `Drop`, `unsafe satisfy` and methods, outside the type's unit, with the declared type itself as first argument) */
-    E_508 = 508,   /* Satisfaction clause beyond what the protocol allows */
+    E_505 = 505,   /* Requirement has no implementation for the given type arguments */
+    E_506 = 506,   /* Two implementations of one protocol for the same type arguments, or two overlapping generic implementations, or a type that implements both `AsSlice` and `AsStr` ("range-index view implemented twice") */
+    E_507 = 507,   /* Implementation written outside the unit that declares the protocol or the head type of its first argument after peeling transparent wrappers (and, for `Drop`, `unsafe implement` and methods, outside the type's unit, with the declared type itself as first argument) */
+    E_508 = 508,   /* Implementation clause beyond what the protocol allows */
     E_509 = 509,   /* judge rejects a law, a borrow certificate or a `requires` discharge certificate that the main checker accepted */
     E_510 = 510,   /* old(x) used outside ensures, or on a parameter that is not mut */
     E_511 = 511,   /* eval(e) of an expression with no compile-time value, or a `static_assert` condition that is not a `bool` (legacy number; compile-time group) */

@@ -1,7 +1,7 @@
 // q: Q54 Q135
 // expect: E505 line 16
-// Coercion to a trait object needs the payload to satisfy the protocol
-// (generics.md §5); `NoSat` has no Writer satisfaction, so E505 (H.4).
+// Coercion to a trait object needs the payload to implement the protocol
+// (generics.md §5); `NoSat` has no Writer implementation, so E505 (H.4).
 protocol Writer(T: type) {
     fn value(self: ref(T)) -> i32;
 }
@@ -9,7 +9,7 @@ protocol Writer(T: type) {
 struct Buf { n: i32 }
 struct NoSat { n: i32 }
 fn buf_value(self: ref(Buf)) -> i32 { return self.n; }
-satisfy Writer(Buf) { const value = buf_value; }
+implement Writer(Buf) { const value = buf_value; }
 
 fn run_all() -> i32 {
     const x: NoSat = NoSat { n: 1 };

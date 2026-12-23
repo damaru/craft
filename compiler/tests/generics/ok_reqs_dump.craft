@@ -1,7 +1,7 @@
 // dump: reqs
 // q: Q140
-// Dump coverage for the protocol/satisfaction tables: one source
-// protocol with an operation, its satisfaction and bound function, plus
+// Dump coverage for the protocol/implementation tables: one source
+// protocol with an operation, its implementation and bound function, plus
 // the parameter names in protocol predicates (B18/ISS-672).
 protocol Talk(T: type) {
     fn speak(self: ref(T)) -> i32;
@@ -13,7 +13,7 @@ fn dog_speak(self: ref(Dog)) -> i32 {
     return self.age;
 }
 
-satisfy Talk(Dog) { const speak = dog_speak; }
+implement Talk(Dog) { const speak = dog_speak; }
 
 fn main() -> i32 {
     return 0;

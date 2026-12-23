@@ -16,19 +16,19 @@
 #     same width, and every shift amount is a u32;
 #   * `abs`, `checked_abs`, `wrapping_abs` and `unsigned_abs` for the signed
 #     types only, `gcd` for the unsigned types only (num.md §6.1);
-#   * the primitive PartialEq and PartialOrd satisfactions of generics.md §4,
+#   * the primitive PartialEq and PartialOrd implementations of generics.md §4,
 #     binding the intrinsic bound functions T_equals, T_lt and T_le of Q140;
-#   * the primitive Add, Sub, Mul, Div and Rem satisfactions of generics.md §4,
+#   * the primitive Add, Sub, Mul, Div and Rem implementations of generics.md §4,
 #     binding the intrinsic bound functions T_add, T_sub, T_mul, T_div, T_rem;
 #   * bool with PartialEq only: it has no ordering and no PartialOrd/Ord
-#     satisfaction (language §7.1, Q191, decision R3-5).
+#     implementation (language §7.1, Q191, decision R3-5).
 #
 # char is not an integer type: §13.1 restricts the method table to the integer
 # types and Integer(T) excludes char, so char gets the two comparison
-# satisfactions here and Eq/Ord in prelude/laws.craft (generics.md §4).  The floats
-# are in prelude/floats.craft; they never satisfy Eq or Ord (NaN).
+# implementations here and Eq/Ord in prelude/laws.craft (generics.md §4).  The floats
+# are in prelude/floats.craft; they never implement Eq or Ord (NaN).
 #
-# The Eq and Ord satisfactions of these types state laws, so they live in
+# The Eq and Ord implementations of these types state laws, so they live in
 # prelude/laws.craft, generated from tools/laws.tab (rules.md B.9, decision R3-3);
 # laws.craft binds the same T_equals, T_lt and T_le functions declared here.
 
@@ -177,10 +177,10 @@ emit_methods() {
     printf 'pub fn %s.checked_from(I: type, x: I) -> Option(%s) where Integer(I);\n' "$T" "$T"
 }
 
-# The primitive arithmetic satisfactions of one type (generics.md §4): the
+# The primitive arithmetic implementations of one type (generics.md §4): the
 # operators lower to Add/Sub/Mul/Div/Rem with shared-borrow operands (Q140),
 # and the bound functions are intrinsic.  Every integer type of §13.2 has all
-# five; `%` is not defined for floats (language §7.1), so floats satisfy only
+# five; `%` is not defined for floats (language §7.1), so floats implement only
 # Add..Div in prelude/floats.craft.
 emit_arith() {
     T=$1
@@ -190,14 +190,14 @@ emit_arith() {
     printf 'pub fn %s_mul(a: ref(%s), b: ref(%s)) -> %s;\n' "$T" "$T" "$T" "$T"
     printf 'pub fn %s_div(a: ref(%s), b: ref(%s)) -> %s;\n' "$T" "$T" "$T" "$T"
     printf 'pub fn %s_rem(a: ref(%s), b: ref(%s)) -> %s;\n' "$T" "$T" "$T" "$T"
-    printf 'satisfy Add(%s) { const add = %s_add; }\n' "$T" "$T"
-    printf 'satisfy Sub(%s) { const sub = %s_sub; }\n' "$T" "$T"
-    printf 'satisfy Mul(%s) { const mul = %s_mul; }\n' "$T" "$T"
-    printf 'satisfy Div(%s) { const div = %s_div; }\n' "$T" "$T"
-    printf 'satisfy Rem(%s) { const rem = %s_rem; }\n' "$T" "$T"
+    printf 'implement Add(%s) { const add = %s_add; }\n' "$T" "$T"
+    printf 'implement Sub(%s) { const sub = %s_sub; }\n' "$T" "$T"
+    printf 'implement Mul(%s) { const mul = %s_mul; }\n' "$T" "$T"
+    printf 'implement Div(%s) { const div = %s_div; }\n' "$T" "$T"
+    printf 'implement Rem(%s) { const rem = %s_rem; }\n' "$T" "$T"
 }
 
-# The primitive comparison satisfactions of one type.  `equals`, `lt` and `le`
+# The primitive comparison implementations of one type.  `equals`, `lt` and `le`
 # are the protocol operations of prelude/reqs.craft; the bound functions take
 # their operands as shared borrows with the lifetimes elided independently
 # (Q140), which is the operation signature after elision on both sides (B.3,
@@ -207,12 +207,12 @@ emit_cmp() {
     ord=$2
 
     printf '\npub fn %s_equals(a: ref(%s), b: ref(%s)) -> bool;\n' "$T" "$T" "$T"
-    printf 'satisfy PartialEq(%s) { const equals = %s_equals; }\n' "$T" "$T"
+    printf 'implement PartialEq(%s) { const equals = %s_equals; }\n' "$T" "$T"
 
     if [ "$ord" = yes ]; then
         printf '\npub fn %s_lt(a: ref(%s), b: ref(%s)) -> bool;\n' "$T" "$T" "$T"
         printf 'pub fn %s_le(a: ref(%s), b: ref(%s)) -> bool;\n' "$T" "$T" "$T"
-        printf 'satisfy PartialOrd(%s) { const lt = %s_lt; const le = %s_le; }\n' "$T" "$T" "$T"
+        printf 'implement PartialOrd(%s) { const lt = %s_lt; const le = %s_le; }\n' "$T" "$T" "$T"
     fi
 }
 
@@ -236,7 +236,7 @@ cat <<'EOF'
 // types only and `gcd` for the unsigned types only (num.md §6.1, Q183); c_char
 // takes both families because its signedness is the target's (§13.2, and this
 // file is static).  char is not an integer type and takes no method; bool
-// takes none either (Q179, §4.1).  Both take the comparison satisfactions at
+// takes none either (Q179, §4.1).  Both take the comparison implementations at
 // the end of the file.
 //
 // Eq and Ord for these types state laws, so they are in prelude/laws.craft
@@ -267,16 +267,16 @@ else
 fi
 
 printf '\n'
-printf '%s\n' '// ---- the comparison satisfactions (generics.md §4, Q140) ----'
+printf '%s\n' '// ---- the comparison implementations (generics.md §4, Q140) ----'
 printf '%s\n' '//'
 printf '%s\n' '// The operators lower to PartialEq.equals and PartialOrd.lt/le with borrowed'
 printf '%s\n' '// operands (language §7.1, Q140); the bound functions are intrinsic, and a'
 printf '%s\n' '// primitive operand lowers inline to the C == and < operators.  bool has'
-printf '%s\n' '// PartialEq only: it has no ordering and no PartialOrd/Ord satisfaction'
+printf '%s\n' '// PartialEq only: it has no ordering and no PartialOrd/Ord implementation'
 printf '%s\n' '// (Q191, decision R3-5).  char has both, and every type here also has Eq'
-printf '%s\n' '// and Ord in laws.craft.  The floats are in prelude/floats.craft and satisfy only'
+printf '%s\n' '// and Ord in laws.craft.  The floats are in prelude/floats.craft and implement only'
 printf '%s\n' '// the partial requirements (NaN, generics.md §4); ptr(T) and function'
-printf '%s\n' '// values have the built-in == and no satisfaction at all (Q136).'
+printf '%s\n' '// values have the built-in == and no implementation at all (Q136).'
 
 echo "$TYPES" | while read -r T U K; do
     [ -n "${T:-}" ] || continue
@@ -286,13 +286,13 @@ emit_cmp char yes
 emit_cmp bool no
 
 printf '\n'
-printf '%s\n' '// ---- the arithmetic satisfactions (generics.md §4, Q140) ----'
+printf '%s\n' '// ---- the arithmetic implementations (generics.md §4, Q140) ----'
 printf '%s\n' '//'
 printf '%s\n' '// The operators lower to Add/Sub/Mul/Div/Rem with shared-borrow operands'
 printf '%s\n' '// (language §7.1, Q140); the bound functions are intrinsic, and a primitive'
 printf '%s\n' '// operand lowers inline to the C operator.  Every integer type here has all'
 printf '%s\n' '// five, as language §13.2/§7.1 says for the c_* types too; bool, char and'
-printf '%s\n' '// the floats have no Rem (language §7.1), and the floats satisfy Add..Div'
+printf '%s\n' '// the floats have no Rem (language §7.1), and the floats implement Add..Div'
 printf '%s\n' '// in prelude/floats.craft.'
 
 echo "$TYPES" | while read -r T U K; do

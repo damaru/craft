@@ -78,7 +78,7 @@ fn main() -> i32 {
 
 - **Library home & GC binding:** `Dyn`, `IntoDyn`, `FromDyn`, `DynErr`, `DynList`, `DynMap`, and `HostObj` live in `std/dyn`. Using `Dyn` or a dynamic file requires a GC binding (`--gc-binding=...`); otherwise the compiler reports **E214** at the use.
 - **Static files with `Dyn`:** conversions are explicit:
-  - `Dyn.from(x)` converts any type satisfying `IntoDyn` (`bool`, `i64`, `f64`, `str(static)`, plus any user struct/enum with `derive.derive_dyn(T)`; other types are **E505**).
+  - `Dyn.from(x)` converts any type implementing `IntoDyn` (`bool`, `i64`, `f64`, `str(static)`, plus any user struct/enum with `derive.derive_dyn(T)`; other types are **E505**).
   - `FromDyn.from_dyn(d)` returns `Result(T, DynErr)`, and accessors like `d.as_i64()` extract concrete values.
   - `std/json` provides `json.parse(bytes) -> Result(Dyn, JsonErr)`, `json.stringify(d) -> String`, and the compile-time `json.lit(r#"..."#)` literal macro.
 - **Dynamic files (`pragma(dynamic);`):** placing `pragma(dynamic);` as the **very first item** of a file (**E205** if placed later) opts that file into dynamic defaults: unannotated parameters/bindings default to `Dyn`, literals auto-box, `[...]` and `{...}` literals are enabled, and operators/indexing/truthiness dispatch dynamically (`book/examples/ch-12/dynamic_script.craft`):

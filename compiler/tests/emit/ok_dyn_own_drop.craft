@@ -12,7 +12,7 @@ struct Owned { n: i32 }
 fn owned_drop(self: mut(Owned)) -> void {
     unsafe { io.printf("drop=%d\n", self.n); }
 }
-satisfy Drop(Owned) { const drop = owned_drop; }
+implement Drop(Owned) { const drop = owned_drop; }
 
 protocol Reader(T: type) {
     fn value(self: ref(T)) -> i32;
@@ -20,7 +20,7 @@ protocol Reader(T: type) {
 }
 fn owned_value(self: ref(Owned)) -> i32 { return self.n; }
 fn owned_consume(self: own(Owned)) -> i32 { return self.n; }
-satisfy Reader(Owned) {
+implement Reader(Owned) {
     const value = owned_value;
     const consume = owned_consume;
 }

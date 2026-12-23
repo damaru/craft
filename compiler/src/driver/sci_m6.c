@@ -145,7 +145,7 @@ static const char *def_kind_name(DefKind k) {
     case DK_VAR: return "var";
     case DK_REQ: return "protocol";
     case DK_REQ_OP: return "req-op";
-    case DK_SATISFY: return "satisfy";
+    case DK_SATISFY: return "implement";
     case DK_LAW: return "law";
     case DK_TEST: return "test";
     case DK_VARIANT: return "variant";

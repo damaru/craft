@@ -10,7 +10,7 @@ This page is a self-contained, high-density reference for reading and writing va
 - **Memory & ownership:** Affine ownership (`own(T)` via `box`/`box_zeroed`/`unbox`/`free`, `Drop` destructors) + non-lexical borrows (`&x` shared `ref(a, T)`, `^x` exclusive `mut(a, T)`) + static edge-inserted drops at control-flow joins. Optional `Arena` (`std/arena`), `Rc`/`Arc` (`std/rc`), and opt-in Boehm `gc(T)` (`--gc-binding`).
 - **Types & arithmetic:** Fixed-width integers (`i8`..`i64`, `isize`, `u8`..`u64`, `usize`), IEEE-754 `f32`/`f64`, `bool`, `char` (Unicode scalar), `void`, `[N]T`, `[]T` (`slice`), `str(a)` (borrowed `{ ptr, len }`), tuples `(A, B)`, structs, tagged-union `enum`, untagged C `union`. All integer overflow wraps modulo 2^N (no signed-overflow UB); division by zero, bad shifts, and out-of-bounds index/slice trap. No implicit conversions (`as` required). Uninitialized `var x: T;` zero-initializes **only** when `Zeroable(T)`.
 - **Functions, inference, closures:** Private `fn` and local bindings use Hindley-Milner inference; `pub` items, fields, `extern "C"`, and proofs require explicit types. Methods are qualified functions `fn Type.name(self: &Type, ...)`. Closures require explicit capture lists `use [&x, ^y]` and explicit storage (`&((A)->R)`, `^((A)->R)`, `own((A)->R)`, `gc((A)->R)`).
-- **Generics & traits:** Parenthesized compile-time params `(T: type, a: lifetime, const N: usize)`, `where` bounds, `protocol` / `satisfy` (global coherence + orphan rule), sized two-pointer trait objects `dyn_ref(a, R)` / `dyn_mut(a, R)` / `dyn_own(R)`.
+- **Generics & traits:** Parenthesized compile-time params `(T: type, a: lifetime, const N: usize)`, `where` bounds, `protocol` / `implement` (global coherence + orphan rule), sized two-pointer trait objects `dyn_ref(a, R)` / `dyn_mut(a, R)` / `dyn_own(R)`.
 - **Errors:** No exceptions. Recoverable errors use `Result(T, E)` (sugar `T or E`) and `Option(T)` with `?`, `ErrFrom`, `e or fallback`, `e or else (err) { ... }`, and error-only `defer (e) { ... }`. Unrecoverable bugs `trap(msg)`.
 - **Metaprogramming:** No C preprocessor. Compile-time `const`, `when (cond) { ... }`, `macro` / `comptime fn`, hygienic `quote { ... }` with `$splice`, reflection via `std/meta`, and derives via `std/derive`.
 - **Contracts & proofs:** `requires(e)` / `ensures((r) => e)` / `old(x)`, `theorem name(...) -> P { ... }` (`by proof`, `by test(...)`, `by assume("...")`), core proof terms (`refl()`, `rewrite(h, p)`, `absurd(h)`, `todo()`), erased before C99 emission, independently checkable via `craft --judge`.
@@ -29,7 +29,7 @@ Avoid these common cross-language mistakes — every item below is a hard compil
 | `&mut x` / `&mut T` / `&mut [T]` | `^x` / `^T` (`mut(a, T)`) / `^[]T` (`slice_mut`) | Exclusive borrow operator and type sugar is `^`, not `&mut` |
 | `struct Vec<T>` / `fn f<'a, T>(x: &'a T)` | `struct Vec(T: type)` / `fn f(a: lifetime, x: ref(a, T))` | No `<...>` angle brackets, no `'a` lifetimes; compile-time params go in `(...)` first |
 | `impl Foo { fn bar(&self) {} }` | `fn Foo.bar(self: &Foo) -> T { ... }` | No `impl` blocks (**E113**); methods are qualified functions in the type's unit |
-| `trait Eq { ... }` / `impl Eq for T` | `protocol Eq(T: type) { ... }` / `satisfy Eq(T) { ... }` | `trait`/`impl` are rejected (**E113**) |
+| `trait Eq { ... }` / `impl Eq for T` | `protocol Eq(T: type) { ... }` / `implement Eq(T) { ... }` | `trait`/`impl` are rejected (**E113**) |
 | `#[derive(Eq, Hash)]` | `derive.derive_eq(T); derive.derive_hash(T);` | No attributes; call `std/derive` macros after the type declaration |
 | `#include <stdio.h>` / `#define N 4` | `use io = include(std/io.craft);` / `const N: i32 = 4;` | Preprocessor directives are **E110** |
 | `include(./std/io.craft);` | `include(std/io.craft);` or `use io = include(std/io.craft);` | Stdlib imports are **bare** (no quotes, with `.craft`); project files use the quoteless relative form `include(./foo.craft)` |
@@ -47,7 +47,7 @@ Avoid these common cross-language mistakes — every item below is a hard compil
 | Go function-scoped `defer` | `defer { ... }` is **block-scoped** | Runs at enclosing `{ ... }` exit (each loop iteration!), LIFO with drops |
 | `fn @foo(...)` / `law f(...) by proof;` | `macro foo(...)` or `comptime fn foo(...)` / `theorem f(...) { ... }` | removed by grammar simplification Tier 1; write `macro`/`comptime fn` and `theorem` |
 | `select { r = ch.recv() => { ... } }` | Add `cancelled => { ... }` arm | Blocking `select` without `cancelled` is **E316** |
-| `r.field` on `Rc(T)` / `Arc(T)` | `r.get().field` | `Rc`/`Arc` do not satisfy `Deref`; `Deref` types declare no `self` methods (**E321**) |
+| `r.field` on `Rc(T)` / `Arc(T)` | `r.get().field` | `Rc`/`Arc` do not implement `Deref`; `Deref` types declare no `self` methods (**E321**) |
 | `io.IoErr`, `sync.Atomic`, `error.ErrObj` | `rw.IoErr` (`std/rw`), `atomic.Atomic` (`std/atomic`), `errobj.ErrObj` (`std/errobj`) | Check exact module homes (Appendix B); `Task`/`Cancelled`/`sleep`/`checkpoint` are prelude |
 
 ---
@@ -67,7 +67,7 @@ pub fn Point.shift(self: ^Point, dx: i32, dy: i32) -> void {
     self.y += dy;
 }
 
-// 2. Generics, protocol, satisfy, trait object
+// 2. Generics, protocol, implement, trait object
 pub protocol Area(T: type) {
     fn area(self: ref(T)) -> f64;
 }
@@ -124,7 +124,7 @@ string_literal   = '"' { char | escape } '"' | "r" { "#" } '"' { any_byte } '"' 
 ```
 
 - **Reserved words:** `alignof as asm break const continue defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct test true type union unsafe use var when while`
-- **Contextual words:** `protocol satisfy theorem requires ensures by old decreases where timeout pragma lifetime comptime macro exists forall select diverges typeof`
+- **Contextual words:** `protocol implement theorem requires ensures by old decreases where timeout pragma lifetime comptime macro exists forall select diverges typeof`
 - **Comments:** `// ...` and non-nesting `/* ... */`.
 
 ### 4.2 Files, Items, and Declarations
@@ -177,7 +177,7 @@ export_fn        = "pub" "extern" "\"C\"" "fn" ident fn_sig block ;
 
 requirement_decl = vis "protocol" ident generic_params [ where_clause ] "{" { req_member } "}" ;
 req_member       = "fn" ident fn_sig ";" | "theorem" ident "(" [ param_list ] ")" "->" expr ";" ;
-satisfy_decl     = [ "unsafe" ] "satisfy" [ generic_params ] path "(" type_list ")" [ where_clause ] "{" { sat_member } "}" ;
+satisfy_decl     = [ "unsafe" ] "implement" [ generic_params ] path "(" type_list ")" [ where_clause ] "{" { sat_member } "}" ;
 sat_member       = "const" ident "=" expr ";"
                  | "theorem" ident "by" discharge ";"
                  | ( "requires" | "ensures" ) "by" discharge ";" ;

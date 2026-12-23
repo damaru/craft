@@ -179,10 +179,10 @@ pub fn ListIter(a: lifetime, T: type).next(self: ^ListIter(a, T)) -> Option(ref(
     }
 }
 
-satisfy(a: lifetime, T: type) Iterator(ListIter(a, T), ref(a, T)) {
+implement(a: lifetime, T: type) Iterator(ListIter(a, T), ref(a, T)) {
     const next = ListIter.next;
 }
 
-satisfy(a: lifetime, T: type) IntoIter(ref(a, List(T)), ListIter(a, T)) {
+implement(a: lifetime, T: type) IntoIter(ref(a, List(T)), ListIter(a, T)) {
     const into_iter = List.iter;
 }

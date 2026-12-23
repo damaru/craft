@@ -235,8 +235,8 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
     }
     if (row->place == P_SAT) {
         /* (Q192/Q207): pragma(may_dangle(P,...)) applies only to an
-           `unsafe satisfy` of `Drop` and names type parameters of that
-           satisfaction that appear in no `where` constraint of it. */
+           `unsafe implement` of `Drop` and names type parameters of that
+           implementation that appear in no `where` constraint of it. */
         const Node *sn = d->ast;
         NodeList args = pragma_args(p);
         uint32_t k;
@@ -248,12 +248,12 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
         }
         if (!dropck_is_drop_sat(s, d)) {
             sema_diag(s, SEV_ERROR, 505, node_pos(p), 0,
-                      "'may_dangle' applies only to a Drop satisfaction");
+                      "'may_dangle' applies only to a Drop implementation");
             return 1;
         }
         if (!sn || sn->kind != NK_SATISFY || !(sn->flags & NF_UNSAFE)) {
             sema_diag(s, SEV_ERROR, 505, node_pos(p), 0,
-                      "'may_dangle' requires an 'unsafe satisfy'");
+                      "'may_dangle' requires an 'unsafe implement'");
             return 1;
         }
         if (d->as.sat.may_dangle) {
@@ -278,7 +278,7 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
             idx = dropck_may_dangle_param(s, d, a->name);
             if (idx == DROPCK_NOT_PARAM) {
                 sema_diag(s, SEV_ERROR, 505, node_pos(a), 0,
-                          "'may_dangle' parameter '%s' is not a parameter of this satisfaction",
+                          "'may_dangle' parameter '%s' is not a parameter of this implementation",
                           intern_str(s->in, a->name, NULL));
                 return 1;
             }
@@ -290,7 +290,7 @@ int pragma_item(Sema *s, HirDef *d, const Node *p) {
             }
             if (idx == DROPCK_IN_WHERE) {
                 sema_diag(s, SEV_ERROR, 505, node_pos(a), 0,
-                          "'may_dangle' parameter '%s' appears in this satisfaction's `where` clause",
+                          "'may_dangle' parameter '%s' appears in this implementation's `where` clause",
                           intern_str(s->in, a->name, NULL));
                 return 1;
             }

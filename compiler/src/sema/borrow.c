@@ -13,7 +13,7 @@
 
    A borrow result is fixed by the place type alone: `own(T)`/`gc(T)` are
    deref-borrowed to the pointee, `mut(a, T)` is reborrowed, `ref(a, T)` makes
-   `&p` the copy `p` and `^p` E003, a type satisfying `Deref` goes through the
+   `&p` the copy `p` and `^p` E003, a type implementing `Deref` goes through the
    deref_adjust slot, and every other place is borrowed as `ref(_, T)` or
    `mut(_, T)`. A non-place operand becomes an owner temporary (Q140) and the
    borrow is then formed on that temporary place. Every HK_BORROW_CORE built
@@ -269,7 +269,7 @@ static const Type *deref_adjust(Tc *tc, HirExpr *e, const Expect *ex) {
     return row->fn.expr(tc, e, ex);
 }
 
-/* Q155: whether the type satisfies the prelude `Deref(T, U)`. The level-0
+/* Q155: whether the type implements the prelude `Deref(T, U)`. The level-0
    host answers NOMATCH, so ordinary ADT values keep the Q122 default row. */
 static bool is_deref_type(Tc *tc, Pos pos, const Type *t) {
     const Type *args[2];

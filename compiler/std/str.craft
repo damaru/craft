@@ -36,7 +36,7 @@ pub fn NulErr.message(a: lifetime, self: ref(a, NulErr)) -> str(a) {
     return "interior NUL byte in C string";
 }
 
-satisfy error.Error(NulErr) {
+implement error.Error(NulErr) {
     const message = NulErr.message;
 }
 
@@ -161,16 +161,16 @@ pub fn String.flush_bytes(self: mut(String)) -> Result(void, rw.IoErr) {
     return Ok();
 }
 
-satisfy AsStr(String) {
+implement AsStr(String) {
     const as_str = String.as_str;
 }
 
-satisfy rw.Writer(String) {
+implement rw.Writer(String) {
     const write = String.write_bytes;
     const flush = String.flush_bytes;
 }
 
-satisfy fmt.Format(String) {
+implement fmt.Format(String) {
     const fmt = String.fmt;
 }
 
@@ -178,12 +178,12 @@ pub fn string_hash(H: type, self: &String, h: ^H) -> void where hash.Hasher(H) {
     h.write(self.as_bytes());
 }
 
-satisfy hash.Hash(String) {
+implement hash.Hash(String) {
     const hash = string_hash;
     theorem consistent by assume("str hash consistent");
 }
 
-satisfy hash.StrKey(String) {
+implement hash.StrKey(String) {
 }
 
 pub fn string_equals(a: &String, b: &String) -> bool {
@@ -200,11 +200,11 @@ pub fn string_equals(a: &String, b: &String) -> bool {
 
 // TODO(M7-RULES): replace `by assume` with `by proof` once byte-slice equality
 // laws are provable in M7.
-satisfy PartialEq(String) {
+implement PartialEq(String) {
     const equals = string_equals;
 }
 
-satisfy Eq(String) {
+implement Eq(String) {
     theorem reflexive  by assume("byte-wise String equality is reflexive");
     theorem symmetric  by assume("byte-wise String equality is symmetric");
     theorem transitive by assume("byte-wise String equality is transitive");
@@ -733,18 +733,18 @@ pub fn Bytes(a: lifetime).next(self: ^Bytes(a)) -> Option(u8) {
     return Some(b);
 }
 
-satisfy(a: lifetime) IntoIter(ref(a, String), Bytes(a)) {
+implement(a: lifetime) IntoIter(ref(a, String), Bytes(a)) {
     const into_iter = String.iter;
 }
 
-satisfy(a: lifetime) Iterator(Bytes(a), u8) {
+implement(a: lifetime) Iterator(Bytes(a), u8) {
     const next = Bytes.next;
 }
 
-satisfy(a: lifetime) Iterator(Split(a), str(a)) {
+implement(a: lifetime) Iterator(Split(a), str(a)) {
     const next = Split.next;
 }
 
-satisfy(a: lifetime) Iterator(Lines(a), str(a)) {
+implement(a: lifetime) Iterator(Lines(a), str(a)) {
     const next = Lines.next;
 }

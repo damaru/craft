@@ -634,7 +634,7 @@ static void test_variant_and_nested_drop(void) {
     CHECK_EQ_INT(t.own.entry[(size_t)b1*b->nlocals + a], OS_OWNED);
     fx_free(&t);
 
-    /* Nested destructure into a field whose type satisfies Drop: E002. */
+    /* Nested destructure into a field whose type implements Drop: E002. */
     fx_init(&t);
     own = owner_ty(&t.f);
     pfields[0] = own;

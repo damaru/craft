@@ -1,4 +1,4 @@
-// Runtime test for std/errobj: constructors, accessors and Error satisfaction.
+// Runtime test for std/errobj: constructors, accessors and Error implementation.
 use e = include(std/errobj.craft);
 use err = include(std/error.craft);
 

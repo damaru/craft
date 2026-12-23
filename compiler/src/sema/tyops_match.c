@@ -1,7 +1,7 @@
 #include "sema/tyops.h"
 
 /* generics A08: one-way matching for dispatch (rules.md H.4 step 2). The pattern
-   is a satisfaction's argument tuple: the parameters of `owner` are its
+   is an implementation's argument tuple: the parameters of `owner` are its
    variables and bind once; every other parameter is rigid and equals only
    itself. A rebound variable must have the same type again after `shape`.
    Lifetimes are ignored.

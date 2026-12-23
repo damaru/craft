@@ -75,7 +75,7 @@ pub enum Shutdown {
     Both,
 }
 
-satisfy error.Error(NetErr) {
+implement error.Error(NetErr) {
     const message = NetErr.message;
 }
 
@@ -95,7 +95,7 @@ pub fn AddrParseErr.message(self: &AddrParseErr) -> str(static) {
     }
 }
 
-satisfy error.Error(AddrParseErr) {
+implement error.Error(AddrParseErr) {
     const message = AddrParseErr.message;
 }
 
@@ -137,8 +137,8 @@ pub fn Ipv4Addr.equals(a: &Ipv4Addr, b: &Ipv4Addr) -> bool {
 }
 
 // TODO(M7-RULES): replace `by assume` with `by proof` in M7.
-satisfy PartialEq(Ipv4Addr) { const equals = Ipv4Addr.equals; }
-satisfy Eq(Ipv4Addr) {
+implement PartialEq(Ipv4Addr) { const equals = Ipv4Addr.equals; }
+implement Eq(Ipv4Addr) {
     theorem reflexive  by assume("Ipv4Addr.equals is reflexive on 4 u8 fields");
     theorem symmetric  by assume("Ipv4Addr.equals is symmetric on 4 u8 fields");
     theorem transitive by assume("Ipv4Addr.equals is transitive on 4 u8 fields");
@@ -379,9 +379,9 @@ pub fn TcpStream.drop(self: ^TcpStream) -> void {
     }
 }
 
-satisfy Drop(TcpStream) { const drop = TcpStream.drop; }
-satisfy rw.Reader(TcpStream) { const read = TcpStream.read; }
-satisfy rw.Writer(TcpStream) {
+implement Drop(TcpStream) { const drop = TcpStream.drop; }
+implement rw.Reader(TcpStream) { const read = TcpStream.read; }
+implement rw.Writer(TcpStream) {
     const write = TcpStream.write;
     const flush = TcpStream.flush;
 }
@@ -450,7 +450,7 @@ pub fn TcpListener.drop(self: ^TcpListener) -> void {
     }
 }
 
-satisfy Drop(TcpListener) { const drop = TcpListener.drop; }
+implement Drop(TcpListener) { const drop = TcpListener.drop; }
 
 pub struct ReadHalf(a: lifetime) {
     s: ref(a, TcpStream),
@@ -500,8 +500,8 @@ pub fn WriteHalf(a: lifetime).flush(self: ^WriteHalf(a)) -> Result(void, rw.IoEr
     return Ok();
 }
 
-satisfy(a: lifetime) rw.Reader(ReadHalf(a)) { const read = ReadHalf.read; }
-satisfy(a: lifetime) rw.Writer(WriteHalf(a)) {
+implement(a: lifetime) rw.Reader(ReadHalf(a)) { const read = ReadHalf.read; }
+implement(a: lifetime) rw.Writer(WriteHalf(a)) {
     const write = WriteHalf.write;
     const flush = WriteHalf.flush;
 }
@@ -594,7 +594,7 @@ pub fn UdpSocket.drop(self: ^UdpSocket) -> void {
     }
 }
 
-satisfy Drop(UdpSocket) { const drop = UdpSocket.drop; }
+implement Drop(UdpSocket) { const drop = UdpSocket.drop; }
 
 pub fn resolve(host: str, port: u16) -> Result(vec.Vec(SocketAddr), NetErr) {
     var addrs: [16]SockAddr;

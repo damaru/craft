@@ -43,9 +43,9 @@ pub protocol Hash(T: type) where Eq(T) {
     fn hash(x: ref(T)) -> u64;
     theorem stable(x: ref(T)) -> hash(x) == hash(x);
 }
-satisfy Hash(u32) { const hash = hash_u32; }
-unsafe satisfy Send(Buf) { }
-satisfy(K: type) Index(Map(K), K) where Hash(K) {
+implement Hash(u32) { const hash = hash_u32; }
+unsafe implement Send(Buf) { }
+implement(K: type) Index(Map(K), K) where Hash(K) {
     theorem total by test(all());
     requires by assume("caller checks");
     ensures by check(c1);

@@ -5,12 +5,12 @@ use error = include("../../std/error.craft");
 use rw = include("../../std/rw.craft");
 
 comptime fn checks() -> bool {
-    return meta.satisfies(error.Errno, "error.Error") &&
-           meta.satisfies(rw.IoErr, "error.Error") &&
-           !meta.satisfies(str(static), "error.Error") &&
-           !meta.satisfies(i32, "error.Error");
+    return meta.implements(error.Errno, "error.Error") &&
+           meta.implements(rw.IoErr, "error.Error") &&
+           !meta.implements(str(static), "error.Error") &&
+           !meta.implements(i32, "error.Error");
 }
 
-meta.static_assert(checks(), "meta.satisfies");
+meta.static_assert(checks(), "meta.implements");
 
 fn main() -> i32 { return 0; }

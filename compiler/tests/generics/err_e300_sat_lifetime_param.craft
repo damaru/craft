@@ -11,7 +11,7 @@ struct Tag { v: i32 }
 
 fn tag_poke(x: ref(static, Tag)) -> i32 { return 0; }
 
-satisfy Poke(Tag) {
+implement Poke(Tag) {
     const poke = tag_poke;
 }
 

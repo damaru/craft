@@ -10,7 +10,7 @@ fn It.next(self: mut(It)) -> Option(i32) {
     return Option.Some(v);
 }
 
-satisfy Iterator(It, i32) { const next = It.next; }
+implement Iterator(It, i32) { const next = It.next; }
 
 fn sum(I: type, it: I) -> i32 where Iterator(I, i32) {
     var s: i32 = 0;

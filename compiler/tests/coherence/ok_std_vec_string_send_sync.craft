@@ -1,5 +1,5 @@
 // q: Q57
-// std/Vec(T) carries explicit Send/Sync satisfactions conditional on T, and
+// std/Vec(T) carries explicit Send/Sync implementations conditional on T, and
 // String/CString are Send/Sync through their Vec(u8) buffer.
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);

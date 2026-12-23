@@ -9,10 +9,10 @@ Replaces: ad-hoc heap-allocated error records with an owned message and a cause 
 Errors are values (`errors.md` §1). Low-level code uses plain `enum` codes as `E` in `Result(T, E)`; `std/error` is the shared vocabulary (`Error`, `Errno`). This module is the application-level layer above it:
 
 - `ErrObj`: an owned, heap-allocated error with a code, an owned message, a source span, and an optional chain of causes. `own(ErrObj)` is the usual application error type `E`.
-- `ErrFrom(own(ErrObj), F)` for any `F` that satisfies `Error`, so `?` converts any library error into `own(ErrObj)`.
+- `ErrFrom(own(ErrObj), F)` for any `F` that implements `Error`, so `?` converts any library error into `own(ErrObj)`.
 - `errobj.here`, the call-site front-end that fills the span.
 
-`ErrObj` is not in `std/error` because it owns a `String`: putting it there made `std/error` import `std/str`, which imports `std/error` (an E202 cycle, `language.md` §2.1) and made a Tier 1 module need the allocator. With the split the import graph is acyclic: `error` <- `fmt` <- `str`, `vec`, `utf8` <- `errobj`. Each module satisfies `Error` for its own error types in its own unit (`rules.md` H.3, place 2), importing only `std/error`.
+`ErrObj` is not in `std/error` because it owns a `String`: putting it there made `std/error` import `std/str`, which imports `std/error` (an E202 cycle, `language.md` §2.1) and made a Tier 1 module need the allocator. With the split the import graph is acyclic: `error` <- `fmt` <- `str`, `vec`, `utf8` <- `errobj`. Each module implements `Error` for its own error types in its own unit (`rules.md` H.3, place 2), importing only `std/error`.
 
 Not in scope: the `Error` protocol and `Errno`/`errno` (`std/error`); exceptions or unwinding (none, `errors.md` §1); the error types of other modules; the `?`, `or`, `or else` syntax and the prelude protocol `ErrFrom` (`errors.md` §2, prelude, not redeclared); traps (`language.md` §14.4, not catchable).
 
@@ -42,13 +42,13 @@ pub struct ErrObj {
 
 ## Protocols
 
-The module declares no protocol. Satisfactions, all legal under `rules.md` H.3:
+The module declares no protocol. Implementations, all legal under `rules.md` H.3:
 
 - `Error(ErrObj)` (anchor; place 2, the head type is declared here): `message` returns `self.msg.as_str()`, a `str(a)` with the receiver's lifetime.
-- `satisfy(F: type) ErrFrom(own(ErrObj), F) where Error(F)`: legal here because peeling `own` reaches the head type `ErrObj`, declared in this unit (place 2). Its `from_err` stores `ErrObj.from_error(&f)`. A user `ErrFrom(own(ErrObj), X)` is E507 in a user unit (neither `ErrFrom`'s nor `ErrObj`'s).
-- There is no `ErrFrom(own(ErrObj), X)` other than this generic one, so no overlap arises (`rules.md` H.2 ignores `where`, and H.3 places any such satisfaction in this unit anyway).
-- **Identity `?` needs no `ErrFrom`.** On `Result(_, own(ErrObj))` in a function returning `Result(_, own(ErrObj))`, `?` does not convert: converts only when `F` differs from `E`, and that check is a type comparison made before any satisfaction lookup (`errors.md` §2.2, `language.md`). The generic satisfaction above, which would have `F = own(ErrObj)` require `Error(own(ErrObj))`, is never consulted for the identity case.
-- **How the library's errors reach an application error (the plumbing).** (1) `ErrFrom(E, F)` is legal only in the unit of the target error `E` or of the head of the first argument, which for a library `F` into a user `E` is always the user's unit (`errors.md` §2.3 shows it). (2) For an application whose `E` is `own(ErrObj)`, the generic satisfaction above stores `from_error(&e)` of any `Error` value; the explicit form is `ErrObj.from_error(&e)`, which stores the `message` of any `Error` value (loses the structured value; the `code` is 0), and `ErrObj.from_errno` for C errors. (3) The binding-backed I/O modules (`std/fs`, `std/os`, `std/process`, `std/net`) share `IoErr` so `?` between them needs no conversion; `NetErr` is converted to `IoErr` with `NetErr.to_io`. (4) `Result(T, F)` with `where Error(F)` generic code needs only `message` (`std/error`).
+- `implement(F: type) ErrFrom(own(ErrObj), F) where Error(F)`: legal here because peeling `own` reaches the head type `ErrObj`, declared in this unit (place 2). Its `from_err` stores `ErrObj.from_error(&f)`. A user `ErrFrom(own(ErrObj), X)` is E507 in a user unit (neither `ErrFrom`'s nor `ErrObj`'s).
+- There is no `ErrFrom(own(ErrObj), X)` other than this generic one, so no overlap arises (`rules.md` H.2 ignores `where`, and H.3 places any such implementation in this unit anyway).
+- **Identity `?` needs no `ErrFrom`.** On `Result(_, own(ErrObj))` in a function returning `Result(_, own(ErrObj))`, `?` does not convert: converts only when `F` differs from `E`, and that check is a type comparison made before any implementation lookup (`errors.md` §2.2, `language.md`). The generic implementation above, which would have `F = own(ErrObj)` require `Error(own(ErrObj))`, is never consulted for the identity case.
+- **How the library's errors reach an application error (the plumbing).** (1) `ErrFrom(E, F)` is legal only in the unit of the target error `E` or of the head of the first argument, which for a library `F` into a user `E` is always the user's unit (`errors.md` §2.3 shows it). (2) For an application whose `E` is `own(ErrObj)`, the generic implementation above stores `from_error(&e)` of any `Error` value; the explicit form is `ErrObj.from_error(&e)`, which stores the `message` of any `Error` value (loses the structured value; the `code` is 0), and `ErrObj.from_errno` for C errors. (3) The binding-backed I/O modules (`std/fs`, `std/os`, `std/process`, `std/net`) share `IoErr` so `?` between them needs no conversion; `NetErr` is converted to `IoErr` with `NetErr.to_io`. (4) `Result(T, F)` with `where Error(F)` generic code needs only `message` (`std/error`).
 
 ## Functions and methods
 
@@ -77,7 +77,7 @@ pub fn ErrObj.line(self: &ErrObj) -> u32;
 pub fn ErrObj.cause(a: lifetime, self: ref(a, ErrObj)) -> Option(ref(a, ErrObj));
 ```
 
-- `new_at`: as `new` with the given `Location` (declared once in `std/meta`, imported here). `from_error(e)`: a new object with `code` 0, a copy of `e.message()` as `msg`, and an empty span (`file` is `""`, `line` and `col` 0); lets any `Error` value be stored as an `ErrObj` without a satisfaction of `ErrFrom`.
+- `new_at`: as `new` with the given `Location` (declared once in `std/meta`, imported here). `from_error(e)`: a new object with `code` 0, a copy of `e.message()` as `msg`, and an empty span (`file` is `""`, `line` and `col` 0); lets any `Error` value be stored as an `ErrObj` without an implementation of `ErrFrom`.
 - `here(code, msg)` (renamed from `error.here`): an `comptime fn` front-end; the call `errobj.here(1, "bad")` is `ErrObj.new_at(1, "bad", Location {... })` with the position of the outermost run-time call of the expansion.
 - `from_errno(code)`: `code` as `i64`, and `msg` a copy of the platform's text for that `errno` value (C `strerror`; `"Unknown error N"` forms are platform text). Allocates. `std/error`'s `Errno.message` is the allocation-free short form.
 - `code`, `file`, `line`: field reads (`file` and `line` read `at.file` and `at.line`). `cause`: a shared borrow of the next link, `None` at the end. O(1).
@@ -91,7 +91,7 @@ pub fn ErrObj.cause(a: lifetime, self: ref(a, ErrObj)) -> Option(ref(a, ErrObj))
 
 - The module returns no `Result`. `ErrObj` is an error *carrier*; construction failures are allocation traps (`language.md` §14.4).
 - Contract failures trap: none apart from allocation.
-- Diagnostics raised by misuse: **E505** (`?` into `own(ErrObj)` from an `F` without an `Error` satisfaction), **E002** (use of an `own(ErrObj)` after `with_cause` or a move), **E010** (a function returning a `message` `str` not tied to its error), **E507** (an `ErrFrom(own(ErrObj), X)` satisfaction written in a user unit), **E003** (calling a `self: ^` method through a shared borrow).
+- Diagnostics raised by misuse: **E505** (`?` into `own(ErrObj)` from an `F` without an `Error` implementation), **E002** (use of an `own(ErrObj)` after `with_cause` or a move), **E010** (a function returning a `message` `str` not tied to its error), **E507** (an `ErrFrom(own(ErrObj), X)` implementation written in a user unit), **E003** (calling a `self: ^` method through a shared borrow).
 
 ## Safety
 

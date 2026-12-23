@@ -29,7 +29,7 @@
    improved tuple so other obligations see the concrete answer. While anything
    is still a variable the handler returns OBR_STUCK (the fixed point retries
    it). Only when the tuple is concrete does it call `req_resolve` and, for
-   every failure shape (no satisfaction, a failed `where`, a cycle, stuck),
+   every failure shape (no implementation, a failed `where`, a cycle, stuck),
    `diag_unsat` (E505). One E505 is built from the full Resolution, not from
    the host's SatResult, which cannot carry the failing clause or the cycle
    chain (EB-3; and CD-4: a cycle passed through the host would become

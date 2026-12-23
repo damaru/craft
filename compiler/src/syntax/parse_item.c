@@ -683,7 +683,7 @@ const Node *p_item_body(Parser *p, bool pub) {
     }
     if (p_at_word(p, w->protocol))
         return p_requirement(p, pub);
-    if (p_at_word(p, w->satisfy))
+    if (p_at_word(p, w->implement))
         return p_satisfy(p);
     if (p_peek(p)->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
         (p_peekn(p, 1)->id == P_LPAREN || p_peekn(p, 1)->id == P_DOT ||

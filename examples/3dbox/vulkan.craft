@@ -1594,4 +1594,4 @@ fn app_drop(self: ^App) -> void {
     }
 }
 
-satisfy Drop(App) { const drop = app_drop; }
+implement Drop(App) { const drop = app_drop; }

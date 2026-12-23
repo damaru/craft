@@ -4,11 +4,11 @@
 
 #include "sema/traits.h"
 
-/* generics A19: the compiler-provided satisfactions (Requirement 10, rules.md
+/* generics A19: the compiler-provided implementations (Requirement 10, rules.md
    G.4.0, generics.md §4).
 
    Four requirements have answers the compiler gives itself, and no unit may
-   write a satisfaction of them (that is E506, `req_builtin_domain` plus
+   write an implementation of them (that is E506, `req_builtin_domain` plus
    `coh_add`):
 
      Copy, Zeroable language §9.8/Q77/Q184, §6.1/Q52 - the type checker's ty_is_copy and
@@ -17,7 +17,7 @@
      PartialEq, Eq Q136: every plain enum (equal discriminants iff the same
                       variant).
 
-   `Send`/`Sync` are not in that list: a user may `unsafe satisfy` them, and
+   `Send`/`Sync` are not in that list: a user may `unsafe implement` them, and
    the structural answer is the borrow checker's table, reached through `GenHooks.send_sync`
    (permissive until borrowck installs it).
 
@@ -115,8 +115,8 @@ bool req_builtin(GenCtx *g, const Env *e, PreludeReq k, const Type *t) {
             return false;
         return g->hooks.send_sync(g->hooks.ud, t, (uint32_t)k);
     /* Add, Sub, Mul, Div and Rem are not compiler-provided: the prelude
-       writes a `satisfy` for each language-defined numeric pair (ints.craft and
-       floats.craft). Answering them from here bypassed those satisfactions and
+       writes a `implement` for each language-defined numeric pair (ints.craft and
+       floats.craft). Answering them from here bypassed those implementations and
        lost their domain (Rem is integer-only, language §7.1; CB-3), so the
        candidate table is the one answer. An abstract `T` was answered from
        the environment above, before this switch. */
@@ -134,7 +134,7 @@ bool req_builtin_domain(GenCtx *g, PreludeReq k, const Type *t) {
     case PR_INTEGER:
     case PR_PLAIN:
         /* The compiler is the only satisfier for every type - including a
-           blanket `satisfy(T: type) Copy(T)`, which would overlap every
+           blanket `implement(T: type) Copy(T)`, which would overlap every
            answer (Requirement 10, decision). */
         return true;
     case PR_PARTIAL_EQ:

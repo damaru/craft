@@ -385,7 +385,7 @@ typedef struct DefVec {
 } DefVec;
 
 /* Collect the top-level bodies of a unit in declaration order: functions,
- * methods, satisfaction operation bodies (when present as body-bearing
+ * methods, implementation operation bodies (when present as body-bearing
  * defs) and, only in `--test-mode`, test bodies. */
 static void def_add(DefVec *v, const struct HirDef *d) {
     size_t i;

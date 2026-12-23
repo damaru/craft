@@ -11,7 +11,7 @@
 // REVISIT-M7-RULES:
 //   - Load-factor invariant: len < cap when cap > 0 (guarantees linear probe
 //     loop terminates: decreases(cap - probed)).
-//   - Key uniqueness invariant: no two occupied slots satisfy k1 == k2.
+//   - Key uniqueness invariant: no two occupied slots implement k1 == k2.
 //   - Drop(HashMap(K, V, H)): note spec/proposals/drop-check-soundness.md (may_dangle(K, V)).
 // ============================================================================
 
@@ -173,22 +173,22 @@ pub fn HashMap(K: type, V: type, H: type).contains(self: &HashMap(K, V, H), key:
     return self.contains_key(key);
 }
 
-satisfy(K: type, V: type, H: type) Index(HashMap(K, V, H), K, V) where Copy(K), Copy(V) {
+implement(K: type, V: type, H: type) Index(HashMap(K, V, H), K, V) where Copy(K), Copy(V) {
     const has = HashMap(K, V, H).index_has;
     const get = HashMap(K, V, H).index_get;
 }
 
-satisfy(K: type, V: type, H: type) IndexRef(HashMap(K, V, H), K, V) where Copy(K) {
+implement(K: type, V: type, H: type) IndexRef(HashMap(K, V, H), K, V) where Copy(K) {
     const has = HashMap(K, V, H).index_has;
     const get_ref = HashMap(K, V, H).index_get_ref;
 }
 
-satisfy(K: type, V: type, H: type) IndexMut(HashMap(K, V, H), K, V) where Copy(K) {
+implement(K: type, V: type, H: type) IndexMut(HashMap(K, V, H), K, V) where Copy(K) {
     const has = HashMap(K, V, H).index_has;
     const get_mut = HashMap(K, V, H).index_get_mut;
 }
 
-satisfy(K: type, V: type, H: type) IndexSet(HashMap(K, V, H), K, V) {
+implement(K: type, V: type, H: type) IndexSet(HashMap(K, V, H), K, V) {
     const set = HashMap(K, V, H).set;
 }
 
@@ -475,27 +475,27 @@ pub fn SetIter(a: lifetime, K: type).next(self: ^SetIter(a, K)) -> Option(ref(a,
     return None;
 }
 
-satisfy(a: lifetime, K: type, V: type, H: type) IntoIter(ref(a, HashMap(K, V, H)), MapIter(a, K, V)) where hash.Hash(K), Eq(K), hash.Hasher(H) {
+implement(a: lifetime, K: type, V: type, H: type) IntoIter(ref(a, HashMap(K, V, H)), MapIter(a, K, V)) where hash.Hash(K), Eq(K), hash.Hasher(H) {
     const into_iter = HashMap.iter;
 }
 
-satisfy(a: lifetime, K: type, V: type) Iterator(MapIter(a, K, V), (ref(a, K), ref(a, V))) where hash.Hash(K), Eq(K) {
+implement(a: lifetime, K: type, V: type) Iterator(MapIter(a, K, V), (ref(a, K), ref(a, V))) where hash.Hash(K), Eq(K) {
     const next = MapIter.next;
 }
 
-satisfy(a: lifetime, K: type, V: type) Iterator(MapKeys(a, K, V), ref(a, K)) where hash.Hash(K), Eq(K) {
+implement(a: lifetime, K: type, V: type) Iterator(MapKeys(a, K, V), ref(a, K)) where hash.Hash(K), Eq(K) {
     const next = MapKeys.next;
 }
 
-satisfy(a: lifetime, K: type, V: type) Iterator(MapValues(a, K, V), ref(a, V)) where hash.Hash(K), Eq(K) {
+implement(a: lifetime, K: type, V: type) Iterator(MapValues(a, K, V), ref(a, V)) where hash.Hash(K), Eq(K) {
     const next = MapValues.next;
 }
 
-satisfy(a: lifetime, K: type) IntoIter(ref(a, Set(K)), SetIter(a, K)) where hash.Hash(K), Eq(K) {
+implement(a: lifetime, K: type) IntoIter(ref(a, Set(K)), SetIter(a, K)) where hash.Hash(K), Eq(K) {
     const into_iter = Set.iter;
 }
 
-satisfy(a: lifetime, K: type) Iterator(SetIter(a, K), ref(a, K)) where hash.Hash(K), Eq(K) {
+implement(a: lifetime, K: type) Iterator(SetIter(a, K), ref(a, K)) where hash.Hash(K), Eq(K) {
     const next = SetIter.next;
 }
 
@@ -512,14 +512,14 @@ pub fn SetIter(a: lifetime, K: type).into_iter(self: SetIter(a, K)) -> SetIter(a
     return self;
 }
 
-satisfy(a: lifetime, K: type, V: type) IntoIter(MapKeys(a, K, V), MapKeys(a, K, V)) {
+implement(a: lifetime, K: type, V: type) IntoIter(MapKeys(a, K, V), MapKeys(a, K, V)) {
     const into_iter = MapKeys.into_iter;
 }
 
-satisfy(a: lifetime, K: type, V: type) IntoIter(MapValues(a, K, V), MapValues(a, K, V)) {
+implement(a: lifetime, K: type, V: type) IntoIter(MapValues(a, K, V), MapValues(a, K, V)) {
     const into_iter = MapValues.into_iter;
 }
 
-satisfy(a: lifetime, K: type) IntoIter(SetIter(a, K), SetIter(a, K)) {
+implement(a: lifetime, K: type) IntoIter(SetIter(a, K), SetIter(a, K)) {
     const into_iter = SetIter.into_iter;
 }

@@ -50,7 +50,7 @@ pub fn ErrObj.message(a: lifetime, self: ref(a, ErrObj)) -> str(a) {
     return self.msg_v.as_str();
 }
 
-satisfy error.Error(ErrObj) {
+implement error.Error(ErrObj) {
     const message = ErrObj.message;
 }
 
@@ -58,7 +58,7 @@ pub fn errobj_fmt(a: lifetime, self: &ErrObj, f: ^fmt.Formatter(a)) -> Result(vo
     return f.write_str(self.msg_v.as_str());
 }
 
-satisfy fmt.Format(ErrObj) {
+implement fmt.Format(ErrObj) {
     const fmt = errobj_fmt;
 }
 
@@ -113,7 +113,7 @@ pub fn errobj_from_err(F: type, f: F) -> own(ErrObj) where error.Error(F) {
     return ErrObj.from_error(&f);
 }
 
-satisfy(F: type) ErrFrom(own(ErrObj), F) where error.Error(F) {
+implement(F: type) ErrFrom(own(ErrObj), F) where error.Error(F) {
     const from_err = errobj_from_err;
 }
 

@@ -9,7 +9,7 @@ protocol Writer(T: type) {
 struct Buf { n: i32 }
 struct Other { m: i32 }
 fn buf_value(self: ref(Buf)) -> i32 { return self.n; }
-satisfy Writer(Buf) { const value = buf_value; }
+implement Writer(Buf) { const value = buf_value; }
 
 fn run_all() -> i32 {
     const b: Buf = Buf { n: 1 };

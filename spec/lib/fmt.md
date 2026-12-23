@@ -6,9 +6,9 @@ Replaces: `<stdio.h>` `snprintf`, `sprintf`, `fprintf` and the `printf` family
 
 ## Purpose and scope
 
-`std/fmt` turns values into text without a format string. A type opts in by satisfying `Format(T)`; text goes to any `Writer` (`std/rw`), which is anything that accepts bytes. There is no `%` mini-language, no varargs and no run-time interpretation of a format string, so none of the C format-string faults (wrong conversion for the argument type, missing arguments, `%n`, locale dependence, buffer overflow) can occur: a mismatched value is a compile error (E505) and a full destination is a returned error, never memory corruption or silent truncation.
+`std/fmt` turns values into text without a format string. A type opts in by implementing `Format(T)`; text goes to any `Writer` (`std/rw`), which is anything that accepts bytes. There is no `%` mini-language, no varargs and no run-time interpretation of a format string, so none of the C format-string faults (wrong conversion for the argument type, missing arguments, `%n`, locale dependence, buffer overflow) can occur: a mismatched value is a compile error (E505) and a full destination is a returned error, never memory corruption or silent truncation.
 
-Core operations need no allocation, no heap, no OS and no `libc`: the module writes into a caller buffer or any `W` with `Writer(W)` (`std/rw`). Growable destinations (`String`, `Vec(u8)`) satisfy `Writer` in `std/str` and `std/vec`, and console or file output is a `Writer` of `std/io` and `std/fs`; there is no separate sink protocol; see §Protocols and (both resolved).
+Core operations need no allocation, no heap, no OS and no `libc`: the module writes into a caller buffer or any `W` with `Writer(W)` (`std/rw`). Growable destinations (`String`, `Vec(u8)`) implement `Writer` in `std/str` and `std/vec`, and console or file output is a `Writer` of `std/io` and `std/fs`; there is no separate sink protocol; see §Protocols and (both resolved).
 
 Not here: parsing (`std/json`, `std/str`), locale and time formatting (`std/time`), `printf`-compatible output. Whole-line console output is `std/io`.
 
@@ -18,7 +18,7 @@ Not here: parsing (`std/json`, `std/str`), locale and time formatting (`std/time
 use fmt = include(std/fmt.craft);
 ```
 
-Qualified names `fmt.Format`, `fmt.Formatter`, `fmt.FmtSpec`, `fmt.FmtErr`, `fmt.format_to_slice`, and so on. A type's `Format` satisfaction is written `satisfy fmt.Format(T) { const fmt = ...; }`.
+Qualified names `fmt.Format`, `fmt.Formatter`, `fmt.FmtSpec`, `fmt.FmtErr`, `fmt.format_to_slice`, and so on. A type's `Format` implementation is written `implement fmt.Format(T) { const fmt = ...; }`.
 
 ## Types
 
@@ -58,13 +58,13 @@ pub protocol Format(T: type) {
 }
 ```
 
-**Destinations.** There is no `FmtSink` protocol: a destination is any `W` with `Writer(W)` (`std/rw`). The formatter writes each piece with `rw.write_all`, so on `Ok` all of the bytes were accepted; on `Err(e)` an unspecified prefix may have been accepted and the writer may be unusable, and `fmt` returns `Err(FmtErr.Sink(e))`. `Writer` is object-safe (`Self` only as the receiver, `spec/generics.md` §5), which is what lets `Formatter` hold a `dyn_mut(a, Writer)`. `String` and `Vec(u8)` satisfy `Writer` (an allocation failure is `IoErrKind.OutOfMemory`), so formatting into memory needs no adapter; `flush` is never called by `fmt`. A blanket `FmtSink(W) where Writer(W)` was rejected: it would overlap every other `FmtSink` satisfaction (`rules.md` H.2) and make `FmtSink` an alias of `Writer`.
+**Destinations.** There is no `FmtSink` protocol: a destination is any `W` with `Writer(W)` (`std/rw`). The formatter writes each piece with `rw.write_all`, so on `Ok` all of the bytes were accepted; on `Err(e)` an unspecified prefix may have been accepted and the writer may be unusable, and `fmt` returns `Err(FmtErr.Sink(e))`. `Writer` is object-safe (`Self` only as the receiver, `spec/generics.md` §5), which is what lets `Formatter` hold a `dyn_mut(a, Writer)`. `String` and `Vec(u8)` implement `Writer` (an allocation failure is `IoErrKind.OutOfMemory`), so formatting into memory needs no adapter; `flush` is never called by `fmt`. A blanket `FmtSink(W) where Writer(W)` was rejected: it would overlap every other `FmtSink` implementation (`rules.md` H.2) and make `FmtSink` an alias of `Writer`.
 
 `Format`: `fmt` writes the textual form of `*self` to `f`, honouring `f.spec()`; it must not read or write through `f` after returning an error, and must restore any spec change it made. No laws.
 
-Satisfactions provided by `std/fmt`:
+Implementations provided by `std/fmt`:
 - `Writer(CountWriter)` (`write` accepts every byte and never fails; `flush` is a no-op; the counter saturates at the largest `usize`). `Writer(SliceWriter(a))` is `std/rw`'s (fails with `WriteZero` when the buffer is exhausted; bytes written before the failure stay in the buffer).
-- `Format` for: every integer type including `usize`, `isize` and the `c_*` types; `bool`; `char`; `f32`; `f64`; `str(a)` (`satisfy(a: lifetime) Format(str(a))`); `slice(a, T)` and `[N]T` when `Format(T)` (as `[e0, e1, e2]`, each element formatted with the current spec; `[]` for none); `Option(T)` when `Format(T)` (`None` or `Some(v)`); `ptr(T)` (address as `0x` and lower-case hex digits, `0x0` for null); `FmtErr`. `Format(String)` is written by `std/str` (the head type's unit; delegates to the `str(a)` row, `str.md`). A user type is added by `satisfy Format(T)` in its own unit, or by `std/derive`. Not provided: `Result(T, E)` and tuples (derive), function values, `own(T)` and borrows (format through `&*p` or `&x`; `Format(ref(a, T))` is not provided so that coherence stays simple).
+- `Format` for: every integer type including `usize`, `isize` and the `c_*` types; `bool`; `char`; `f32`; `f64`; `str(a)` (`implement(a: lifetime) Format(str(a))`); `slice(a, T)` and `[N]T` when `Format(T)` (as `[e0, e1, e2]`, each element formatted with the current spec; `[]` for none); `Option(T)` when `Format(T)` (`None` or `Some(v)`); `ptr(T)` (address as `0x` and lower-case hex digits, `0x0` for null); `FmtErr`. `Format(String)` is written by `std/str` (the head type's unit; delegates to the `str(a)` row, `str.md`). A user type is added by `implement Format(T)` in its own unit, or by `std/derive`. Not provided: `Result(T, E)` and tuples (derive), function values, `own(T)` and borrows (format through `&*p` or `&x`; `Format(ref(a, T))` is not provided so that coherence stays simple).
 - `std/rw` supplies `SliceWriter`; `std/str` and `std/vec` write `Writer(String)` and `Writer(Vec(u8))` (place 2 of `rules.md` H.3: the unit of the head type); `std/io` and `std/fs` write `Writer` for their streams (resolved). The minimal destination is one `write` and one `flush`.
 
 ## Functions and methods
@@ -82,7 +82,7 @@ pub fn write_with(T: type, W: type, w: ^W, v: &T, spec: FmtSpec) -> Result(void,
 ```
 
 - `format_to_slice` formats `*v` with the default spec (`FmtSpec.new()`, kind `Display`) into the start of `buf` and returns the number of bytes written. It formats into an `rw.SliceWriter` over `buf`. If the text does not fit it returns `Err(Full)` (the `WriteZero` of the `SliceWriter` mapped; any other `Sink(e)` cannot occur); the bytes that fitted remain in `buf`, and **no NUL terminator is written and the text is never silently truncated** (the opposite of `snprintf`). `buf` may be longer than the text; bytes beyond the count are untouched.
-- `format_to_str` is `format_to_slice` returning the used prefix as `str(a)`, with the lifetime of the buffer. The result is UTF-8 whenever every `Format` satisfaction involved writes UTF-8 (the library ones do, except `str` values that are not UTF-8 themselves, which are copied byte for byte).
+- `format_to_str` is `format_to_slice` returning the used prefix as `str(a)`, with the lifetime of the buffer. The result is UTF-8 whenever every `Format` implementation involved writes UTF-8 (the library ones do, except `str` values that are not UTF-8 themselves, which are copied byte for byte).
 - `format_len` runs the formatter on a `CountWriter` and returns the exact byte length the same call would produce, so a caller can size an allocation or buffer first. It performs no write and never fails.
 - `write` is the generic form: it builds a `Formatter` on the writer `w` and runs `Format.fmt`. The result is `Err(Sink(e))` exactly when `w` returned `Err(e)` (the writer's `IoErr` is carried unchanged; a full `SliceWriter` gives `Sink` with kind `WriteZero`, and only the `format_to_slice*` entry points turn that into `Full`).
 - `*_with` take an explicit `FmtSpec` for the top-level value.
@@ -121,11 +121,11 @@ pub fn Formatter(a: lifetime).put_with(T: type, self: ^Formatter(a), v: &T, spec
 - `Formatter.new` borrows the writer exclusively for `a` and the byte count starts at 0; the raw output operations below are `rw.write_all` on it, and a writer error `e` becomes `FmtErr.Sink(e)`. A `Formatter` can write several values in sequence: `f.write_str("(")?; f.put(&x)?; f.write_str(", ")?; f.put(&y)?; f.write_str(")")?;`. This is how a user `fmt` and any multi-part message is written (no format string).
 - `write_str`, `write_bytes`, `write_char`: raw output; width, fill and precision are not applied. `write_char` encodes the scalar value as UTF-8 (1 to 4 bytes). `write_repeat` writes `n` copies of `c`.
 - `pad(s)`: Display of text. If `precision` is `Some(p)` only the first `p` characters of `s` are kept (characters are Unicode scalar values as decoded by `std/utf8`; each invalid byte counts as one character and is copied unchanged); then the result is padded to `width` characters with `fill`, placed by `align` (default left; `Center` puts the extra fill on the right). Width counts characters, not bytes or display columns.
-- `pad_number(sign, prefix, digits)`: the common tail of numeric `Format` satisfactions. Writes `sign`, `prefix`, then `digits`, padded to `width`: with `zero` set and no explicit `align`, zeros go between the prefix and the digits; otherwise `fill` is placed by `align` (default right).
-- `put(v)` is `Format.fmt(v, f)` with the current spec; `put_with` runs it with `spec` and restores the previous spec afterwards, also on error. A `Format` satisfaction for an aggregate calls `put` for its fields.
+- `pad_number(sign, prefix, digits)`: the common tail of numeric `Format` implementations. Writes `sign`, `prefix`, then `digits`, padded to `width`: with `zero` set and no explicit `align`, zeros go between the prefix and the digits; otherwise `fill` is placed by `align` (default right).
+- `put(v)` is `Format.fmt(v, f)` with the current spec; `put_with` runs it with `spec` and restores the previous spec afterwards, also on error. A `Format` implementation for an aggregate calls `put` for its fields.
 - No method allocates. All traps: none (`write_repeat` with a huge `n` simply writes `n` characters, bounded by the sink). Not cancellation points.
 
-### Rendering rules of the provided satisfactions (normative)
+### Rendering rules of the provided implementations (normative)
 
 - **Integers.** `Display`: base 10, `-` for negatives, `+` when `plus` and non-negative, no grouping, `MIN` of a signed type prints exactly. `LowerHex`/`UpperHex`/`Binary`/`Octal`: the unsigned digits of the value read as the type's own width in two's complement (so `-1_i8` is `ff`), with the prefix `0x`/`0x`/`0b`/`0o` when `alt` (upper case digits and `0x` for `UpperHex`). `precision` is ignored. `Debug` is `Display`.
 - **Floats** (`f32` and `f64`, with the type's own precision). Results are exact and do not depend on the platform or the C locale: conversion uses the exact binary value, never `printf`. NaN prints `NaN` (its sign is not shown), infinities `inf` and `-inf` (`+inf` with `plus`); zero-padding does not apply to them. Negative zero prints `-0.0`.
@@ -139,7 +139,7 @@ pub fn Formatter(a: lifetime).put_with(T: type, self: ^Formatter(a), v: &T, spec
 
 ## Errors
 
-- `FmtErr` as above, with `satisfy Error(FmtErr)`: `message` returns `"destination full"` for `Full` and `"sink failed"` for `Sink` (`str(static)`, accepted as `str(a)`).
+- `FmtErr` as above, with `implement Error(FmtErr)`: `message` returns `"destination full"` for `Full` and `"sink failed"` for `Sink` (`str(static)`, accepted as `str(a)`).
 - Compile-time diagnostics: E505 (no `Format(T)` for the value's type, or no `Writer(W)` for the destination), E300 (a value passed by value where `&T` is expected), E001 (a second use of the sink while a `Formatter` borrows it).
 - Contract violations: none are possible; every operation is total. The module never traps and never calls `trap`/`unreachable` on user input.
 
@@ -147,7 +147,7 @@ pub fn Formatter(a: lifetime).put_with(T: type, self: ^Formatter(a), v: &T, spec
 
 The module has a small `unsafe` surface, internal only: printing a `ptr(T)` converts the address to an integer; `format_to_str` builds a `str(a)` over bytes it has just written (the safe API guarantees `len <= buf.len` and the lifetime `a` of `buf`); `Formatter.new` coerces `mut(a, W)` to the trait object, which is safe by `spec/generics.md` §5. Invariants relied on: `SliceWriter.len <= buf.len` at all times (`rw.md`); a `Formatter` never outlives its writer borrow `a`.
 
-No `unsafe satisfy`.
+No `unsafe implement`.
 
 ## C lowering and platform
 
@@ -169,7 +169,7 @@ fn Point.fmt(self: &Point, f: ^fmt.Formatter(_)) -> Result(void, fmt.FmtErr) {
     f.write_str(")")?;
     return Ok();
 }
-satisfy fmt.Format(Point) { const fmt = Point.fmt; }
+implement fmt.Format(Point) { const fmt = Point.fmt; }
 
 fn main() -> i32 {
     var buf: [32]u8;                              // zero-initialised

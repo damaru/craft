@@ -159,7 +159,7 @@ HirDef *tc_scope_find_cap(const Tc *tc, const Type *want) {
             dt = ty_prune(d->ty);
             if (dt == want || (dt->shape && want->shape && dt->shape == want->shape))
                 return d;
-            /* Allow dyn_mut(R) in scope to satisfy dyn_ref(R) protocol. */
+            /* Allow dyn_mut(R) in scope to implement dyn_ref(R) protocol. */
             if (want->kind == TY_DYN && dt->kind == TY_DYN &&
                 want->aux == 0 && dt->aux == 1 && want->n == dt->n) {
                 bool same = true;

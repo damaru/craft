@@ -95,10 +95,10 @@ Each entry records the symptom, root cause, affected compiler files, and whether
 
 ---
 
-## CB-011. Missing `satisfy Eq(str)` in `compiler/prelude/laws.craft`
+## CB-011. Missing `implement Eq(str)` in `compiler/prelude/laws.craft`
 
 - **Status:** Fixed in `stdlib-v2`
-- **Symptom:** `satisfy(a: lifetime) Hash(str(a))` failed with `E505: no satisfaction of Eq(str(a))` when `Hash(T)` had prerequisite `where Eq(T)` because `Eq(str)` and `Ord(str)` were still marked `blocked` in `compiler/tools/laws.tab`.
+- **Symptom:** `implement(a: lifetime) Hash(str(a))` failed with `E505: no implementation of Eq(str(a))` when `Hash(T)` had prerequisite `where Eq(T)` because `Eq(str)` and `Ord(str)` were still marked `blocked` in `compiler/tools/laws.tab`.
 - **Fix:** Unblocked `Eq(str)` and `Ord(str)` in `compiler/tools/laws.tab`, regenerated `compiler/prelude/laws.craft` via `tools/gen_laws.sh`, verified `tools/check_prelude.sh`, and restored `where Eq(T)` on `Hash(T)` in `std/hash.craft`.
 
 ---

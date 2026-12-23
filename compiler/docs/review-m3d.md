@@ -46,8 +46,8 @@ and in expressions is E106, matching "non-associative".
 **§2.2 `?`.** Identity is decided before any lookup (Q169): `ok_try_identity`
 shows a `Result(i32, bool)` `?` inside a `Result(i32, bool)` function emitting
 no protocol call. A differing error type converts through `ErrFrom` (Q126) —
-`ok_try_errfrom` satisfies `ErrFrom(AppErr, u8)` and the Err arm re-wraps
-through `from_err`; a missing satisfaction is E505 naming
+`ok_try_errfrom` implements `ErrFrom(AppErr, u8)` and the Err arm re-wraps
+through `from_err`; a missing implementation is E505 naming
 `ErrFrom('<target>', '<source>')` at the `?`. `?` never converts between
 `Option` and `Result` (E300, with a message pointing at `ok_or`/`ok`),
 `Result(void, E)` is supported, and `?` inside a `defer` body is E300 only.

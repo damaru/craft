@@ -47,7 +47,7 @@ All are `pub const` float constant expressions folded at compile time with the s
 
 ## Protocols
 
-None declared and none satisfied. Floats have no `Ord`, `Eq` or `Hash` (`spec/generics.md` §4), so the generic `min`, `max` and `clamp` reject them (E505) and the float functions `fmin`, `fmax`, `fclamp` are provided instead. A generic `Float(T)` protocol over `f32`/`f64` is deferred.
+None declared and none implemented. Floats have no `Ord`, `Eq` or `Hash` (`spec/generics.md` §4), so the generic `min`, `max` and `clamp` reject them (E505) and the float functions `fmin`, `fmax`, `fclamp` are provided instead. A generic `Float(T)` protocol over `f32`/`f64` is deferred.
 
 ## Functions
 
@@ -193,7 +193,7 @@ None: no `Result`, no error type, no `errno` (Craft does not expose `errno` at a
 
 ## Safety
 
-All functions are safe. Internally: `to_bits`/`from_bits` read an untagged `union` field in `unsafe` (every bit pattern of the integer is a valid float and the reverse, `spec/language.md` §14.2 invariant-values row); calls to libm are `unsafe` foreign calls on pure functions. The module relies on Craft code never changing the floating-point environment (§4.1): a foreign function that left a non-default rounding mode would make results undefined (unsafe code's obligation). No `unsafe satisfy`.
+All functions are safe. Internally: `to_bits`/`from_bits` read an untagged `union` field in `unsafe` (every bit pattern of the integer is a valid float and the reverse, `spec/language.md` §14.2 invariant-values row); calls to libm are `unsafe` foreign calls on pure functions. The module relies on Craft code never changing the floating-point environment (§4.1): a foreign function that left a non-default rounding mode would make results undefined (unsafe code's obligation). No `unsafe implement`.
 
 ## C lowering and platform
 

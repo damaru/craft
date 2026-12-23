@@ -18,7 +18,7 @@ struct Buf { n: i32 }
 
 fn Buf.write(self: ref(Buf)) -> i32 { return self.n; }
 
-satisfy Writer(Buf) { const write = Buf.write; }
+implement Writer(Buf) { const write = Buf.write; }
 
 fn cov_dyn_own(a: lifetime, b: lifetime + a)(x: own(Buf)) -> dyn_own(Writer + a) {
     return x as dyn_own(Writer + b);

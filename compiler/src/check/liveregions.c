@@ -6,7 +6,7 @@
  *     of X (`RegionsCx.val[slot_var]`);
  *   - for every local X that is drop-live before P and not use-live, P is
  *     added only to the slot regions whose `TyView.drop_slots` mask bit is 1
- *     (: lifetime parameters of types with a `Drop` satisfaction,
+ *     (: lifetime parameters of types with a `Drop` implementation,
  *     recursively, with `may_dangle`; leaf borrows use no lifetime on drop).
  *
  * Slot variables follow the allocation layout of `regions_alloc`:

@@ -5,5 +5,5 @@
 // unit is legal.
 include("lib.craft");
 
-satisfy Show((i32, i32)) { }
-satisfy Show(ptr(i32)) { }
+implement Show((i32, i32)) { }
+implement Show(ptr(i32)) { }

@@ -1,6 +1,6 @@
 // q: Q95
-// A user protocol may be satisfied for a primitive type in the unit that
+// A user protocol may be implemented for a primitive type in the unit that
 // declares the protocol (place 1 of the orphan rule).
 protocol Marker(T: type) { }
 
-satisfy Marker(i32) { }
+implement Marker(i32) { }

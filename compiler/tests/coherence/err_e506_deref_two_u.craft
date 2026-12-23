@@ -8,5 +8,5 @@ fn w_ref(self: ref(W)) -> ref(i32) {
     return &self.x;
 }
 
-satisfy Deref(W, i32) { const deref = w_ref; }
-satisfy Deref(W, u8) { const deref = w_ref; }
+implement Deref(W, i32) { const deref = w_ref; }
+implement Deref(W, u8) { const deref = w_ref; }

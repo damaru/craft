@@ -40,7 +40,7 @@ Lexical rules:
 - A raw string starts where the letter `r` is immediately followed by `"` or `#`; otherwise `r` begins an `ident`. A raw string takes its body as the source bytes verbatim (no escapes, line ends normalised to `\n`) up to the first `"` followed by the same number `n` of `#` as opened it (for `r"` the first `"`); one that is not closed before the end of the file is E115 (§5).
 - `@` is not part of Craft; the lexer rejects it as an invalid character (E100). `$` is only valid as part of a `splice`.
 - The reserved words of language.md §1.4 are tokens of their own and never `ident`: `alignof as asm break const continue defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct test true type union unsafe use var when while`.
-- Contextual words are `ident` tokens that the syntactic grammar names in specific positions (shown in the grammar as quoted words with a `(* ctx *)` note): `protocol satisfy theorem requires ensures by old decreases where timeout pragma lifetime`, `comptime` immediately before `fn` in a function declaration (after an optional `vis`), `macro` at the head of a declaration, `exists` and `forall` when immediately followed by `(` (the quantifier, §2.9), and the pragma names.
+- Contextual words are `ident` tokens that the syntactic grammar names in specific positions (shown in the grammar as quoted words with a `(* ctx *)` note): `protocol implement theorem requires ensures by old decreases where timeout pragma lifetime`, `comptime` immediately before `fn` in a function declaration (after an optional `vis`), `macro` at the head of a declaration, `exists` and `forall` when immediately followed by `(` (the quantifier, §2.9), and the pragma names.
 - The `_` token alone is the hole/wildcard; `_x` is an ordinary identifier.
 - Punctuators: `( ) [ ] { } , ; : . .. ..= -> => ? $` and the operators of §2.8.
 
@@ -150,7 +150,7 @@ macro_decl     = vis "macro" ident "(" [ param_list ] ")" "->" type block ;
                                                       compiler-provided unit (E116 elsewhere) *)
 ```
 
-### 2.4 Protocols, satisfactions, theorems and tests
+### 2.4 Protocols, implementations, theorems and tests
 
 ```
 protocol_decl = vis "protocol" ident req_generics [ where_clause ]
@@ -164,7 +164,7 @@ req_generic_param = [ "out" ] ident ":" "type"     (* "out" is a contextual word
 req_member     = "fn" ident fn_sig ";"
                | "theorem" ident "(" [ param_list ] ")" "->" prop_expr ";" ;
 
-satisfy_decl   = [ "unsafe" ] "satisfy" [ generic_params ] path "(" type_list ")"
+satisfy_decl   = [ "unsafe" ] "implement" [ generic_params ] path "(" type_list ")"
                  [ where_clause ] "{" { sat_member } "}" ;
  (* "unsafe" only for Send/Sync; generic form *)
 sat_member     = "const" ident "=" expr ";"

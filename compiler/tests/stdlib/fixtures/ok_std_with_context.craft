@@ -2,7 +2,7 @@ use errobj = include(std/errobj.craft);
 use error = include(std/error.craft);
 struct MyErr { pub at: usize }
 fn MyErr.message(a: lifetime, self: ref(a, MyErr)) -> str(a) { return "my error"; }
-satisfy error.Error(MyErr) { const message = MyErr.message; }
+implement error.Error(MyErr) { const message = MyErr.message; }
 fn low(bad: bool) -> Result(i32, MyErr) {
     if bad { return Result.Err(MyErr { at: 7 }); }
     return Result.Ok(3);

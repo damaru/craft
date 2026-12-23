@@ -449,7 +449,7 @@ pub fn vec_into_iter_drop(T: type, self: mut(VecIntoIter(T))) -> void {
     self.pos = 0;
 }
 
-satisfy(T: type) Drop(VecIntoIter(T)) {
+implement(T: type) Drop(VecIntoIter(T)) {
     const drop = vec_into_iter_drop;
 }
 
@@ -465,27 +465,27 @@ pub fn VecIntoIter(T: type).next(self: ^VecIntoIter(T)) -> Option(T) where Copy(
 }
 
 
-satisfy(a: lifetime, T: type) Iterator(VecIter(a, T), ref(a, T)) {
+implement(a: lifetime, T: type) Iterator(VecIter(a, T), ref(a, T)) {
     const next = VecIter.next;
 }
-satisfy(a: lifetime, T: type) Iterator(VecIterMut(a, T), mut(a, T)) {
+implement(a: lifetime, T: type) Iterator(VecIterMut(a, T), mut(a, T)) {
     const next = VecIterMut.next;
 }
 
-satisfy(T: type) IntoIter(Vec(T), VecIntoIter(T)) {
+implement(T: type) IntoIter(Vec(T), VecIntoIter(T)) {
     const into_iter = Vec.into_iter;
 }
 
-satisfy(a: lifetime, T: type) IntoIter(ref(a, Vec(T)), VecIter(a, T)) {
+implement(a: lifetime, T: type) IntoIter(ref(a, Vec(T)), VecIter(a, T)) {
     const into_iter = Vec.iter;
 }
 
-satisfy(T: type) Iterator(VecIntoIter(T), T) where Copy(T) {
+implement(T: type) Iterator(VecIntoIter(T), T) where Copy(T) {
     const next = VecIntoIter.next;
 }
 
 // TODO(M7-RULES): Revisit in M7 (and drop-check proposal):
-//   pragma(may_dangle(T)) unsafe satisfy(T: type) Drop(Vec(T))
+//   pragma(may_dangle(T)) unsafe implement(T: type) Drop(Vec(T))
 pub fn vec_drop(T: type, self: mut(Vec(T))) -> void {
     var i: usize = self.len_v;
     while i > 0 {
@@ -502,42 +502,42 @@ pub fn vec_drop(T: type, self: mut(Vec(T))) -> void {
     self.cap_v = 0;
 }
 
-satisfy(T: type) Drop(Vec(T)) {
+implement(T: type) Drop(Vec(T)) {
     const drop = vec_drop;
 }
 
 // `Vec(T)` owns its buffer through a raw pointer; the thread-safety claim is
 // trusted, not structural (spec/concurrency.md §3, spec/lib/vec.md §3).
-unsafe satisfy(T: type) Send(Vec(T)) where Send(T) {}
-unsafe satisfy(T: type) Sync(Vec(T)) where Sync(T) {}
+unsafe implement(T: type) Send(Vec(T)) where Send(T) {}
+unsafe implement(T: type) Sync(Vec(T)) where Sync(T) {}
 
-satisfy(T: type) Index(Vec(T), usize, T) where Copy(T) {
+implement(T: type) Index(Vec(T), usize, T) where Copy(T) {
     const has = Vec.has;
     const get = Vec.get;
 }
 
-satisfy(T: type) IndexRef(Vec(T), usize, T) {
+implement(T: type) IndexRef(Vec(T), usize, T) {
     const has = Vec.has;
     const get_ref = Vec.get_ref;
 }
 
-satisfy(T: type) IndexMut(Vec(T), usize, T) {
+implement(T: type) IndexMut(Vec(T), usize, T) {
     const has = Vec.has;
     const get_mut = Vec.get_mut;
 }
 
-satisfy(T: type) IndexSet(Vec(T), usize, T) {
+implement(T: type) IndexSet(Vec(T), usize, T) {
     const set = Vec.set;
 }
 
-satisfy(T: type) AsSlice(Vec(T), T) {
+implement(T: type) AsSlice(Vec(T), T) {
     const as_slice = Vec.as_slice;
 }
 
-satisfy(T: type) AsSliceMut(Vec(T), T) {
+implement(T: type) AsSliceMut(Vec(T), T) {
     const as_slice_mut = Vec.as_slice_mut;
 }
-satisfy(a: lifetime, T: type) IntoIter(mut(a, Vec(T)), VecIterMut(a, T)) {
+implement(a: lifetime, T: type) IntoIter(mut(a, Vec(T)), VecIterMut(a, T)) {
     const into_iter = Vec.iter_mut;
 }
 
@@ -550,7 +550,7 @@ pub fn Vec(T: type).flush_bytes(self: mut(Vec(T))) -> Result(void, rw.IoErr) {
     return Ok();
 }
 
-satisfy rw.Writer(Vec(u8)) {
+implement rw.Writer(Vec(u8)) {
     const write = Vec(u8).write_bytes;
     const flush = Vec(u8).flush_bytes;
 }

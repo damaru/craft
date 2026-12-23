@@ -26,7 +26,7 @@ pub fn AllocErr.message(a: lifetime, self: ref(a, AllocErr)) -> str(a) {
     return "allocation failed";
 }
 
-satisfy error.Error(AllocErr) {
+implement error.Error(AllocErr) {
     const message = AllocErr.message;
 }
 

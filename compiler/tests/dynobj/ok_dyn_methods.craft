@@ -12,7 +12,7 @@ struct Buf { n: i32 }
 fn buf_value(self: ref(Buf)) -> i32 { return self.n; }
 fn buf_bump(self: mut(Buf)) -> i32 { self.n = self.n + 1; return self.n; }
 fn buf_finish(self: own(Buf)) -> i32 { return self.n; }
-satisfy Writer(Buf) {
+implement Writer(Buf) {
     const value = buf_value;
     const bump = buf_bump;
     const finish = buf_finish;

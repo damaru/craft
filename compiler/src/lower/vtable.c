@@ -15,7 +15,7 @@
    A toolchain protocol R(P) is emitted as a C vtable struct with one
    function-pointer slot per operation, in operation order, plus a drop slot
    for dyn_own. Each slot points at a thunk `static Ret t(void *self,...)`
-   that casts self back to the payload type and calls the satisfaction's
+   that casts self back to the payload type and calls the implementation's
    bound function. The trait object itself is the two-word {data, vt} struct
    spelled by ctype.c. */
 
@@ -221,7 +221,7 @@ static const HirDef *bound_of(const Sat *sat, uint32_t opi, uint32_t *bindex) {
     return NULL;
 }
 
-/* Type arguments of a bound function of a generic satisfaction. */
+/* Type arguments of a bound function of a generic implementation. */
 static uint32_t sat_targs(const Resolution *res, const Sat *sat,
                           const Type **out, uint32_t cap) {
     uint32_t i, n = 0;
@@ -244,7 +244,7 @@ static uint32_t sat_targs(const Resolution *res, const Sat *sat,
     return n;
 }
 
-/* Drop thunk of a trait-object vtable: run the payload's Drop satisfaction
+/* Drop thunk of a trait-object vtable: run the payload's Drop implementation
    if it has one, then free the boxed payload allocation (generics.md §5). */
 static bool emit_drop_thunk(Emit *e, const Type *dyn, const Type *payload) {
     GenCtx *g = emit_gen(e);
@@ -407,7 +407,7 @@ static bool ensure_vtable(Emit *e, const Type *dyn, const Type *payload,
     if (!rid || !req)
         return vfail(e, "E600-slice: trait-object protocol is not collected");
     if (req->nops > 0 && !resolve_payload(e, g, rid, payload, &res, &sat))
-        return vfail(e, "E600-slice: no satisfaction for trait-object payload");
+        return vfail(e, "E600-slice: no implementation for trait-object payload");
     if (!ensure_vtable_type(e, dyn, req))
         return false;
     for (i = 0; i < req->nops; i++)

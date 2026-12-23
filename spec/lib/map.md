@@ -6,7 +6,7 @@
 
 ## 1. Purpose and scope
 
-`HashMap(K, V, H)` is a typed hashtable with the hasher `H` (`std/hash`, `Hasher(H)`): each key appears at most once and maps to one value. `Map(K, V)` is its alias with the default hasher, `type Map(K: type, V: type) = HashMap(K, V, SipHash13);`, so `Map.new()` works through the alias (`language.md` §6.5, §6.7) and a program names `HashMap` only to choose another hasher. Everything below is written for `Map(K, V)`; each type, method and satisfaction is declared once on `HashMap(K, V, H)` for every `H` with `Hasher(H)` and applies to `Map` as the instance `H = SipHash13`. Likewise `Set(K)` is `type Set(K: type) = HashSet(K, SipHash13);`. Indexing `m[k]`, `m[k] = v` and `m[k] += v` follow `language.md` §7.1 (an absent key traps in safe code); a non-trapping lookup is a library function (`find`). The dynamic key-value object is `Dyn` (`spec/dyn.md`), not this type.
+`HashMap(K, V, H)` is a typed hashtable with the hasher `H` (`std/hash`, `Hasher(H)`): each key appears at most once and maps to one value. `Map(K, V)` is its alias with the default hasher, `type Map(K: type, V: type) = HashMap(K, V, SipHash13);`, so `Map.new()` works through the alias (`language.md` §6.5, §6.7) and a program names `HashMap` only to choose another hasher. Everything below is written for `Map(K, V)`; each type, method and implementation is declared once on `HashMap(K, V, H)` for every `H` with `Hasher(H)` and applies to `Map` as the instance `H = SipHash13`. Likewise `Set(K)` is `type Set(K: type) = HashSet(K, SipHash13);`. Indexing `m[k]`, `m[k] = v` and `m[k] += v` follow `language.md` §7.1 (an absent key traps in safe code); a non-trapping lookup is a library function (`find`). The dynamic key-value object is `Dyn` (`spec/dyn.md`), not this type.
 
 The module fixes the interface and the observable contracts. Iteration is in **insertion order** (§7) and the hash function is the streaming `Hasher` of `std/hash` with a seeded key. Not provided: ordered maps (a tree map is out of scope), concurrent maps (use `Mutex(Map(K, V))`, `std/sync`), the "entry" API (`get_or_insert` covers the common case).
 
@@ -17,7 +17,7 @@ use map = include(std/map.craft);          // map.Map, map.Set, map.HashMap, map
 use hash = include(std/hash.craft); // Hash is declared there, not here
 ```
 
-After a plain `include(std/map.craft)`: `Map`, `Set`, `HashMap`, `HashSet`, the iterator types of §3, and the satisfactions of §5. `Hash` is **not** re-exported; a program that satisfies `Hash` for its key type imports `std/hash`.
+After a plain `include(std/map.craft)`: `Map`, `Set`, `HashMap`, `HashSet`, the iterator types of §3, and the implementations of §5. `Hash` is **not** re-exported; a program that implements `Hash` for its key type imports `std/hash`.
 
 ## 3. Types
 
@@ -43,7 +43,7 @@ The iterator types do not mention `H`: they walk the entry storage and never has
 | Owner | always (it owns its tables) | `memory.md` §2a, `examples/map.craft` |
 | `Copy`, `Zeroable` | never | `language.md` §9.8 |
 | `Drop` | owner with drops: each live key and value is dropped exactly once, each entry's value before its key, in unspecified entry order, then the tables are freed; removed entries are moved to the caller and not dropped again | `memory.md` §2a |
-| `Send` / `Sync` | `unsafe satisfy` (`concurrency.md` §3): `Send` when `K` and `V` are `Send`; `Sync` when both are `Sync` | `concurrency.md` §3 |
+| `Send` / `Sync` | `unsafe implement` (`concurrency.md` §3): `Send` when `K` and `V` are `Send`; `Sync` when both are `Sync` | `concurrency.md` §3 |
 | GC-carrying | exactly when `K` or `V` is; storage then comes from traced storage, chosen per instantiation | `memory.md` §2a, `language.md` §11.4 |
 | Variance | invariant in `K` and `V` | `borrow-checker.md` §10.6 |
 
@@ -51,7 +51,7 @@ The iterator types do not mention `H`: they walk the entry storage and never has
 
 ## 4. Protocols
 
-`std/map` declares none. It requires of the key type `Hash(K)` and of the hasher `Hasher(H)` from `std/hash`, and `HashMap(K, V, H)` and `HashSet(K, H)` (so `Map(K, V)` and `Set(K)`) carry them as `where Hash(K), Hasher(H)` on the type declaration (`generics.md` §1): `Map(NoHash, V)` is E505 where the type is written, and `Hash(K)` implies `Eq(K)` (the prerequisite rule), so `where Hash(K)` suffices. `Hash` is declared in `std/hash` as `protocol Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); theorem consistent(a: ref(T), b: ref(T)) ->...; }` (`hash.md` §Protocols, streaming form of); `modules-and-tooling.md` §2 and `examples/map.craft` agree. A `Hash` satisfaction for the integer types, `bool` and `char` is provided by `std/hash`, so a program need not write one (a second one is E506); a table builds `H.keyed(k0, k1)`, calls `Hash.hash(H, &key, ^h)` and then `h.finish()`.
+`std/map` declares none. It requires of the key type `Hash(K)` and of the hasher `Hasher(H)` from `std/hash`, and `HashMap(K, V, H)` and `HashSet(K, H)` (so `Map(K, V)` and `Set(K)`) carry them as `where Hash(K), Hasher(H)` on the type declaration (`generics.md` §1): `Map(NoHash, V)` is E505 where the type is written, and `Hash(K)` implies `Eq(K)` (the prerequisite rule), so `where Hash(K)` suffices. `Hash` is declared in `std/hash` as `protocol Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); theorem consistent(a: ref(T), b: ref(T)) ->...; }` (`hash.md` §Protocols, streaming form of); `modules-and-tooling.md` §2 and `examples/map.craft` agree. A `Hash` implementation for the integer types, `bool` and `char` is provided by `std/hash`, so a program need not write one (a second one is E506); a table builds `H.keyed(k0, k1)`, calls `Hash.hash(H, &key, ^h)` and then `h.finish()`.
 
 What `std/map` demands of `K`:
 
@@ -62,43 +62,43 @@ What `std/map` demands of `K`:
 
 The hash function used to place keys is the hasher `H` (`SipHash13` for `Map`), keyed per table; its seeding is `hash.md` (Seeding) and its quality against adversarial keys is that of `H` (`Fnv1a64` is not DoS-resistant); `std/map` never feeds a hasher anything but the key's `Hash.hash` bytes.
 
-## 5. Satisfactions
+## 5. Implementations
 
 ```
 // Written with the alias for readability; each row is declared once on HashMap(K, V, H) for every H.
-satisfy(K: type, V: type) Index(Map(K, V), K, V)    where Copy(K), Copy(V)  { const has = Map(K, V).index_has; const get = Map(K, V).index_get; }
-satisfy(K: type, V: type) IndexRef(Map(K, V), K, V) where Copy(K)           { const has = Map(K, V).index_has; const get_ref = Map(K, V).index_get_ref; }
-satisfy(K: type, V: type) IndexMut(Map(K, V), K, V) where Copy(K)           { const has = Map(K, V).index_has; const get_mut = Map(K, V).index_get_mut; }
-satisfy(K: type, V: type) IndexSet(Map(K, V), K, V)                         { const set = Map(K, V).set; }
+implement(K: type, V: type) Index(Map(K, V), K, V)    where Copy(K), Copy(V)  { const has = Map(K, V).index_has; const get = Map(K, V).index_get; }
+implement(K: type, V: type) IndexRef(Map(K, V), K, V) where Copy(K)           { const has = Map(K, V).index_has; const get_ref = Map(K, V).index_get_ref; }
+implement(K: type, V: type) IndexMut(Map(K, V), K, V) where Copy(K)           { const has = Map(K, V).index_has; const get_mut = Map(K, V).index_get_mut; }
+implement(K: type, V: type) IndexSet(Map(K, V), K, V)                         { const set = Map(K, V).set; }
 // `where Hash(K)` is implied here: the first argument is Map(K, V) (generics.md §1, implied bounds).
 
-satisfy(K: type, V: type) PartialEq(Map(K, V)) where PartialEq(V) // order-insensitive
-satisfy(K: type, V: type) Eq(Map(K, V)) where Eq(V) //
-satisfy(K: type) PartialEq(Set(K)) // order-insensitive
-satisfy(K: type) Eq(Set(K)) //
+implement(K: type, V: type) PartialEq(Map(K, V)) where PartialEq(V) // order-insensitive
+implement(K: type, V: type) Eq(Map(K, V)) where Eq(V) //
+implement(K: type) PartialEq(Set(K)) // order-insensitive
+implement(K: type) Eq(Set(K)) //
 
-satisfy(K: type, V: type) IntoIter(Map(K, V), MapIntoIter(K, V))                            //
-satisfy(a: lifetime, K: type, V: type) IntoIter(ref(a, Map(K, V)), MapIter(a, K, V)) // anchor; orphan rule
-satisfy(a: lifetime, K: type, V: type) IntoIter(mut(a, Map(K, V)), MapIterMut(a, K, V))     //
-satisfy(a: lifetime, K: type, V: type) Iterator(MapIter(a, K, V), (ref(a, K), ref(a, V)))
-satisfy(a: lifetime, K: type, V: type) Iterator(MapIterMut(a, K, V), (ref(a, K), mut(a, V)))
-satisfy(K: type, V: type) Iterator(MapIntoIter(K, V), (K, V))
-satisfy(a: lifetime, K: type) IntoIter(ref(a, Set(K)), SetIter(a, K))                       //
-satisfy(K: type) IntoIter(Set(K), SetIntoIter(K))                                            //
-// Iterator satisfactions of SetIter(a, K) -> ref(a, K) and SetIntoIter(K) -> K follow the same pattern.
+implement(K: type, V: type) IntoIter(Map(K, V), MapIntoIter(K, V))                            //
+implement(a: lifetime, K: type, V: type) IntoIter(ref(a, Map(K, V)), MapIter(a, K, V)) // anchor; orphan rule
+implement(a: lifetime, K: type, V: type) IntoIter(mut(a, Map(K, V)), MapIterMut(a, K, V))     //
+implement(a: lifetime, K: type, V: type) Iterator(MapIter(a, K, V), (ref(a, K), ref(a, V)))
+implement(a: lifetime, K: type, V: type) Iterator(MapIterMut(a, K, V), (ref(a, K), mut(a, V)))
+implement(K: type, V: type) Iterator(MapIntoIter(K, V), (K, V))
+implement(a: lifetime, K: type) IntoIter(ref(a, Set(K)), SetIter(a, K))                       //
+implement(K: type) IntoIter(Set(K), SetIntoIter(K))                                            //
+// Iterator implementations of SetIter(a, K) -> ref(a, K) and SetIntoIter(K) -> K follow the same pattern.
 ```
 
 Each `const` binds the operation named in §6 (`next` for the `Iterator` rows; the `index_*` adapters of §6.2 for the `Index*` rows). Notes:
 
 - The `Index`, `IndexRef` and `IndexMut` rows pass the key by value, so a call `m[k]` copies the key and needs `Copy(K)` (`language.md` §7.1: `has` then `get` both take `key: K`; E505 on a non-`Copy` key, with a note suggesting `m.get(&k)` or `m.get_str(...)`). Only `IndexSet` is available for every key type, because `m[k] = v` moves the key into the table. `examples/map.craft` demands `Copy` for all three for brevity; this file narrows the demand to what each row needs (). Keys that are not `Copy` are looked up with the `ref(K)` methods of §6.2 and §6.3 (`get(&k)`, `contains(&k)`, `find(&k)`) or, for text keys, the `*_str` methods.
-- There is no `Index(Map(K, V), str(a), V)` satisfaction (under `rules.md` H.2 it would overlap the value-key row whenever `K` is `str(a)`, E506) and no `ref(K)`-keyed `Index` row (it would overlap too, and `m[3]` could not be written). Borrowed-key lookup is by method only.
+- There is no `Index(Map(K, V), str(a), V)` implementation (under `rules.md` H.2 it would overlap the value-key row whenever `K` is `str(a)`, E506) and no `ref(K)`-keyed `Index` row (it would overlap too, and `m[3]` could not be written). Borrowed-key lookup is by method only.
 - `for x in &m` yields a pair `(ref(a, K), ref(a, V))`. The grammar's `for` takes one identifier, so a pair is destructured in the body: `for kv in &m { const (k, v) = kv; ... }` (`grammar.md` §2.7; `language.md` §4.3d).
 - **Equality ignores order.** `a == b` (`PartialEq.equals`) is true when both maps have the same length and every key of `a` is present in `b` with an equal value (keys by `Eq(K)`), whatever the insertion order; `Eq` needs `Eq(V)`, and `Set` equality is the same on keys. O(len) lookups. The two maps are of one type, so they use one hasher type (and, possibly, different keys: each is looked up with its own).
-- **`Map` and `Set` satisfy no `Hash` in v1.** The byte encoding of an unordered collection under insertion order would have to be order-insensitive, which `Hasher` streaming cannot express; a `Hash` for them is deferred.
+- **`Map` and `Set` implement no `Hash` in v1.** The byte encoding of an unordered collection under insertion order would have to be order-insensitive, which `Hasher` streaming cannot express; a `Hash` for them is deferred.
 
 ## 6. Functions and methods
 
-All operations below are methods of `Map(K, V)`; the type's `where Hash(K)` is implied in them (`generics.md` §1) and omitted from the listing. Complexity is expected (amortised) unless stated, assuming the `Hash(K)` satisfaction distributes keys; it degrades to O(len) per operation for a hash that maps all keys to one value.
+All operations below are methods of `Map(K, V)`; the type's `where Hash(K)` is implied in them (`generics.md` §1) and omitted from the listing. Complexity is expected (amortised) unless stated, assuming the `Hash(K)` implementation distributes keys; it degrades to O(len) per operation for a hash that maps all keys to one value.
 
 ### 6.1 Construction and size
 
@@ -169,7 +169,7 @@ pub fn Map(K: type, V: type).remove_str(self: mut(Map(K, V)), key: str) -> Optio
 
 They report absence with `None` instead of trapping (`language.md` §7.1: the checked lookup is a library function). The result borrows the map for `a`; while it is live, `set`, `insert`, `remove` and every other `^m` operation are E001 (E015 for a rehash).
 
-`StrKey(K)` (`hash.md`) requires `AsStr(K)` and `Hash(K)` and the laws that the key's `as_str()` view hashes and compares like the key, so `Map(String, V).get_str("name")` hashes the `str` with `Hash(str)` and compares each candidate's `as_str()` with it; nothing is allocated. `String` satisfies `StrKey` in `std/str`; a user string or path type opts in with `AsStr` plus `StrKey`. A violation of the laws costs only wrong lookups. Slice-keyed twins (`SliceKey`, `_slice` methods) are deferred.
+`StrKey(K)` (`hash.md`) requires `AsStr(K)` and `Hash(K)` and the laws that the key's `as_str()` view hashes and compares like the key, so `Map(String, V).get_str("name")` hashes the `str` with `Hash(str)` and compares each candidate's `as_str()` with it; nothing is allocated. `String` implements `StrKey` in `std/str`; a user string or path type opts in with `AsStr` plus `StrKey`. A violation of the laws costs only wrong lookups. Slice-keyed twins (`SliceKey`, `_slice` methods) are deferred.
 
 ### 6.4 Insertion and removal ()
 
@@ -220,7 +220,7 @@ pub fn Set(K: type).iter(a: lifetime, self: ref(a, Set(K))) -> SetIter(a, K);
 pub fn Set(K: type).into_iter(self: Set(K)) -> SetIntoIter(K);
 ```
 
-All with the type's `where Hash(K)` (implied). `Set` has no `Index*` satisfaction: it has no value to index. Same complexity, allocation, iteration-order and borrow rules as `Map`. Union, intersection and difference are not provided (they would borrow two sets; deferred).
+All with the type's `where Hash(K)` (implied). `Set` has no `Index*` implementation: it has no value to index. Same complexity, allocation, iteration-order and borrow rules as `Map`. Union, intersection and difference are not provided (they would borrow two sets; deferred).
 
 ## 7. Iteration order and the hash function (resolving)
 
@@ -238,7 +238,7 @@ All with the type's `where Hash(K)` (implied). `Set` has no `Index*` satisfactio
 
 - `AllocErr` (from `std/mem`) for `try_with_capacity`.
 - Traps: `absent key` (`get`, `get_ref`, `get_mut`, `m[k] op= e`); allocation failure of `new`/`with_capacity`/`set`/`insert`/`reserve`/`get_or_insert`; capacity overflow.
-- Diagnostics: E505 (key type without a `Hash` satisfaction, at the type expression `Map(K, V)`; `V` not `Copy` for `m[k]` reads, `K` not `Copy` for `Index`/`IndexRef`/`IndexMut` with a note suggesting `get(&k)`/`get_str(...)`; `K` without `StrKey` for the `*_str` methods), E001/E015 (a `^m` operation while a borrow from the map is live), E002 (use of `m` after `for x in m`), E013 (a `Map` inside `gc(...)`), E320 (a `Map` in an arena).
+- Diagnostics: E505 (key type without a `Hash` implementation, at the type expression `Map(K, V)`; `V` not `Copy` for `m[k]` reads, `K` not `Copy` for `Index`/`IndexRef`/`IndexMut` with a note suggesting `get(&k)`/`get_str(...)`; `K` without `StrKey` for the `*_str` methods), E001/E015 (a `^m` operation while a borrow from the map is live), E002 (use of `m` after `for x in m`), E013 (a `Map` inside `gc(...)`), E320 (a `Map` in an arena).
 
 ## 9. Safety and lowering
 
@@ -256,9 +256,9 @@ use hash = include(std/hash.craft);
 use text = include(std/str.craft);                       // text.String
 
 struct Id { n: u32 }                                  // Hash(u32) is provided by std/hash; a user key type needs its own
-satisfy Eq(Id) { /* ... */ }
+implement Eq(Id) { /* ... */ }
 fn hash_id(H: type, x: ref(Id), h: mut(H)) where hash.Hasher(H) { hash.Hash.hash(H, &x.n, h); }
-satisfy hash.Hash(Id) { const hash = hash_id; theorem consistent by test(sample(1000)); }
+implement hash.Hash(Id) { const hash = hash_id; theorem consistent by test(sample(1000)); }
 
 fn counts(words: []u32) -> u32 {
     var m = Map(u32, u32).new();

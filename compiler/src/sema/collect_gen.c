@@ -16,7 +16,7 @@
    `collect_rekey`. A source `type` alias has no built `HirGenerics`
    (hir_build_item.c never calls build_generics for NK_TYPE_ALIAS), so its
    parameters are synthesized from the AST here. Requirements and
-   satisfactions get their `Generics` from collect_req.c / collect_sat.c, which
+   implementations get their `Generics` from collect_req.c / collect_sat.c, which
    use `collect_ast_generics` and record them with `gen_def`.
 
    `where` clauses of source items are also AST-only (sema builds no

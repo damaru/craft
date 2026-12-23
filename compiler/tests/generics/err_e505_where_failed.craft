@@ -1,13 +1,13 @@
 // expect: E505 line 19
 // q: Q156
-// A candidate satisfaction whose `where` fails gives E505 naming the failing
-// clause: `Has(Vec(P))` matches `satisfy(T) Has(Vec(T)) where Ord(T)` but P
+// A candidate implementation whose `where` fails gives E505 naming the failing
+// clause: `Has(Vec(P))` matches `implement(T) Has(Vec(T)) where Ord(T)` but P
 // has no `Ord`.
 protocol Has(T: type) { }
 
 struct Vec(T: type) { item: T }
 
-satisfy(T: type) Has(Vec(T)) where Ord(T) { }
+implement(T: type) Has(Vec(T)) where Ord(T) { }
 
 struct P { x: i32 }
 

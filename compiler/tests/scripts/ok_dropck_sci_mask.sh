@@ -1,7 +1,7 @@
 #!/bin/sh
-# ISS-705 (Q192/Q207): the may_dangle bitmask of a Drop satisfaction is
+# ISS-705 (Q192/Q207): the may_dangle bitmask of a Drop implementation is
 # written into the unit interface and an importer reads it back:
-#   - explicit `pragma(may_dangle(T))` on `unsafe satisfy ... Drop` -> (may-dangle 1)
+#   - explicit `pragma(may_dangle(T))` on `unsafe implement ... Drop` -> (may-dangle 1)
 #   - safe unconstrained drop body -> automatic may_dangle -> (may-dangle 1)
 #   - unsafe drop body without the pragma -> no mask (conservative)
 # `craft compile` writes the declaring unit's interface from its AST, and a
@@ -38,7 +38,7 @@ cat >"$d/dep.craft" <<'SC'
 pub struct Box(T: type) { pub val: T }
 fn box_drop(T: type, self: mut(Box(T))) -> void { unsafe { } }
 pragma(may_dangle(T))
-unsafe satisfy (T: type) Drop(Box(T)) { const drop = box_drop; }
+unsafe implement (T: type) Drop(Box(T)) { const drop = box_drop; }
 SC
 cat >"$d/main.craft" <<'SC'
 include("dep.craft");
@@ -59,7 +59,7 @@ mkdir -p "$d"
 cat >"$d/dep.craft" <<'SC'
 pub struct Box(T: type) { pub val: T }
 fn box_drop(T: type, self: mut(Box(T))) -> void { }
-satisfy (T: type) Drop(Box(T)) { const drop = box_drop; }
+implement (T: type) Drop(Box(T)) { const drop = box_drop; }
 SC
 compile_ok "$d" dep.craft || exit 1
 grep -q '(may-dangle 1)' "$d/dep.crafti" || bad "auto: dep.crafti lacks (may-dangle 1)"
@@ -71,7 +71,7 @@ mkdir -p "$d"
 cat >"$d/dep.craft" <<'SC'
 pub struct Box(T: type) { pub val: T }
 fn box_drop(T: type, self: mut(Box(T))) -> void { unsafe { } }
-satisfy (T: type) Drop(Box(T)) { const drop = box_drop; }
+implement (T: type) Drop(Box(T)) { const drop = box_drop; }
 SC
 compile_ok "$d" dep.craft || exit 1
 if grep -q 'may-dangle' "$d/dep.crafti"; then

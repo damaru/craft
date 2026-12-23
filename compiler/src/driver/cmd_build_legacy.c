@@ -175,7 +175,7 @@ static int front_end(Sema *sema, const char *path, HirUnit **out) {
         typeck_plugin.install(sema);
         generics_plugin.install(sema);
         g = gen_ctx(sema);
-        /* collect requirements/satisfactions and install the generics stage's TcGenHooks
+        /* collect requirements/implementations and install the generics stage's TcGenHooks
            before typeck types bodies (a call to a generic resolves its `where`
            clauses against the tables); the rest of the generics stage runs
            after typeck, as in cmd_check.c. */

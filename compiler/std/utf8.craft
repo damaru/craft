@@ -47,7 +47,7 @@ pub fn Utf8Err.message(a: lifetime, self: ref(a, Utf8Err)) -> str(a) {
     }
 }
 
-satisfy error.Error(Utf8Err) {
+implement error.Error(Utf8Err) {
     const message = Utf8Err.message;
 }
 
@@ -383,7 +383,7 @@ pub fn Utf8Chars(a: lifetime).next(self: ^Utf8Chars(a)) -> Option(char) {
     }
 }
 
-satisfy(a: lifetime) Iterator(Utf8Chars(a), char) {
+implement(a: lifetime) Iterator(Utf8Chars(a), char) {
     const next = Utf8Chars.next;
 }
 

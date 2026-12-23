@@ -8,7 +8,7 @@ protocol Span(T: type) {
 
 struct Line { n: usize }
 fn line_measure(U: type, self: ref(Line), u: ref(U)) -> usize { return self.n; }
-satisfy Span(Line) { const measure = line_measure; }
+implement Span(Line) { const measure = line_measure; }
 
 fn bad(a: lifetime, d: dyn_ref(a, Span)) -> usize {
     return 0;

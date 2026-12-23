@@ -129,7 +129,7 @@ The compiler determines when owned values are released. Release is deterministic
 
 - **FR-8.1** An owned value is released exactly once: at an explicit `free` or `drop` call if one is made, otherwise at the end of its scope, unless it was moved.
 - **FR-8.2** The point at which a drop happens is visible in the source or in the diagnostics. A drop the compiler inserts at the end of a branch, because another branch moved or freed the owner, is reported as a note, and the tool lists every drop point of a function on request (spec/borrow-checker.md §10.7). No run-time drop flag is used.
-- **FR-8.3** A type may define a destructor by satisfying the prelude protocol `Drop` (spec/language.md §9.8). The destructor runs exactly once, before the type's fields are dropped, and a type with a destructor is move-only.
+- **FR-8.3** A type may define a destructor by implementing the prelude protocol `Drop` (spec/language.md §9.8). The destructor runs exactly once, before the type's fields are dropped, and a type with a destructor is move-only.
 - **FR-8.4** `defer` bodies run at every exit of their block in reverse order, interleaved with drops; a `defer` body is checked at each exit edge, so it borrows nothing before the block exits (spec/control-flow.md §1).
 
 Acceptance:
@@ -285,7 +285,7 @@ Acceptance:
 - **FR-16.1** The library type `Vec(T)` (std/vec) holds its elements with a length and a capacity. Appending grows the storage when needed. It is a library type, not a builtin (spec/language.md §4.5).
 - **FR-16.2** The storage comes from an allocation mechanism named by the constructor (FR-12.6). There is no default.
 - **FR-16.3** Growth moves the storage. A borrow of an element held across an append is rejected, because the append is an exclusive access to the vector (E001; E015 names the growth case).
-- **FR-16.4** `Vec(T)` satisfies `Index`, `IndexRef`, `IndexMut` and `IndexSet`, and `IntoIter` for `for` loops (spec/language.md §7.1, §8.5).
+- **FR-16.4** `Vec(T)` implements `Index`, `IndexRef`, `IndexMut` and `IndexSet`, and `IntoIter` for `for` loops (spec/language.md §7.1, §8.5).
 - **FR-16.5** Dropping a `Vec(T)` drops its elements in reverse index order; an element removed from the vector is not dropped again by it (spec/memory.md §2a).
 
 Acceptance:
@@ -294,7 +294,7 @@ Acceptance:
 
 ### REQ-17: Hashtable
 
-- **FR-17.1** The library type `Map(K, V)` (std/map) maps keys to values; "object" means this typed table, and dynamic key-value objects are `Dyn` maps in dynamic mode (REQ-30). Key equality is the key type's `Eq` satisfaction, and keys satisfy `Hash` (declared in `std/hash`, `Map(K, V) where Hash(K)`). Lookups take the key by `ref(K)`, and string-keyed maps also accept a `str` (`get_str`).
+- **FR-17.1** The library type `Map(K, V)` (std/map) maps keys to values; "object" means this typed table, and dynamic key-value objects are `Dyn` maps in dynamic mode (REQ-30). Key equality is the key type's `Eq` implementation, and keys implement `Hash` (declared in `std/hash`, `Map(K, V) where Hash(K)`). Lookups take the key by `ref(K)`, and string-keyed maps also accept a `str` (`get_str`).
 - **FR-17.2** The table's storage comes from a named allocation mechanism, as in FR-16.2.
 - **FR-17.3** An insert that may rehash is an exclusive access, so a borrow of a stored value held across it is rejected, as in FR-16.3.
 - **FR-17.4** `m[k]` on an absent key traps (the run-time `requires` of `get`); a checked lookup returns `Option(V)`.
@@ -375,12 +375,12 @@ Acceptance:
 - **FR-22.1** Run-time generics are generic functions, methods, structs and enums with compile-time parameters (`T: type`, `a: lifetime`, `const n`), monomorphised per distinct tuple of concrete arguments (language §9.8, spec/generics.md §1). A compile-time function (`comptime fn name`) is a syntax macro, not a generics mechanism. There are no templates.
 - **FR-22.2** A generic function is checked at its definition. Its type parameters are abstract within the body, and every operation in the body must be allowed by the constraints declared for those parameters (E512).
 - **FR-22.3** Constraints are declared in a `where` clause, for example `fn max(T: type, a: T, b: T) -> T where Ord(T)`. A constraint may state a semantic property, such as an ordering law, purity, or idempotence, as a protocol with laws (REQ-31).
-- **FR-22.4** A protocol is a compile-time entity, and users may define new ones. Operators on constrained parameters bind through prelude protocols (`Add`, …, `PartialEq`, `PartialOrd`); `Eq` and `Ord` add only laws (`Ord` requires `Eq`, tied by `lt_equals`), the operations take borrowed operands `ref(T)`, and floats satisfy only the partial protocols (spec/generics.md §4).
-- **FR-22.5** An instantiation that does not satisfy a constraint is rejected at the call with E505, naming the constraint, the type that fails it, and the definition site.
+- **FR-22.4** A protocol is a compile-time entity, and users may define new ones. Operators on constrained parameters bind through prelude protocols (`Add`, …, `PartialEq`, `PartialOrd`); `Eq` and `Ord` add only laws (`Ord` requires `Eq`, tied by `lt_equals`), the operations take borrowed operands `ref(T)`, and floats implement only the partial protocols (spec/generics.md §4).
+- **FR-22.5** An instantiation that does not implement a constraint is rejected at the call with E505, naming the constraint, the type that fails it, and the definition site.
 - **FR-22.6** Withdrawn: templates and their `quote {{... }}` lexing are removed.
 - **FR-22.7** A semantic constraint is discharged by a stated mode: proved by the checker, tested over a stated domain, assumed by the programmer with a reason, or checked by a named checker. The source must say which (rule 2). A tested, assumed, or checked constraint is recorded in the diagnostics and in the generated interface, and the report names the domain, the reason, or the checker (rules.md B.2, C.6).
 - **FR-22.8** Omitted types of private functions are inferred only as plain value types; an ownership or borrow mode is never inferred (E305; spec/type-inference.md §2).
-- **FR-22.9** Coherence: a satisfaction is written in the unit of the protocol or of its first argument's head type (orphan rule), at most one satisfaction exists for any unifying argument tuple (no overlap, no specialisation), and both rules are checked per unit and again at link time (rules.md H.2, H.3).
+- **FR-22.9** Coherence: an implementation is written in the unit of the protocol or of its first argument's head type (orphan rule), at most one implementation exists for any unifying argument tuple (no overlap, no specialisation), and both rules are checked per unit and again at link time (rules.md H.2, H.3).
 - **FR-22.10** Run-time polymorphism uses fat-pointer trait objects `dyn_ref(a, R)`, `dyn_mut(a, R)` and `dyn_own(R)`. A `dyn_ref` calls only `self: ref` operations; `mut` operations need `dyn_mut`. A `dyn_own(R)` holds no borrow; a payload with borrows is `dyn_own(R + a)` and cannot outlive `a`. Only protocols whose operations mention `T` solely as the receiver may be used (spec/generics.md §5).
 
 Acceptance:
@@ -388,7 +388,7 @@ Acceptance:
 - **AC-22.2** A call instantiating the generic function with a type that lacks `Ord` (for example `f64`) is rejected at the call with E505, with the definition site in the diagnostic.
 - **AC-22.3** An instantiation never reports a type or borrow error inside the generic body; only constraint failures (E505, E500) and type-level comparisons are reported at the call.
 - **AC-22.4** Calling a `self: mut` operation through a `dyn_ref` is rejected; through a `dyn_mut` it compiles.
-- **AC-22.5** Two satisfactions `R(Vec(T))` and `R(Vec(i32))` in one program are rejected with E506.
+- **AC-22.5** Two implementations `R(Vec(T))` and `R(Vec(i32))` in one program are rejected with E506.
 
 ### REQ-23: Arrays and slices
 
@@ -422,7 +422,7 @@ Acceptance:
 - **FR-24.4** Field access and indexing auto-dereference through `own`, `ref` and `mut`; a raw `ptr(T)` never auto-dereferences: field access and method calls require an explicit `(*p)`, and raw indexing `p[i]` is allowed only inside `unsafe` and denotes `*(p + i)` (FR-11.7, FR-11.5).
 - **FR-24.5** A `mut` borrow is passed where a `ref` is expected only by an explicit `&` of the place.
 - **FR-24.6** `&&` and `||` are short-circuit on bool, with C's precedence (`&&` binds tighter).
-- **FR-24.7** Loops: `while`; `for i in a..b` (exclusive range); `for x in s` over slices and arrays; `for x in e` over any type that satisfies the prelude `Iterator` or `IntoIter` protocol (language §8.5). There is no C-style `for (init; cond; step)`. These forms are also available to macros that generate loops (REQ-18).
+- **FR-24.7** Loops: `while`; `for i in a..b` (exclusive range); `for x in s` over slices and arrays; `for x in e` over any type that implements the prelude `Iterator` or `IntoIter` protocol (language §8.5). There is no C-style `for (init; cond; step)`. These forms are also available to macros that generate loops (REQ-18).
 - **FR-24.8** Negative literal patterns, such as `-1 =>`, are allowed in match.
 - **FR-24.9** Bounds checks are on by default. `--f-disable-boundscheck` turns them off for the whole build, with the report noting it (FR-23.6).
 
@@ -444,7 +444,7 @@ Acceptance:
 ### REQ-26: Structured concurrency
 
 - **FR-26.1** Concurrency is lexical: tasks are started with `start` or `spawn` inside a `scope` block and are joined before the block exits. There are no detached tasks in safe code (spec/concurrency.md §1).
-- **FR-26.2** A child task may borrow outer locals for the scope's lifetime; shared borrows require `Sync(T)` and moved values require `Send(T)`. `Send` and `Sync` are structural properties from the table of spec/concurrency.md §3; `Copy` implies neither, and `ptr`, `gc`, `Dyn`, `Rc` and single-threaded cells are not `Sync`. `unsafe satisfy Send(T)` is an assumption listed in the report.
+- **FR-26.2** A child task may borrow outer locals for the scope's lifetime; shared borrows require `Sync(T)` and moved values require `Send(T)`. `Send` and `Sync` are structural properties from the table of spec/concurrency.md §3; `Copy` implies neither, and `ptr`, `gc`, `Dyn`, `Rc` and single-threaded cells are not `Sync`. `unsafe implement Send(T)` is an assumption listed in the report.
 - **FR-26.3** Data races are prevented in safe code. Mutable globals are `unsafe` (FR-9.10).
 - **FR-26.4** Threads, atomics and locks are libcraft types reached through the thread binding, a C99 header and object with a fixed ABI selected at build time (`c11`, `posix` or `single`); generated code embeds the binding's opaque storage types inline (rule 5; spec/concurrency.md §7).
 - **FR-26.5** A `scope` is an expression. Its value is the block's value, or `Result(V, E)` when a `start` child can fail with `E`; the first failure cancels the siblings and is returned once all children have exited. `t.join()` returns `Result(R, Cancelled)` (spec/concurrency.md §2).
@@ -471,13 +471,13 @@ Acceptance:
 Acceptance:
 - **AC-27.1** `const v = parse(s)?;` in a function returning `Result(i32, E)` returns the error from `parse` and drops the function's owners.
 - **AC-27.2** `const p = load() or 8080;` yields `8080` when `load` returns an error.
-- **AC-27.3** `?` on a `Result(T, IoErr)` in a function returning `Result(U, AppErr)` compiles when `ErrFrom(AppErr, IoErr)` is satisfied and is rejected with E505 otherwise.
+- **AC-27.3** `?` on a `Result(T, IoErr)` in a function returning `Result(U, AppErr)` compiles when `ErrFrom(AppErr, IoErr)` is implemented and is rejected with E505 otherwise.
 - **AC-27.4** Two overlapping `borrow_mut` calls on one `RefCell` trap at run time; `try_borrow_mut` on the second returns `Err`.
 
 ### REQ-28: Modules and separate compilation
 
 - **FR-28.1** Each `.craft` file is a module and a unit. `include(file)` imports its `pub` items unqualified, and `use name = include(file)` imports them under a qualifier. Nothing is pasted, and private items stay private (language §2.1).
-- **FR-28.2** A unit compiles once to one C file and an interface file, which records `pub` signatures, the checked bodies of `pub` generics and pure functions, satisfaction tuples, laws and the source hash. An import reads only interfaces; a stale interface is never used (spec/modules-and-tooling.md §5).
+- **FR-28.2** A unit compiles once to one C file and an interface file, which records `pub` signatures, the checked bodies of `pub` generics and pure functions, implementation tuples, laws and the source hash. An import reads only interfaces; a stale interface is never used (spec/modules-and-tooling.md §5).
 - **FR-28.3** Import cycles are an error (E202). Repeated imports of one module are loaded once.
 - **FR-28.4** The link step checks coherence (FR-22.9), unique C names, law body hashes, the prelude laws hash and the whole-program gate before an executable is produced.
 

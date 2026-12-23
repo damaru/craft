@@ -121,7 +121,7 @@ pub fn DynErr.message(self: &DynErr) -> str(static) {
     }
 }
 
-satisfy error.Error(DynErr) {
+implement error.Error(DynErr) {
     const message = DynErr.message;
 }
 
@@ -721,7 +721,7 @@ pub fn dyn_get_prop(d: Dyn, name: str) -> Dyn {
     return Dyn.nil();
 }
 
-// ---- IntoDyn / FromDyn satisfactions ----
+// ---- IntoDyn / FromDyn implementations ----
 
 pub fn bool_into_dyn(x: bool) -> Dyn { return Dyn.from_bool(x); }
 pub fn i64_into_dyn(x: i64) -> Dyn { return Dyn.from_i64(x); }
@@ -732,12 +732,12 @@ pub fn str_into_dyn(x: str(static)) -> Dyn {
 pub fn dynlist_into_dyn(x: DynList) -> Dyn { return x.to_dyn(); }
 pub fn dynmap_into_dyn(x: DynMap) -> Dyn { return x.to_dyn(); }
 
-satisfy IntoDyn(bool) { const into_dyn = bool_into_dyn; }
-satisfy IntoDyn(i64) { const into_dyn = i64_into_dyn; }
-satisfy IntoDyn(f64) { const into_dyn = f64_into_dyn; }
-satisfy IntoDyn(str(static)) { const into_dyn = str_into_dyn; }
-satisfy IntoDyn(DynList) { const into_dyn = dynlist_into_dyn; }
-satisfy IntoDyn(DynMap) { const into_dyn = dynmap_into_dyn; }
+implement IntoDyn(bool) { const into_dyn = bool_into_dyn; }
+implement IntoDyn(i64) { const into_dyn = i64_into_dyn; }
+implement IntoDyn(f64) { const into_dyn = f64_into_dyn; }
+implement IntoDyn(str(static)) { const into_dyn = str_into_dyn; }
+implement IntoDyn(DynList) { const into_dyn = dynlist_into_dyn; }
+implement IntoDyn(DynMap) { const into_dyn = dynmap_into_dyn; }
 
 pub fn bool_from_dyn(d: Dyn) -> Result(bool, DynErr) {
     match d.try_as_bool() {
@@ -772,12 +772,12 @@ pub fn f64_from_dyn(d: Dyn) -> Result(f64, DynErr) {
     }
 }
 
-satisfy FromDyn(bool) { const from_dyn = bool_from_dyn; }
-satisfy FromDyn(i64) { const from_dyn = i64_from_dyn; }
-satisfy FromDyn(u64) { const from_dyn = u64_from_dyn; }
-satisfy FromDyn(f64) { const from_dyn = f64_from_dyn; }
+implement FromDyn(bool) { const from_dyn = bool_from_dyn; }
+implement FromDyn(i64) { const from_dyn = i64_from_dyn; }
+implement FromDyn(u64) { const from_dyn = u64_from_dyn; }
+implement FromDyn(f64) { const from_dyn = f64_from_dyn; }
 
-// ---- Operator and iterator satisfactions ----
+// ---- Operator and iterator implementations ----
 
 pub fn dyn_dyn_equals(a: ref(Dyn), b: ref(Dyn)) -> bool {
     return dyn_eq(*a, *b);
@@ -789,14 +789,14 @@ pub fn dyn_idx_set(s: mut(Dyn), k: Dyn, v: Dyn) -> void { Dyn.set(s, k, v); }
 pub fn dyn_into_iter(c: Dyn) -> DynIter { return Dyn.iter(c); }
 pub fn dyn_iter_next(it: mut(DynIter)) -> Option(Dyn) { return it.next(); }
 
-satisfy PartialEq(Dyn) { const equals = dyn_dyn_equals; }
-satisfy Index(Dyn, Dyn, Dyn) {
+implement PartialEq(Dyn) { const equals = dyn_dyn_equals; }
+implement Index(Dyn, Dyn, Dyn) {
     const has = dyn_idx_has;
     const get = dyn_idx_get;
 }
-satisfy IndexSet(Dyn, Dyn, Dyn) { const set = dyn_idx_set; }
-satisfy IntoIter(Dyn, DynIter) { const into_iter = dyn_into_iter; }
-satisfy Iterator(DynIter, Dyn) { const next = dyn_iter_next; }
+implement IndexSet(Dyn, Dyn, Dyn) { const set = dyn_idx_set; }
+implement IntoIter(Dyn, DynIter) { const into_iter = dyn_into_iter; }
+implement Iterator(DynIter, Dyn) { const next = dyn_iter_next; }
 
 // ---- Draft handle API preserved ----
 

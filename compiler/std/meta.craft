@@ -53,8 +53,8 @@ pub comptime fn underlying_of(E: type) -> type;
 pub comptime fn params_of(T: type) -> []Param;
 pub comptime fn type_params_of(T: type) -> []Param;
 pub comptime fn uses_param(T: type, P: Param) -> bool;
-// Whether `T` satisfies the protocol named by `R` (e.g. "error.Error").
-pub comptime fn satisfies(T: type, R: str) -> bool;
+// Whether `T` implements the protocol named by `R` (e.g. "error.Error").
+pub comptime fn implements(T: type, R: str) -> bool;
 pub comptime fn concat(parts: ...expr) -> str(static);
 pub comptime fn token_kind(t: token) -> TokenKind;
 pub comptime fn children(t: token) -> []token;

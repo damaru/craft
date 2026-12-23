@@ -9,7 +9,7 @@
  *
  *   - the part must be reached through fields/variant downcasts, never an
  *     index or a dereference (Q42, Q37);
- *   - no aggregate along the path may itself satisfy Drop (: a Drop
+ *   - no aggregate along the path may itself implement Drop (: a Drop
  *     type may not be destructured by value);
  *   - the part move does not change the root's state; the closing
  *     ST_CONSUME moves the whole source (and checks its type for Drop).
@@ -231,7 +231,7 @@ static bool path_forbidden_part(const SirBody *b, const SirPlace *p,
     return false;
 }
 
-/* True when any aggregate along the path to the last projection satisfies
+/* True when any aggregate along the path to the last projection implements
  * Drop: destructuring such a type by value would bypass its destructor. */
 static bool path_through_drop(const SirBody *b, const SirPlace *p) {
     SirTy cur = NULL;
@@ -338,7 +338,7 @@ OwnMoveResult own_place_move_check(OwnCx *oc, const SirPlace *p, uint8_t op_flag
     }
     if (path_through_drop(b, p)) {
         own_report_e002_org(oc, org,
-                        "cannot destructure a type that satisfies Drop");
+                        "cannot destructure a type that implements Drop");
         return OWN_MOVE_REJECT;
     }
     return OWN_MOVE_OK;
@@ -369,7 +369,7 @@ bool own_place_consume_check(OwnCx *oc, const SirPlace *p, const SirOrigin *org)
     }
     if (own_type_is_drop(b, ty)) {
         own_report_e002_org(oc, org,
-                        "cannot destructure a type that satisfies Drop");
+                        "cannot destructure a type that implements Drop");
         return false;
     }
     return true;

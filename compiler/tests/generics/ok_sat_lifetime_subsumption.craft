@@ -10,7 +10,7 @@ struct Tag { v: i32 }
 
 fn Tag.label(self: &Tag) -> str(static) { return "tag"; }
 
-satisfy Label(Tag) {
+implement Label(Tag) {
     const label = Tag.label;
 }
 
@@ -22,7 +22,7 @@ protocol Name(T: type) {
 
 fn tag_name(x: ref(Tag)) -> str(static) { return "tag"; }
 
-satisfy Name(Tag) {
+implement Name(Tag) {
     const name = tag_name;
 }
 

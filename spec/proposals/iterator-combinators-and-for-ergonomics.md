@@ -1,8 +1,8 @@
 # Proposal: First-Class `Iterator` Combinators, `std` Coverage, and `for` Pattern Ergonomics
 
-Status: **Implemented** (Stage 1–3). Adapters live in `compiler/std/iter.craft` and accept any value satisfying `Iterator(I, T)`; container callers use `container.iter()` or `container.into_iter()`.
+Status: **Implemented** (Stage 1–3). Adapters live in `compiler/std/iter.craft` and accept any value implementing `Iterator(I, T)`; container callers use `container.iter()` or `container.into_iter()`.
 Amends/relates: `spec/grammar.md` §2.7 (`for_stmt`), `spec/language.md` §8.5, `spec/stdlib.md`, `spec/lib/iter.md`, `compiler/std/iter.craft`, `compiler/std/{vec,map,str,slice,fs,io,utf8}.craft`.
-Motivation: Craft already defines `Iterator(I, out T)` and `IntoIter(C, out I)` in `compiler/prelude/reqs.craft` and desugars `for x in expr` through them in `sema/sugar_for.c`. However, everyday iteration is still limited by three gaps: `for` only accepts a single `ident` (no tuple/struct destructuring), there is no `std/iter` adapter/combinator library, and several core `std` types lack `IntoIter`/`Iterator` satisfactions.
+Motivation: Craft already defines `Iterator(I, out T)` and `IntoIter(C, out I)` in `compiler/prelude/reqs.craft` and desugars `for x in expr` through them in `sema/sugar_for.c`. However, everyday iteration is still limited by three gaps: `for` only accepts a single `ident` (no tuple/struct destructuring), there is no `std/iter` adapter/combinator library, and several core `std` types lack `IntoIter`/`Iterator` implementations.
 
 ---
 
@@ -51,9 +51,9 @@ for _ in 0..retries {
 
 ### 2.2 Standard Iterator Combinators (`compiler/std/iter.craft`)
 
-Provide zero-allocation lazy iterator adapters over any `I` satisfying `Iterator(I, T)`:
+Provide zero-allocation lazy iterator adapters over any `I` implementing `Iterator(I, T)`:
 
-- **Adapters (lazy structs satisfying `Iterator` + `IntoIter`):**
+- **Adapters (lazy structs implementing `Iterator` + `IntoIter`):**
   - `iter.enumerate(it)` -> yields `(usize, T)`
   - `iter.zip(a, b)` -> yields `(A, B)`
   - `iter.take(it, n: usize)` / `iter.skip(it, n: usize)`
@@ -71,7 +71,7 @@ Provide zero-allocation lazy iterator adapters over any `I` satisfying `Iterator
 
 ### 2.3 Complete `std` Iterable Coverage
 
-Ensure consistent `IntoIter` / `Iterator` satisfactions across `compiler/std/`:
+Ensure consistent `IntoIter` / `Iterator` implementations across `compiler/std/`:
 - `[]T` and `^[]T` (borrowed slice iterators yielding `&T` / `^T`),
 - `&Vec(T)`, `^Vec(T)`, `Vec(T)` (verify all three work directly in `for x in ...`),
 - `str.bytes()`, `str.chars()` (UTF-8 scalar iterator), `str.lines()`, `str.split(sep)`,

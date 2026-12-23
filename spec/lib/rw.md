@@ -6,7 +6,7 @@ Replaces: the byte-stream part of `<stdio.h>` (`fread`/`fwrite` as an abstractio
 
 ## Purpose and scope
 
-The vocabulary of byte streams, with no operating system and no allocator: the `Reader` and `Writer` protocols, the one I/O error type `IoErr` with its kinds, in-memory readers and writers over caller buffers, and the generic helpers that need no allocation. Everything that moves bytes (`std/io`, `std/fs`, `std/net`, `std/process`, `std/fmt`, `String`, `Vec(u8)`) satisfies or uses these names, so a freestanding program can format into a buffer, parse from a buffer, and propagate I/O errors with `?` without importing any hosted module.
+The vocabulary of byte streams, with no operating system and no allocator: the `Reader` and `Writer` protocols, the one I/O error type `IoErr` with its kinds, in-memory readers and writers over caller buffers, and the generic helpers that need no allocation. Everything that moves bytes (`std/io`, `std/fs`, `std/net`, `std/process`, `std/fmt`, `String`, `Vec(u8)`) implements or uses these names, so a freestanding program can format into a buffer, parse from a buffer, and propagate I/O errors with `?` without importing any hosted module.
 
 Not here: standard streams, whole-file helpers and buffering (`std/io`, Tier 2: `BufReader`/`BufWriter` own a `Vec(u8)`), files (`std/fs`), sockets (`std/net`), formatting (`std/fmt`, which formats into any `Writer`).
 
@@ -17,7 +17,7 @@ use rw = include(std/rw.craft);        // rw.Reader, rw.Writer, rw.IoErr, ...
 include(std/rw.craft);                  // Reader, Writer, IoErr, SliceReader, SliceWriter, ...
 ```
 
-After import: the types and protocols of §Types and §Protocols, the functions of §Functions and methods, and the satisfactions below. `std/io` does not re-export these names; a unit that uses `IoErr` and `Reader`/`Writer` with `std/io` includes both.
+After import: the types and protocols of §Types and §Protocols, the functions of §Functions and methods, and the implementations below. `std/io` does not re-export these names; a unit that uses `IoErr` and `Reader`/`Writer` with `std/io` includes both.
 
 ## Types
 
@@ -57,12 +57,12 @@ pub protocol Writer(W: type) {
 
 Both protocols are object-safe (`Self` only as the receiver, `spec/generics.md` §5): `std/fmt` holds a `dyn_mut(a, Writer)`.
 
-Satisfactions written by this module (the unit of the protocol, or of the type's head, `rules.md` H.3):
+Implementations written by this module (the unit of the protocol, or of the type's head, `rules.md` H.3):
 
 ```
-satisfy(a: lifetime) Reader(SliceReader(a)) { const read = SliceReader(a).read; }
-satisfy(a: lifetime) Writer(SliceWriter(a)) { const write = SliceWriter(a).write; const flush = SliceWriter(a).flush; }
-satisfy Error(IoErr)                         { const message = IoErr.message; }
+implement(a: lifetime) Reader(SliceReader(a)) { const read = SliceReader(a).read; }
+implement(a: lifetime) Writer(SliceWriter(a)) { const write = SliceWriter(a).write; const flush = SliceWriter(a).flush; }
+implement Error(IoErr)                         { const message = IoErr.message; }
 ```
 
 Written elsewhere, each in the unit of its head type: `Writer(Vec(u8))` in `std/vec` and `Writer(String)` in `std/str` (they append; an allocation failure is `Err(IoErr { kind: OutOfMemory })`, never a trap), `Reader`/`Writer` for the standard streams and buffers in `std/io`, for `File` in `std/fs`, for sockets in `std/net`, for pipes in `std/process`. Together with `std/fmt` formatting into any `Writer`, this replaces the `FmtSink` and `IoSink`.
@@ -102,13 +102,13 @@ pub fn IoErr.from_status(status: c_int, raw: c_int) -> IoErr;
 
 ## Errors
 
-- `IoErr` (§Types) is the error type of every fallible operation of the I/O modules. It satisfies `Error` and is converted at `?` through user `ErrFrom(E, IoErr)` satisfactions (`spec/errors.md` §2.2); the I/O modules share it, so `?` composes across them without conversions.
+- `IoErr` (§Types) is the error type of every fallible operation of the I/O modules. It implements `Error` and is converted at `?` through user `ErrFrom(E, IoErr)` implementations (`spec/errors.md` §2.2); the I/O modules share it, so `?` composes across them without conversions.
 - Diagnostics raised by misuse: E505 (a type used with a helper without `Reader`/`Writer`), E001 (a second use of a reader or writer while a borrow of it, such as `written`, is live).
 - Traps: none. No operation allocates.
 
 ## Safety
 
-The module has a small `unsafe` surface, internal only: copying between slices with `mem.copy` semantics, and building the `slice(a2, u8)` of `written` over bytes just written (the safe API keeps `len <= buf.len` and the lifetime of the borrow). No `unsafe satisfy`.
+The module has a small `unsafe` surface, internal only: copying between slices with `mem.copy` semantics, and building the `slice(a2, u8)` of `written` over bytes just written (the safe API keeps `len <= buf.len` and the lifetime of the borrow). No `unsafe implement`.
 
 ## C lowering and platform
 

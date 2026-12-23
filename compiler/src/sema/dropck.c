@@ -5,16 +5,16 @@
 #include "sema.h"
 #include "syntax/ast.h"
 
-/* The `may_dangle` bitmask of a `Drop` satisfaction (spec/borrow-checker.md
+/* The `may_dangle` bitmask of a `Drop` implementation (spec/borrow-checker.md
    §10.4, Q192/Q207).
 
-   A type parameter P of `satisfy (...) Drop(C(...))` is may_dangle when
-     - the satisfaction is declared `unsafe satisfy` and carries
+   A type parameter P of `implement (...) Drop(C(...))` is may_dangle when
+     - the implementation is declared `unsafe implement` and carries
        `pragma(may_dangle(P))`; or
      - P is a type parameter that appears in no `where` constraint of the
-       satisfaction and the bound `drop` body contains no `unsafe` block.
+       implementation and the bound `drop` body contains no `unsafe` block.
 
-   The interface writer runs before the generics stage's satisfaction collection
+   The interface writer runs before the generics stage's implementation collection
    (`ensure_current` writes a rebuilt unit right after `unit_process`), so
    both the pragma and the automatic classification are read from the AST
    here: the bound `drop` function is looked up in the unit's own top-level
@@ -236,7 +236,7 @@ uint32_t dropck_may_dangle_mask(Sema *s, const HirDef *satdef) {
             mask |= 1u << i;
         }
     }
-    /* Explicit pragma(may_dangle(P)) is effective only on `unsafe satisfy`;
+    /* Explicit pragma(may_dangle(P)) is effective only on `unsafe implement`;
        the validator rejects the other forms. */
     if (n->flags & NF_UNSAFE) {
         for (i = 0; i < n->pragmas.n; i++) {

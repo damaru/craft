@@ -7,7 +7,7 @@ enum AppErr {
     BadFormat,
 }
 
-satisfy ErrFrom(AppErr, rw.IoErr) {
+implement ErrFrom(AppErr, rw.IoErr) {
     const from_err = (e: rw.IoErr) -> AppErr => AppErr.Io(e);
 }
 

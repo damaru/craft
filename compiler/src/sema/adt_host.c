@@ -306,7 +306,7 @@ static uint64_t host_align(void *self, const void *decl) {
    owner's Generics.params), so `decl` is the owner and `idx` selects the
    parameter. The owner's parameters live in the resolver's HIR where it builds them
    (aggregates, enum, alias, functions/methods) and otherwise in the source
-   AST (requirements, protocol operations, satisfactions and source
+   AST (requirements, protocol operations, implementations and source
    aliases), which is the same layout collect_gen.c / collect_req.c /
    collect_sat.c use. */
 static Sym ast_gen_param_name(const Node *gen, uint32_t idx) {

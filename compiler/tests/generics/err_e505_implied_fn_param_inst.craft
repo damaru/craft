@@ -2,7 +2,7 @@
 // q: Q156
 // Widening implied bounds does not bypass the type's `where` clause: the
 // `Hash(K)` of `Box` implied by the signature still rejects a concrete key
-// that satisfies no `Hash` satisfaction, at the type expression.
+// that implements no `Hash` implementation, at the type expression.
 protocol Hash(T: type) { }
 
 struct Box(K: type) where Hash(K) {

@@ -8,7 +8,7 @@ struct S { x: i32 }
 
 fn S.equals(a: ref(S), b: ref(S)) -> bool { return a.x == b.x; }
 
-satisfy PartialEq(S) { const equals = S.equals; }
+implement PartialEq(S) { const equals = S.equals; }
 
 fn f(x: mut(S)) -> S {
     x.x = x.x + 1;

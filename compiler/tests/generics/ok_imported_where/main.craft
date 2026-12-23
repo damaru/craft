@@ -1,13 +1,13 @@
 // q: Q156
 // `Cell(W)` is well formed and `check(&w)` is a legal call because `Q(W)` is
-// satisfied here; both `where` clauses are read from lib.craft's interface.
+// implemented here; both `where` clauses are read from lib.craft's interface.
 include("lib.craft");
 
 struct W { x: i32 }
 
 fn wg(a: ref(W)) -> bool { return a.x < 0; }
 
-satisfy Q(W) { const g = wg; }
+implement Q(W) { const g = wg; }
 
 struct Holder { c: Cell(W) }
 

@@ -2,9 +2,9 @@
 
 /* M4a A23b: rules.md B.5 for a generic bound function (sigbind.c, A09).
 
-   `satisfy(T: type) PartialEq(Vec(T)) { const equals = vec_equals; }` binds
+   `implement(T: type) PartialEq(Vec(T)) { const equals = vec_equals; }` binds
    `vec_equals(U: type, a: ref(Vec(U)), b: ref(Vec(U)))`: the bound function
-   brings its own parameters, which are "instantiated with the satisfaction's
+   brings its own parameters, which are "instantiated with the implementation's
    parameters".  So the bound function's parameters are the flexible side and
    everything the operation signature mentions - the protocol's parameters,
    already substituted, and the operation's own - is rigid.  The lifetime half
@@ -74,7 +74,7 @@ static void vec_equals(void) {
     CHECK(subst_get(&out, fn, 0)->ty == t);
 
     /* A bound function that only works for one parameter value is rejected: it
-       is not "instantiated with the satisfaction's parameters". */
+       is not "instantiated with the implementation's parameters". */
     {
         const Type *i32 = fx_prim(&fx, P_I32);
         const Type *bad = ty_fn(fx.tf.tc,

@@ -2,7 +2,7 @@
 //
 // Every adapter stores the upstream iterator by value and is itself an
 // Iterator, so adapters compose and can be used directly in `for` loops.
-// Entry functions accept any container satisfying `IntoIter(C, I)` (and any
+// Entry functions accept any container implementing `IntoIter(C, I)` (and any
 // iterator that provides an identity `IntoIter`), then require
 // `Iterator(I, T)`. Function arguments are plain function pointers; capture-free
 // closures coerce to that type.
@@ -31,7 +31,7 @@ pub fn Enumerate(I: type, T: type).next(self: ^Enumerate(I, T)) -> Option((usize
     }
 }
 
-satisfy(I: type, T: type) Iterator(Enumerate(I, T), (usize, T)) where Iterator(I, T) {
+implement(I: type, T: type) Iterator(Enumerate(I, T), (usize, T)) where Iterator(I, T) {
     const next = Enumerate.next;
 }
 
@@ -39,7 +39,7 @@ pub fn identity_enumerate(I: type, T: type, it: Enumerate(I, T)) -> Enumerate(I,
     return it;
 }
 
-satisfy(I: type, T: type) IntoIter(Enumerate(I, T), Enumerate(I, T)) where Iterator(I, T) {
+implement(I: type, T: type) IntoIter(Enumerate(I, T), Enumerate(I, T)) where Iterator(I, T) {
     const into_iter = identity_enumerate;
 }
 
@@ -62,7 +62,7 @@ pub fn Map(I: type, T: type, U: type).next(self: ^Map(I, T, U)) -> Option(U) whe
     }
 }
 
-satisfy(I: type, T: type, U: type) Iterator(Map(I, T, U), U) where Iterator(I, T) {
+implement(I: type, T: type, U: type) Iterator(Map(I, T, U), U) where Iterator(I, T) {
     const next = Map.next;
 }
 
@@ -70,7 +70,7 @@ pub fn identity_map(I: type, T: type, U: type, it: Map(I, T, U)) -> Map(I, T, U)
     return it;
 }
 
-satisfy(I: type, T: type, U: type) IntoIter(Map(I, T, U), Map(I, T, U)) where Iterator(I, T) {
+implement(I: type, T: type, U: type) IntoIter(Map(I, T, U), Map(I, T, U)) where Iterator(I, T) {
     const into_iter = identity_map;
 }
 
@@ -95,7 +95,7 @@ pub fn Filter(I: type, T: type).next(self: ^Filter(I, T)) -> Option(T) where Ite
     }
 }
 
-satisfy(I: type, T: type) Iterator(Filter(I, T), T) where Iterator(I, T), Copy(T) {
+implement(I: type, T: type) Iterator(Filter(I, T), T) where Iterator(I, T), Copy(T) {
     const next = Filter.next;
 }
 
@@ -103,7 +103,7 @@ pub fn identity_filter(I: type, T: type, it: Filter(I, T)) -> Filter(I, T) {
     return it;
 }
 
-satisfy(I: type, T: type) IntoIter(Filter(I, T), Filter(I, T)) where Iterator(I, T), Copy(T) {
+implement(I: type, T: type) IntoIter(Filter(I, T), Filter(I, T)) where Iterator(I, T), Copy(T) {
     const into_iter = identity_filter;
 }
 
@@ -131,7 +131,7 @@ pub fn FilterMap(I: type, T: type, U: type).next(self: ^FilterMap(I, T, U)) -> O
     }
 }
 
-satisfy(I: type, T: type, U: type) Iterator(FilterMap(I, T, U), U) where Iterator(I, T), Copy(T) {
+implement(I: type, T: type, U: type) Iterator(FilterMap(I, T, U), U) where Iterator(I, T), Copy(T) {
     const next = FilterMap.next;
 }
 
@@ -139,7 +139,7 @@ pub fn identity_filter_map(I: type, T: type, U: type, it: FilterMap(I, T, U)) ->
     return it;
 }
 
-satisfy(I: type, T: type, U: type) IntoIter(FilterMap(I, T, U), FilterMap(I, T, U)) where Iterator(I, T), Copy(T) {
+implement(I: type, T: type, U: type) IntoIter(FilterMap(I, T, U), FilterMap(I, T, U)) where Iterator(I, T), Copy(T) {
     const into_iter = identity_filter_map;
 }
 
@@ -166,7 +166,7 @@ pub fn Take(I: type, T: type).next(self: ^Take(I, T)) -> Option(T) where Iterato
     }
 }
 
-satisfy(I: type, T: type) Iterator(Take(I, T), T) where Iterator(I, T) {
+implement(I: type, T: type) Iterator(Take(I, T), T) where Iterator(I, T) {
     const next = Take.next;
 }
 
@@ -174,7 +174,7 @@ pub fn identity_take(I: type, T: type, it: Take(I, T)) -> Take(I, T) {
     return it;
 }
 
-satisfy(I: type, T: type) IntoIter(Take(I, T), Take(I, T)) where Iterator(I, T) {
+implement(I: type, T: type) IntoIter(Take(I, T), Take(I, T)) where Iterator(I, T) {
     const into_iter = identity_take;
 }
 
@@ -200,7 +200,7 @@ pub fn Skip(I: type, T: type).next(self: ^Skip(I, T)) -> Option(T) where Iterato
     return self.it.next();
 }
 
-satisfy(I: type, T: type) Iterator(Skip(I, T), T) where Iterator(I, T) {
+implement(I: type, T: type) Iterator(Skip(I, T), T) where Iterator(I, T) {
     const next = Skip.next;
 }
 
@@ -208,7 +208,7 @@ pub fn identity_skip(I: type, T: type, it: Skip(I, T)) -> Skip(I, T) {
     return it;
 }
 
-satisfy(I: type, T: type) IntoIter(Skip(I, T), Skip(I, T)) where Iterator(I, T) {
+implement(I: type, T: type) IntoIter(Skip(I, T), Skip(I, T)) where Iterator(I, T) {
     const into_iter = identity_skip;
 }
 
@@ -232,7 +232,7 @@ pub fn Chain(A: type, B: type, T: type).next(self: ^Chain(A, B, T)) -> Option(T)
     return self.b.next();
 }
 
-satisfy(A: type, B: type, T: type) Iterator(Chain(A, B, T), T) where Iterator(A, T), Iterator(B, T) {
+implement(A: type, B: type, T: type) Iterator(Chain(A, B, T), T) where Iterator(A, T), Iterator(B, T) {
     const next = Chain.next;
 }
 
@@ -240,7 +240,7 @@ pub fn identity_chain(A: type, B: type, T: type, it: Chain(A, B, T)) -> Chain(A,
     return it;
 }
 
-satisfy(A: type, B: type, T: type) IntoIter(Chain(A, B, T), Chain(A, B, T)) where Iterator(A, T), Iterator(B, T) {
+implement(A: type, B: type, T: type) IntoIter(Chain(A, B, T), Chain(A, B, T)) where Iterator(A, T), Iterator(B, T) {
     const into_iter = identity_chain;
 }
 
@@ -265,7 +265,7 @@ pub fn Zip(A: type, AT: type, B: type, BT: type).next(self: ^Zip(A, AT, B, BT)) 
     }
 }
 
-satisfy(A: type, AT: type, B: type, BT: type) Iterator(Zip(A, AT, B, BT), (AT, BT)) where Iterator(A, AT), Iterator(B, BT) {
+implement(A: type, AT: type, B: type, BT: type) Iterator(Zip(A, AT, B, BT), (AT, BT)) where Iterator(A, AT), Iterator(B, BT) {
     const next = Zip.next;
 }
 
@@ -273,7 +273,7 @@ pub fn identity_zip(A: type, AT: type, B: type, BT: type, it: Zip(A, AT, B, BT))
     return it;
 }
 
-satisfy(A: type, AT: type, B: type, BT: type) IntoIter(Zip(A, AT, B, BT), Zip(A, AT, B, BT)) where Iterator(A, AT), Iterator(B, BT) {
+implement(A: type, AT: type, B: type, BT: type) IntoIter(Zip(A, AT, B, BT), Zip(A, AT, B, BT)) where Iterator(A, AT), Iterator(B, BT) {
     const into_iter = identity_zip;
 }
 

@@ -4,7 +4,7 @@ comptime fn gen(T: type) -> decl {
     const n = meta.ident(meta.concat(meta.type_name(T), "_eq"));
     return quote {
         fn $n(a: ref($T), b: ref($T)) -> bool { return true; }
-        satisfy PartialEq($T) { const equals = $n; }
+        implement PartialEq($T) { const equals = $n; }
     };
 }
 struct P { x: i32 }

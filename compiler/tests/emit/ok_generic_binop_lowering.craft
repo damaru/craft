@@ -1,11 +1,11 @@
 // q: Q99
 // Binary operators on abstract type parameters lower through their
 // protocol operations, so generic str equality, user PartialEq and
-// arithmetic dispatch through the concrete satisfaction after monomorphisation.
+// arithmetic dispatch through the concrete implementation after monomorphisation.
 struct P { x: i32 }
 
 fn p_eq(a: ref(P), b: ref(P)) -> bool { return a.x == b.x; }
-satisfy PartialEq(P) { const equals = p_eq; }
+implement PartialEq(P) { const equals = p_eq; }
 
 fn twice(T: type, x: T) -> T where Add(T) { return x + x; }
 fn same(T: type, a: T, b: T) -> bool where PartialEq(T) { return a == b; }

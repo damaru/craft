@@ -52,7 +52,7 @@ pub enum PercentSet { Unreserved, Path, Query, Form }
 
 ## Protocols
 
-None declared. `satisfy Error(EncodingErr)` is provided (`message` returns `"destination too small"`, `"invalid length"`, `"invalid character"`, `"invalid padding"`, `"non-canonical encoding"`, `"invalid percent escape"` as `str(static)`).
+None declared. `implement Error(EncodingErr)` is provided (`message` returns `"destination too small"`, `"invalid length"`, `"invalid character"`, `"invalid padding"`, `"non-canonical encoding"`, `"invalid percent escape"` as `str(static)`).
 
 ## Functions
 
@@ -162,11 +162,11 @@ pub fn bswap64(v: u64) -> u64
 
 ## Errors
 
-`EncodingErr` (above), a value in `Result(T, EncodingErr)` (`T` is `usize` for the byte forms and `str(a)` for the `*_str` encoders; the `*_str` encoders fail with the same `OutOfSpace` as their byte forms, and leave `dst` unmodified), convertible into an application error with `ErrFrom(E, EncodingErr)` for `?` (`spec/errors.md` §2.2). `get_*` returns `Option` because the only failure is absence. Compile-time diagnostics raised by misuse: E300 (wrong buffer type, for example a `[]u8` where `str` is expected), E001 (`src` and `dst` borrowed from one array), E505 (`?` without an `ErrFrom` satisfaction).
+`EncodingErr` (above), a value in `Result(T, EncodingErr)` (`T` is `usize` for the byte forms and `str(a)` for the `*_str` encoders; the `*_str` encoders fail with the same `OutOfSpace` as their byte forms, and leave `dst` unmodified), convertible into an application error with `ErrFrom(E, EncodingErr)` for `?` (`spec/errors.md` §2.2). `get_*` returns `Option` because the only failure is absence. Compile-time diagnostics raised by misuse: E300 (wrong buffer type, for example a `[]u8` where `str` is expected), E001 (`src` and `dst` borrowed from one array), E505 (`?` without an `ErrFrom` implementation).
 
 ## Safety
 
-All public functions are safe; the module has no `unsafe` code, no `unsafe satisfy`, and no pointer arithmetic: all indexing uses checked slice access whose bounds have been established by the validation pass, and arithmetic on lengths is done with explicit overflow tests (Craft integer arithmetic wraps, so each length formula is guarded). Invariants the safe API relies on: the validation pass and the write pass agree on the output length; the destination is only written after both succeed.
+All public functions are safe; the module has no `unsafe` code, no `unsafe implement`, and no pointer arithmetic: all indexing uses checked slice access whose bounds have been established by the validation pass, and arithmetic on lengths is done with explicit overflow tests (Craft integer arithmetic wraps, so each length formula is guarded). Invariants the safe API relies on: the validation pass and the write pass agree on the output length; the destination is only written after both succeed.
 
 ## C lowering and platform
 

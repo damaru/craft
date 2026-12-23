@@ -11,14 +11,14 @@
 //                Integer, Drop, Send, Sync, ErrFrom, AtomicValue), the
 //                Option/Result conversions and the compile-time builtins
 //   reqs.craft      the requirements without laws, and the headless forwarding
-//                Iterator satisfaction (Q185)
+//                Iterator implementation (Q185)
 //   builtins.craft  every builtin of language §13.1
 //   ints.craft      the Q179 integer method table and the primitive
-//                PartialEq/PartialOrd satisfactions (generated)
-//   floats.craft    the f32/f64 satisfactions and max/min/total_lt
+//                PartialEq/PartialOrd implementations (generated)
+//   floats.craft    the f32/f64 implementations and max/min/total_lt
 //   cmp.craft       content PartialEq/PartialOrd for str, slices, arrays,
 //                tuples, Option and Result
-//   index.craft     the Index/IndexRef/IndexMut/IndexSet satisfactions
+//   index.craft     the Index/IndexRef/IndexMut/IndexSet implementations
 //   laws.craft      every prelude item that states a law, and the requirements
 //                Eq and Ord (rules.md B.9; generated)
 //   c99.craft       the C99 library table of language §13.3
@@ -83,16 +83,16 @@ pub struct Cancelled { }
 //
 // Copy, Zeroable and Integer are answered structurally by the compiler, so
 // they have no operation and no law, and user code may not write a
-// satisfaction of them (rules.md G.4.0, E506).  Send and Sync are structural
-// too (concurrency.md §3): only `unsafe satisfy` adds one.  AtomicValue is the
+// implementation of them (rules.md G.4.0, E506).  Send and Sync are structural
+// too (concurrency.md §3): only `unsafe implement` adds one.  AtomicValue is the
 // marker that lets a type be the payload of an Atomic (spec/lib/atomic.md
-// §4); only libcraft satisfies it, in M9.  Hash is declared here because the
+// §4); only libcraft implements it, in M9.  Hash is declared here because the
 // prelude scope is M2's single source of prelude names; std/hash owns its
 // operations (Q156, Q175).
 pub protocol Copy(T: type) { }
 pub protocol Zeroable(T: type) { }
 // Plain(T) (ISS-682): the inert value types - Copy, no lifetime or borrow,
-// no GC handle, no `Drop`.  A compiler-satisfied structural protocol like
+// no GC handle, no `Drop`.  A compiler-implemented structural protocol like
 // Copy; it is the exact set of types an untagged union may hold
 // (generics.md §3), and `Copy` is its prerequisite.
 pub protocol Plain(T: type) where Copy(T) { }
@@ -102,7 +102,7 @@ pub protocol Sync(T: type) { }
 pub protocol AtomicValue(T: type) { }
 
 // Drop is the one compiler-known protocol with an operation: its body runs
-// at scope exit (language §9.8, Q75).  It is satisfied only in the unit that
+// at scope exit (language §9.8, Q75).  It is implemented only in the unit that
 // declares the type, and never for a primitive, pointer, borrow or foreign
 // type (rules.md H.3).
 pub protocol Drop(T: type) {

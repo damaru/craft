@@ -1,5 +1,5 @@
 // expect: E505 line 8
-// M4b B23: `for` over a value whose type satisfies neither `Iterator` nor
+// M4b B23: `for` over a value whose type implements neither `Iterator` nor
 // `IntoIter` is E505.
 struct NotIter { n: i32 }
 

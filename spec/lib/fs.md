@@ -6,7 +6,7 @@ Replaces: `<stdio.h>` (`fopen`, `fread`, `fwrite`, `fseek`, `fclose`, `remove`, 
 
 ## 2. Purpose and scope
 
-`std/fs` is the file-system view: an owned `File` handle that satisfies `Reader` and `Writer` of `std/rw`, open options, metadata, directory creation, listing and removal, rename, copy and links, and a self-removing temporary directory.
+`std/fs` is the file-system view: an owned `File` handle that implements `Reader` and `Writer` of `std/rw`, open options, metadata, directory creation, listing and removal, rename, copy and links, and a self-removing temporary directory.
 
 Out of scope: whole-file helpers (`read_file`, `write_file` stay in `std/io`, `spec/modules-and-tooling.md` §2); buffering (`BufReader`/`BufWriter` of `std/io` wrap a `File`); path manipulation (`std/path`); file locking, memory maps, change notification, extended attributes, ACLs, users and groups; recursive directory walking and globbing.
 
@@ -35,7 +35,7 @@ pub struct ReadDir { d: sc_dir }               // private; owner
 pub struct TempDir { path: PathBuf }           // private field; owner
 ```
 
-- `File`: an owner; satisfies `Drop` (closes the handle, ignores the error; use `File.close` to see it). Not `Copy`, not `Zeroable` (a zero handle is a valid descriptor, so an all-zero `File` would close stdin). `Send` (it may be moved to another task) and `Sync`: every operation reachable through `&File` (`read_at`, `write_at`, `metadata`, `len`, `sync_*`, `try_clone`) is thread-safe at the OS level. Not GC-carrying. Lowers to `struct { ptrdiff_t h; }` (POSIX descriptor, Windows `HANDLE`, or the `FILE *` of the `stdc` profile, §9).
+- `File`: an owner; implements `Drop` (closes the handle, ignores the error; use `File.close` to see it). Not `Copy`, not `Zeroable` (a zero handle is a valid descriptor, so an all-zero `File` would close stdin). `Send` (it may be moved to another task) and `Sync`: every operation reachable through `&File` (`read_at`, `write_at`, `metadata`, `len`, `sync_*`, `try_clone`) is thread-safe at the OS level. Not GC-carrying. Lowers to `struct { ptrdiff_t h; }` (POSIX descriptor, Windows `HANDLE`, or the `FILE *` of the `stdc` profile, §9).
 - `OpenOptions`: plain struct, `Copy`, `Zeroable` (all false, `mode` 0 meaning "default"), `Send`, `Sync`, C layout of its fields in order. Not GC-carrying.
 - `Metadata`, `Permissions`, `DirEntry`: plain structs. `Metadata` and `Permissions` are `Copy`; `DirEntry` owns a `String` and a `PathBuf`, so it is an owner (not `Copy`). `FileKind` and `SeekFrom` are `Copy` enums.
 - `ReadDir`, `TempDir`: owners with `Drop` (`ReadDir` closes the directory stream; `TempDir` removes the directory tree, ignoring errors, §6.6). Both `Send`, not `Sync`.
@@ -43,17 +43,17 @@ pub struct TempDir { path: PathBuf }           // private field; owner
 
 ## 5. Protocols
 
-`File` provides the satisfactions of `std/rw` (operation shapes of `rw.md` §Protocols: `read(self: mut(R), buf: ^[]u8) -> Result(usize, IoErr)`, `write(self: mut(W), buf: []u8) -> Result(usize, IoErr)`, `flush(self: mut(W)) -> Result(void, IoErr)`):
+`File` provides the implementations of `std/rw` (operation shapes of `rw.md` §Protocols: `read(self: mut(R), buf: ^[]u8) -> Result(usize, IoErr)`, `write(self: mut(W), buf: []u8) -> Result(usize, IoErr)`, `flush(self: mut(W)) -> Result(void, IoErr)`):
 
 ```
-satisfy Reader(File) { const read = File.read; }
-satisfy Writer(File) { const write = File.write; const flush = File.flush; }
+implement Reader(File) { const read = File.read; }
+implement Writer(File) { const write = File.write; const flush = File.flush; }
 ```
 
-`ReadDir` satisfies the prelude `Iterator(ReadDir, DirEntry or IoErr)` (`spec/language.md` §8.5):
+`ReadDir` implements the prelude `Iterator(ReadDir, DirEntry or IoErr)` (`spec/language.md` §8.5):
 
 ```
-satisfy Iterator(ReadDir, DirEntry or IoErr) { const next = ReadDir.next; }
+implement Iterator(ReadDir, DirEntry or IoErr) { const next = ReadDir.next; }
 ```
 
 Laws: none beyond those of `Reader`/`Writer`. `FileKind` and `SeekFrom` get `PartialEq`/`Eq` from the plain-enum rule (`spec/generics.md` §4); `SeekFrom` has a payload and is not provided one.
@@ -99,7 +99,7 @@ pub fn File.close(self: File) -> void or IoErr;
 
 - `read` reads at most `buf.len` bytes at the current position; `Ok(0)` means end of file (and also `buf.len == 0`). A short count is normal. `write` writes at most `data.len` bytes, returning the count (`>= 1` unless `data.len == 0`); a file opened with `append` writes at the end atomically. `Interrupted` (EINTR) is retried inside the binding and never surfaces (so `IoErrKind.Interrupted` is never returned by this module).
 - `flush` is a no-op that returns `Ok`: `File` has no user-space buffer (§9); durability is `sync_all` (data and metadata, `fsync`/`FlushFileBuffers`) or `sync_data` (data, `fdatasync` where present, else `sync_all`).
-- The helpers `rw.read_exact`, `rw.write_all` and `rw.copy_all` (`rw.md`) and `io.read_to_end` (`io.md` §6.3) work on a `File` through its `Reader`/`Writer` satisfactions; `File` declares no duplicates. `fmt.write(^f, &v)` formats into a `File` directly.
+- The helpers `rw.read_exact`, `rw.write_all` and `rw.copy_all` (`rw.md`) and `io.read_to_end` (`io.md` §6.3) work on a `File` through its `Reader`/`Writer` implementations; `File` declares no duplicates. `fmt.write(^f, &v)` formats into a `File` directly.
 - `read_at`/`write_at` do not use or move the cursor (`pread`/`pwrite`, or overlapped I/O with an offset on Windows), so several tasks may share one `&File`. Unsupported on non-seekable files (`Err` kind `Unsupported`).
 - `seek` returns the new absolute position. A negative absolute result is `InvalidInput`; seeking past the end is allowed. `len` is the current size in bytes. `set_len` truncates or zero-extends.
 - `try_clone` duplicates the handle (`dup`/`DuplicateHandle`); the two handles share one cursor. `close(self)` consumes the file, reports the close error (important after writes on network file systems) and does not run `Drop` again.
@@ -172,7 +172,7 @@ pub fn TempDir.into_path(self: TempDir) -> PathBuf;
 
 `std/fs` defines **no error type**: every function returns `IoErr` from `std/rw`.
 
-Justification: (1) `File` satisfies `Reader`/`Writer`, whose operations are fixed to `IoErr` (`rw.md`), so stream operations and path operations would otherwise need two types and an `ErrFrom` between them at every `?`; (2) `io.read_file`/`write_file` already open and read files and return `IoErr`, so a program mixing them with `fs` keeps one error type; (3) `IoErr` is a `Copy` struct `{ kind: IoErrKind, os: i32 }` (`rw.md`): the kind is the portable classification of the platform error and `os` keeps the raw code, which is all `fs` has to say. A separate `FsErr` would add nothing but conversions.
+Justification: (1) `File` implements `Reader`/`Writer`, whose operations are fixed to `IoErr` (`rw.md`), so stream operations and path operations would otherwise need two types and an `ErrFrom` between them at every `?`; (2) `io.read_file`/`write_file` already open and read files and return `IoErr`, so a program mixing them with `fs` keeps one error type; (3) `IoErr` is a `Copy` struct `{ kind: IoErrKind, os: i32 }` (`rw.md`): the kind is the portable classification of the platform error and `os` keeps the raw code, which is all `fs` has to say. A separate `FsErr` would add nothing but conversions.
 
 **Provided by `std/rw`**: `IoErr`, `IoErrKind`, the public field names `kind` and `os`, `Reader`/`Writer` with `buf: ^[]u8`, the helpers `read_exact`, `write_all`, `write_str` and `copy_all`, and the kinds this module (and `std/os`, `std/process`, `std/net`) produce: `DirectoryNotEmpty`, `TimedOut`, `Unsupported`, `OutOfMemory`, `AddrInUse`, `AddrNotAvailable`, `ConnectionRefused`, `ConnectionReset`. Every status of the binding has a kind (`std/os` §9.2 table); nothing is mapped to `Other` for want of a variant, and `Other` is only for statuses the binding itself reports as `SC_E_OTHER`. Spelling follows `std/rw`: `IsDirectory`, `NotDirectory`.
 
@@ -193,7 +193,7 @@ Compile-time diagnostics: E200 for a name whose capability is absent (§9); E300
 
 - Everything in the public API is safe. The `unsafe` surface is `File.from_raw(h: isize) -> File` and `File.as_raw(self: &File) -> isize` (`unsafe`, `HAS_FS`): the caller asserts that the descriptor is open, owned by nobody else, and closes it exactly once through the returned `File`. `as_raw` is safe to call but the result may only be used while the borrow is live.
 - Invariants the safe API relies on: `File.h` is a valid, open handle for the whole life of the value (the only way to produce one is a successful `open` or `from_raw`); `close(self)` consumes it so there is no double close; the binding never retains the caller's `buf`/`data` after the call returns.
-- `unsafe satisfy`: `Send`/`Sync` of `File` is structural (an integer field), so none is written. No raw pointers cross the safe API.
+- `unsafe implement`: `Send`/`Sync` of `File` is structural (an integer field), so none is written. No raw pointers cross the safe API.
 
 ## 9. C lowering and platform
 

@@ -415,29 +415,29 @@ pub fn SliceIterMut(a: lifetime, T: type).next(self: ^SliceIterMut(a, T)) -> Opt
     return Some(^self.s[i]);
 }
 
-satisfy(a: lifetime, T: type) Iterator(SliceIter(a, T), ref(a, T)) {
+implement(a: lifetime, T: type) Iterator(SliceIter(a, T), ref(a, T)) {
     const next = SliceIter.next;
 }
 
-satisfy(a: lifetime, T: type) Iterator(SliceIterMut(a, T), mut(a, T)) {
+implement(a: lifetime, T: type) Iterator(SliceIterMut(a, T), mut(a, T)) {
     const next = SliceIterMut.next;
 }
 
-satisfy(a: lifetime, T: type) IntoIter(slice(a, T), SliceIter(a, T)) {
+implement(a: lifetime, T: type) IntoIter(slice(a, T), SliceIter(a, T)) {
     const into_iter = iter;
 }
 
-satisfy(a: lifetime, T: type) IntoIter(slice_mut(a, T), SliceIterMut(a, T)) {
+implement(a: lifetime, T: type) IntoIter(slice_mut(a, T), SliceIterMut(a, T)) {
     const into_iter = iter_mut;
 }
 
-satisfy(a: lifetime, T: type) Iterator(Chunks(a, T), slice(a, T)) {
+implement(a: lifetime, T: type) Iterator(Chunks(a, T), slice(a, T)) {
     const next = Chunks.next;
 }
-satisfy(a: lifetime, T: type) Iterator(ChunksMut(a, T), slice_mut(a, T)) {
+implement(a: lifetime, T: type) Iterator(ChunksMut(a, T), slice_mut(a, T)) {
     const next = ChunksMut.next;
 }
 
-satisfy(a: lifetime, T: type) Iterator(Windows(a, T), slice(a, T)) {
+implement(a: lifetime, T: type) Iterator(Windows(a, T), slice(a, T)) {
     const next = Windows.next;
 }

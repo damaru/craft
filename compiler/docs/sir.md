@@ -47,7 +47,7 @@ typed HIR (M2-M4) --sir_build_fn--> SirBody (raw: unconditional drops)
 
 After all bodies of a unit are checked, `unit_checks` runs the unit-level
 obligations: every non-foreign top-level `const` must have a `Sync` type
-(E304), and every satisfaction's bound function is compared with the
+(E304), and every implementation's bound function is compared with the
 elided protocol-operation signature (E300, Q154) through M4's
 `sat_pairs`.
 
@@ -79,8 +79,8 @@ type layer and the checker are separated; only `tyview_real.c` reads M3/M4
 headers. `SirTy` is an opaque type handle. The `TyView` answers kind
 (`SirTyKind`; `STK_HELD` is `Held(a, T)`, handled as `mut(a, T)` for slots,
 variance and loans), argument/field/variant counts and types, `Copy`,
-`needs_drop`, direct `Drop` satisfaction, `gc_carrying`, `interior_mut`,
-protocol satisfaction (`SirReq`), canonical region slots (`slots`),
+`needs_drop`, direct `Drop` implementation, `gc_carrying`, `interior_mut`,
+protocol implementation (`SirReq`), canonical region slots (`slots`),
 drop-live slots (`drop_slots`) and printing.
 
 Every body has a vector of locals `_0 .. _n-1`:
@@ -196,7 +196,7 @@ Loan flavors (`SirLoanInfo.flavor`): `LV_USER`, `LV_RECV`, `LV_INDEX`,
 `LV_ARG_REBORROW`, `LV_DEREF_CALL`, `LV_CAPTURE`, `LV_TASK_CAPTURE`,
 `LV_GUARD`, `LV_TEMP_BORROW`. Each loan has its place, `two_phase`, origin
 site, and `reserve`/`activate` points computed after the final numbering.
-`&g`/`^g` on a type satisfying `Deref`/`DerefMut` are lowered as calls of
+`&g`/`^g` on a type implementing `Deref`/`DerefMut` are lowered as calls of
 `deref`/`deref_mut` with the loan on `g` carried by the result lifetime; the
 source cannot be moved, dropped or reassigned while a derived borrow lives
 (Q155).
@@ -498,7 +498,7 @@ provenance. The `implicit_drop` lint (default `note`) reports
 
 After elaboration, every `ST_DROP` in the body is unconditional: the place
 is `Owned` there on every path (I1). `ST_DROP` is of a whole place; M6
-expands the glue (own `Drop` satisfaction, then fields in reverse
+expands the glue (own `Drop` implementation, then fields in reverse
 declaration order, arrays in reverse index order; Q41/Q137). An `RV_BOX`
 whose pointee is GC-carrying carries `traced = 1`; `ST_DROP` and `ST_FREE`
 have no traced bit, and M6 derives the traced release/drop from the type
@@ -545,7 +545,7 @@ GC roots (§11.4):
 Send/Sync (concurrency §3):
 
 - The structural table is data (`src/check/tab/`), including explicit
-  `unsafe satisfy Send`/`Sync` of library types.
+  `unsafe implement Send`/`Sync` of library types.
 - At every `IN_TASK_START` call every moved value and every captured borrow
   and the task result are checked; a violation is E304 naming the value,
   its type and the missing protocol. A top-level `const` must be `Sync`
@@ -667,8 +667,8 @@ values:
 - for each local `X` that is drop-live before `P` and not use-live, `P` is
   added only to the slot regions selected by `TyView.drop_slots`
   (`src/check/dropck.c`): the lifetime parameters of types with a `Drop`
-  satisfaction, recursively through fields and type arguments, with a
-  satisfaction's `may_dangle` parameters treated as dangling on drop (SI-067).
+  implementation, recursively through fields and type arguments, with a
+  implementation's `may_dangle` parameters treated as dangling on drop (SI-067).
   Leaf borrows (`ref`, `mut`, slices, `str`, `dyn_ref`, `dyn_mut`, `ptr`)
   use no lifetime on drop, so `Vec(ref(a, T))` does not keep a borrow in `a`
   live at its drop, while an arena or `Scratch(a)` guard does.

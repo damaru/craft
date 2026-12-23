@@ -23,7 +23,7 @@
       neutral term is kept as elaborated (documented limitation, no diagnostic).
 
    2. **Reading source syntax.**  For the unit being compiled sema leaves the
-      generics, `where` clauses and members of `protocol`, `satisfy` and
+      generics, `where` clauses and members of `protocol`, `implement` and
       `type` alias items unbuilt (`gen_hir.h` records the asymmetry); the AST
       is authoritative. `collect_ast_generics`, `collect_ast_where` and
       `collect_ast_type` read those nodes: they declare synthetic parameter

@@ -353,8 +353,8 @@ fn sig_code(s: Signal) -> i32 {
 }
 
 
-unsafe satisfy Send(Args) {}
-unsafe satisfy Sync(Args) {}
+unsafe implement Send(Args) {}
+unsafe implement Sync(Args) {}
 fn sig_from_code(c: i32) -> Option(Signal) {
     if c == 0 { return Some(Signal.Interrupt); }
     if c == 1 { return Some(Signal.Terminate); }
@@ -470,7 +470,7 @@ pub fn Signals.drop(self: ^Signals) -> void {
     }
 }
 
-satisfy Drop(Signals) {
+implement Drop(Signals) {
     const drop = Signals.drop;
 }
 
@@ -521,6 +521,6 @@ pub fn OsEntropy.fill(self: ^OsEntropy, buf: ^[]u8) -> Result(void, rand.Entropy
     return Ok();
 }
 
-satisfy rand.EntropySource(OsEntropy) {
+implement rand.EntropySource(OsEntropy) {
     const fill = OsEntropy.fill;
 }

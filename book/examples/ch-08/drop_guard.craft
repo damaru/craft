@@ -8,7 +8,7 @@ fn trace_drop(self: ^TraceGuard) -> void {
     io.println(self.tag);
 }
 
-satisfy Drop(TraceGuard) {
+implement Drop(TraceGuard) {
     const drop = trace_drop;
 }
 

@@ -95,37 +95,37 @@ fn len decl=23517 at=9:623 entry=B0 locals=2 args=1 blocks=1 points=6 flags=-
     P4: storage-dead _0 @9:623#23517/e3
     P5: return @9:672#23528
 end
-fn recv_twophase decl=23556 at=9:846 entry=B0 locals=5 args=0 blocks=3 points=17 flags=-
+fn recv_twophase decl=23556 at=9:850 entry=B0 locals=5 args=0 blocks=3 points=17 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 s : S flags=var,copy
   local _2 - : mut(_, S) flags=temp,excl-view
   local _3 - : i32 flags=temp,copy
   local _4 - : ref(_, S) flags=temp,copy
-  loan l0 mut-2phase flavor=recv place=_1 reserve=P4 activate=P9 @9:905#23568
-  loan l1 shared flavor=recv place=_1 reserve=P7 activate=P7 @9:912#23571
+  loan l0 mut-2phase flavor=recv place=_1 reserve=P4 activate=P9 @9:909#23568
+  loan l1 shared flavor=recv place=_1 reserve=P7 activate=P7 @9:916#23571
   block B0 first=P0
-    P0: storage-live _0 @9:846#23556
-    P1: storage-live _1 @9:882#23561
-    P2: assign _1 = agg struct S (const 1) @9:891#23565
-    P3: storage-live _2 @9:905#23568
-    P4: assign _2 = ref mut-2phase _1 loan=l0 @9:905#23568
-    P5: storage-live _3 @9:917#23573
-    P6: storage-live _4 @9:912#23571
-    P7: assign _4 = ref shared _1 loan=l1 @9:912#23571
-    P8: call fn decl=23437 args=(copy _4) dest=_3 target=B1 activate=() @9:917#23573
+    P0: storage-live _0 @9:850#23556
+    P1: storage-live _1 @9:886#23561
+    P2: assign _1 = agg struct S (const 1) @9:895#23565
+    P3: storage-live _2 @9:909#23568
+    P4: assign _2 = ref mut-2phase _1 loan=l0 @9:909#23568
+    P5: storage-live _3 @9:921#23573
+    P6: storage-live _4 @9:916#23571
+    P7: assign _4 = ref shared _1 loan=l1 @9:916#23571
+    P8: call fn decl=23437 args=(copy _4) dest=_3 target=B1 activate=() @9:921#23573
   block B1 first=P9
-    P9: call fn decl=23416 args=(move _2, copy _3) dest=- target=B2 activate=(l0) @9:911#23570
+    P9: call fn decl=23416 args=(move _2, copy _3) dest=- target=B2 activate=(l0) @9:915#23570
   block B2 first=P10
-    P10: storage-dead _4 @9:912#23571
-    P11: storage-dead _3 @9:917#23573
-    P12: storage-dead _2 @9:905#23568
-    P13: assign _0 = use copy _1.0 @9:934#23577
-    P14: storage-dead _1 @9:882#23561/e3
-    P15: storage-dead _0 @9:846#23556/e3
-    P16: return @9:934#23577
+    P10: storage-dead _4 @9:916#23571
+    P11: storage-dead _3 @9:921#23573
+    P12: storage-dead _2 @9:909#23568
+    P13: assign _0 = use copy _1.0 @9:938#23577
+    P14: storage-dead _1 @9:886#23561/e3
+    P15: storage-dead _0 @9:850#23556/e3
+    P16: return @9:938#23577
 end
-fn index_twophase decl=23579 at=9:941 entry=B0 locals=9 args=0 blocks=4 points=29 flags=-
+fn index_twophase decl=23579 at=9:945 entry=B0 locals=9 args=0 blocks=4 points=29 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 s : Slot flags=var,copy
@@ -136,59 +136,59 @@ fn index_twophase decl=23579 at=9:941 entry=B0 locals=9 args=0 blocks=4 points=2
   local _6 - : mut(_, Slot) flags=temp,excl-view
   local _7 - : i32 flags=temp,copy
   local _8 - : ref(_, Slot) flags=temp,copy
-  loan l0 shared flavor=recv place=_1 reserve=P7 activate=P7 @9:1014#23595
-  loan l1 mut-2phase flavor=index place=_1 reserve=P11 activate=P12 @9:1007#0
-  loan l2 shared flavor=index place=_1 reserve=P21 activate=P21 @9:1035#23599
+  loan l0 shared flavor=recv place=_1 reserve=P7 activate=P7 @9:1018#23595
+  loan l1 mut-2phase flavor=index place=_1 reserve=P11 activate=P12 @9:1011#0
+  loan l2 shared flavor=index place=_1 reserve=P21 activate=P21 @9:1039#23599
   block B0 first=P0
-    P0: storage-live _0 @9:941#23579
-    P1: storage-live _1 @9:978#23584
-    P2: assign _1 = agg struct Slot (const 1) @9:993#23588
-    P3: storage-live _2 @9:1009#23593
-    P4: assign _2 = use const 0 @9:1009#23593
-    P5: storage-live _3 @9:1019#23597
-    P6: storage-live _4 @9:1014#23595
-    P7: assign _4 = ref shared _1 loan=l0 @9:1014#23595
-    P8: call fn decl=23517 args=(copy _4) dest=_3 target=B1 activate=() @9:1019#23597
+    P0: storage-live _0 @9:945#23579
+    P1: storage-live _1 @9:982#23584
+    P2: assign _1 = agg struct Slot (const 1) @9:997#23588
+    P3: storage-live _2 @9:1013#23593
+    P4: assign _2 = use const 0 @9:1013#23593
+    P5: storage-live _3 @9:1023#23597
+    P6: storage-live _4 @9:1018#23595
+    P7: assign _4 = ref shared _1 loan=l0 @9:1018#23595
+    P8: call fn decl=23517 args=(copy _4) dest=_3 target=B1 activate=() @9:1023#23597
   block B1 first=P9
-    P9: storage-live _5 @9:1007#0
-    P10: storage-live _6 @9:1007#0
-    P11: assign _6 = ref mut-2phase _1 loan=l1 @9:1007#0
-    P12: call fn decl=482 targs=(Slot, i32, i32) args=(move _6, copy _2) dest=_5 target=B2 activate=(l1) @9:1007#0
+    P9: storage-live _5 @9:1011#0
+    P10: storage-live _6 @9:1011#0
+    P11: assign _6 = ref mut-2phase _1 loan=l1 @9:1011#0
+    P12: call fn decl=482 targs=(Slot, i32, i32) args=(move _6, copy _2) dest=_5 target=B2 activate=(l1) @9:1011#0
   block B2 first=P13
-    P13: assign _5.* = use copy _3 @9:1007#0
-    P14: storage-dead _6 @9:1007#0
-    P15: storage-dead _5 @9:1007#0
-    P16: storage-dead _4 @9:1014#23595
-    P17: storage-dead _3 @9:1019#23597
-    P18: storage-dead _2 @9:1009#23593
-    P19: storage-live _7 @9:1035#23600
-    P20: storage-live _8 @9:1035#23599
-    P21: assign _8 = ref shared _1 loan=l2 @9:1035#23599
-    P22: call fn decl=402 targs=(Slot, i32, i32) args=(copy _8, const 0) dest=_7 target=B3 activate=() @9:1035#23600
+    P13: assign _5.* = use copy _3 @9:1011#0
+    P14: storage-dead _6 @9:1011#0
+    P15: storage-dead _5 @9:1011#0
+    P16: storage-dead _4 @9:1018#23595
+    P17: storage-dead _3 @9:1023#23597
+    P18: storage-dead _2 @9:1013#23593
+    P19: storage-live _7 @9:1039#23600
+    P20: storage-live _8 @9:1039#23599
+    P21: assign _8 = ref shared _1 loan=l2 @9:1039#23599
+    P22: call fn decl=402 targs=(Slot, i32, i32) args=(copy _8, const 0) dest=_7 target=B3 activate=() @9:1039#23600
   block B3 first=P23
-    P23: assign _0 = use copy _7 @9:1035#23600
-    P24: storage-dead _8 @9:1035#23599/e3
-    P25: storage-dead _7 @9:1035#23600/e3
-    P26: storage-dead _1 @9:978#23584/e3
-    P27: storage-dead _0 @9:941#23579/e3
-    P28: return @9:1035#23600
+    P23: assign _0 = use copy _7 @9:1039#23600
+    P24: storage-dead _8 @9:1039#23599/e3
+    P25: storage-dead _7 @9:1039#23600/e3
+    P26: storage-dead _1 @9:982#23584/e3
+    P27: storage-dead _0 @9:945#23579/e3
+    P28: return @9:1039#23600
 end
-fn main decl=23603 at=9:1043 entry=B0 locals=3 args=0 blocks=3 points=10 flags=-
+fn main decl=23603 at=9:1047 entry=B0 locals=3 args=0 blocks=3 points=10 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 - : i32 flags=temp,copy
   local _2 - : i32 flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:1043#23603
-    P1: storage-live _1 @9:1086#23608
-    P2: call fn decl=23556 args=() dest=_1 target=B1 activate=() @9:1086#23608
+    P0: storage-live _0 @9:1047#23603
+    P1: storage-live _1 @9:1090#23608
+    P2: call fn decl=23556 args=() dest=_1 target=B1 activate=() @9:1090#23608
   block B1 first=P3
-    P3: storage-live _2 @9:1105#23611
-    P4: call fn decl=23579 args=() dest=_2 target=B2 activate=() @9:1105#23611
+    P3: storage-live _2 @9:1109#23611
+    P4: call fn decl=23579 args=() dest=_2 target=B2 activate=() @9:1109#23611
   block B2 first=P5
-    P5: assign _0 = binary op=1 copy _1, copy _2 @9:1089#23609
-    P6: storage-dead _2 @9:1105#23611/e3
-    P7: storage-dead _1 @9:1086#23608/e3
-    P8: storage-dead _0 @9:1043#23603/e3
-    P9: return @9:1089#23609
+    P5: assign _0 = binary op=1 copy _1, copy _2 @9:1093#23609
+    P6: storage-dead _2 @9:1109#23611/e3
+    P7: storage-dead _1 @9:1090#23608/e3
+    P8: storage-dead _0 @9:1047#23603/e3
+    P9: return @9:1093#23609
 end

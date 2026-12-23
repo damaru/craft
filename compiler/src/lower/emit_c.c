@@ -183,9 +183,9 @@ static void drop_printf(Emit *e, const char *fmt, ...) {
     cw_printf(e->cw, sec, "%s%s\n", pad, buf);
 }
 
-/* Emit a call to the user Drop(T) satisfaction bound function for `ty` on
+/* Emit a call to the user Drop(T) implementation bound function for `ty` on
    the C place `place` (an address for the mutable receiver). Returns true
-   when a satisfaction was found and the call emitted. */
+   when an implementation was found and the call emitted. */
 static bool emit_drop_sat(Emit *e, const Type *ty, const char *place) {
     ReqId rid;
 

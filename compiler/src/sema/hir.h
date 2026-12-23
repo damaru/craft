@@ -195,7 +195,7 @@ const char *hir_field_name(Sema *, Sym);
 
 
 /* The canonical declaration of an imported name. `exports_from_sci` builds
-   stub declarations in a separate stub unit; the generics stage's protocol, satisfaction
+   stub declarations in a separate stub unit; the generics stage's protocol, implementation
    and type tables are keyed by the source declarations of the imported unit
    (RS-1 `req_by_decl` identity), and the source unit is resolved whenever its
    interface is imported (modules_import). This maps a stub declaration to

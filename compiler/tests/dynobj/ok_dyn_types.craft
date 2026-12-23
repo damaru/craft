@@ -8,7 +8,7 @@ protocol Writer(T: type) {
 struct Buf { n: i32 }
 fn buf_flush(self: ref(Buf)) -> i32 { return self.n; }
 
-satisfy Writer(Buf) { const flush = buf_flush; }
+implement Writer(Buf) { const flush = buf_flush; }
 
 struct Holder(a: lifetime) {
     r: dyn_ref(a, Writer),

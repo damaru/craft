@@ -7,4 +7,4 @@ protocol Hasher(T: type) {
 }
 struct Key { x: i32 }
 fn key_hash(x: ref(Key), h: mut(i32)) -> u64 { return 0; }
-satisfy Hasher(Key) { const hash = key_hash; }
+implement Hasher(Key) { const hash = key_hash; }

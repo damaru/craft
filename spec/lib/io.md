@@ -17,7 +17,7 @@ use io = include(std/io.craft);        // io.println, io.read_file, io.Reader, .
 include(std/io.craft);                  // println, read_file, BufReader, BufWriter, ...
 ```
 
-After import: the functions of §6, `Stdin`, `Stdout`, `Stderr`, `BufReader`, `BufWriter`, and the satisfactions of §4. `Reader`, `Writer`, `IoErr`, `IoErrKind`, `SliceReader` and `SliceWriter` are declared in `std/rw` and are not re-exported; a unit that names them includes `std/rw.craft` too.
+After import: the functions of §6, `Stdin`, `Stdout`, `Stderr`, `BufReader`, `BufWriter`, and the implementations of §4. `Reader`, `Writer`, `IoErr`, `IoErrKind`, `SliceReader` and `SliceWriter` are declared in `std/rw` and are not re-exported; a unit that names them includes `std/rw.craft` too.
 
 ## 3. Types
 
@@ -40,18 +40,18 @@ pub struct Lines(a: lifetime, R: type) { /* private: reader: mut(a, BufReader(R)
 | GC-carrying | no | when `R` is | when `W` is |
 | Variance | none | invariant in `R` | invariant in `W` |
 
-`BufReader` and `BufWriter` own their inner stream by value; borrow a stream by wrapping `mut(a, W)` in a user type that satisfies `Writer`/`Reader`, or use the helper functions of `std/rw` and §6.3, which take the stream by `mut`.
+`BufReader` and `BufWriter` own their inner stream by value; borrow a stream by wrapping `mut(a, W)` in a user type that implements `Writer`/`Reader`, or use the helper functions of `std/rw` and §6.3, which take the stream by `mut`.
 
-## 4. Satisfactions and formatting
+## 4. Implementations and formatting
 
-The protocols `Reader` and `Writer`, their contracts, `SliceReader` and `SliceWriter` are in `std/rw` (`rw.md` §Protocols). Satisfactions written by this module (the unit of the type's head, `rules.md` H.3 place 2):
+The protocols `Reader` and `Writer`, their contracts, `SliceReader` and `SliceWriter` are in `std/rw` (`rw.md` §Protocols). Implementations written by this module (the unit of the type's head, `rules.md` H.3 place 2):
 
 ```
-satisfy Reader(Stdin)                  { const read = Stdin.read; }
-satisfy Writer(Stdout)                 { const write = Stdout.write; const flush = Stdout.flush; }
-satisfy Writer(Stderr)                 { ... }                                // unbuffered
-satisfy(R: type) Reader(BufReader(R)) where Reader(R)  { const read = BufReader(R).read; }
-satisfy(W: type) Writer(BufWriter(W)) where Writer(W)  { const write = BufWriter(W).write; const flush = BufWriter(W).flush; }
+implement Reader(Stdin)                  { const read = Stdin.read; }
+implement Writer(Stdout)                 { const write = Stdout.write; const flush = Stdout.flush; }
+implement Writer(Stderr)                 { ... }                                // unbuffered
+implement(R: type) Reader(BufReader(R)) where Reader(R)  { const read = BufReader(R).read; }
+implement(W: type) Writer(BufWriter(W)) where Writer(W)  { const write = BufWriter(W).write; const flush = BufWriter(W).flush; }
 ```
 
 `Writer(Vec(u8))` is written by `std/vec` and `Writer(String)` by `std/str`; `Error(IoErr)` by `std/rw`. `std/fs` writes `Reader(File)`/`Writer(File)`, `std/net` and `std/process` their own: each lies in the unit that declares the type (place 2).
@@ -70,7 +70,7 @@ satisfy(W: type) Writer(BufWriter(W)) where Writer(W)  { const write = BufWriter
 
 ### 6.1 Text output (anchor; variadic since)
 
-`print`, `println`, `eprint` and `eprintln` are compile-time functions with a rest parameter (`language.md` §3.1): they take any number of arguments of any types that satisfy `fmt.Format`, and write them separated by one space. The anchor's `println(s: str)` and `eprintln(s: str)` are the one-argument case and keep their meaning.
+`print`, `println`, `eprint` and `eprintln` are compile-time functions with a rest parameter (`language.md` §3.1): they take any number of arguments of any types that implement `fmt.Format`, and write them separated by one space. The anchor's `println(s: str)` and `eprintln(s: str)` are the one-argument case and keep their meaning.
 
 ```
 pub comptime fn print(args: ...expr) -> stmt;          // args to standard output, separated by ' '
@@ -87,7 +87,7 @@ pub fn Printer.begin(to_stderr: bool) -> Printer;
 pub fn Printer.arg(T: type, self: mut(Printer), v: ref(T)) where fmt.Format(T);
 pub fn Printer.end(self: Printer, newline: bool) -> Result(void, IoErr);
 fn Printer.release(self: mut(Printer));          // private: unlocks if still held
-satisfy Drop(Printer) { const drop = Printer.release; }    // releases the stdio lock
+implement Drop(Printer) { const drop = Printer.release; }    // releases the stdio lock
 ```
 
 ```
@@ -113,7 +113,7 @@ io.println();                   // just "\n"
 
 **Semantics.**
 - **Arguments** are evaluated left to right, each just before it is written; each is borrowed (`&(ai)`), never moved, so `io.println(name)` leaves a `String` `name` usable. A non-place argument (`io.println(make_string())`) is a temporary that lives until the end of its `p.arg(...)` statement.
-- **Formatting** is each argument's `fmt.Format` satisfaction with the default `FmtSpec` (`Display`), following the rendering rules of `spec/lib/fmt.md` (§Rendering rules of the provided satisfactions): `str` and `String` as their bytes, without quotes; integers in decimal; `bool` as `true`/`false`; `char` as its UTF-8 encoding. An argument whose type has no `Format` satisfaction is E505 at that argument (the diagnostic names its position in the call). For another layout (hex, width, precision), format into a buffer first with `fmt.format_to_str` and an `FmtSpec`, and pass the resulting `str`.
+- **Formatting** is each argument's `fmt.Format` implementation with the default `FmtSpec` (`Display`), following the rendering rules of `spec/lib/fmt.md` (§Rendering rules of the provided implementations): `str` and `String` as their bytes, without quotes; integers in decimal; `bool` as `true`/`false`; `char` as its UTF-8 encoding. An argument whose type has no `Format` implementation is E505 at that argument (the diagnostic names its position in the call). For another layout (hex, width, precision), format into a buffer first with `fmt.format_to_str` and an `FmtSpec`, and pass the resulting `str`.
 - **Separator and end:** one space between consecutive arguments, nothing before the first; `println`/`eprintln` then write `'\n'`. With no arguments, `print` writes nothing and `println` writes `'\n'`.
 - **Errors:** `print`, `println`, `eprint` and `eprintln` ignore write failures (anchor: they return `void`). After the first failure the remaining arguments are still evaluated but not written. `try_print`/`try_println` return that first failure as `Err(IoErr)`.
 - **Atomicity:** `Printer.begin` takes the process-wide stdio lock (`sc_stdio_lock`, `os.md` §9.2), and `Printer.end` (or the drop of the `Printer`) releases it, so the output of one call is never interleaved with another task's `print`. The lock is **recursive** (POSIX `flockfile` semantics), so an argument whose evaluation itself prints does not deadlock; its output appears in the middle of the line. Taking the lock is not a cancellation point.
@@ -181,7 +181,7 @@ pub fn BufWriter(W: type).into_inner(self: BufWriter(W)) -> Result(W, IoErr);
 
 - `BufReader.fill_buf` returns the buffered bytes, reading from the inner reader only when the buffer is empty (an empty slice means end of stream). The slice borrows the `BufReader`; `consume(n)` marks `n` bytes used and needs `^self`, so it is E001 while the slice is live. `read` copies from the buffer, and when the buffer is empty and `buf` is at least as large as the buffer capacity it reads directly into `buf`.
 - `read_until` appends bytes up to and including `delim` (or to end of stream) to `out` and returns the number appended (0 at end of stream). `read_line` is `read_until(10, ...)` (byte value of `\n`); line text is bytes, not validated (`String.from_bytes` in `std/str` makes a `String`). A line longer than memory traps on allocation failure.
-- `lines` returns a `Lines(a, R)` that borrows the `BufReader` for `a` and satisfies the prelude `Iterator(Lines(a, R), Result(String, IoErr))`: each step reads one line, the line terminator is `\n`, a trailing `\r` is stripped (so `\r\n` is accepted), and the terminator is not part of the `String`. It allocates one `String` per line (a line longer than memory traps on allocation failure); a final line without a terminator is yielded; invalid UTF-8 is an `Err` of kind `InvalidData`; a read error is yielded once as `Err` and ends the iteration. `lines` is the `String` counterpart of `read_line`.
+- `lines` returns a `Lines(a, R)` that borrows the `BufReader` for `a` and implements the prelude `Iterator(Lines(a, R), Result(String, IoErr))`: each step reads one line, the line terminator is `\n`, a trailing `\r` is stripped (so `\r\n` is accepted), and the terminator is not part of the `String`. It allocates one `String` per line (a line longer than memory traps on allocation failure); a final line without a terminator is yielded; invalid UTF-8 is an `Err` of kind `InvalidData`; a read error is yielded once as `Err` and ends the iteration. `lines` is the `String` counterpart of `read_line`.
 - `BufWriter.write` appends to the buffer and flushes to the inner writer when the buffer would overflow; a `buf` at least as large as the capacity is written through. `flush` writes the buffer then flushes the inner writer. Drop flushes ignoring errors (use `into_inner` or `flush` to observe them).
 - `into_inner` of a `BufReader` returns the inner reader and **discards** buffered unread bytes; of a `BufWriter` flushes first and returns `Err` if that fails, in which case the inner writer is dropped.
 - Allocation: the buffer is one `Vec(u8)` allocated by the constructor (trap on failure); no per-call allocation except `read_until`/`read_line` growing `out`. Complexity O(n) over bytes moved.
@@ -192,7 +192,7 @@ pub fn BufWriter(W: type).into_inner(self: BufWriter(W)) -> Result(W, IoErr);
 
 ## 7. Errors
 
-- `IoErr` (`rw.md`) is the error type of every fallible operation. It satisfies `Error` and is converted at `?` through user `ErrFrom(E, IoErr)` satisfactions (`spec/errors.md` §2.2).
+- `IoErr` (`rw.md`) is the error type of every fallible operation. It implements `Error` and is converted at `?` through user `ErrFrom(E, IoErr)` implementations (`spec/errors.md` §2.2).
 - Diagnostics raised by misuse: E505 (a type used with a helper without `Reader`/`Writer`), E001 (`consume` or any `^reader` operation while a `fill_buf` slice is live), E002 (use of a `BufReader`/`BufWriter` after `into_inner`).
 - Traps: allocation failure; failed `requires` of `consume`.
 
@@ -200,7 +200,7 @@ pub fn BufWriter(W: type).into_inner(self: BufWriter(W)) -> Result(W, IoErr);
 
 - The `unsafe` surface is internal: calls to C stdio (`fopen`, `fread`, `fwrite`, `fclose`, `fflush`) with pointers derived from slices, and `CString` for paths. The public API is safe.
 - Invariants: a file opened by `read_file`/`write_file` is closed on every path; `BufReader` keeps `pos <= end <= buf.len`; `BufWriter` keeps `buf.len <= capacity`; a `BufWriter` whose inner writer was taken by `into_inner` is not dropped twice (the field is an `Option`, moved out with `take`).
-- No `unsafe satisfy`: the stream handles are `Send`/`Sync` by the structural rule (they hold no pointer); the stdio locking they rely on is the platform's (§9).
+- No `unsafe implement`: the stream handles are `Send`/`Sync` by the structural rule (they hold no pointer); the stdio locking they rely on is the platform's (§9).
 
 ## 9. C lowering and platform
 

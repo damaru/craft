@@ -26,7 +26,7 @@ fn P.fmt(a: lifetime, self: &P, f: ^fmt.Formatter(a)) -> Result(void, fmt.FmtErr
     return f.put(&self.v);
 }
 
-satisfy fmt.Format(P) {
+implement fmt.Format(P) {
     const fmt = P.fmt;
 }
 

@@ -8,7 +8,7 @@ protocol Writer(T: type) {
 
 struct Buf { n: i32 }
 fn buf_value(self: ref(Buf)) -> i32 { return self.n; }
-satisfy Writer(Buf) { const value = buf_value; }
+implement Writer(Buf) { const value = buf_value; }
 
 fn take_mut(a: lifetime, d: dyn_mut(a, Writer)) -> i32 {
     return 0;

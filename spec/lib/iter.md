@@ -8,7 +8,7 @@ use iter = include(std/iter.craft);
 ```
 
 Adapters take any iterator value directly (`v.iter()`, `container.into_iter()`,
-another adapter). Each adapter stores its upstream iterator by value, satisfies
+another adapter). Each adapter stores its upstream iterator by value, implements
 `Iterator` (and an identity `IntoIter`), and allocates nothing.
 
 ## Adapters
@@ -40,18 +40,18 @@ capture-free closures coerce to that type.
 
 ## Iterator coverage
 
-The core iterator types satisfy `Iterator` directly, so they work in both
+The core iterator types implement `Iterator` directly, so they work in both
 `for` loops and `std/iter` adapters:
 
 - `Vec(T)`: `v.iter()` (`VecIter`, yields `&T`), `v.iter_mut()`
   (`VecIterMut`, yields `^T`), `v.into_iter()` (`VecIntoIter`, yields `T` when
-  `Copy(T)`); `&Vec(T)` satisfies `IntoIter`, so `for x in &v` works.
+  `Copy(T)`); `&Vec(T)` implements `IntoIter`, so `for x in &v` works.
 - Slices: `slice.iter(s)` / `slice.iter_mut(s)`, plus `IntoIter(slice(a, T),
   SliceIter(a, T))` and the mutable counterpart.
 - Strings: `text.bytes(s)`, `text.chars(s)`, `text.lines(s)`,
   `text.split(s, sep)`; `String.bytes()`, `.chars()`, `.lines()`, `.split()`.
 - `io.BufReader.lines()` yields `Result(String, rw.IoErr)` as an `Iterator`.
-- `fs.ReadDir` satisfies `Iterator` yielding `Result(DirEntry, rw.IoErr)`.
+- `fs.ReadDir` implements `Iterator` yielding `Result(DirEntry, rw.IoErr)`.
 - `&HashMap` / `&Set` and their `MapIter`, `MapKeys`, `MapValues`, `SetIter`
   iterators.
 

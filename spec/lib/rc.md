@@ -59,12 +59,12 @@ ArcBox(T) { strong: Atomic(usize), weak: Atomic(usize), value: T }
 
 ## Protocols
 
-The module declares no protocol. It provides these satisfactions, all written in the unit that declares the type (`spec/rules.md` H.3):
+The module declares no protocol. It provides these implementations, all written in the unit that declares the type (`spec/rules.md` H.3):
 
 - `Drop(Rc(T))`, `Drop(Arc(T))`, `Drop(Weak(T))`, `Drop(ArcWeak(T))`. Their `drop` bodies use `unsafe`; they run as described above and are never called by name.
-- `unsafe satisfy(T: type) Send(Arc(T)) where Send(T), Sync(T) { }` and `unsafe satisfy(T: type) Sync(Arc(T)) where Send(T), Sync(T) { }` (`spec/concurrency.md` §3 "Who may satisfy them"; the anchor states `Arc(T)` is `Send` and `Sync` when `T: Send + Sync`).
-- `unsafe satisfy(T: type) Send(ArcWeak(T)) where Send(T), Sync(T) { }` and the same for `Sync` (`ArcWeak(T)` is `Send`/`Sync` exactly when `Arc(T)` is).
-- There is no `Send`/`Sync` satisfaction for `Rc(T)` or `Weak(T)`, so both are neither (`concurrency.md` §3 table lists `Rc(T)`: not `Send`, not `Sync`).
+- `unsafe implement(T: type) Send(Arc(T)) where Send(T), Sync(T) { }` and `unsafe implement(T: type) Sync(Arc(T)) where Send(T), Sync(T) { }` (`spec/concurrency.md` §3 "Who may implement them"; the anchor states `Arc(T)` is `Send` and `Sync` when `T: Send + Sync`).
+- `unsafe implement(T: type) Send(ArcWeak(T)) where Send(T), Sync(T) { }` and the same for `Sync` (`ArcWeak(T)` is `Send`/`Sync` exactly when `Arc(T)` is).
+- There is no `Send`/`Sync` implementation for `Rc(T)` or `Weak(T)`, so both are neither (`concurrency.md` §3 table lists `Rc(T)`: not `Send`, not `Sync`).
 
 ## Functions and methods
 
@@ -76,7 +76,7 @@ pub fn Arc(T: type).get(a: lifetime, self: ref(a, Arc(T))) -> ref(a, T);
 ```
 
 - All four types are on the closed interior-mutability list (`language.md` §7.2): the counts are written through `self: ref` (`clone`, `upgrade`, `downgrade`), so their places are never C `const`-defined objects, `strong_count()` and `upgrade` are impure and may not appear in `requires`/`ensures` (E513), and the counts live in the heap box (no constant constructors).
-- `get` is the only access to the shared value (`memory.md` §2). **`Rc` and `Arc` do not satisfy `Deref` (the rule, in this one place).** A type that satisfies `Deref` may not declare `self` methods (E321), and `Rc`/`Arc` declare `get`, `clone`, `strong_count`, `ptr_eq`, `downgrade` and `try_unwrap` as `self` methods, so they stay methods and the handle has no `Deref`. The reason is visibility: counted access stays explicit, like `unbox` for an owner. Writing `r.get()` marks every read through a reference-counted handle, and the lifetime of the resulting `ref(a, T)` is the borrow of the handle `r`. Consequently the forms `*r`, `&r` as a borrow of `T`, `r.field`, `r[i]` and a method call that falls through to `T` are errors for a handle `r`; write `r.get().field`, `r.get()[i]`. Everything else in the library follows this: no other file derefs an `Rc` or `Arc` implicitly. The handle cannot be dropped, moved or reassigned while a borrow from `get` is live (`borrow-checker.md` §10.4). There is no `mut(_, T)` access; shared mutation goes through `Mutex(T)` (`std/sync`), or a cell (`std/cell`) inside the `Rc`, as in `Rc(RefCell(T))` (`r.get().borrow_mut()`). `Weak` and `ArcWeak` give no access to `T` at all: the only way in is `upgrade`. O(1), no allocation, no trap.
+- `get` is the only access to the shared value (`memory.md` §2). **`Rc` and `Arc` do not implement `Deref` (the rule, in this one place).** A type that implements `Deref` may not declare `self` methods (E321), and `Rc`/`Arc` declare `get`, `clone`, `strong_count`, `ptr_eq`, `downgrade` and `try_unwrap` as `self` methods, so they stay methods and the handle has no `Deref`. The reason is visibility: counted access stays explicit, like `unbox` for an owner. Writing `r.get()` marks every read through a reference-counted handle, and the lifetime of the resulting `ref(a, T)` is the borrow of the handle `r`. Consequently the forms `*r`, `&r` as a borrow of `T`, `r.field`, `r[i]` and a method call that falls through to `T` are errors for a handle `r`; write `r.get().field`, `r.get()[i]`. Everything else in the library follows this: no other file derefs an `Rc` or `Arc` implicitly. The handle cannot be dropped, moved or reassigned while a borrow from `get` is live (`borrow-checker.md` §10.4). There is no `mut(_, T)` access; shared mutation goes through `Mutex(T)` (`std/sync`), or a cell (`std/cell`) inside the `Rc`, as in `Rc(RefCell(T))` (`r.get().borrow_mut()`). `Weak` and `ArcWeak` give no access to `T` at all: the only way in is `upgrade`. O(1), no allocation, no trap.
 - Explicit cloning: `r.clone()` is the only way to take a new strong reference. The anchor names `clone` without a signature (see below).
 - GC-carrying payload: the box of an `Rc(T)`/`Arc(T)` of a GC-carrying `T` is allocated from the GC binding's traced storage and released through it (`language.md` §11.4, `memory.md` §2).
 
@@ -130,7 +130,7 @@ All are associated functions mirroring `Rc`; the `Arc` forms mirror `Rc` with at
 - `empty()`: a weak handle that refers to no block. It allocates nothing (the pointer is a sentinel null); `upgrade` returns `None`, `strong_count` is 0, `clone` returns another empty handle, and dropping it does nothing. It is the initial value of a `Weak` field that is filled later.
 - **Dropping.** A strong handle: decrement strong; at 0 drop `T` in place, then release the implicit weak. A weak handle: decrement weak. Whichever decrement takes the weak count to 0 frees the block. For `Arc` the weak decrement is `Release` with an `Acquire` fence before the free.
 - A cycle made only of strong handles is never freed; put the back-edge in a `Weak`. `gc(T)` is the other cycle-safe choice.
-- `Weak` and `ArcWeak` are not `Copy`; both satisfy `Drop`. They hold the block but not `T`, so a live `Weak` never keeps `T`'s resources alive, only the block's memory.
+- `Weak` and `ArcWeak` are not `Copy`; both implement `Drop`. They hold the block but not `T`, so a live `Weak` never keeps `T`'s resources alive, only the block's memory.
 
 ## Errors
 
@@ -139,7 +139,7 @@ All are associated functions mirroring `Rc`; the `Arc` forms mirror `Rc` with at
 
 ## Safety
 
-- `unsafe` surface: box management, the counter updates and the CAS loop, pointer-to-borrow conversions in `get`, the in-place drop of `T`, the `drop` bodies, and the `unsafe satisfy Send/Sync` for `Arc(T)` and `ArcWeak(T)`. None is visible in the signatures.
+- `unsafe` surface: box management, the counter updates and the CAS loop, pointer-to-borrow conversions in `get`, the in-place drop of `T`, the `drop` bodies, and the `unsafe implement Send/Sync` for `Arc(T)` and `ArcWeak(T)`. None is visible in the signatures.
 - Invariants the safe API relies on: a block lives while its weak count is positive; the strong count is positive only while `T` is alive and is never raised from 0 (the `ArcWeak.upgrade` CAS loop); `T` is dropped exactly once, by the holder of the last strong handle, before the implicit weak is released; counts never wrap (the operation traps first); `get` returns only shared borrows and only through a strong handle.
 - The `Arc` claim: `T: Send + Sync` suffices because `Arc` hands out only `ref(_, T)` and moves `T` out only in `try_unwrap`, which is sequenced by the strong count going from 1 to 0 with one `cas`. `ArcWeak` carries no `T` access, so it has the same bound as `Arc`.
 - Cells inside an `Rc` keep the single-thread restriction: `Rc(Cell(T))` is not `Send` because `Rc` is not.

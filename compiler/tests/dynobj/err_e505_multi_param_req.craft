@@ -9,6 +9,6 @@ protocol Pair(T: type, U: type) {
 
 struct P { x: i32 }
 fn p_first(self: ref(P)) -> i32 { return self.x; }
-satisfy Pair(P, P) { const first = p_first; }
+implement Pair(P, P) { const first = p_first; }
 
 fn bad(a: lifetime, d: dyn_ref(a, Pair)) -> i32 { return 0; }

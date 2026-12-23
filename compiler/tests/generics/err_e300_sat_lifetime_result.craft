@@ -11,7 +11,7 @@ struct Tag { v: i32 }
 
 fn tag_name(a: lifetime, x: ref(a, Tag)) -> str(a) { return "tag"; }
 
-satisfy Name(Tag) {
+implement Name(Tag) {
     const name = tag_name;
 }
 

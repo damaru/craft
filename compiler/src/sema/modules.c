@@ -238,7 +238,7 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
         if (rc)
             return rc;
         /* generics (MD-1): source declarations are the canonical names for the
-           protocol and satisfaction tables. An interface that is current
+           protocol and implementation tables. An interface that is current
            skips the rebuild in ensure_current, but its source was parsed by
            modules_load and resolving it here gives the imported unit its
            source items, so generics can collect them and `genh_canon_def` can map
@@ -280,7 +280,7 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
            built the stubs, link them onto `as.fn.body` before the importing
            unit is resolved or checked. */
         (void)iface_inline_attach(s, m);
-        /* the imported unit's satisfactions enter the table with
+        /* the imported unit's implementations enter the table with
            `imported = true` before the importing unit's own coherence check. */
         (void)iface_sats_attach(s, m);
     }

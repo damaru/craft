@@ -14,15 +14,15 @@
 #
 #   reqdecl   open "pub protocol <sig> <body> {"
 #   reqlaw    "    law <name>(<sig>) -> <body>;"          (no by clause, B.3)
-#   satdecl   open "satisfy <sig> <body> {"
+#   satdecl   open "implement <sig> <body> {"
 #   satlaw    "    law <name> by <discharge>;"
 #   freelaw   "law <name>(<sig>) -> <body> by <discharge>;"
 #
 # A row whose flags column is "blocked" is emitted as a comment carrying its
 # canonical text: spec/grammar.md §2.9 makes a law's proposition an expression
 # (prop_expr = expr) while rules.md B.1 defines the implication "(P) -> Q" as a
-# type, so the curried implications cannot be written yet.  The satisfaction
-# lines of a blocked protocol law are blocked with it, because a satisfaction
+# type, so the curried implications cannot be written yet.  The implementation
+# lines of a blocked protocol law are blocked with it, because an implementation
 # may line only the laws its protocol has.
 
 set -eu
@@ -45,7 +45,7 @@ cat <<'EOF'
 //
 // Everything in the prelude that states a law is here and nowhere else: the
 // total requirements Eq and Ord with the laws of generics.md §4, the law lines
-// of every Eq and Ord satisfaction the prelude gives (with the mode that
+// of every Eq and Ord implementation the prelude gives (with the mode that
 // discharges each), and the B.9 entries on primitive arithmetic.  No other
 // prelude file and no compiler table states a law, and adding, removing or
 // changing an entry is a change to the trusted base that needs review.
@@ -62,7 +62,7 @@ cat <<'EOF'
 // (prop_expr = expr), while rules.md B.1 defines the curried implication
 // "(P) -> Q" as a type, so no spelling of it reaches the parser.  The text is
 // kept, commented, so that enabling it is a change of one flag in
-// tools/laws.tab plus the front-end fix.  A satisfaction lines only the laws
+// tools/laws.tab plus the front-end fix.  An implementation lines only the laws
 // its protocol has, so a blocked protocol law blocks its lines too.
 
 EOF
@@ -97,15 +97,15 @@ $1 == "reqdecl" || $1 == "satdecl" {
     blocked_open = ($7 == "blocked");
     if (blocked_open && !seen_blocked) {
         seen_blocked = 1;
-        print "// BLOCKED(M2-satgen): a satisfaction'"'"'s own compile-time parameters are not in";
+        print "// BLOCKED(M2-satgen): an implementation'"'"'s own compile-time parameters are not in";
         print "// scope for its argument list today (E200: HirDef.as.sat.gen, .ops and .laws";
         print "// are never built, which is M2g'"'"'s HIR payloads).  The canonical text of each";
-        print "// generic satisfaction follows, commented, and unblocking is the removal of the";
+        print "// generic implementation follows, commented, and unblocking is the removal of the";
         print "// blocked flag in tools/laws.tab once M2g lands.";
         print "//";
     }
     if ($1 == "reqdecl") printf "%spub protocol %s%s {\n", (blocked_open ? "// " : ""), $4, w;
-    else printf "%ssatisfy %s%s {\n", (blocked_open ? "// " : ""), $4, w;
+    else printf "%simplement %s%s {\n", (blocked_open ? "// " : ""), $4, w;
     started = 1; open = 1; prev = "open";
     next
 }

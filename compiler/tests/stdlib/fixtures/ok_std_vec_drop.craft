@@ -12,7 +12,7 @@ fn D.drop(self: ^D) -> void {
     unsafe { io.printf("d%d\n", self.n); }
 }
 
-satisfy Drop(D) {
+implement Drop(D) {
     const drop = D.drop;
 }
 

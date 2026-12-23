@@ -10,6 +10,6 @@ struct Tag { v: i32 }
 
 fn tag_peek(x: ref(Tag)) -> ref(Tag) { return x; }
 
-satisfy Peek(Tag) { const peek = tag_peek; }
+implement Peek(Tag) { const peek = tag_peek; }
 
 fn main() -> i32 { return 0; }

@@ -6,7 +6,7 @@ Craft enforces memory safety — no use-after-free, no double-free, no dangling 
 
 Every value in Craft is either **`Copy`** (duplicated bitwise on assignment or argument passing, like `i32`, `f64`, `bool`, `ptr(T)`, `ref(a, T)`, `gc(T)`, and structs whose fields are all `Copy`) or an **owner** (single-owner, moved on transfer, and automatically dropped when its scope exits).
 
-The fundamental heap owner is `own(T)`: a non-null, single-owner heap pointer. Any type containing `own(T)` or satisfying `Drop` (Chapter 8) is automatically an owner.
+The fundamental heap owner is `own(T)`: a non-null, single-owner heap pointer. Any type containing `own(T)` or implementing `Drop` (Chapter 8) is automatically an owner.
 
 ### Allocation and Deallocation Builtins (Prelude)
 

@@ -31,18 +31,18 @@ pub enum Ordering { Relaxed, Acquire, Release, AcqRel, SeqCst }
 | `Copy` | no | yes |
 | `Zeroable` | yes (an all-zero cell holds 0; a `Drop`-free type) | yes (`Relaxed`) |
 | `Drop` | no | no |
-| `Send` / `Sync` | always (`unsafe satisfy`, below) | yes (plain enum) |
+| `Send` / `Sync` | always (`unsafe implement`, below) | yes (plain enum) |
 | GC-carrying | no (integers only) | no |
 | Variance | invariant in `T` (interior mutability, `borrow-checker.md` §10.6) | n/a |
 | C layout | `sc_atomic8/16/32/64_t` | `int` constants `SC_RELAXED` ... `SC_SEQ_CST`, numbered like the variants |
 
 `Atomic(T)` is on the closed interior-mutability list (`language.md` §7.2): its place is written through `self: ref`, so a place of this type is never a C `const`-defined object, and a top-level `const` of this type needs `Sync` (`language.md` §6.4), which it provides.
 
-## 4. Protocols and satisfactions
+## 4. Protocols and implementations
 
 - `std/atomic` declares no protocol.
-- `Atomic(T)` is allowed only for `T` with a satisfaction of the prelude protocol `AtomicValue(T)`, which only libcraft satisfies: `bool`, `i8`..`i64`, `u8`..`u64`, `usize`, `isize` and the integer `c_*` types (`concurrency.md` §5.3). Any other `T` is E505.
-- `unsafe satisfy(T: type) Send(Atomic(T)) where AtomicValue(T) { }` and the same for `Sync` (`concurrency.md` §3 "Who may satisfy them").
+- `Atomic(T)` is allowed only for `T` with an implementation of the prelude protocol `AtomicValue(T)`, which only libcraft implements: `bool`, `i8`..`i64`, `u8`..`u64`, `usize`, `isize` and the integer `c_*` types (`concurrency.md` §5.3). Any other `T` is E505.
+- `unsafe implement(T: type) Send(Atomic(T)) where AtomicValue(T) { }` and the same for `Sync` (`concurrency.md` §3 "Who may implement them").
 - `Atomic.new` is a **constant constructor** known to the compiler by name, with this unit as its home (`concurrency.md` §5.6): `Atomic.new(c)` is a compile-time constant expression when `c` is one, so it can initialise a top-level `const`.
 
 ## 5. Semantics
@@ -103,7 +103,7 @@ The lowering is a C99 static initializer through the binding's `SC_ATOMIC<N>_INI
 
 ## 8. Safety
 
-- The `unsafe` surface is the module's internals: calls into the thread binding with pointers to the inline cell, and the `unsafe satisfy Send/Sync` lines. Public API is safe.
+- The `unsafe` surface is the module's internals: calls into the thread binding with pointers to the inline cell, and the `unsafe implement Send/Sync` lines. Public API is safe.
 - Invariants: the all-zero storage of the cell is a valid initial value (0, `concurrency.md` §7.2); the binding serialises or atomically performs every operation.
 
 ## 9. C lowering and platform

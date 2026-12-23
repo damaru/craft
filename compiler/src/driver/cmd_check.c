@@ -289,7 +289,7 @@ int cmd_check(Session *s) {
         borrowck_plugin.install(sema);   /* CheckCx state and the Send/Sync hook */
         conc_plugin.install(sema);       /* structured concurrency typing & SIR builders */
         dyn_plugin.install(sema);        /* pragma(dynamic) hooks & list/map literals */
-        /* collect the requirements/satisfactions and install the generics stage's
+        /* collect the requirements/implementations and install the generics stage's
            TcGenHooks before typeck types bodies: a call to a generic resolves its
            `where` clauses against the tables. The table-backed SatHost goes
            in lazily at the first generic item during typeck (or in

@@ -423,7 +423,7 @@ int escape_run(CheckCx *cx, SirBody *b, const RegionCx *rcx,
 
     /* 1a. Flow of a named lifetime into `static`: covariance into a
      * destination slot whose region is `static` constrains U: static, which
-     * no universal lifetime satisfies. `static` is variable 0; its solved
+     * no universal lifetime implements. `static` is variable 0; its solved
      * value contains every element, so propagating it into U (the solver)
      * would also make U contain every other lifetime's end marker. Report
      * the flow directly and skip the end-marker pass for U.

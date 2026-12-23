@@ -5,7 +5,7 @@ protocol Clock(T: type) {
 
 struct FakeClock { t: i32 }
 fn fake_now(self: ref(FakeClock)) -> i32 { return self.t; }
-satisfy Clock(FakeClock) { const now = fake_now; }
+implement Clock(FakeClock) { const now = fake_now; }
 
 fn read_clock(a: lifetime) -> i32 using (clk: dyn_ref(a, Clock)) {
     return clk.now();

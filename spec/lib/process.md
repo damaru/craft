@@ -35,18 +35,18 @@ struct EnvOp { key: String, val: Option(String) }          // private
 ```
 
 - `Stdio`: plain enum, `Copy`, `Zeroable` (`Inherit`), `Eq`, `Send`, `Sync`.
-- `Command`: an owner (it holds `String`s and `Vec`s; satisfies `Drop` structurally), not `Copy`, not `Zeroable`. `Send` and `Sync` (all its operations after construction take `&Command`). Not GC-carrying. A `None` stream means "the default of the operation that uses it" (§6.2). Not C-ABI-compatible.
-- `Child`: an owner; satisfies `Drop`. `Send` (the handle can move to a supervising task) and not `Sync` (waiting is exclusive). Not `Zeroable`, not `Copy`, not GC-carrying. `stdin`, `stdout`, `stderr` are `pub` so the pipes can be moved out with the prelude `take(^child.stdout)`, which leaves `None`. `st` is the binding's opaque sized storage `sc_child_t` (all-zero = no child). `Drop` closes any pipe still in the struct, then **detaches** the process (§6.3): it neither kills nor waits.
-- `ChildStdin`, `ChildStdout`, `ChildStderr`: owners of one pipe end each (`Drop` closes it), `Send`, not `Sync`; lower to `struct { ptrdiff_t h; }`. They satisfy `Writer` and `Reader` respectively (§5).
+- `Command`: an owner (it holds `String`s and `Vec`s; implements `Drop` structurally), not `Copy`, not `Zeroable`. `Send` and `Sync` (all its operations after construction take `&Command`). Not GC-carrying. A `None` stream means "the default of the operation that uses it" (§6.2). Not C-ABI-compatible.
+- `Child`: an owner; implements `Drop`. `Send` (the handle can move to a supervising task) and not `Sync` (waiting is exclusive). Not `Zeroable`, not `Copy`, not GC-carrying. `stdin`, `stdout`, `stderr` are `pub` so the pipes can be moved out with the prelude `take(^child.stdout)`, which leaves `None`. `st` is the binding's opaque sized storage `sc_child_t` (all-zero = no child). `Drop` closes any pipe still in the struct, then **detaches** the process (§6.3): it neither kills nor waits.
+- `ChildStdin`, `ChildStdout`, `ChildStderr`: owners of one pipe end each (`Drop` closes it), `Send`, not `Sync`; lower to `struct { ptrdiff_t h; }`. They implement `Writer` and `Reader` respectively (§5).
 - `ExitStatus`: `Copy`, `Zeroable` (all-zero is "exited with 0"), `Send`, `Sync`, `PartialEq`/`Eq`. `raw` is the exit code, or the terminating signal number when `signaled`.
 - `Output`: an owner (two `Vec(u8)`), not `Copy`, `Send`, `Sync`, `Drop` through its fields.
 
 ## 5. Protocols
 
 ```
-satisfy Writer(ChildStdin)  { const write = ChildStdin.write; const flush = ChildStdin.flush; }
-satisfy Reader(ChildStdout) { const read = ChildStdout.read; }
-satisfy Reader(ChildStderr) { const read = ChildStderr.read; }
+implement Writer(ChildStdin)  { const write = ChildStdin.write; const flush = ChildStdin.flush; }
+implement Reader(ChildStdout) { const read = ChildStdout.read; }
+implement Reader(ChildStderr) { const read = ChildStderr.read; }
 ```
 
 Operation shapes are those of `std/rw` (`rw.md` §Protocols; see `std/fs` §5). No other protocol is declared; `ExitStatus` gets `PartialEq` and `Eq` for the two fields.
@@ -149,7 +149,7 @@ Diagnostics: E214 on a use while the OS binding is not selected; E200 on a targe
 
 ## 8. Safety
 
-Public API is safe. The `unsafe` surface is `Child.from_raw(pid: u32) -> Child` (`unsafe`, POSIX only): wraps an existing child of this process as a `Child`; the caller asserts that this process is its parent and no other code will `waitpid` it. Invariants relied on: the binding owns the `sc_child_t` and reaps each child exactly once (`wait`, `kill_and_wait` or detach); pipe handles are closed exactly once (`Drop` or `close(self)`); the binding **never calls `waitpid(-1)`** and never installs a `SIGCHLD` handler visible to the program, so unrelated children (from foreign code) are untouched; `os.Signal` has no `Child` member, so no `Signals` watch interferes. No `unsafe satisfy`: `Send`/`Sync` are structural.
+Public API is safe. The `unsafe` surface is `Child.from_raw(pid: u32) -> Child` (`unsafe`, POSIX only): wraps an existing child of this process as a `Child`; the caller asserts that this process is its parent and no other code will `waitpid` it. Invariants relied on: the binding owns the `sc_child_t` and reaps each child exactly once (`wait`, `kill_and_wait` or detach); pipe handles are closed exactly once (`Drop` or `close(self)`); the binding **never calls `waitpid(-1)`** and never installs a `SIGCHLD` handler visible to the program, so unrelated children (from foreign code) are untouched; `os.Signal` has no `Child` member, so no `Signals` watch interferes. No `unsafe implement`: `Send`/`Sync` are structural.
 
 ## 9. C lowering and platform
 

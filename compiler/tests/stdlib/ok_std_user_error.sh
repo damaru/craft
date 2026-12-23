@@ -1,5 +1,5 @@
 #!/bin/sh
-# p14: a user error type satisfying error.Error, used both concretely and
+# p14: a user error type implementing error.Error, used both concretely and
 # through a `where Error(T)` generic function calling e.message() (ISS-703).
 set -u
 . "$(dirname "$0")/lib.sh"

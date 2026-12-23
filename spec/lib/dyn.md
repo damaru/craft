@@ -53,39 +53,39 @@ Variants are inspected with `tag()`, not matched: the representation is the impl
 
 `DynList` and `DynMap` keep their contents in a `RefCell` and hold its guard only for one operation (`dyn.md` §2.2): no operation returns a borrow into a container.
 
-## 4. Protocols and satisfactions
+## 4. Protocols and implementations
 
 ```
 pub protocol IntoDyn(T: type) { fn into_dyn(x: T) -> Dyn; }        // dyn.md §2.3
 pub protocol FromDyn(T: type) { fn from_dyn(d: Dyn) -> Result(T, DynErr); } // inverse of IntoDyn
 
-satisfy IntoDyn(bool)           { const into_dyn = ...; }              // all in this unit, orphan rule place 1 (rules.md H.3)
-satisfy IntoDyn(i64)            { const into_dyn = ...; }
-satisfy IntoDyn(f64)            { const into_dyn = ...; }
-satisfy IntoDyn(str(static))    { const into_dyn = ...; }
-satisfy IntoDyn(gc(DynList))    { const into_dyn = ...; }
-satisfy IntoDyn(gc(DynMap))     { const into_dyn = ...; }
-satisfy IntoDyn(gc(DynFn))      { const into_dyn = ...; }
-satisfy IntoDyn(gc(HostObj))    { const into_dyn = ...; }
+implement IntoDyn(bool)           { const into_dyn = ...; }              // all in this unit, orphan rule place 1 (rules.md H.3)
+implement IntoDyn(i64)            { const into_dyn = ...; }
+implement IntoDyn(f64)            { const into_dyn = ...; }
+implement IntoDyn(str(static))    { const into_dyn = ...; }
+implement IntoDyn(gc(DynList))    { const into_dyn = ...; }
+implement IntoDyn(gc(DynMap))     { const into_dyn = ...; }
+implement IntoDyn(gc(DynFn))      { const into_dyn = ...; }
+implement IntoDyn(gc(HostObj))    { const into_dyn = ...; }
 
-satisfy FromDyn(bool) { const from_dyn =...; } // WrongTag unless Bool
-satisfy FromDyn(i64)            { const from_dyn = ...; }              // WrongTag unless Int
-satisfy FromDyn(u64)            { const from_dyn = ...; }              // Int; OutOfRange on a negative value
-satisfy FromDyn(f64)            { const from_dyn = ...; }              // Float or Int (as `to_f64`)
-satisfy Error(DynErr) { const message = DynErr.message; } // a fixed str(static) per kind
+implement FromDyn(bool) { const from_dyn =...; } // WrongTag unless Bool
+implement FromDyn(i64)            { const from_dyn = ...; }              // WrongTag unless Int
+implement FromDyn(u64)            { const from_dyn = ...; }              // Int; OutOfRange on a negative value
+implement FromDyn(f64)            { const from_dyn = ...; }              // Float or Int (as `to_f64`)
+implement Error(DynErr) { const message = DynErr.message; } // a fixed str(static) per kind
 
-satisfy Index(Dyn, Dyn, Dyn)     { const has = Dyn.has;    const get = Dyn.get; }
-satisfy IndexSet(Dyn, Dyn, Dyn)  { const set = Dyn.set; }
-satisfy IntoIter(Dyn, DynIter)   { const into_iter = Dyn.iter; }
-satisfy Iterator(DynIter, Dyn)   { const next = DynIter.next; }
-satisfy PartialEq(Dyn) { const equals = Dyn.deep_eq; } //, see §6.8 and
+implement Index(Dyn, Dyn, Dyn)     { const has = Dyn.has;    const get = Dyn.get; }
+implement IndexSet(Dyn, Dyn, Dyn)  { const set = Dyn.set; }
+implement IntoIter(Dyn, DynIter)   { const into_iter = Dyn.iter; }
+implement Iterator(DynIter, Dyn)   { const next = DynIter.next; }
+implement PartialEq(Dyn) { const equals = Dyn.deep_eq; } //, see §6.8 and
 ```
 
-- `Dyn` satisfies neither `IndexRef` nor `IndexMut` (`dyn.md` §2.3): no `mut` borrow into a container cell can be formed. A shared-place read `&d[k]` therefore falls back to the `Index` copy (`language.md` §7.1, `Dyn` is `Copy`); a write through a nested index in a static file is E505 and is written through a copy of the inner handle (§6.4).
-- **Who satisfies what.** `IntoDyn` and `FromDyn` are both declared here, not in the prelude. This unit satisfies them for the builtin and std types listed above; a user type satisfies them in its own unit (place 2 of the orphan rule, `rules.md` H.3), usually through `derive_dyn` (`derive.md` §5.5). `IntoDyn(...)` for any other type is E505 at the `Dyn.from` call; converting a different integer or float type is written with `as` first (`Dyn.from(n as i64)`). `IntoDyn(str(static))` carries only literals; borrowed text uses `Dyn.str_copy`.
-- **`FromDyn`** reads a `Dyn` into a `T`, never traps on a malformed `Dyn` (it returns `Err(DynErr { kind, field })`) and has no laws. For the std satisfactions `field` is the type name (`"bool"`, `"i64"`, ...). `FromDyn(u64)` returns `Err(DynErr { kind: OutOfRange, field: "u64" })` on a negative `Int`. `DynErr.message` returns `"wrong Dyn tag"`, `"missing field"`, `"integer out of range"` or `"unknown variant"`, accepted as `str(a)` (`spec/errors.md` §3).
+- `Dyn` implements neither `IndexRef` nor `IndexMut` (`dyn.md` §2.3): no `mut` borrow into a container cell can be formed. A shared-place read `&d[k]` therefore falls back to the `Index` copy (`language.md` §7.1, `Dyn` is `Copy`); a write through a nested index in a static file is E505 and is written through a copy of the inner handle (§6.4).
+- **Who implements what.** `IntoDyn` and `FromDyn` are both declared here, not in the prelude. This unit implements them for the builtin and std types listed above; a user type implements them in its own unit (place 2 of the orphan rule, `rules.md` H.3), usually through `derive_dyn` (`derive.md` §5.5). `IntoDyn(...)` for any other type is E505 at the `Dyn.from` call; converting a different integer or float type is written with `as` first (`Dyn.from(n as i64)`). `IntoDyn(str(static))` carries only literals; borrowed text uses `Dyn.str_copy`.
+- **`FromDyn`** reads a `Dyn` into a `T`, never traps on a malformed `Dyn` (it returns `Err(DynErr { kind, field })`) and has no laws. For the std implementations `field` is the type name (`"bool"`, `"i64"`, ...). `FromDyn(u64)` returns `Err(DynErr { kind: OutOfRange, field: "u64" })` on a negative `Int`. `DynErr.message` returns `"wrong Dyn tag"`, `"missing field"`, `"integer out of range"` or `"unknown variant"`, accepted as `str(a)` (`spec/errors.md` §3).
 - **No `try_into_dyn`.** `IntoDyn` has the single operation `into_dyn`. There is no `IntoDyn(u64)`: a `u64` that may exceed `i64` is converted by the caller (test the range first, or use `i64.checked_from(u64, n)`, before `Dyn.from`). `derive_dyn` handles `u64`, `usize` and wider fields itself with a checked conversion that traps on overflow (`derive.md` §5.5). Untrusted `u64` values should be converted explicitly.
-- `Dyn` is not satisfied for `Eq`, `Ord` or `Hash` (floats and cyclic graphs make the laws unsound).
+- `Dyn` is not implemented for `Eq`, `Ord` or `Hash` (floats and cyclic graphs make the laws unsound).
 
 ## 5. Semantics shared by all operations
 
@@ -206,7 +206,7 @@ pub fn dyn_get_prop(d: Dyn, name: str) -> Dyn;               // "len" and the ot
 ## 7. Errors
 
 `std/dyn` declares one error type, `DynErr` (§3), returned by `FromDyn.from_dyn`; every other failure is a trap or an `Option`. Diagnostics raised by misuse:
-- E505: `Dyn.from` of a type without `IntoDyn` (a user type needs a `satisfy IntoDyn` in its own unit, usually `derive_dyn`); `d[k][j] = v` (no `IndexMut`); `&d[k]`-style borrowed-place writes.
+- E505: `Dyn.from` of a type without `IntoDyn` (a user type needs a `implement IntoDyn` in its own unit, usually `derive_dyn`); `d[k][j] = v` (no `IndexMut`); `&d[k]`-style borrowed-place writes.
 - E013: a `Dyn` (or any GC-carrying value) in an arena or other untraced storage; a closure given to `from_closure` that captures an owner.
 - E001: `^d` on a `gc` object directly (safe code forms only shared borrows of GC objects, `language.md` §11.4).
 - Traps: tag mismatch, absent key in `get`/`set`, list index out of range, `no method`, `cyclic structure`, arithmetic on mismatched tags, division by zero.
@@ -216,7 +216,7 @@ pub fn dyn_get_prop(d: Dyn, name: str) -> Dyn;               // "len" and the ot
 - `unsafe` surface: the module is written with `unsafe` (GC allocation, `RefCell` internals, tag decoding). Public `unsafe`: `Dyn.host` only.
 - Invariants: a `Dyn` tag always matches its payload; a `gc(...)` handle in a `Dyn` always points at a live GC object of the tagged kind; no container returns a borrow into its cells (guards last one operation), so safe code cannot hold a reference across a mutation (`dyn.md` §2.2).
 - `DynList` and `DynMap` contain no owners, so they may live in the GC heap (`language.md` §11.4): their storage is private collectable memory, not `Vec`/`Map`.
-- `Dyn` is excluded from `by proof` defs because it contains `gc(...)` (`rules.md` C.5; `dyn.md` §2.2). No `unsafe satisfy`.
+- `Dyn` is excluded from `by proof` defs because it contains `gc(...)` (`rules.md` C.5; `dyn.md` §2.2). No `unsafe implement`.
 
 ## 9. C lowering and platform
 

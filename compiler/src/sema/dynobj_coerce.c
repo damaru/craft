@@ -18,11 +18,11 @@
        requires an owned payload;
      - DCO_NOT_OBJECT_SAFE: `R` is not a protocol or is not object safe
        (dyn_object_safe);
-     - DCO_NO_SAT: `R(payload)` has no satisfaction (dyn_vtable is NULL);
-     - DCO_BOUND: the source type does not satisfy a `Send`/`Sync` bound
+     - DCO_NO_SAT: `R(payload)` has no implementation (dyn_vtable is NULL);
+     - DCO_BOUND: the source type does not implement a `Send`/`Sync` bound
        written in the object type. The structural answer is asked through
-       `req_builtin`, i.e. the borrow checker's `GenHooks.send_sync`, and the satisfaction
-       table (`unsafe satisfy Send/Sync`), exactly as for a `where` predicate;
+       `req_builtin`, i.e. the borrow checker's `GenHooks.send_sync`, and the implementation
+       table (`unsafe implement Send/Sync`), exactly as for a `where` predicate;
      - DCO_OK.
 
    A `dyn_own(R + a)` coercion with a named lifetime bound records one

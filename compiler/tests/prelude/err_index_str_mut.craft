@@ -1,7 +1,7 @@
 // expect: E505 line 13
 // q: Q106
-// str is a shared view: it satisfies Index and IndexRef, never IndexMut, so a
-// constraint IndexMut(str, ...) has no satisfaction (E505; prelude/index.craft).
+// str is a shared view: it implements Index and IndexRef, never IndexMut, so a
+// constraint IndexMut(str, ...) has no implementation (E505; prelude/index.craft).
 // (`^s[i]` on a str value itself is M3's E003, "cannot write an element of a
 // str", language §4.4.)
 fn bump(T: type, s: T, k: usize) -> u8 where IndexMut(T, usize, u8) {

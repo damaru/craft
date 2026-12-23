@@ -1,10 +1,10 @@
 #include "gfix.h"
 
-/* M4a A29: the compiler-provided satisfactions (req_builtin.c, A19,
+/* M4a A29: the compiler-provided implementations (req_builtin.c, A19,
    Requirement 10, language §9.8/Q77/Q184, §6.1/Q52, Q179, Q136).
 
    Copy, Zeroable, Integer and a plain enum's PartialEq/Eq are answered by the
-   compiler; no unit may write a satisfaction of them (that is E506, exercised
+   compiler; no unit may write an implementation of them (that is E506, exercised
    in test_req_coherence).  An abstract leaf is answered from the environment
    and never from structure, which is what the ParamOracle is for. */
 
@@ -166,7 +166,7 @@ static void structural(void) {
     world_close(&w);
 }
 
-/* The domain: which types the compiler answers for.  A user `satisfy` of one is
+/* The domain: which types the compiler answers for.  A user `implement` of one is
    E506 (Requirement 10, decision R3-2). */
 static void domain(void) {
     World w;
@@ -180,7 +180,7 @@ static void domain(void) {
     t = fx_param(f, fn, 0);
 
     /* The compiler owns Copy, Zeroable and Integer outright - a blanket
-       `satisfy(T) Copy(T)` is in the domain too. */
+       `implement(T) Copy(T)` is in the domain too. */
     CHECK(req_builtin_domain(f->g, PR_COPY, fx_prim(f, P_I32)));
     CHECK(req_builtin_domain(f->g, PR_COPY, t));
     CHECK(req_builtin_domain(f->g, PR_ZEROABLE, fx_prim(f, P_I32)));

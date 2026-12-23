@@ -33,7 +33,7 @@ pub fn EntropyErr.message(a: lifetime, self: ref(a, EntropyErr)) -> str(a) {
     }
 }
 
-satisfy error.Error(EntropyErr) {
+implement error.Error(EntropyErr) {
     const message = EntropyErr.message;
 }
 
@@ -103,7 +103,7 @@ pub fn SplitMix64.split(self: ^SplitMix64) -> SplitMix64 {
     return SplitMix64.new(self.next_u64());
 }
 
-satisfy Rng(SplitMix64) {
+implement Rng(SplitMix64) {
     const next_u64 = SplitMix64.next_u64;
     const next_u32 = SplitMix64.next_u32;
 }
@@ -158,7 +158,7 @@ pub fn Pcg32.split(self: ^Pcg32) -> Pcg32 {
     return Pcg32.new(s, st);
 }
 
-satisfy Rng(Pcg32) {
+implement Rng(Pcg32) {
     const next_u64 = Pcg32.next_u64;
     const next_u32 = Pcg32.next_u32;
 }

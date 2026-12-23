@@ -22,7 +22,7 @@
     - the **implied bounds** of the type whose own definition this is (Q156):
       for a method of `S`, the `where` clause of `S(head parameters)`
       substituted with the method's leading `nhead` parameters; for a
-      satisfaction whose first argument is `S(params)`, the `where` of that
+      implementation whose first argument is `S(params)`, the `where` of that
       first argument (`env_add_implied`); and - - every type
       constructor application `S(args...)` in a function's or method's
       parameter or return types, recursively through type arguments and the
@@ -34,8 +34,8 @@
    SatHost and ParamOracle read it through `tc_genv`, and `gen_set_env` for
    the generics stage's own callbacks), calls the type checker's `tc_check_fn_body` and then drains the
    well-formedness queue (`wf_drain`), so every type the body wrote was checked
-   with this environment. For a satisfaction the bound functions are checked
-   in the satisfaction's environment; a body typeck already typed (a non-generic
+   with this environment. For an implementation the bound functions are checked
+   in the implementation's environment; a body typeck already typed (a non-generic
    bound function) is skipped by `tc_check_fn_body`'s own state guard.
 
    The generic parameters are keyed in two ways across the seam: the generics stage's
@@ -48,8 +48,8 @@
 
 /* ---- the environment of one definition ---- */
 
-/* The `Sat` of a satisfaction declaration, found through the table: the Sat
-   table has no by-declaration index (a satisfaction is inserted by coh_add
+/* The `Sat` of an implementation declaration, found through the table: the Sat
+   table has no by-declaration index (an implementation is inserted by coh_add
    after collection, in its protocol's bucket). */
 static const Sat *sat_for_decl(GenCtx *g, Decl d) {
     uint32_t r, i;
@@ -238,7 +238,7 @@ Env *gen_body_env(GenCtx *g, Decl d) {
 
         if (sat) {
             e = env_new(g, &sat->gen);
-            /* Q156: a satisfaction whose first argument is S(params) has S's
+            /* Q156: an implementation whose first argument is S(params) has S's
                `where` clause implied, transitively through its arguments
                (env_add_implied_type ignores a first argument that is not an
                application). */
@@ -270,7 +270,7 @@ static uint32_t errors_now(GenCtx *g, Tc *tc) {
 /* One body, with `e` installed in both places typeck and generics read the environment
    from, followed by the queued well-formedness checks of the types it wrote.
    `fn` is a DK_FN or DK_METHOD; tc_check_fn_body skips a body that is already
-   done (the non-generic bound functions of a satisfaction, which the type checker's unit
+   done (the non-generic bound functions of an implementation, which the type checker's unit
    check typed). */
 static uint32_t check_one(GenCtx *g, Tc *tc, HirDef *fn, const Env *e) {
     uint32_t before, errs = 0, after;

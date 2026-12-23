@@ -56,7 +56,7 @@ pub fn IoErr.message(a: lifetime, self: ref(a, IoErr)) -> str(a) {
     }
 }
 
-satisfy error.Error(IoErr) {
+implement error.Error(IoErr) {
     const message = IoErr.message;
 }
 
@@ -132,7 +132,7 @@ pub fn SliceReader(a: lifetime).remaining(self: ref(SliceReader(a))) -> usize {
     return self.data.len - self.pos;
 }
 
-satisfy(a: lifetime) Reader(SliceReader(a)) {
+implement(a: lifetime) Reader(SliceReader(a)) {
     const read = SliceReader.read;
 }
 
@@ -172,7 +172,7 @@ pub fn SliceWriter(a: lifetime).len(self: ref(SliceWriter(a))) -> usize {
     return self.written_len;
 }
 
-satisfy(a: lifetime) Writer(SliceWriter(a)) {
+implement(a: lifetime) Writer(SliceWriter(a)) {
     const write = SliceWriter.write;
     const flush = SliceWriter.flush;
 }

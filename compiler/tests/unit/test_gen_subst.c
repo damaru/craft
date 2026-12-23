@@ -207,7 +207,7 @@ static void const_terms(void) {
 }
 
 /* Nested arguments, and the `where` predicate of a protocol substituted
-   with the satisfaction's arguments (what dispatch does). */
+   with the implementation's arguments (what dispatch does). */
 static void nested(void) {
     Fx fx;
     FxUnit *u;

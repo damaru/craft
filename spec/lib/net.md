@@ -37,8 +37,8 @@ pub const UNSPECIFIED_V4: IpAddr = IpAddr.V4(Ipv4Addr { octets: [..] });
 pub const LOCALHOST_V6: IpAddr = IpAddr.V6(Ipv6Addr { octets: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] });
 ```
 
-- Address types: plain structs and enums of integers, `Copy`, `Zeroable` (all-zero is `0.0.0.0` / `::` / `0.0.0.0:0`), `Send`, `Sync`, not GC-carrying, C layout in field order (`octets` is the wire order; `port` is host order and the binding converts). `PartialEq`, `Eq`, `PartialOrd`, `Ord` (lexicographic on family, octets, port, scope), `Hash` and `Format` are satisfied in this unit; `scope_id` is the IPv6 zone index, `0` for IPv4 and unscoped addresses.
-- `NetErr`: plain `Copy` enum (an offset or nothing), `Send`, `Sync`, allocation-free; satisfies `Error` (`spec/errors.md` §3).
+- Address types: plain structs and enums of integers, `Copy`, `Zeroable` (all-zero is `0.0.0.0` / `::` / `0.0.0.0:0`), `Send`, `Sync`, not GC-carrying, C layout in field order (`octets` is the wire order; `port` is host order and the binding converts). `PartialEq`, `Eq`, `PartialOrd`, `Ord` (lexicographic on family, octets, port, scope), `Hash` and `Format` are implemented in this unit; `scope_id` is the IPv6 zone index, `0` for IPv4 and unscoped addresses.
+- `NetErr`: plain `Copy` enum (an offset or nothing), `Send`, `Sync`, allocation-free; implements `Error` (`spec/errors.md` §3).
 - `TcpListener`, `TcpStream`, `UdpSocket`: owners of one socket handle; `Drop` closes it (errors ignored; a close is not graceful, queued data still drains in the background under the OS's linger rules). Not `Copy`, not `Zeroable`. `Send` **and `Sync`**: every operation takes `&` or is socket-level thread-safe, so `ref(s, TcpListener)` can be shared by tasks of one `scope` (several tasks may `accept` on one listener; several may `recv_from` on one `UdpSocket`). `TcpStream` reads and writes need `^TcpStream` (the borrow checker keeps one reader/writer at a time), or `split` (below). Not GC-carrying. A `gc(TcpStream)` is E013.
 - `TcpStream.rd_ms`/`wr_ms`/`set`: the configured timeouts, `Atomic(u64)` (`spec/concurrency.md` §5.3), plus an `Atomic(u32)` bit set saying which of the two are present (bit 0 read, bit 1 write), so `set_*_timeout(&self)` works from any task. No value of `rd_ms` or `wr_ms` means "no timeout": absence is the cleared bit, never `0` or `u64::MAX`. They are the only reason the struct is larger than a handle; layout: `struct { ptrdiff_t h; sc_atomic64_t rd_ms, wr_ms; sc_atomic32_t set; }`.
 - `ReadHalf(a)`/`WriteHalf(a)`: the two directions of one `TcpStream`, each holding a shared borrow `ref(a, TcpStream)`, `Send` (the stream is `Sync`), not `Copy`, not owners (dropping does nothing). They exist so that one task can read while another writes.
@@ -46,13 +46,13 @@ pub const LOCALHOST_V6: IpAddr = IpAddr.V6(Ipv6Addr { octets: [0,0,0,0,0,0,0,0,0
 ## 5. Protocols
 
 ```
-satisfy Reader(TcpStream)  { const read = TcpStream.read; }
-satisfy Writer(TcpStream)  { const write = TcpStream.write; const flush = TcpStream.flush; }
-satisfy(a: lifetime) Reader(ReadHalf(a))  { const read = ReadHalf.read; }
-satisfy(a: lifetime) Writer(WriteHalf(a)) { const write = WriteHalf.write; const flush = WriteHalf.flush; }
+implement Reader(TcpStream)  { const read = TcpStream.read; }
+implement Writer(TcpStream)  { const write = TcpStream.write; const flush = TcpStream.flush; }
+implement(a: lifetime) Reader(ReadHalf(a))  { const read = ReadHalf.read; }
+implement(a: lifetime) Writer(WriteHalf(a)) { const write = WriteHalf.write; const flush = WriteHalf.flush; }
 ```
 
-Operation shapes come from `std/rw` (`rw.md` §Protocols; see `std/fs` §5). `UdpSocket` is not a stream and satisfies neither. `Error` is satisfied for `NetErr`.
+Operation shapes come from `std/rw` (`rw.md` §Protocols; see `std/fs` §5). `UdpSocket` is not a stream and implements neither. `Error` is implemented for `NetErr`.
 
 ## 6. Functions and methods
 
@@ -177,7 +177,7 @@ pub fn TcpStream.set_nodelay(self: &TcpStream, v: bool) -> void or IoErr;
 
 ## 8. Safety
 
-All public functions are safe. `unsafe` surface: `TcpStream.from_raw(h: isize) -> TcpStream`, `TcpListener.from_raw`, `UdpSocket.from_raw` (`unsafe`): the caller asserts the handle is an open socket of the right type, owned by nobody else. Invariants relied on: a handle is closed exactly once (`Drop`); the binding retains neither `buf` nor `data` after return, nor a pointer into `SocketAddr` (the C `sc_sockaddr` is copied); the helper thread of `resolve` owns its buffers; every operation on a shared `&Socket` is thread-safe at the OS level (concurrent `send`/`recv` on one socket handle from different threads is defined by POSIX and Winsock). `Send`/`Sync` of the socket types are structural: integer handle and `Atomic` fields, so no `unsafe satisfy` is needed. `split`'s halves use only `&TcpStream` operations (internally `unsafe`-free).
+All public functions are safe. `unsafe` surface: `TcpStream.from_raw(h: isize) -> TcpStream`, `TcpListener.from_raw`, `UdpSocket.from_raw` (`unsafe`): the caller asserts the handle is an open socket of the right type, owned by nobody else. Invariants relied on: a handle is closed exactly once (`Drop`); the binding retains neither `buf` nor `data` after return, nor a pointer into `SocketAddr` (the C `sc_sockaddr` is copied); the helper thread of `resolve` owns its buffers; every operation on a shared `&Socket` is thread-safe at the OS level (concurrent `send`/`recv` on one socket handle from different threads is defined by POSIX and Winsock). `Send`/`Sync` of the socket types are structural: integer handle and `Atomic` fields, so no `unsafe implement` is needed. `split`'s halves use only `&TcpStream` operations (internally `unsafe`-free).
 
 ## 9. C lowering and platform
 
@@ -200,7 +200,7 @@ int sc_net_connect_udp(sc_handle_t h, const sc_sockaddr *a);
 int sc_net_resolve(const uint8_t *host, size_t n, uint16_t port, sc_sockaddr *out, size_t cap, size_t *count);
 ```
 
-Each returns `SC_OK` or a negative `-SC_E_*` (`std/os` §9.2), `SC_E_CANCELLED` and `SC_E_TIMEDOUT` where documented; `sc_net_resolve` returns `SC_NET_NOHOST`/`SC_NET_AGAIN`/`SC_NET_FAIL` extra codes, and the buffer protocol of `std/os` (`count` may exceed `cap`; the wrapper retries). Timeouts passed to the binding are the configured `rd_ms`/`wr_ms` read from the `Atomic` fields at call time. With the `single` thread binding (`spec/concurrency.md` §7.6) a blocking socket call that only another task could satisfy (accepting with no client in the same program) waits on the OS, not on a task, so it still blocks the whole process; the build report names this.
+Each returns `SC_OK` or a negative `-SC_E_*` (`std/os` §9.2), `SC_E_CANCELLED` and `SC_E_TIMEDOUT` where documented; `sc_net_resolve` returns `SC_NET_NOHOST`/`SC_NET_AGAIN`/`SC_NET_FAIL` extra codes, and the buffer protocol of `std/os` (`count` may exceed `cap`; the wrapper retries). Timeouts passed to the binding are the configured `rd_ms`/`wr_ms` read from the `Atomic` fields at call time. With the `single` thread binding (`spec/concurrency.md` §7.6) a blocking socket call that only another task could implement (accepting with no client in the same program) waits on the OS, not on a task, so it still blocks the whole process; the build report names this.
 
 ## 10. Examples
 

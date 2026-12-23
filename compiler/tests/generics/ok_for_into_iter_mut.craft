@@ -8,8 +8,8 @@ struct It(T: type) { x: T }
 fn It(T: type).next(self: mut(It(T))) -> Option(T) { return Option.None; }
 fn Vec(T: type).into_iter(self: mut(Vec(T))) -> It(T) { return unreachable(); }
 
-satisfy(T: type) Iterator(It(T), T) { const next = It(T).next; }
-satisfy(T: type) IntoIter(mut(Vec(T)), It(T)) { const into_iter = Vec(T).into_iter; }
+implement(T: type) Iterator(It(T), T) { const next = It(T).next; }
+implement(T: type) IntoIter(mut(Vec(T)), It(T)) { const into_iter = Vec(T).into_iter; }
 
 fn walk(T: type, v: Vec(T)) -> i32 {
     var n: i32 = 0;

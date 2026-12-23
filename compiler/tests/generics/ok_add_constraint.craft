@@ -1,7 +1,7 @@
 // mode: run
 // exit: 6
 // q: Q94 Q140
-// M4b ISS-674: the prelude satisfies Add..Rem for every primitive numeric
+// M4b ISS-674: the prelude implements Add..Rem for every primitive numeric
 // type, so `where Add(T)` is satisfiable at a concrete integer type and the
 // body's `x + x` has the result type the protocol operation declares.
 fn twice(T: type, x: T) -> T where Add(T) {

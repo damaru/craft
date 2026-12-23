@@ -61,6 +61,6 @@ pub fn cuda_model_drop(self: ^CudaModel) -> void {
     }
 }
 
-satisfy Drop(CudaModel) {
+implement Drop(CudaModel) {
     const drop = cuda_model_drop;
 }

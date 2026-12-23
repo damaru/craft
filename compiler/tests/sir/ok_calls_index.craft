@@ -22,9 +22,9 @@ fn box_set(self: mut(Box), k: i32, v: i32) {
     self.x = v - k;
 }
 
-satisfy Index(Box, i32, i32) { const has = box_has; const get = box_get; }
-satisfy IndexRef(Box, i32, i32) { const has = box_has; const get_ref = box_get_ref; }
-satisfy IndexSet(Box, i32, i32) { const set = box_set; }
+implement Index(Box, i32, i32) { const has = box_has; const get = box_get; }
+implement IndexRef(Box, i32, i32) { const has = box_has; const get_ref = box_get_ref; }
+implement IndexSet(Box, i32, i32) { const set = box_set; }
 
 fn key() -> i32 {
     return 1;

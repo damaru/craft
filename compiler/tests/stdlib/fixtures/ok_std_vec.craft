@@ -12,7 +12,7 @@ fn main() -> i32 {
     unsafe { io.printf("len3=%zu\n", v.len()); }
     unsafe { io.printf("get=%d,%d,%d\n", v.get(0), v.get(1), v.get(2)); }
     // Index operator (literal and usize variable keys) through Vec's
-    // satisfy Index(Vec(T), usize, T) implementation.
+    // implement Index(Vec(T), usize, T) implementation.
     const x0: i32 = v[0];
     const x2: i32 = v[2];
     var ik: usize = 1;

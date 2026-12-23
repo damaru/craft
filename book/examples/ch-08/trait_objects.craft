@@ -11,7 +11,7 @@ fn rect_area(self: ref(Rect)) -> f64 {
     return self.w * self.h;
 }
 
-satisfy Shape(Rect) {
+implement Shape(Rect) {
     const area = rect_area;
 }
 

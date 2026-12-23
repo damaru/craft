@@ -46,14 +46,14 @@ static void record_call_targs(Tc *tc, HirExpr *e, const GenCtx *g,
      ctor_dyn dynobj_ctor.c (D08, generics): NULL until that file lands, so a
                  dyn_* constructor keeps ty_ctor.c's internal E399.
 
-   When the hooks go in. the generics stage's SatHost (sat_host.c) answers `satisfy` from the
+   When the hooks go in. the generics stage's SatHost (sat_host.c) answers `implement` from the
    protocol tables, which are empty until the generics stage collects the
-   unit. Installing the host before that turns every `satisfy` of the existing
+   unit. Installing the host before that turns every `implement` of the existing
    suite into an E505 (the typeck-era `sat_simple` host answers from the HIR
    directly). `gen_install` (gen_stage.c) calls this at session init, before
    any collection: the tables are empty then, so this returns false and the type checker's
    sat_simple host stays. 's driver calls it again after it has collected
-   the unit's requirements and satisfactions; req_count/sattab_count are then
+   the unit's requirements and implementations; req_count/sattab_count are then
    non-zero, the hooks and the host go in together, and every later call
    installs the same table (idempotent). `gen_stage.c` installs the SatHost
    itself, right after this returns true. */
@@ -711,7 +711,7 @@ static const Type *hooks_type_app_call(void *self, Tc *tc, HirExpr *e,
 }
 
 /* MD-1: a method referenced as a value through a type application
-   (`const has = Map(K, V).has;` in a satisfaction). The head parameters are
+   (`const has = Map(K, V).has;` in an implementation). The head parameters are
    substituted from the applied type; a method with own parameters keeps them
    abstract in the signature (the bound-function check unifies them). */
 static const Type *hooks_type_app_value(void *self, Tc *tc, HirExpr *e,
@@ -768,7 +768,7 @@ static const Type *rop_fresh_var(GenCtx *g, Pos at) {
      - the protocol's parameters are matched from the operation's declared
        value parameter types against the actual argument types (the receiver
        expression gives `T`);
-     - the protocol `R(args)` is resolved by dispatch: to a satisfaction the
+     - the protocol `R(args)` is resolved by dispatch: to an implementation the
        body imports, or to an environment assumption (generics.md §4, H.4).
        Its `where` clause is checked by req_resolve; a failure is E505 at the
        call naming the protocol and arguments;
@@ -929,7 +929,7 @@ static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
     }
     /* generics MD-2: `R.op(d,...)` whose receiver is a trait object of R is a
        virtual dispatch through the object's vtable (generics.md §5), not a
-       resolution of `R(dyn_ref(...))` (which is not a satisfaction). */
+       resolution of `R(dyn_ref(...))` (which is not an implementation). */
     if (ok && nval >= 1 && argty[0] && ty_prune(argty[0])->kind == TY_DYN) {
         const Type *dt = tc_dyn_qual_call(tc, e, r, op, (uint32_t)(op - r->ops),
                                           vals, nval);
@@ -1050,7 +1050,7 @@ bool gen_hooks_install(GenCtx *g) {
     tc = g->tcx;
     if (!tc)
         return false;
-    /* Not collected yet: the generics stage's SatHost would answer `satisfy` from empty
+    /* Not collected yet: the generics stage's SatHost would answer `implement` from empty
        tables (see the note at the top). gen_install's session-init call stops
        here; 's driver calls again once the tables exist. */
     if (req_count(g) == 0 && sattab_count(g) == 0 && inst_count(g) == 0)

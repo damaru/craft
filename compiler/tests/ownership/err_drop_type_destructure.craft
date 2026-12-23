@@ -1,5 +1,5 @@
 // q: Q124 Q36
-// SI-066: a type that satisfies Drop may not be destructured by value.
+// SI-066: a type that implements Drop may not be destructured by value.
 // expect: E002 line 22
 // expect: E002 line 22
 pragma(no_copy)
@@ -14,7 +14,7 @@ struct D {
 fn d_drop(self: mut(D)) {
 }
 
-satisfy Drop(D) {
+implement Drop(D) {
     const drop = d_drop;
 }
 

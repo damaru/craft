@@ -1,5 +1,5 @@
 // q: Q93 Q128
-// p14: a user error type satisfies error.Error and its message is called
+// p14: a user error type implements error.Error and its message is called
 // through the binding; the body is a match in value position (p12).
 use error = include(std/error.craft);
 use c = cinclude("string.h");
@@ -13,7 +13,7 @@ fn MyErr.message(a: lifetime, self: ref(a, MyErr)) -> str(a) {
     };
 }
 
-satisfy error.Error(MyErr) { const message = MyErr.message; }
+implement error.Error(MyErr) { const message = MyErr.message; }
 
 fn main() -> i32 {
     const e: MyErr = MyErr.Empty;

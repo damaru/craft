@@ -110,8 +110,8 @@ pub fn ChildStdin.drop(self: ^ChildStdin) -> void {
     }
 }
 
-satisfy Drop(ChildStdin) { const drop = ChildStdin.drop; }
-satisfy rw.Writer(ChildStdin) {
+implement Drop(ChildStdin) { const drop = ChildStdin.drop; }
+implement rw.Writer(ChildStdin) {
     const write = ChildStdin.write;
     const flush = ChildStdin.flush;
 }
@@ -137,8 +137,8 @@ pub fn ChildStdout.drop(self: ^ChildStdout) -> void {
     }
 }
 
-satisfy Drop(ChildStdout) { const drop = ChildStdout.drop; }
-satisfy rw.Reader(ChildStdout) { const read = ChildStdout.read; }
+implement Drop(ChildStdout) { const drop = ChildStdout.drop; }
+implement rw.Reader(ChildStdout) { const read = ChildStdout.read; }
 
 pub struct ChildStderr {
     fd: isize,
@@ -161,8 +161,8 @@ pub fn ChildStderr.drop(self: ^ChildStderr) -> void {
     }
 }
 
-satisfy Drop(ChildStderr) { const drop = ChildStderr.drop; }
-satisfy rw.Reader(ChildStderr) { const read = ChildStderr.read; }
+implement Drop(ChildStderr) { const drop = ChildStderr.drop; }
+implement rw.Reader(ChildStderr) { const read = ChildStderr.read; }
 
 // ---- Child handle ----
 
@@ -333,7 +333,7 @@ pub fn Child.drop(self: ^Child) -> void {
     }
 }
 
-satisfy Drop(Child) {
+implement Drop(Child) {
     const drop = Child.drop;
 }
 

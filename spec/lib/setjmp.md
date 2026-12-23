@@ -33,7 +33,7 @@ pub struct JmpBuf; // intrinsic type declaration: the compiler gives the represe
 
 ## Protocols
 
-None declared and none satisfied beyond the structural prelude facts above. In particular there is no `Drop` satisfaction (the buffer owns nothing) and no `unsafe satisfy Send/Sync`: `JmpBuf` is neither.
+None declared and none implemented beyond the structural prelude facts above. In particular there is no `Drop` implementation (the buffer owns nothing) and no `unsafe implement Send/Sync`: `JmpBuf` is neither.
 
 ## Functions and methods
 

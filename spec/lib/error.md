@@ -8,12 +8,12 @@ Replaces: `<errno.h>` (`errno`, `strerror`), ad-hoc integer error codes with a g
 
 Errors are values (`errors.md` §1). Low-level and embedded code uses plain `enum` codes as `E` in `Result(T, E)`. This module is the shared vocabulary above that:
 
-- `Error`: the protocol every library error type satisfies, giving a human-readable message that borrows from the error value. It is a library protocol, not a prelude one: no language mechanism uses it (`?` uses the prelude `ErrFrom`), and reserving `Error` under would forbid the most common user enum name.
+- `Error`: the protocol every library error type implements, giving a human-readable message that borrows from the error value. It is a library protocol, not a prelude one: no language mechanism uses it (`?` uses the prelude `ErrFrom`), and reserving `Error` under would forbid the most common user enum name.
 - `errno` access and a typed `Errno` error, replacing `<errno.h>`.
 
-The owned, chained application error `ErrObj` is in `std/errobj` (`errobj.md`, Tier 2): it owns a `String`, and keeping it here made `std/error` import `std/str`, which imports `std/error`. Each module satisfies `Error` for its own error types in its own unit (`rules.md` H.3, place 2), importing only `std/error`; the graph is `error` <- `fmt` <- `str`, `vec`, `utf8` <- `errobj`, with no cycle.
+The owned, chained application error `ErrObj` is in `std/errobj` (`errobj.md`, Tier 2): it owns a `String`, and keeping it here made `std/error` import `std/str`, which imports `std/error`. Each module implements `Error` for its own error types in its own unit (`rules.md` H.3, place 2), importing only `std/error`; the graph is `error` <- `fmt` <- `str`, `vec`, `utf8` <- `errobj`, with no cycle.
 
-Not in scope: `ErrObj` and the `ErrFrom(own(ErrObj), F)` satisfaction (`std/errobj`); exceptions or unwinding (none, `errors.md` §1); the error types of other modules (each module declares and documents its own: `IoErr` in `std/rw`, `Utf8Err` in `std/utf8`, `NulErr` in `std/str`, `BorrowErr` in `std/cell`, `AllocErr` in `std/mem`); the `?`, `or`, `or else` syntax and the prelude protocol `ErrFrom` (`errors.md` §2, prelude, not redeclared); traps (`language.md` §14.4, not catchable); `setjmp`/`longjmp` (`std/setjmp`).
+Not in scope: `ErrObj` and the `ErrFrom(own(ErrObj), F)` implementation (`std/errobj`); exceptions or unwinding (none, `errors.md` §1); the error types of other modules (each module declares and documents its own: `IoErr` in `std/rw`, `Utf8Err` in `std/utf8`, `NulErr` in `std/str`, `BorrowErr` in `std/cell`, `AllocErr` in `std/mem`); the `?`, `or`, `or else` syntax and the prelude protocol `ErrFrom` (`errors.md` §2, prelude, not redeclared); traps (`language.md` §14.4, not catchable); `setjmp`/`longjmp` (`std/setjmp`).
 
 ## Import
 
@@ -38,15 +38,15 @@ pub struct Errno { pub code: c_int }          //
 
 ## Protocols
 
-`Error` (above) is the module's one protocol (`errors.md` §3). Satisfactions, written here because only this unit can write them (the type is a prelude, primitive or generic form with no other home, `rules.md` H.3):
+`Error` (above) is the module's one protocol (`errors.md` §3). Implementations, written here because only this unit can write them (the type is a prelude, primitive or generic form with no other home, `rules.md` H.3):
 
-- `Error(Cancelled)`: `message` returns `"cancelled"`. `Cancelled` is a prelude type, so the satisfaction is written in the protocol's unit (place 1).
+- `Error(Cancelled)`: `message` returns `"cancelled"`. `Cancelled` is a prelude type, so the implementation is written in the protocol's unit (place 1).
 - `Error(Errno)`: see `message` below.
-- a generic satisfaction `satisfy(T: type) Error(own(T)) where Error(T)` so `where Error(E)` accepts `own(ErrObj)` and other boxed errors: `message` forwards to the pointee. It has no head type (peeling `own` reaches a parameter), so it is legal only here (place 1).
+- a generic implementation `implement(T: type) Error(own(T)) where Error(T)` so `where Error(E)` accepts `own(ErrObj)` and other boxed errors: `message` forwards to the pointee. It has no head type (peeling `own` reaches a parameter), so it is legal only here (place 1).
 
-Satisfactions of `Error` written by other modules for their error types, each in the type's own unit (`rules.md` H.3, place 2): `Utf8Err` (`std/utf8`), `NulErr` (`std/str`), `BorrowErr` (`std/cell`), `AllocErr` (`std/mem`), `FmtErr` (`std/fmt`), `IoErr` (`std/rw`; also the error of `std/fs`, `std/os`, `std/process`, `std/net` sockets), `NetErr` (`std/net`), `TimeErr`, `SystemTimeErr` (`std/time`), `EncodingErr` (`std/encoding`), `JsonErr` (`std/json`), `DynErr` (`std/dyn`), `ParseErr` (`std/num`), `CliErr`, `ArgParseErr` (`std/cli`), `LogErr` (`std/log`), `EntropyErr` (`std/rand`), `RecvErr`, `TryRecvErr`, `SendErr(T)` (`std/sync`), `ErrObj` (`std/errobj`). The module that declares an error type writes the satisfaction; `std/error` writes none of them (that would invert the dependency).
+Implementations of `Error` written by other modules for their error types, each in the type's own unit (`rules.md` H.3, place 2): `Utf8Err` (`std/utf8`), `NulErr` (`std/str`), `BorrowErr` (`std/cell`), `AllocErr` (`std/mem`), `FmtErr` (`std/fmt`), `IoErr` (`std/rw`; also the error of `std/fs`, `std/os`, `std/process`, `std/net` sockets), `NetErr` (`std/net`), `TimeErr`, `SystemTimeErr` (`std/time`), `EncodingErr` (`std/encoding`), `JsonErr` (`std/json`), `DynErr` (`std/dyn`), `ParseErr` (`std/num`), `CliErr`, `ArgParseErr` (`std/cli`), `LogErr` (`std/log`), `EntropyErr` (`std/rand`), `RecvErr`, `TryRecvErr`, `SendErr(T)` (`std/sync`), `ErrObj` (`std/errobj`). The module that declares an error type writes the implementation; `std/error` writes none of them (that would invert the dependency).
 
-The conversions into `own(ErrObj)` (the generic `ErrFrom(own(ErrObj), F) where Error(F)`) and the plumbing from library errors to an application error are in `errobj.md` §Protocols. No library module provides any other `ErrFrom` satisfaction.
+The conversions into `own(ErrObj)` (the generic `ErrFrom(own(ErrObj), F) where Error(F)`) and the plumbing from library errors to an application error are in `errobj.md` §Protocols. No library module provides any other `ErrFrom` implementation.
 
 ## Functions and methods
 
@@ -64,7 +64,7 @@ pub fn Errno.message(a: lifetime, self: ref(a, Errno)) -> str(a);
 
 - The module returns no `Result`. `Errno` is an error *carrier*; it never fails.
 - Contract failures trap: none.
-- Diagnostics raised by misuse: **E505** (a type used where `Error(T)` is required has no satisfaction), **E010** (a function returning a `message` `str` not tied to its error), **E507** (an `Error` satisfaction for a type written outside the unit of the protocol or of the type), **E506** (a user `Error(own(MyErr))`, which overlaps the generic satisfaction above).
+- Diagnostics raised by misuse: **E505** (a type used where `Error(T)` is required has no implementation), **E010** (a function returning a `message` `str` not tied to its error), **E507** (an `Error` implementation for a type written outside the unit of the protocol or of the type), **E506** (a user `Error(own(MyErr))`, which overlaps the generic implementation above).
 
 ## Safety
 
@@ -73,7 +73,7 @@ pub fn Errno.message(a: lifetime, self: ref(a, Errno)) -> str(a);
 
 ## C lowering and platform
 
-- `Error(T)` is a static-dispatch protocol: each `where Error(T)` instantiation binds `message` to the unique satisfaction (`rules.md` H.4). Trait-object use is allowed: `dyn_ref(a, Error)` is object-safe because lifetime parameters are exempt; nothing requires it.
+- `Error(T)` is a static-dispatch protocol: each `where Error(T)` instantiation binds `message` to the unique implementation (`rules.md` H.4). Trait-object use is allowed: `dyn_ref(a, Error)` is object-safe because lifetime parameters are exempt; nothing requires it.
 - `Errno` lowers to a struct holding one `int`.
 - `errno()` and `set_errno` lower to the libcraft C99 shim `int sc_errno_get(void)` and `void sc_errno_set(int)` wrapping the `errno` macro (the macro is an lvalue expression and may expand to a function call; it must be evaluated in C).
 - Freestanding: the whole module is available (no allocator, no `std/str`).
@@ -85,7 +85,7 @@ use err = include(std/error.craft);
 
 enum ParseErr { Empty, TooLong(usize) }
 
-satisfy err.Error(ParseErr) {
+implement err.Error(ParseErr) {
     const message = (a: lifetime, self: ref(a, ParseErr)) -> str(a) => match self {
         ParseErr.Empty => { "empty input" }
         ParseErr.TooLong(_) => { "input too long" }
@@ -97,4 +97,4 @@ fn describe(e: ref(err.Errno)) -> str(static) {
 }
 ```
 
-The `satisfy ... { const message = (a: lifetime, self: ref(a, ParseErr)) -> str(a) => ...; }` form follows the `ErrFrom` example of `errors.md` §2.3; the match-in-closure body is illustrative. For an owned error with a cause chain see the examples of `errobj.md`.
+The `implement ... { const message = (a: lifetime, self: ref(a, ParseErr)) -> str(a) => ...; }` form follows the `ErrFrom` example of `errors.md` §2.3; the match-in-closure body is illustrative. For an owned error with a cause chain see the examples of `errobj.md`.

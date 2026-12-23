@@ -5,7 +5,7 @@
 
    For a protocol whose first argument determines the rest, once the first
    argument is concrete the other arguments are those of the unique
-   satisfaction, so the item type of a `for` needs no annotation.  When the
+   implementation, so the item type of a `for` needs no annotation.  When the
    unique candidate binds an argument only through its `where` clause - the
    prelude's forwarding `Iterator(mut(a, I), T) where Iterator(I, T)` - the
    chain is followed.  None or several candidates: no improvement. */
@@ -34,7 +34,7 @@ static void world_close(World *w) {
     fx_free(&w->fx);
 }
 
-/* The plain case: `Iterator(Vec(i32), ?T)` - the unique satisfaction says i32. */
+/* The plain case: `Iterator(Vec(i32), ?T)` - the unique implementation says i32. */
 static void direct(void) {
     World w;
     Fx *f;
@@ -62,8 +62,8 @@ static void direct(void) {
     args[1] = i32;
     CHECK(!req_improve(f->g, NULL, w.riter, args, 2, &out));
 
-    /* A second argument no satisfaction matches improves nothing (u8 here):
-       improvement reads the unique satisfaction, it does not invent one. */
+    /* A second argument no implementation matches improves nothing (u8 here):
+       improvement reads the unique implementation, it does not invent one. */
     args[1] = fx_prim(f, P_U8);
     CHECK(!req_improve(f->g, NULL, w.riter, args, 2, &out));
 
@@ -102,7 +102,7 @@ static void into_iter(void) {
     world_close(&w);
 }
 
-/* The Q185 chain: the prelude's forwarding satisfaction binds the item type only
+/* The Q185 chain: the prelude's forwarding implementation binds the item type only
    through `where Iterator(I, T)`, and the recursion finds it one step down. */
 static void forwarding_chain(void) {
     World w;
@@ -118,7 +118,7 @@ static void forwarding_chain(void) {
     i32 = fx_prim(f, P_I32);
     u8 = fx_prim(f, P_U8);
 
-    /* satisfy(I, T) Iterator(mut(a, I), T) where Iterator(I, T) */
+    /* implement(I, T) Iterator(mut(a, I), T) where Iterator(I, T) */
     fwd = fx_sat_decl(f, f->prelude_unit, 2);
     fi = fx_param(f, fwd, 0);
     ft = fx_param(f, fwd, 1);
@@ -162,7 +162,7 @@ static void two_candidates(void) {
     f = &w.fx;
     i32 = fx_prim(f, P_I32);
 
-    /* The forwarding satisfaction and a Vec-specific one both match
+    /* The forwarding implementation and a Vec-specific one both match
        `mut(a, Vec(i32))`; coherence would refuse the pair in a real program,
        so they are put in the table directly to exercise the rule. */
     {
@@ -210,7 +210,7 @@ static void non_determining(void) {
 
 /* ISS-681: a user protocol with an `out` parameter is determining too.
    `protocol Peek(T: type, out Item: type)` improves `Item` from `T` once
-   the input tuple is concrete, through the same unique satisfaction. */
+   the input tuple is concrete, through the same unique implementation. */
 static void user_out(void) {
     World w;
     Fx *f;
@@ -240,7 +240,7 @@ static void user_out(void) {
     args[0] = ty_var(f->tf.tc, VK_GENERAL, f->tf.at, false);
     CHECK(!req_improve(f->g, NULL, rpeek, args, 2, &out));
 
-    /* An out parameter with no satisfaction for the input: nothing to learn. */
+    /* An out parameter with no implementation for the input: nothing to learn. */
     u8 = fx_prim(f, P_U8);
     args[0] = fx_ty(f, w.vec, u8);
     args[1] = ty_var(f->tf.tc, VK_GENERAL, f->tf.at, false);

@@ -1,7 +1,7 @@
 // map.craft: an illustrative hashtable Map(K, V), written the way std/map could be.
 //
 // It type-checks (Q196) but has no main. It shows a generic struct (spec/generics.md §1), a key protocol
-// imported from std/hash (Q156) and generic satisfactions (spec/language.md §9.9, Q97), the four indexing requirements
+// imported from std/hash (Q156) and generic implementations (spec/language.md §9.9, Q97), the four indexing requirements
 // (§7.1), and field drops (spec/memory.md §2a). std/map iterates in insertion order and
 // hashes with a keyed SipHash13 through the streaming Hash/Hasher of std/hash (Q175);
 // this version keeps entries in insertion order and uses a fixed key for brevity.
@@ -13,7 +13,7 @@
 // borrows and has no such restriction.
 
 include(std/vec.craft);
-include(std/hash.craft);   // Hash(T) where Eq(T), the key protocol; std/hash also satisfies it for the primitives
+include(std/hash.craft);   // Hash(T) where Eq(T), the key protocol; std/hash also implements it for the primitives
 
 struct Entry(K: type, V: type) { key: K, value: V }
 
@@ -22,7 +22,7 @@ pub struct Map(K: type, V: type) where Hash(K) {
     entries: Vec(Entry(K, V)),
     index: Vec(usize),
 }
-// No `satisfy Drop`: dropping a Map drops its two Vec fields, and each Vec drops its
+// No `implement Drop`: dropping a Map drops its two Vec fields, and each Vec drops its
 // elements when they need a drop (spec/memory.md §2a).
 
 fn zeros(n: usize) -> Vec(usize) {
@@ -96,38 +96,38 @@ fn Map(K: type, V: type).grow(self: mut(Map(K, V))) where Hash(K), Copy(K), Copy
     }
 }
 
-// The indexing satisfactions. Each `requires` matches the protocol's after
+// The indexing implementations. Each `requires` matches the protocol's after
 // substitution, so the contract refinement is discharged at once (rules.md B.5).
-satisfy(K: type, V: type) Index(Map(K, V), K, V) where Hash(K), Copy(K), Copy(V) {
+implement(K: type, V: type) Index(Map(K, V), K, V) where Hash(K), Copy(K), Copy(V) {
     const has = Map(K, V).has;
     const get = Map(K, V).get;
 }
-satisfy(K: type, V: type) IndexRef(Map(K, V), K, V) where Hash(K), Copy(K), Copy(V) {
+implement(K: type, V: type) IndexRef(Map(K, V), K, V) where Hash(K), Copy(K), Copy(V) {
     const has = Map(K, V).has;
     const get_ref = Map(K, V).get_ref;
 }
-satisfy(K: type, V: type) IndexMut(Map(K, V), K, V) where Hash(K), Copy(K), Copy(V) {
+implement(K: type, V: type) IndexMut(Map(K, V), K, V) where Hash(K), Copy(K), Copy(V) {
     const has = Map(K, V).has;
     const get_mut = Map(K, V).get_mut;
 }
-satisfy(K: type, V: type) IndexSet(Map(K, V), K, V) where Hash(K), Copy(K), Copy(V) {
+implement(K: type, V: type) IndexSet(Map(K, V), K, V) where Hash(K), Copy(K), Copy(V) {
     const set = Map(K, V).set;
 }
 
 // Hash for the primitives lives in std/hash (the protocol's unit, rules.md H.3 place 1).
-// A key type declared in this unit may satisfy Hash here (place 2). Hash needs Eq, and Eq
-// needs PartialEq (rules.md B.3), so they come first; a satisfaction states every law of
+// A key type declared in this unit may implement Hash here (place 2). Hash needs Eq, and Eq
+// needs PartialEq (rules.md B.3), so they come first; an implementation states every law of
 // its protocol (B.5). The laws are tested, as derive would do (spec/lib/derive.md §5.0).
 pub struct Key { id: u32 }
 fn key_equals(a: ref(Key), b: ref(Key)) -> bool { return a.id == b.id; }
-satisfy PartialEq(Key) { const equals = key_equals; }
-satisfy Eq(Key) {
+implement PartialEq(Key) { const equals = key_equals; }
+implement Eq(Key) {
     theorem reflexive by test(sample(256));
     theorem symmetric by test(sample(256));
     theorem transitive by test(sample(256));
 }
 fn hash_key(H: type, x: ref(Key), h: mut(H)) where Hasher(H) { Hash.hash(H, &x.id, h); }
-satisfy Hash(Key) { const hash = hash_key; theorem consistent by test(sample(256)); }
+implement Hash(Key) { const hash = hash_key; theorem consistent by test(sample(256)); }
 
 fn demo() -> u32 {
     var ages = Map(u32, u32).new();

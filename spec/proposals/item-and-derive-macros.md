@@ -17,7 +17,7 @@ Craft already has almost all the machinery needed for compile-time code generati
 What is missing is **item-attached invocation**:
 
 1. **Deriving requirements is verbose and disconnected from the type declaration.**  
-   Writing `satisfy Eq(Point)`, `satisfy Hash(Point)`, `satisfy Display(Point)` by hand for every struct/enum is repetitive, and even with an item-level macro call `derive_eq(Point);` below the struct, the annotations are visually detached from the declaration and require repeating the type name (and generic parameters).
+   Writing `implement Eq(Point)`, `implement Hash(Point)`, `implement Display(Point)` by hand for every struct/enum is repetitive, and even with an item-level macro call `derive_eq(Point);` below the struct, the annotations are visually detached from the declaration and require repeating the type name (and generic parameters).
 2. **No way to wrap or transform a `fn` / `struct` in place.**  
    Patterns like instrumentation (`trace`), HTTP route registration (`route`), FFI marshaling, or custom test harnesses currently require either wrapping the entire item inside a giant `macro_call! { pub fn foo() { ... } }` block (harming indentation, diffs, and readability) or hand-written boilerplate.
 3. **No `@` punctuator.**  
@@ -107,7 +107,7 @@ M2(S);
 ```
 
 For a generic declaration `pub struct Pair(A: type, B: type) { ... }`:
-- `M1` receives `Pair` as a generic type constructor (`meta.type_params_of(Pair)`, `meta.fields_of(Pair)`), and generates a generic `satisfy (A: type, B: type) Eq(Pair(A, B)) where Eq(A), Eq(B) { ... }`.
+- `M1` receives `Pair` as a generic type constructor (`meta.type_params_of(Pair)`, `meta.fields_of(Pair)`), and generates a generic `implement (A: type, B: type) Eq(Pair(A, B)) where Eq(A), Eq(B) { ... }`.
 - Because `S` itself is **never modified** by `derive(...)`:
   - Multiple derives are completely **order-independent** with respect to the type's layout and fields.
   - `pragma(packed)` / `pragma(align(N))` interact predictably because layout pragmas apply to `S` before derives inspect `S`.
@@ -116,8 +116,8 @@ For a generic declaration `pub struct Pair(A: type, B: type) { ... }`:
 ### 3.3 Standard Derive Suite (`std/derive.craft`)
 
 A standard library module `compiler/std/derive.craft` provides the common derives implemented purely in Craft using `std/meta` + `meta.Tokens`:
-- `derive.Eq` — structural `satisfy Eq(T)` (field-wise / variant-wise equality).
-- `derive.Hash` — structural `satisfy Hash(T)` using `std/hash`.
+- `derive.Eq` — structural `implement Eq(T)` (field-wise / variant-wise equality).
+- `derive.Hash` — structural `implement Hash(T)` using `std/hash`.
 - `derive.Debug` / `derive.Display` — structural formatting (`Point { x: 1, y: 2 }`).
 - `derive.Clone` — structural deep clone for non-`Copy` types.
 - `derive.Default` — default-initialized struct/enum construction.
@@ -203,7 +203,7 @@ To make Layer 2 (`target: item`) ergonomic without raw token hacking, add a smal
 
 - **`pragma(...)`:** Unchanged. Compiler pragmas (`pragma(packed)`, `pragma(align(N))`, `pragma(non_exhaustive)`) remain distinct from user `derive(...)` and `path!(...)`.
 - **`.crafti` interfaces & incremental builds:** Expansion happens in M2 (`expand_call.c`), so the `.crafti` interface records the **expanded** public items and records the dependency on the macro's defining unit (already tracked by `sema/build_order.c` staleness).
-- **`--dump-expanded`:** Shows the exact expanded `satisfy` blocks and transformed items for debugging and inspection.
+- **`--dump-expanded`:** Shows the exact expanded `implement` blocks and transformed items for debugging and inspection.
 - **No `unsafe` smuggling:** A `derive` or `macro_attr` cannot silently inject `unsafe` into a caller without the macro itself containing an explicit `unsafe { ... }` block (standard Craft safety-provenance hygiene).
 
 ---

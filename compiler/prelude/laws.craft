@@ -9,7 +9,7 @@
 //
 // Everything in the prelude that states a law is here and nowhere else: the
 // total requirements Eq and Ord with the laws of generics.md §4, the law lines
-// of every Eq and Ord satisfaction the prelude gives (with the mode that
+// of every Eq and Ord implementation the prelude gives (with the mode that
 // discharges each), and the B.9 entries on primitive arithmetic.  No other
 // prelude file and no compiler table states a law, and adding, removing or
 // changing an entry is a change to the trusted base that needs review.
@@ -26,7 +26,7 @@
 // (prop_expr = expr), while rules.md B.1 defines the curried implication
 // "(P) -> Q" as a type, so no spelling of it reaches the parser.  The text is
 // kept, commented, so that enabling it is a change of one flag in
-// tools/laws.tab plus the front-end fix.  A satisfaction lines only the laws
+// tools/laws.tab plus the front-end fix.  An implementation lines only the laws
 // its protocol has, so a blocked protocol law blocks its lines too.
 
 // ---- the requirements Eq and Ord (generics.md §4, rules.md B.3) ----
@@ -43,23 +43,23 @@ pub protocol Ord(T: type) where PartialOrd(T), Eq(T) {
     theorem lt_equals(a: ref(T), b: ref(T)) -> eq(bool, equals(a, b), !lt(a, b) && !lt(b, a));
 }
 
-// ---- the primitive Eq and Ord satisfactions (generics.md §4) ----
+// ---- the primitive Eq and Ord implementations (generics.md §4) ----
 //
-// Every integer type of §13.2, bool and char satisfy Eq; bool has no ordering
+// Every integer type of §13.2, bool and char implement Eq; bool has no ordering
 // and no Ord (language §7.1, Q191, decision R3-5).  Eq and Ord have no operations
-// of their own, only laws, so these satisfactions bind nothing and only line the
+// of their own, only laws, so these implementations bind nothing and only line the
 // laws; the equals/lt/le bodies they would use are the T_equals, T_lt and T_le
 // intrinsics of prelude/ints.craft.  The float types are absent: Eq's reflexive law
-// fails for NaN, so f32 and f64 satisfy only the partial requirements
+// fails for NaN, so f32 and f64 implement only the partial requirements
 // (prelude/floats.craft, generics.md §4).
 // i8
-satisfy Eq(i8) {
+implement Eq(i8) {
     theorem reflexive by test(all());
     theorem symmetric by test(all());
     theorem transitive by assume("§4.1: == on i8 is transitive");
 }
 
-satisfy Ord(i8) {
+implement Ord(i8) {
     theorem irreflexive by test(all());
     theorem transitive by assume("§4.1: < on i8 is transitive");
     theorem le_total by test(all());
@@ -67,13 +67,13 @@ satisfy Ord(i8) {
 }
 
 // i16
-satisfy Eq(i16) {
+implement Eq(i16) {
     theorem reflexive by test(all());
     theorem symmetric by assume("§4.1: == on i16 is symmetric");
     theorem transitive by assume("§4.1: == on i16 is transitive");
 }
 
-satisfy Ord(i16) {
+implement Ord(i16) {
     theorem irreflexive by test(all());
     theorem transitive by assume("§4.1: < on i16 is transitive");
     theorem le_total by assume("§4.1: <= on i16 is the total order, le(a, b) == !lt(b, a)");
@@ -81,13 +81,13 @@ satisfy Ord(i16) {
 }
 
 // i32
-satisfy Eq(i32) {
+implement Eq(i32) {
     theorem reflexive by assume("§4.1: == on i32 is reflexive");
     theorem symmetric by assume("§4.1: == on i32 is symmetric");
     theorem transitive by assume("§4.1: == on i32 is transitive");
 }
 
-satisfy Ord(i32) {
+implement Ord(i32) {
     theorem irreflexive by assume("§4.1: < on i32 is irreflexive");
     theorem transitive by assume("§4.1: < on i32 is transitive");
     theorem le_total by assume("§4.1: <= on i32 is the total order, le(a, b) == !lt(b, a)");
@@ -95,13 +95,13 @@ satisfy Ord(i32) {
 }
 
 // i64
-satisfy Eq(i64) {
+implement Eq(i64) {
     theorem reflexive by assume("§4.1: == on i64 is reflexive");
     theorem symmetric by assume("§4.1: == on i64 is symmetric");
     theorem transitive by assume("§4.1: == on i64 is transitive");
 }
 
-satisfy Ord(i64) {
+implement Ord(i64) {
     theorem irreflexive by assume("§4.1: < on i64 is irreflexive");
     theorem transitive by assume("§4.1: < on i64 is transitive");
     theorem le_total by assume("§4.1: <= on i64 is the total order, le(a, b) == !lt(b, a)");
@@ -109,13 +109,13 @@ satisfy Ord(i64) {
 }
 
 // isize
-satisfy Eq(isize) {
+implement Eq(isize) {
     theorem reflexive by assume("§4.1: == on isize is reflexive");
     theorem symmetric by assume("§4.1: == on isize is symmetric");
     theorem transitive by assume("§4.1: == on isize is transitive");
 }
 
-satisfy Ord(isize) {
+implement Ord(isize) {
     theorem irreflexive by assume("§4.1: < on isize is irreflexive");
     theorem transitive by assume("§4.1: < on isize is transitive");
     theorem le_total by assume("§4.1: <= on isize is the total order, le(a, b) == !lt(b, a)");
@@ -123,13 +123,13 @@ satisfy Ord(isize) {
 }
 
 // u8
-satisfy Eq(u8) {
+implement Eq(u8) {
     theorem reflexive by test(all());
     theorem symmetric by test(all());
     theorem transitive by assume("§4.1: == on u8 is transitive");
 }
 
-satisfy Ord(u8) {
+implement Ord(u8) {
     theorem irreflexive by test(all());
     theorem transitive by assume("§4.1: < on u8 is transitive");
     theorem le_total by test(all());
@@ -137,13 +137,13 @@ satisfy Ord(u8) {
 }
 
 // u16
-satisfy Eq(u16) {
+implement Eq(u16) {
     theorem reflexive by test(all());
     theorem symmetric by assume("§4.1: == on u16 is symmetric");
     theorem transitive by assume("§4.1: == on u16 is transitive");
 }
 
-satisfy Ord(u16) {
+implement Ord(u16) {
     theorem irreflexive by test(all());
     theorem transitive by assume("§4.1: < on u16 is transitive");
     theorem le_total by assume("§4.1: <= on u16 is the total order, le(a, b) == !lt(b, a)");
@@ -151,13 +151,13 @@ satisfy Ord(u16) {
 }
 
 // u32
-satisfy Eq(u32) {
+implement Eq(u32) {
     theorem reflexive by assume("§4.1: == on u32 is reflexive");
     theorem symmetric by assume("§4.1: == on u32 is symmetric");
     theorem transitive by assume("§4.1: == on u32 is transitive");
 }
 
-satisfy Ord(u32) {
+implement Ord(u32) {
     theorem irreflexive by assume("§4.1: < on u32 is irreflexive");
     theorem transitive by assume("§4.1: < on u32 is transitive");
     theorem le_total by assume("§4.1: <= on u32 is the total order, le(a, b) == !lt(b, a)");
@@ -165,13 +165,13 @@ satisfy Ord(u32) {
 }
 
 // u64
-satisfy Eq(u64) {
+implement Eq(u64) {
     theorem reflexive by assume("§4.1: == on u64 is reflexive");
     theorem symmetric by assume("§4.1: == on u64 is symmetric");
     theorem transitive by assume("§4.1: == on u64 is transitive");
 }
 
-satisfy Ord(u64) {
+implement Ord(u64) {
     theorem irreflexive by assume("§4.1: < on u64 is irreflexive");
     theorem transitive by assume("§4.1: < on u64 is transitive");
     theorem le_total by assume("§4.1: <= on u64 is the total order, le(a, b) == !lt(b, a)");
@@ -179,13 +179,13 @@ satisfy Ord(u64) {
 }
 
 // usize
-satisfy Eq(usize) {
+implement Eq(usize) {
     theorem reflexive by assume("§4.1: == on usize is reflexive");
     theorem symmetric by assume("§4.1: == on usize is symmetric");
     theorem transitive by assume("§4.1: == on usize is transitive");
 }
 
-satisfy Ord(usize) {
+implement Ord(usize) {
     theorem irreflexive by assume("§4.1: < on usize is irreflexive");
     theorem transitive by assume("§4.1: < on usize is transitive");
     theorem le_total by assume("§4.1: <= on usize is the total order, le(a, b) == !lt(b, a)");
@@ -193,13 +193,13 @@ satisfy Ord(usize) {
 }
 
 // c_char
-satisfy Eq(c_char) {
+implement Eq(c_char) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_char is reflexive");
     theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_char is symmetric");
     theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_char is transitive");
 }
 
-satisfy Ord(c_char) {
+implement Ord(c_char) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_char is irreflexive");
     theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_char is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_char is the total order, le(a, b) == !lt(b, a)");
@@ -207,13 +207,13 @@ satisfy Ord(c_char) {
 }
 
 // c_schar
-satisfy Eq(c_schar) {
+implement Eq(c_schar) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_schar is reflexive");
     theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_schar is symmetric");
     theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_schar is transitive");
 }
 
-satisfy Ord(c_schar) {
+implement Ord(c_schar) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_schar is irreflexive");
     theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_schar is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_schar is the total order, le(a, b) == !lt(b, a)");
@@ -221,13 +221,13 @@ satisfy Ord(c_schar) {
 }
 
 // c_uchar
-satisfy Eq(c_uchar) {
+implement Eq(c_uchar) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_uchar is reflexive");
     theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_uchar is symmetric");
     theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_uchar is transitive");
 }
 
-satisfy Ord(c_uchar) {
+implement Ord(c_uchar) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_uchar is irreflexive");
     theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_uchar is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_uchar is the total order, le(a, b) == !lt(b, a)");
@@ -235,13 +235,13 @@ satisfy Ord(c_uchar) {
 }
 
 // c_short
-satisfy Eq(c_short) {
+implement Eq(c_short) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_short is reflexive");
     theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_short is symmetric");
     theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_short is transitive");
 }
 
-satisfy Ord(c_short) {
+implement Ord(c_short) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_short is irreflexive");
     theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_short is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_short is the total order, le(a, b) == !lt(b, a)");
@@ -249,13 +249,13 @@ satisfy Ord(c_short) {
 }
 
 // c_ushort
-satisfy Eq(c_ushort) {
+implement Eq(c_ushort) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_ushort is reflexive");
     theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_ushort is symmetric");
     theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_ushort is transitive");
 }
 
-satisfy Ord(c_ushort) {
+implement Ord(c_ushort) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_ushort is irreflexive");
     theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_ushort is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_ushort is the total order, le(a, b) == !lt(b, a)");
@@ -263,13 +263,13 @@ satisfy Ord(c_ushort) {
 }
 
 // c_int
-satisfy Eq(c_int) {
+implement Eq(c_int) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_int is reflexive");
     theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_int is symmetric");
     theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_int is transitive");
 }
 
-satisfy Ord(c_int) {
+implement Ord(c_int) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_int is irreflexive");
     theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_int is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_int is the total order, le(a, b) == !lt(b, a)");
@@ -277,13 +277,13 @@ satisfy Ord(c_int) {
 }
 
 // c_uint
-satisfy Eq(c_uint) {
+implement Eq(c_uint) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_uint is reflexive");
     theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_uint is symmetric");
     theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_uint is transitive");
 }
 
-satisfy Ord(c_uint) {
+implement Ord(c_uint) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_uint is irreflexive");
     theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_uint is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_uint is the total order, le(a, b) == !lt(b, a)");
@@ -291,13 +291,13 @@ satisfy Ord(c_uint) {
 }
 
 // c_long
-satisfy Eq(c_long) {
+implement Eq(c_long) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_long is reflexive");
     theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_long is symmetric");
     theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_long is transitive");
 }
 
-satisfy Ord(c_long) {
+implement Ord(c_long) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_long is irreflexive");
     theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_long is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_long is the total order, le(a, b) == !lt(b, a)");
@@ -305,13 +305,13 @@ satisfy Ord(c_long) {
 }
 
 // c_ulong
-satisfy Eq(c_ulong) {
+implement Eq(c_ulong) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_ulong is reflexive");
     theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_ulong is symmetric");
     theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_ulong is transitive");
 }
 
-satisfy Ord(c_ulong) {
+implement Ord(c_ulong) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_ulong is irreflexive");
     theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_ulong is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_ulong is the total order, le(a, b) == !lt(b, a)");
@@ -319,13 +319,13 @@ satisfy Ord(c_ulong) {
 }
 
 // c_longlong
-satisfy Eq(c_longlong) {
+implement Eq(c_longlong) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_longlong is reflexive");
     theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_longlong is symmetric");
     theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_longlong is transitive");
 }
 
-satisfy Ord(c_longlong) {
+implement Ord(c_longlong) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_longlong is irreflexive");
     theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_longlong is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_longlong is the total order, le(a, b) == !lt(b, a)");
@@ -333,13 +333,13 @@ satisfy Ord(c_longlong) {
 }
 
 // c_ulonglong
-satisfy Eq(c_ulonglong) {
+implement Eq(c_ulonglong) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_ulonglong is reflexive");
     theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_ulonglong is symmetric");
     theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_ulonglong is transitive");
 }
 
-satisfy Ord(c_ulonglong) {
+implement Ord(c_ulonglong) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_ulonglong is irreflexive");
     theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_ulonglong is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_ulonglong is the total order, le(a, b) == !lt(b, a)");
@@ -347,13 +347,13 @@ satisfy Ord(c_ulonglong) {
 }
 
 // c_ssize
-satisfy Eq(c_ssize) {
+implement Eq(c_ssize) {
     theorem reflexive by assume("§4.1 and §13.2 at the target width: == on c_ssize is reflexive");
     theorem symmetric by assume("§4.1 and §13.2 at the target width: == on c_ssize is symmetric");
     theorem transitive by assume("§4.1 and §13.2 at the target width: == on c_ssize is transitive");
 }
 
-satisfy Ord(c_ssize) {
+implement Ord(c_ssize) {
     theorem irreflexive by assume("§4.1 and §13.2 at the target width: < on c_ssize is irreflexive");
     theorem transitive by assume("§4.1 and §13.2 at the target width: < on c_ssize is transitive");
     theorem le_total by assume("§4.1 and §13.2 at the target width: <= on c_ssize is the total order, le(a, b) == !lt(b, a)");
@@ -361,31 +361,31 @@ satisfy Ord(c_ssize) {
 }
 
 // char
-satisfy Eq(char) {
+implement Eq(char) {
     theorem reflexive by assume("§4.1: == on char is reflexive");
     theorem symmetric by assume("§4.1: == on char is symmetric");
     theorem transitive by assume("§4.1: == on char is transitive");
 }
 
-satisfy Ord(char) {
+implement Ord(char) {
     theorem irreflexive by assume("§4.1: < on char is irreflexive");
     theorem transitive by assume("§4.1: < on char is transitive");
     theorem le_total by assume("§4.1: <= on char is the total order, le(a, b) == !lt(b, a)");
     theorem lt_equals by assume("§4.1: == on char is neither less, Q140");
 }
 
-// bool: Eq only.  It has no ordering, so no Ord satisfaction and no
+// bool: Eq only.  It has no ordering, so no Ord implementation and no
 // PartialOrd (language §7.1, Q191, decision R3-5).
-satisfy Eq(bool) {
+implement Eq(bool) {
     theorem reflexive by test(all());
     theorem symmetric by test(all());
     theorem transitive by assume("§7.1: == on bool is transitive");
 }
 
-// ---- the generic Eq and Ord satisfactions (generics.md §4, "Content
+// ---- the generic Eq and Ord implementations (generics.md §4, "Content
 // equality and order for builtin types") ----
 //
-// These mirror the PartialEq/PartialOrd satisfactions of prelude/cmp.craft and use
+// These mirror the PartialEq/PartialOrd implementations of prelude/cmp.craft and use
 // the same bound functions.  A compound protocol needs the elementwise one in
 // its where clause, because a compound PartialOrd is
 // where PartialEq(T), PartialOrd(T).  A generic law is never by test: an
@@ -393,13 +393,13 @@ satisfy Eq(bool) {
 // str: bytewise, which is code-point order for valid UTF-8 (§4.4).  A bare `str`
 // is `str(_)` with the lifetime elided (§4.4), and coherence and dispatch ignore
 // lifetimes (rules.md H.2), so the elided form is the spec's str(a).
-satisfy Eq(str) {
+implement Eq(str) {
     theorem reflexive by assume("§4.4: bytewise == on a str is reflexive");
     theorem symmetric by assume("§4.4: bytewise == on a str is symmetric");
     theorem transitive by assume("§4.4: bytewise == on a str is transitive");
 }
 
-satisfy Ord(str) {
+implement Ord(str) {
     theorem irreflexive by assume("§4.4: bytewise < on a str is irreflexive");
     theorem transitive by assume("§4.4: bytewise < on a str is transitive");
     theorem le_total by assume("§4.4: bytewise <= on a str is the memcmp order");
@@ -407,13 +407,13 @@ satisfy Ord(str) {
 }
 
 // []T, that is slice(_, T)
-satisfy (T: type) Eq([]T) where PartialEq(T) {
+implement (T: type) Eq([]T) where PartialEq(T) {
     theorem reflexive by assume("§4.3: element-wise == on a slice is reflexive");
     theorem symmetric by assume("§4.3: element-wise == on a slice is symmetric");
     theorem transitive by assume("§4.3: element-wise == on a slice is transitive");
 }
 
-satisfy (T: type) Ord([]T) where PartialEq(T), PartialOrd(T) {
+implement (T: type) Ord([]T) where PartialEq(T), PartialOrd(T) {
     theorem irreflexive by assume("§4.3: the content order of a slice is irreflexive");
     theorem transitive by assume("§4.3: the content order of a slice is transitive");
     theorem le_total by assume("§4.3: the first differing index, then the length");
@@ -421,13 +421,13 @@ satisfy (T: type) Ord([]T) where PartialEq(T), PartialOrd(T) {
 }
 
 // [N]T, that is array(T, N)
-satisfy (const n: u64, T: type) Eq([n]T) where PartialEq(T) {
+implement (const n: u64, T: type) Eq([n]T) where PartialEq(T) {
     theorem reflexive by assume("§4.3: element-wise == on an array is reflexive");
     theorem symmetric by assume("§4.3: element-wise == on an array is symmetric");
     theorem transitive by assume("§4.3: element-wise == on an array is transitive");
 }
 
-satisfy (const n: u64, T: type) Ord([n]T) where PartialEq(T), PartialOrd(T) {
+implement (const n: u64, T: type) Ord([n]T) where PartialEq(T), PartialOrd(T) {
     theorem irreflexive by assume("§4.3: the content order of an array is irreflexive");
     theorem transitive by assume("§4.3: the content order of an array is transitive");
     theorem le_total by assume("§4.3: equal lengths, so the first differing index decides");
@@ -435,13 +435,13 @@ satisfy (const n: u64, T: type) Ord([n]T) where PartialEq(T), PartialOrd(T) {
 }
 
 // the 2-tuple
-satisfy (A: type, B: type) Eq((A, B)) where PartialEq(A), PartialEq(B) {
+implement (A: type, B: type) Eq((A, B)) where PartialEq(A), PartialEq(B) {
     theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
     theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
     theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
 }
 
-satisfy (A: type, B: type) Ord((A, B)) where PartialEq(A), PartialEq(B), PartialOrd(A), PartialOrd(B) {
+implement (A: type, B: type) Ord((A, B)) where PartialEq(A), PartialEq(B), PartialOrd(A), PartialOrd(B) {
     theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
     theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
     theorem le_total by assume("§4.3d: the first differing element decides the order");
@@ -449,13 +449,13 @@ satisfy (A: type, B: type) Ord((A, B)) where PartialEq(A), PartialEq(B), Partial
 }
 
 // the 3-tuple
-satisfy (A: type, B: type, C: type) Eq((A, B, C)) where PartialEq(A), PartialEq(B), PartialEq(C) {
+implement (A: type, B: type, C: type) Eq((A, B, C)) where PartialEq(A), PartialEq(B), PartialEq(C) {
     theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
     theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
     theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
 }
 
-satisfy (A: type, B: type, C: type) Ord((A, B, C)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialOrd(A), PartialOrd(B), PartialOrd(C) {
+implement (A: type, B: type, C: type) Ord((A, B, C)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialOrd(A), PartialOrd(B), PartialOrd(C) {
     theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
     theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
     theorem le_total by assume("§4.3d: the first differing element decides the order");
@@ -463,13 +463,13 @@ satisfy (A: type, B: type, C: type) Ord((A, B, C)) where PartialEq(A), PartialEq
 }
 
 // the 4-tuple
-satisfy (A: type, B: type, C: type, D: type) Eq((A, B, C, D)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D) {
+implement (A: type, B: type, C: type, D: type) Eq((A, B, C, D)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D) {
     theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
     theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
     theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
 }
 
-satisfy (A: type, B: type, C: type, D: type) Ord((A, B, C, D)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D) {
+implement (A: type, B: type, C: type, D: type) Ord((A, B, C, D)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D) {
     theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
     theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
     theorem le_total by assume("§4.3d: the first differing element decides the order");
@@ -477,13 +477,13 @@ satisfy (A: type, B: type, C: type, D: type) Ord((A, B, C, D)) where PartialEq(A
 }
 
 // the 5-tuple
-satisfy (A: type, B: type, C: type, D: type, E: type) Eq((A, B, C, D, E)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E) {
+implement (A: type, B: type, C: type, D: type, E: type) Eq((A, B, C, D, E)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E) {
     theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
     theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
     theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
 }
 
-satisfy (A: type, B: type, C: type, D: type, E: type) Ord((A, B, C, D, E)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E) {
+implement (A: type, B: type, C: type, D: type, E: type) Ord((A, B, C, D, E)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E) {
     theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
     theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
     theorem le_total by assume("§4.3d: the first differing element decides the order");
@@ -491,13 +491,13 @@ satisfy (A: type, B: type, C: type, D: type, E: type) Ord((A, B, C, D, E)) where
 }
 
 // the 6-tuple
-satisfy (A: type, B: type, C: type, D: type, E: type, F: type) Eq((A, B, C, D, E, F)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F) {
+implement (A: type, B: type, C: type, D: type, E: type, F: type) Eq((A, B, C, D, E, F)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F) {
     theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
     theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
     theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
 }
 
-satisfy (A: type, B: type, C: type, D: type, E: type, F: type) Ord((A, B, C, D, E, F)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F) {
+implement (A: type, B: type, C: type, D: type, E: type, F: type) Ord((A, B, C, D, E, F)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F) {
     theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
     theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
     theorem le_total by assume("§4.3d: the first differing element decides the order");
@@ -505,13 +505,13 @@ satisfy (A: type, B: type, C: type, D: type, E: type, F: type) Ord((A, B, C, D, 
 }
 
 // the 7-tuple
-satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type) Eq((A, B, C, D, E, F, G)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G) {
+implement (A: type, B: type, C: type, D: type, E: type, F: type, G: type) Eq((A, B, C, D, E, F, G)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G) {
     theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
     theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
     theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
 }
 
-satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type) Ord((A, B, C, D, E, F, G)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G) {
+implement (A: type, B: type, C: type, D: type, E: type, F: type, G: type) Ord((A, B, C, D, E, F, G)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G) {
     theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
     theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
     theorem le_total by assume("§4.3d: the first differing element decides the order");
@@ -519,13 +519,13 @@ satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type) Ord((A, 
 }
 
 // the 8-tuple
-satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Eq((A, B, C, D, E, F, G, H)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H) {
+implement (A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Eq((A, B, C, D, E, F, G, H)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H) {
     theorem reflexive by assume("§4.3d: element-wise == on a tuple is reflexive");
     theorem symmetric by assume("§4.3d: element-wise == on a tuple is symmetric");
     theorem transitive by assume("§4.3d: element-wise == on a tuple is transitive");
 }
 
-satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Ord((A, B, C, D, E, F, G, H)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G), PartialOrd(H) {
+implement (A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type) Ord((A, B, C, D, E, F, G, H)) where PartialEq(A), PartialEq(B), PartialEq(C), PartialEq(D), PartialEq(E), PartialEq(F), PartialEq(G), PartialEq(H), PartialOrd(A), PartialOrd(B), PartialOrd(C), PartialOrd(D), PartialOrd(E), PartialOrd(F), PartialOrd(G), PartialOrd(H) {
     theorem irreflexive by assume("§4.3d: the content order of a tuple is irreflexive");
     theorem transitive by assume("§4.3d: the content order of a tuple is transitive");
     theorem le_total by assume("§4.3d: the first differing element decides the order");
@@ -533,13 +533,13 @@ satisfy (A: type, B: type, C: type, D: type, E: type, F: type, G: type, H: type)
 }
 
 // Option(T): variant declaration order first (None < Some), then the payload
-satisfy (T: type) Eq(Option(T)) where PartialEq(T) {
+implement (T: type) Eq(Option(T)) where PartialEq(T) {
     theorem reflexive by assume("§4.3c: structural == on Option is reflexive");
     theorem symmetric by assume("§4.3c: structural == on Option is symmetric");
     theorem transitive by assume("§4.3c: structural == on Option is transitive");
 }
 
-satisfy (T: type) Ord(Option(T)) where PartialEq(T), PartialOrd(T) {
+implement (T: type) Ord(Option(T)) where PartialEq(T), PartialOrd(T) {
     theorem irreflexive by assume("§4.3c: None < Some and the payload order is irreflexive");
     theorem transitive by assume("§4.3c: None < Some and the payload order is transitive");
     theorem le_total by assume("§4.3c: variant order then payload makes the order total");
@@ -547,13 +547,13 @@ satisfy (T: type) Ord(Option(T)) where PartialEq(T), PartialOrd(T) {
 }
 
 // Result(T, E): variant declaration order first (Ok < Err), then the payload
-satisfy (T: type, E: type) Eq(Result(T, E)) where PartialEq(T), PartialEq(E) {
+implement (T: type, E: type) Eq(Result(T, E)) where PartialEq(T), PartialEq(E) {
     theorem reflexive by assume("§4.3c: structural == on Result is reflexive");
     theorem symmetric by assume("§4.3c: structural == on Result is symmetric");
     theorem transitive by assume("§4.3c: structural == on Result is transitive");
 }
 
-satisfy (T: type, E: type) Ord(Result(T, E)) where PartialEq(T), PartialEq(E), PartialOrd(T), PartialOrd(E) {
+implement (T: type, E: type) Ord(Result(T, E)) where PartialEq(T), PartialEq(E), PartialOrd(T), PartialOrd(E) {
     theorem irreflexive by assume("§4.3c: Ok < Err and the payload order is irreflexive");
     theorem transitive by assume("§4.3c: Ok < Err and the payload order is transitive");
     theorem le_total by assume("§4.3c: variant order then payload makes the order total");

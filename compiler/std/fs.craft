@@ -287,15 +287,15 @@ pub fn File.drop(self: ^File) -> void {
     }
 }
 
-satisfy Drop(File) {
+implement Drop(File) {
     const drop = File.drop;
 }
 
-satisfy rw.Reader(File) {
+implement rw.Reader(File) {
     const read = File.read;
 }
 
-satisfy rw.Writer(File) {
+implement rw.Writer(File) {
     const write = File.write;
     const flush = File.flush;
 }
@@ -360,7 +360,7 @@ pub fn ReadDir.drop(self: ^ReadDir) -> void {
     }
 }
 
-satisfy Drop(ReadDir) {
+implement Drop(ReadDir) {
     const drop = ReadDir.drop;
 }
 
@@ -374,7 +374,7 @@ pub fn dir_iter_next(self: ^ReadDir) -> Option(Result(DirEntry, rw.IoErr)) {
     }
 }
 
-satisfy Iterator(ReadDir, Result(DirEntry, rw.IoErr)) {
+implement Iterator(ReadDir, Result(DirEntry, rw.IoErr)) {
     const next = dir_iter_next;
 }
 
@@ -803,6 +803,6 @@ pub fn TempDir.drop(self: ^TempDir) -> void {
     }
 }
 
-satisfy Drop(TempDir) {
+implement Drop(TempDir) {
     const drop = TempDir.drop;
 }

@@ -69,7 +69,7 @@ protocol XorChecksum(T: type) {
     theorem self_cancel(x: u8) -> eq(u8, x ^ x, 0);
 }
 
-satisfy XorChecksum(u8) {
+implement XorChecksum(u8) {
     theorem self_cancel by test(all());
 }
 

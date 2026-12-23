@@ -49,19 +49,19 @@ pub const MAX: Duration = Duration { secs: 18446744073709551615, nanos: 99999999
 pub const UNIX_EPOCH: SystemTime = SystemTime { secs: 0, nanos: 0 };
 ```
 
-- `Duration`: invariant `nanos < 1_000_000_000` (the fields are private, so safe code cannot break it; `time.ZERO` and `MAX` satisfy it). Range: 0 to 2^64 − 1 seconds, which contains every `u64`-millisecond value, so `Duration.from_ms` never fails. `Copy`, `Zeroable` (all-zero is `ZERO`), `Send`, `Sync`, not an owner, not GC-carrying. C layout: `struct { uint64_t secs; uint32_t nanos; }` in that order. `PartialEq`, `Eq`, `PartialOrd`, `Ord` are satisfied in this unit, lexicographically on `(secs, nanos)`, with the `Eq`/`Ord` laws discharged `by test` (`spec/rules.md` B.2); it also satisfies `Hash` of `std/hash`.
+- `Duration`: invariant `nanos < 1_000_000_000` (the fields are private, so safe code cannot break it; `time.ZERO` and `MAX` implement it). Range: 0 to 2^64 − 1 seconds, which contains every `u64`-millisecond value, so `Duration.from_ms` never fails. `Copy`, `Zeroable` (all-zero is `ZERO`), `Send`, `Sync`, not an owner, not GC-carrying. C layout: `struct { uint64_t secs; uint32_t nanos; }` in that order. `PartialEq`, `Eq`, `PartialOrd`, `Ord` are implemented in this unit, lexicographically on `(secs, nanos)`, with the `Eq`/`Ord` laws discharged `by test` (`spec/rules.md` B.2); it also implements `Hash` of `std/hash`.
 - `Instant`: monotonic non-decreasing within a process; origin unspecified and not comparable across processes or to `SystemTime`. `Copy`, `Zeroable` (the origin itself), `Send`, `Sync`, `Ord` as `Duration`, not `Hash`-able across runs. Not GC-carrying. No public conversion to a number.
 - `SystemTime`: signed seconds since the Unix epoch plus `nanos < 10^9` counted forward (so `-0.5 s` is `{ secs: -1, nanos: 500_000_000 }`). `Copy`, `Zeroable` (the epoch), `Send`, `Sync`, `Ord` on `(secs, nanos)`. Not monotonic: it may jump backwards.
 - `DateTime`: proleptic Gregorian calendar, years -9999..9999 for formatting; field ranges `month 1..=12`, `day 1..=days_in_month`, `hour 0..=23`, `minute 0..=59`, `second 0..=59` (`60` is accepted by `parse_rfc3339` and normalised, §6.5), `offset_min -1439..=1439`. Plain struct, `Copy`, `Zeroable` (all-zero is **invalid** as a date: `validate` rejects it), `Send`, `Sync`. All fields `pub`, so `validate` is the check.
-- `SystemTimeErr`, `TimeErr`: plain, `Copy`, satisfy `Error` (§7). Not GC-carrying.
+- `SystemTimeErr`, `TimeErr`: plain, `Copy`, implement `Error` (§7). Not GC-carrying.
 
 ## 5. Protocols
 
-None declared. Satisfactions provided: `PartialEq`, `Eq`, `PartialOrd`, `Ord` for `Duration`, `Instant`, `SystemTime`; `Hash` for `Duration` and `SystemTime`; `Format` (`std/fmt`) for `Duration` (shortest exact form, `1h2m3.5s`), `DateTime` (RFC-3339, nanoseconds trimmed), and `SystemTime` (RFC-3339 UTC); `Error` for `TimeErr` and `SystemTimeErr`; `ErrFrom` is not provided. Operators `+`/`-` are **not** satisfied (`Add(Duration)` would have to wrap or trap on overflow; the named `checked_*` and `sat_*` operations make the choice visible).
+None declared. Implementations provided: `PartialEq`, `Eq`, `PartialOrd`, `Ord` for `Duration`, `Instant`, `SystemTime`; `Hash` for `Duration` and `SystemTime`; `Format` (`std/fmt`) for `Duration` (shortest exact form, `1h2m3.5s`), `DateTime` (RFC-3339, nanoseconds trimmed), and `SystemTime` (RFC-3339 UTC); `Error` for `TimeErr` and `SystemTimeErr`; `ErrFrom` is not provided. Operators `+`/`-` are **not** implemented (`Add(Duration)` would have to wrap or trap on overflow; the named `checked_*` and `sat_*` operations make the choice visible).
 
 ## 6. Functions and methods
 
-All functions are total and non-blocking unless stated. **No function in this module is a cancellation point** (`spec/concurrency.md` §4). Nothing allocates: the formatting operations write into a caller-supplied `Writer`; a `String` is obtained with `String.format(&d)` (the `Format` satisfactions of §7) or by writing into a `String`, which satisfies `Writer`.
+All functions are total and non-blocking unless stated. **No function in this module is a cancellation point** (`spec/concurrency.md` §4). Nothing allocates: the formatting operations write into a caller-supplied `Writer`; a `String` is obtained with `String.format(&d)` (the `Format` implementations of §7) or by writing into a `String`, which implements `Writer`.
 
 ### 6.1 `Duration`
 
@@ -158,13 +158,13 @@ pub fn SystemTime.write_rfc3339(W: type, self: SystemTime, w: ^W, digits: u8) ->
 
 ## 7. Errors
 
-`TimeErr` (`Syntax(usize)`, `OutOfRange`, `InvalidDate`) and `SystemTimeErr { gap }` are plain types that satisfy `Error` (`spec/errors.md` §3): `message` returns a `str(static)` per variant (`"invalid time syntax"`, `"time value out of range"`, `"invalid calendar date"`, `"system clock went backwards"`). They are allocation-free and usable in freestanding code. Clock operations do not fail: `Instant.now` and `SystemTime.now` return values (the binding retries on `EINTR` and traps only if the OS has no clock at all, which the capability constants exclude at compile time).
+`TimeErr` (`Syntax(usize)`, `OutOfRange`, `InvalidDate`) and `SystemTimeErr { gap }` are plain types that implement `Error` (`spec/errors.md` §3): `message` returns a `str(static)` per variant (`"invalid time syntax"`, `"time value out of range"`, `"invalid calendar date"`, `"system clock went backwards"`). They are allocation-free and usable in freestanding code. Clock operations do not fail: `Instant.now` and `SystemTime.now` return values (the binding retries on `EINTR` and traps only if the OS has no clock at all, which the capability constants exclude at compile time).
 
 Diagnostics: E200 for `Instant`/`SystemTime`/`local_offset_min` on a target without the clock capability; E300 for passing a `Duration` where `u64` milliseconds is expected, or a literal `5s` where a `Duration` is expected (write `Duration.from_ms(5s)`); E313 for an integer literal that does not fit; E102 for a duration literal that overflows `u64` milliseconds (the lexical rule, `spec/language.md` §5).
 
 ## 8. Safety
 
-No `unsafe` in the public API; no `unsafe satisfy` (every type is a plain struct of integers, structurally `Send` and `Sync`). The invariants the safe API relies on: `Duration.nanos < 10^9`, `SystemTime.nanos < 10^9` (private fields; every constructor and arithmetic function re-establishes them, so `Ord` and the `checked_*` functions are total); `DateTime` is a public struct and is therefore **not** trusted: every function that takes one either validates (`to_system_time`) or has the documented trap (`write_rfc3339`). Internally the binding's C functions are called inside `unsafe` wrappers with out-parameters on the stack.
+No `unsafe` in the public API; no `unsafe implement` (every type is a plain struct of integers, structurally `Send` and `Sync`). The invariants the safe API relies on: `Duration.nanos < 10^9`, `SystemTime.nanos < 10^9` (private fields; every constructor and arithmetic function re-establishes them, so `Ord` and the `checked_*` functions are total); `DateTime` is a public struct and is therefore **not** trusted: every function that takes one either validates (`to_system_time`) or has the documented trap (`write_rfc3339`). Internally the binding's C functions are called inside `unsafe` wrappers with out-parameters on the stack.
 
 ## 9. C lowering and platform
 
@@ -195,7 +195,7 @@ fn timed(work: ref(() -> void)) -> time.Duration {
 }
 
 fn stamp() -> String {
-    var s = String.new();                              // String satisfies Writer
+    var s = String.new();                              // String implements Writer
     const dt = time.SystemTime.now().to_utc() or else (e) { return String.from_str("1970-01-01T00:00:00Z"); };
     dt.write_rfc3339(^s, 3) or else (e) { };           // "2026-12-05T10:15:30.123Z"
     return s;

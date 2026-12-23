@@ -2,9 +2,9 @@
 #define SC_SEMA_DROPCK_H
 
 /* Drop-check soundness (Q192/Q207): `pragma(may_dangle(P))` on an
-   `unsafe satisfy` of `Drop`, and the compiler-computed `may_dangle` bitmask
-   of a `Drop` satisfaction. The bitmask is indexed by the position of a
-   parameter in the satisfaction's `(generics...)` list; bit `i` set means
+   `unsafe implement` of `Drop`, and the compiler-computed `may_dangle` bitmask
+   of a `Drop` implementation. The bitmask is indexed by the position of a
+   parameter in the implementation's `(generics...)` list; bit `i` set means
    parameter `i` is `may_dangle` (spec/borrow-checker.md §10.4). */
 
 #include "base.h"

@@ -73,7 +73,7 @@ typedef struct GenHost {
     bool     (*unit_imports)(void *ud, Unit from, Unit to);                   /* transitive */
     Decl     (*wk)(void *ud, uint32_t prelude_req);                           /* a PreludeReq: declaration of a prelude name, NULL if absent */
     /* A14/A17: the printable name of a unit ("std/vec", "user.craft"), for the
-       E506/E507 notes that name where a satisfaction was written. NULL keeps
+       E506/E507 notes that name where an implementation was written. NULL keeps
        diag_req.c's fallback, which describes a place by the declaration that
        defines it (correct, only less direct). */
     Sym      (*unit_name)(void *ud, Unit u);
@@ -134,7 +134,7 @@ char *gen_fmt_pred(GenCtx *g, const Pred *p);                                /* 
    touching anything when the GenCtx has no Tc (a plugin installed too early)
    or when nothing has been collected yet (req_count/sattab_count/inst_count
    all 0): the generics stage's SatHost answers from the protocol tables, so installing it
-   before collection turns every `satisfy` of the unit into an E505. 's
+   before collection turns every `implement` of the unit into an E505. 's
    driver calls it again after it has collected the unit's tables. Idempotent. */
 bool gen_hooks_install(GenCtx *g);
 
@@ -178,7 +178,7 @@ uint32_t scheme_check_preds(GenCtx *g, struct Tc *tc, const Generics *gen, const
 struct Env {
     const Generics *gen;
     Pred *facts; uint32_t nfacts;             /* where + prerequisite closure + implied bounds, regions erased */
-    Decl self_adt;                            /* the type whose own method/satisfaction this is, NULL if none */
+    Decl self_adt;                            /* the type whose own method/implementation this is, NULL if none */
 };
 typedef struct Env Env;
 Env *env_new(GenCtx *g, const Generics *gen);                                /* where + closure */
@@ -266,17 +266,17 @@ uint32_t sat_collect_unit(GenCtx *g, Unit u);
    that may live in a prelude unit that was never passed to
    req_collect_unit). 0 when `req_decl` is not a protocol. */
 ReqId gen_collect_req(GenCtx *g, Decl req_decl);
-/* generics (check_sat.c): the satisfaction checks (Requirement 11). `sat_check`
-   checks one collected satisfaction by id; `sat_check_unit` checks every
-   satisfaction of the unit that is not imported and records their
+/* generics (check_sat.c): the implementation checks (Requirement 11). `sat_check`
+   checks one collected implementation by id; `sat_check_unit` checks every
+   implementation of the unit that is not imported and records their
    (substituted operation signature, bound function signature, deferred
    lifetime check) pairs for borrowck (`sat_pairs`, reqs.h).
-   calls `sat_check_unit` after satisfaction coherence and the declaration
+   calls `sat_check_unit` after implementation coherence and the declaration
    rules, before `wf_drain` and the bodies. */
 uint32_t sat_check(GenCtx *g, SatId id);
 uint32_t sat_check_unit(GenCtx *g, Unit u);
-uint32_t gen_check_unit(GenCtx *g, Unit u);                                  /* collect, coherence, satisfactions, wf, bodies */
-/* collect the unit's requirements and satisfactions and install the generics stage's
+uint32_t gen_check_unit(GenCtx *g, Unit u);                                  /* collect, coherence, implementations, wf, bodies */
+/* collect the unit's requirements and implementations and install the generics stage's
    TcGenHooks/SatHost; cmd_check calls it before sema_check_unit types the
    non-generic bodies (their calls to generics need the hooks and the tables).
    gen_check_unit calls it too when it has not run yet. */
@@ -302,7 +302,7 @@ const char *wf_union_field_violation(GenCtx *g, const Type *t);
 /* generics (decl_rules.c): the definition-time declaration rules (Requirement
    2, B.3 prerequisite cycles, protocol parameter kinds, B.5 parameter
    occurrence, E321). 's driver calls `decl_rules_unit` after collection
-   and satisfaction coherence, before satisfaction checks and wf. */
+   and implementation coherence, before implementation checks and wf. */
 uint32_t decl_rules_item(GenCtx *g, Decl d);
 uint32_t decl_rules_unit(GenCtx *g, Unit u);
 
@@ -311,14 +311,14 @@ uint32_t decl_rules_unit(GenCtx *g, Unit u);
    and their prerequisite closure (`env_new`), plus the implied bounds of
    S(params) when the definition is a method of `S` (the `where` of S's head
    application, substituted with the method's leading `nhead` parameters), a
-   satisfaction whose first argument is `S(params)`, or - - any
+   implementation whose first argument is `S(params)`, or - - any
    function or method whose parameter or return types mention `S(args...)`
    anywhere, recursively through type arguments (the `where` of every such
    application, `env_add_implied_type`, Q156).
    `env_of` is the same environment (the accessor declared above).
    `gen_check_body` checks one generic definition's body once, with that
    environment installed through `tc_set_genv` (and `gen_set_env`), through
-   the type checker's `tc_check_fn_body`, then drains `wf` (`wf_drain`); a satisfaction
+   the type checker's `tc_check_fn_body`, then drains `wf` (`wf_drain`); an implementation
    checks the bodies of its bound functions in its environment. It skips a
    declaration that is not generic, has no body, or is an instantiation: the
    body is checked once here and never per instantiation. `gen_check_bodies_unit`

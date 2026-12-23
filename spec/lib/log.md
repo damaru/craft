@@ -41,11 +41,11 @@ pub struct NullSink { }
 pub enum LogErr { Syntax(usize), UnknownLevel(usize) }
 ```
 
-- `Level`: plain enum, `Copy`, `Zeroable` (`Error`), `Send`, `Sync`, `PartialEq`/`Eq` by the plain-enum rule and `PartialOrd`/`Ord` satisfied here in declaration order (**verbosity order**: `Error < Warn < Info < Debug < Trace`). A level `l` is enabled by a maximum `m` when `l <= m`; "off" is `None` in an `Option(Level)`. `Level` is declared `pragma(non_exhaustive)`: outside this unit a `match` on it needs a `default` arm (E322), and a level is only appended after `Trace` (`lib/README.md` Conventions).
+- `Level`: plain enum, `Copy`, `Zeroable` (`Error`), `Send`, `Sync`, `PartialEq`/`Eq` by the plain-enum rule and `PartialOrd`/`Ord` implemented here in declaration order (**verbosity order**: `Error < Warn < Info < Debug < Trace`). A level `l` is enabled by a maximum `m` when `l <= m`; "off" is `None` in an `Option(Level)`. `Level` is declared `pragma(non_exhaustive)`: outside this unit a `match` on it needs a `default` arm (E322), and a level is only appended after `Trace` (`lib/README.md` Conventions).
 - `Value`, `Field`, `Record`: views over caller data for one call; `Copy`, `Send`, `Sync`, not owners, not `Zeroable` (they hold `str`/`slice`), not GC-carrying. A `Record` is created by `emit` and lives only for the call: a `Sink` must not keep it, because it borrows the message and field storage of the caller (E017).
 - `Target`: a `str(static)` name, `Copy`, `Send`, `Sync`; all fields static, so `const NET: log.Target = log.target("net.http");` is a legal top-level constant (§6.2).
 - `Filter`, `Logger`: owners (`Drop` through `Vec`, `String`, `dyn_own`); not `Copy`; `Send` and `Sync` (a `Logger` is shared by `ref` between tasks: `Sink` objects are required `Send + Sync`, `Filter` is read-only after construction). Not GC-carrying. `Logger` lowers to a C struct of the `Filter` (vector + level) and the `dyn_own` pair (`void *`, vtable pointer).
-- `StderrSink`: plain, `Copy`, `Send`, `Sync`; `WriterSink(W)`: an owner that owns the writer; `Send` and `Sync` when `W: Send`, because all access goes through the `Mutex`; `NullSink`: empty, `Copy`. `LogErr`: plain `Copy` enum satisfying `Error`.
+- `StderrSink`: plain, `Copy`, `Send`, `Sync`; `WriterSink(W)`: an owner that owns the writer; `Send` and `Sync` when `W: Send`, because all access goes through the `Mutex`; `NullSink`: empty, `Copy`. `LogErr`: plain `Copy` enum implementing `Error`.
 - None is C-ABI-compatible by value.
 
 ## 5. Protocols
@@ -59,7 +59,7 @@ pub protocol Sink(T: type) {
 
 `write` consumes one record (one line) and returns `false` if it could not be written; `flush` pushes buffered output and returns `false` on failure. Both take `ref(T)`: a sink is shared by every task that logs, so it synchronises internally (`Mutex`, atomics). `T` appears only as the receiver, so `Sink` is **object-safe** (`spec/generics.md` §5) and `dyn_own(Sink + Send + Sync)` is the type of the installed sink. Laws: none. Obligations the compiler cannot check: `write` and `flush` **must not trap**, must not call any `log` function (re-entry would deadlock a sink that locks), and must not block unboundedly.
 
-Satisfactions provided here: `Sink(StderrSink)`, `Sink(NullSink)`, `satisfy(W: type) Sink(WriterSink(W)) where Writer(W), Send(W)`, `Ord(Level)`, `Format(Level)` (the lowercase name), `Error(LogErr)`.
+Implementations provided here: `Sink(StderrSink)`, `Sink(NullSink)`, `implement(W: type) Sink(WriterSink(W)) where Writer(W), Send(W)`, `Ord(Level)`, `Format(Level)` (the lowercase name), `Error(LogErr)`.
 
 ## 6. Functions and methods
 
@@ -156,11 +156,11 @@ No function of this module is a cancellation point (`spec/concurrency.md` §4): 
 
 ## 7. Errors
 
-`LogErr` is the only error type (`Syntax(usize)`, `UnknownLevel(usize)`), returned by `Filter.parse`; it satisfies `Error` with `str(static)` messages. Logging calls have no error result by design. Diagnostics: E505 for `WriterSink(W)` with a `W` that does not satisfy `Writer` or `Send`; E304 for installing a `dyn_own(Sink)` that was not written with `+ Send + Sync` (the coercion needs the bound, `spec/generics.md` §5); E017 for a `Sink` implementation that stores the `ref(Record(_))`; E401 for any attempt by user code to keep logger state in a `var` global (use `init`); E013 for `gc(Logger)` (owner inside).
+`LogErr` is the only error type (`Syntax(usize)`, `UnknownLevel(usize)`), returned by `Filter.parse`; it implements `Error` with `str(static)` messages. Logging calls have no error result by design. Diagnostics: E505 for `WriterSink(W)` with a `W` that does not implement `Writer` or `Send`; E304 for installing a `dyn_own(Sink)` that was not written with `+ Send + Sync` (the coercion needs the bound, `spec/generics.md` §5); E017 for a `Sink` implementation that stores the `ref(Record(_))`; E401 for any attempt by user code to keep logger state in a `var` global (use `init`); E013 for `gc(Logger)` (owner inside).
 
 ## 8. Safety
 
-The public API is safe. **Internal `unsafe`:** the once-only global logger, never dropped (a module-private `var LOGGER: ptr(Logger)` guarded by a `const STATE: Atomic(u8)` with the transitions `0 uninitialised -> 1 initialising -> 2 ready`, release/acquire ordering, accessed only inside `unsafe` blocks, `spec/language.md` §6.4) and the `atexit` registration. Invariants relied on: the pointer is written exactly once before `STATE` becomes 2; it is never freed (so every `ref(Logger)` derived from it is valid for `static`); `Logger` is `Sync` because `Sink` implementations are required `Send + Sync` and `Filter` is never mutated after `init`; `dropped` and `MAX_LEVEL` are atomics. `unsafe satisfy`: none for library types (all structural). A user `Sink` is safe code; its obligations in §5 are about liveness (no re-entry), not memory.
+The public API is safe. **Internal `unsafe`:** the once-only global logger, never dropped (a module-private `var LOGGER: ptr(Logger)` guarded by a `const STATE: Atomic(u8)` with the transitions `0 uninitialised -> 1 initialising -> 2 ready`, release/acquire ordering, accessed only inside `unsafe` blocks, `spec/language.md` §6.4) and the `atexit` registration. Invariants relied on: the pointer is written exactly once before `STATE` becomes 2; it is never freed (so every `ref(Logger)` derived from it is valid for `static`); `Logger` is `Sync` because `Sink` implementations are required `Send + Sync` and `Filter` is never mutated after `init`; `dropped` and `MAX_LEVEL` are atomics. `unsafe implement`: none for library types (all structural). A user `Sink` is safe code; its obligations in §5 are about liveness (no re-entry), not memory.
 
 ## 9. C lowering and platform
 

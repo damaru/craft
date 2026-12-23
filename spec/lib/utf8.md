@@ -1,7 +1,7 @@
 # std/utf8: UTF-8 validation, decoding, encoding and `char` iteration over `str`
 
 Tier: 1
-Depends on: `std/error` (`Utf8Err` satisfies `Error`; only `std/error`, not `std/errobj`)
+Depends on: `std/error` (`Utf8Err` implements `Error`; only `std/error`, not `std/errobj`)
 Replaces: `<wchar.h>` (`mbrtowc`, `mbstowcs`), `<uchar.h>` (`mbrtoc32`, `c32rtomb`) for the UTF-8 encoding; locale-independent
 
 ## Purpose and scope
@@ -50,14 +50,14 @@ pub struct Utf8Chars(a: lifetime) { /* private: str(a) s; usize pos */ }
       match it.next() { Some(c) => { use(c); } None => { break; } }
   }
   ```
- `for c in ^it` (iterating through `mut`) advances `it` in place: the prelude satisfies `Iterator(mut(a, I), T)` for every iterator `I` (`satisfy(a, I, T) Iterator(mut(a, I), T) where Iterator(I, T)`, `language.md` §8.5), so the loop drives `it` itself and, after a `break`, `it` is where the loop stopped (`it` must be a `var`). `Utf8Chars` stays `Copy` and is not marked `pragma(no_copy)`; and it declares no `Iterator(mut(a, Utf8Chars(a)), char)` of its own, which would be E506 by overlap with the prelude's.
+ `for c in ^it` (iterating through `mut`) advances `it` in place: the prelude implements `Iterator(mut(a, I), T)` for every iterator `I` (`implement(a, I, T) Iterator(mut(a, I), T) where Iterator(I, T)`, `language.md` §8.5), so the loop drives `it` itself and, after a `break`, `it` is where the loop stopped (`it` must be a `var`). `Utf8Chars` stays `Copy` and is not marked `pragma(no_copy)`; and it declares no `Iterator(mut(a, Utf8Chars(a)), char)` of its own, which would be E506 by overlap with the prelude's.
 - `char`: one Unicode scalar value, lowered to `uint32_t` (`language.md` §4.1). Surrogates and values above `0x10FFFF` cannot be a `char`, so every value returned by this module is a valid `char`.
 
 ## Protocols
 
-None declared. Satisfactions provided:
+None declared. Implementations provided:
 
-- `satisfy(a: lifetime) Iterator(Utf8Chars(a), char) { const next = Utf8Chars.next; }`: the anchor's `Iterator(Utf8Chars(a), char)`. Because a type has at most one `Iterator` satisfaction, `for c in utf8.chars(s) {... }` takes the value as the iterator and `c: char` (`language.md` §8.5).
+- `implement(a: lifetime) Iterator(Utf8Chars(a), char) { const next = Utf8Chars.next; }`: the anchor's `Iterator(Utf8Chars(a), char)`. Because a type has at most one `Iterator` implementation, `for c in utf8.chars(s) {... }` takes the value as the iterator and `c: char` (`language.md` §8.5).
 - `Error(Utf8Err)`: `message` returns a `str(static)` per `kind` (new texts, e.g. `"invalid UTF-8: truncated sequence"`).
 
 ## Functions and methods
@@ -106,7 +106,7 @@ pub fn Utf8Chars(a: lifetime).as_str(self: &Utf8Chars(a)) -> str(a);
 
 ## Errors
 
-- `Utf8Err { at, kind }`, returned by `validate` and `decode`. It satisfies `Error` (`spec/errors.md` §3) and is a valid `E` for `?` chains; conversion into an application error is a user `ErrFrom(E, Utf8Err)` (`errors.md` §2.2).
+- `Utf8Err { at, kind }`, returned by `validate` and `decode`. It implements `Error` (`spec/errors.md` §3) and is a valid `E` for `?` chains; conversion into an application error is a user `ErrFrom(E, Utf8Err)` (`errors.md` §2.2).
 - No trap exists except the `requires` of `encode_into`. Invalid input never traps and never produces undefined behaviour.
 - Diagnostics raised by misuse: **E001** (mutating or moving a source while a `str(a)` or `Utf8Chars(a)` derived from it is live), **E010** (a function returning a non-literal `str` without tying it to its source), **E300** (`str` where `[]u8` is expected, or the reverse: `validate` takes `slice(a, u8)`, `decode` takes `str`), **E314** (`as` between a byte slice and `str`; `validate` and `str.from_bytes` are the conversions). `for b in s` over a `str` iterates bytes (`language.md` §4.4), not code points; `chars` must be named.
 

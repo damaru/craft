@@ -48,7 +48,7 @@ pub struct Failure { pub at: Location, pub msg: str }                           
 
 ## 5. Protocols
 
-`std/test` declares none. Assertions that print values require the value type to satisfy `Format` of `std/fmt` and equality through `PartialEq` of the prelude (`generics.md` §4).
+`std/test` declares none. Assertions that print values require the value type to implement `Format` of `std/fmt` and equality through `PartialEq` of the prelude (`generics.md` §4).
 
 ## 6. Functions and macros
 
@@ -154,7 +154,7 @@ The item `test "name" {...}` and the discharge mode `by test(D)` are disjoint us
 
 - `unsafe`: in isolation mode, process creation and the record pipe (internal to the runner). There is no `setjmp`/`longjmp` and no non-local exit. The assertion API is safe.
 - Invariants: a failure raised when no test is running (an assertion called from a helper outside a test) traps; the per-test record has fixed capacity and is written under the runner's lock; no owner of a test body is ever skipped by a failed check.
-- No `unsafe satisfy`.
+- No `unsafe implement`.
 
 ## 9. C lowering and platform
 

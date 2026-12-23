@@ -8,7 +8,7 @@
 #include "sema/hir.h"
 
 /* Internal typeck interface: method receivers, Q155 auto-deref, indexing,
-   comparison, `?`, `or`, `for` and the level-0 satisfaction host. sema leaves
+   comparison, `?`, `or`, `for` and the level-0 implementation host. sema leaves
    these forms in the tree; the checkers in D02-D13 rewrite them to the core
    nodes of sema/hir_core.h. No function here has a body yet: D01 fixes the
    seam so the parallel typeck tasks can be written against one header. */
@@ -107,7 +107,7 @@ const Type *recv_adjust(Tc *tc, HirExpr *e, const Type *recv, SelfMode mode,
 /* ---- Q155 auto-deref (D02 autoderef.c) ---- */
 
 /* Result of the one resolution order of Q155: the operand's own type first,
-   then at most one Deref(T, U) step through the satisfaction host, then the
+   then at most one Deref(T, U) step through the implementation host, then the
    built-in steps through ref/mut/own/gc. `user` records that the single user
    Deref step was taken, so no caller can chain a second one. */
 typedef struct AutoDeref {
@@ -118,7 +118,7 @@ typedef struct AutoDeref {
 
 /* D02 autoderef.c */
 AutoDeref autoderef(Tc *tc, const Type *t, PlaceCx cx, Pos at);
-/* The target U when t satisfies Deref(T, U); used by the method, field,
+/* The target U when t implements Deref(T, U); used by the method, field,
    index, comparison and `for` resolution orders. */
 bool autoderef_deref(Tc *tc, const Type *t, const Type **out);
 
@@ -127,7 +127,7 @@ bool autoderef_deref(Tc *tc, const Type *t, const Type **out);
 /* `&g`/`^g` on a Deref type is a deref/deref_mut call; `*g` is the place
    through that call. These builders create the HK_REQCALL nodes; the
    deref_adjust checker is the TC_SLOT_DEREF_ADJUST row that borrow.c calls
-   for a HX_BORROW or HX_DEREF whose operand satisfies Deref. */
+   for a HX_BORROW or HX_DEREF whose operand implements Deref. */
 HirExpr *deref_borrow_call(Tc *tc, HirExpr *place, bool excl, Pos at);
 HirExpr *deref_place_call(Tc *tc, HirExpr *place, Pos at);
 const Type *deref_adjust(Tc *tc, HirExpr *e, const Expect *ex);
@@ -170,7 +170,7 @@ const Type *check_compare(Tc *tc, HirExpr *e, const Expect *ex);
 const Type *req_binop_call(Tc *tc, HirExpr *e, const Type *t);
 /* Rewrite a binary operator on an abstract type parameter into its
    protocol operation call (`PartialEq.equals`, `PartialOrd.lt`,
-   `Add.add`,...) so lowering dispatches through the concrete satisfaction
+   `Add.add`,...) so lowering dispatches through the concrete implementation
    after monomorphisation instead of emitting a raw C operator. `flags`
    carries RQ_SWAP/RQ_ORDER_AB; NEGATE adds RQ_NEGATE. */
 const Type *req_binop_rewrite(Tc *tc, HirExpr *e, const void *req,
@@ -185,7 +185,7 @@ const Type *check_or_else(Tc *tc, HirExpr *e, const Expect *ex);
 
 /* ---- `for` (D12 sugar_for.c) ---- */
 
-/* The iterator rewrite and the Q185 three-valued query: "satisfies Iterator"
+/* The iterator rewrite and the Q185 three-valued query: "implements Iterator"
    falls through to IntoIter on SAT_NOMATCH and SAT_WHERE_FAILED; SAT_STUCK is
    returned unchanged. The built-in range/array/slice/str forms are handled
    before the query. */
@@ -193,9 +193,9 @@ const Type *check_for_iter(Tc *tc, HirStmt *st, const Expect *ex);
 SatResult for_iter_query(Tc *tc, const Type *ty, const Type *const **out_args,
                          const void **out_sat);
 
-/* ---- Level-0 satisfactions (D13 sat_simple.c) ---- */
+/* ---- Level-0 implementations (D13 sat_simple.c) ---- */
 
-/* The host over non-generic satisfy items, with the builtin Copy/Zeroable/
+/* The host over non-generic implement items, with the builtin Copy/Zeroable/
    Integer answers as its fallback (decision D4). `sat_simple_install` is
    called from the typeck plugin's install; generics later replaces it through
    tc_set_sat_host. */

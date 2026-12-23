@@ -81,7 +81,7 @@ Method rules to remember:
 - **Method sugar:** `c.area()` desugars to `Circle.area(&c)`, and `c.scale(3.0)` desugars to `Circle.scale(^c, 3.0)`. Both forms are interchangeable; the qualified form is especially clear when passing a method as a function value.
 - **Associated functions:** a function named `Type.new(...)` without a `self` parameter is an associated function, called as `Type.new(...)`.
 - **Deep `const`:** calling a `self: ^T` method on a `const` binding, a `const own(T)`, a `ref(T)`, or a `gc(T)` is rejected (**E003**).
-- **Coherence & layout:** methods must be declared in the same unit as their type (**E507**), and a method name may not collide with any field of its struct. A type that satisfies `Deref` (such as a lock guard) may not declare `self` methods (**E321**), preventing method-resolution ambiguity with the inner type.
+- **Coherence & layout:** methods must be declared in the same unit as their type (**E507**), and a method name may not collide with any field of its struct. A type that implements `Deref` (such as a lock guard) may not declare `self` methods (**E321**), preventing method-resolution ambiguity with the inner type.
 - **C99 lowering:** `Circle.area` lowers to a mangled C function name (unmangled via `craft --demangle`).
 
 ## 4.4 Closures and Function Values

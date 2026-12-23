@@ -2,7 +2,7 @@
 
    One registration with the resolver's section registry (`iface_register_kind`,
    decisions /) gives the writer and the reader below. The records
-   are the satisfactions of the unit being written, in satisfaction-table
+   are the implementations of the unit being written, in implementation-table
    order, one canonical one-line record each:
 
      (@sats
@@ -13,8 +13,8 @@
    Only the parts that exist are written: `(args...)` when the tuple is
    non-empty, one `(bind FN OP)` per bound operation, one `(law NAME MODE)`
    per law, one `(clause OP requires|ensures MODE)` per contract, and the
-   trailing atom `unsafe` when the satisfaction is `unsafe`. A unit with no
-   satisfactions writes nothing at all, so every existing `.crafti` keeps its
+   trailing atom `unsafe` when the implementation is `unsafe`. A unit with no
+   implementations writes nothing at all, so every existing `.crafti` keeps its
    exact bytes.
 
    Reading follows the same trick as `@inline`: the registry calls the reader
@@ -25,13 +25,13 @@
    A later read starts with an empty queue, so a load that is never attached
    (a staleness probe) cannot leak into the next import.
 
-   Coherence order: imported satisfactions are added with `sattab_add`, not
+   Coherence order: imported implementations are added with `sattab_add`, not
    `coh_add`. `coh_add` is the per-unit check of Requirement 8 and includes
    placement (E507/E506) and the compiler-provided-name rule for a source
-   `satisfy`; re-running those diagnostics when another unit imports an
-   already-checked satisfaction would report it twice. The ordering H.2
+   `implement`; re-running those diagnostics when another unit imports an
+   already-checked implementation would report it twice. The ordering H.2
    needs is positional, not part of `coh_add`: imports attach before the
-   importing unit's own satisfactions are collected and checked, so the
+   importing unit's own implementations are collected and checked, so the
    unit's `coh_add` sees every imported entry, and 's link check
    (`coh_check_all`) covers imported against imported.
 

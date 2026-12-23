@@ -29,7 +29,7 @@
 
    Lookup order: the receiver's own methods through the Q155 auto-deref chain
    (built-in wrappers and at most one user `Deref` step), then methods bound by
-   a `satisfy` item of a protocol (queried through `tc_sat_query`), then the
+   a `implement` item of a protocol (queried through `tc_sat_query`), then the
    built-in `str` associated functions. vec/mask receivers use the table
    (`vec_method_lookup`) and have no HirDef, so they are typed directly here.
    A field with the same name wins (Q128); §6.7 already forbids such a name at
@@ -194,7 +194,7 @@ static HirDef *inherent_on(Tc *tc, const Type *t, Sym name) {
     return NULL;
 }
 
-/* The bound operation of a satisfaction. Source `satisfy` items keep their
+/* The bound operation of an implementation. Source `implement` items keep their
    `const op = f;` members in the AST (D13's host does not build sat.ops yet),
    so when the host has no op record the member's path is resolved directly. */
 static HirDef *bound_op(Tc *tc, const HirDef *sat, Sym name) {
@@ -228,10 +228,10 @@ static HirDef *satisfy_on(Tc *tc, const Type *t, Sym name) {
 
     if (!tc || !tc->sema)
         return NULL;
-    /* The unit under check first (source satisfactions), then the type's
+    /* The unit under check first (source implementations), then the type's
        unit and its source unit (an imported type's declaration stub lives
        in a stub unit whose module still points at the source), then every
-       loaded module: a satisfaction is a program-wide fact, and the type
+       loaded module: an implementation is a program-wide fact, and the type
        that owns one may live in a third unit such as std/error's
        Error(Cancelled) for a prelude type. */
     if (tc->unit)
@@ -273,13 +273,13 @@ static HirDef *satisfy_on(Tc *tc, const Type *t, Sym name) {
             args[0] = t;
             if (tc_sat_query(tc, s->as.sat.req, args, 1, &out, &hit) != SAT_MATCH)
                 continue;
-            /* The level-0 host answers with the `satisfy` item itself
+            /* The level-0 host answers with the `implement` item itself
                (`hit == s`) and keeps its bindings in the AST; the table-backed
                generics host answers with a `Sat *` and binds the operation there.
-               `hit != s` was treated as "another satisfaction matched", so as
+               `hit != s` was treated as "another implementation matched", so as
                soon as the generics stage's host was installed (any generic item, or a
                protocol operation with a lifetime parameter) every method
-               bound by a `satisfy` was E200. */
+               bound by a `implement` was E200. */
             op = (HirDef *)tc_sat_op(tc, hit, name);
             if (!op && hit == (const void *)s)
                 op = bound_op(tc, s, name);

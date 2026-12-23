@@ -1,5 +1,5 @@
 // q: Q192 Q207
-// A Drop satisfaction with a may_dangle mask crosses the .sci boundary.
+// A Drop implementation with a may_dangle mask crosses the .sci boundary.
 include("lib.craft");
 struct Holder { a: Audit(i32) }
 fn main() -> i32 {

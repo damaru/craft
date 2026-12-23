@@ -63,15 +63,15 @@ pub fn Errno.message(a: lifetime, self: ref(a, Errno)) -> str(a) {
     return "system error";
 }
 
-// Cancelled is a prelude type, so its `Error` satisfaction is written here
+// Cancelled is a prelude type, so its `Error` implementation is written here
 // (spec/lib/error.md §Requirements, rules.md H.3 place 1).
 pub fn cancelled_message(a: lifetime, self: ref(a, Cancelled)) -> str(a) {
     return "cancelled";
 }
 
-satisfy Error(Cancelled) { const message = cancelled_message; }
+implement Error(Cancelled) { const message = cancelled_message; }
 
-satisfy Error(Errno) { const message = Errno.message; }
+implement Error(Errno) { const message = Errno.message; }
 
 // `Error(own(T))` forwards to the pointee (L-error-4).  It has no head type,
 // so it is legal only in the unit that declares `Error`.
@@ -79,4 +79,4 @@ pub fn own_message(T: type, a: lifetime, self: ref(a, own(T))) -> str(a) where E
     return Error.message(&**self);
 }
 
-satisfy(T: type) Error(own(T)) where Error(T) { const message = own_message; }
+implement(T: type) Error(own(T)) where Error(T) { const message = own_message; }

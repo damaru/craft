@@ -27,7 +27,7 @@
 // ---- <stdio.h> ----
 
 // FILE is the opaque foreign type <stdio.h> declares (Q74): usable only as a
-// pointee of ptr/ptr const, with no fields, size or Zeroable satisfaction.
+// pointee of ptr/ptr const, with no fields, size or Zeroable implementation.
 extern "C" {
     type FILE;                                                                // header: <stdio.h>
     var stdin: ptr FILE;                                                      // header: <stdio.h>

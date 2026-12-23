@@ -1,7 +1,7 @@
 // expect: E505 line 10
 // q: Q185
 // `for x in v` desugars to the `Iterator`/`IntoIter` query; a type that
-// satisfies neither is E505.
+// implements neither is E505.
 struct P { x: i32 }
 
 fn main() -> i32 {

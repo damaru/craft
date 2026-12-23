@@ -80,11 +80,11 @@ pub fn Level.parse(s: str) -> Option(Level) {
 pub fn Level.lt(a: &Level, b: &Level) -> bool { return level_rank(*a) < level_rank(*b); }
 pub fn Level.le(a: &Level, b: &Level) -> bool { return level_rank(*a) <= level_rank(*b); }
 
-satisfy PartialOrd(Level) {
+implement PartialOrd(Level) {
     const lt = Level.lt;
     const le = Level.le;
 }
-satisfy Ord(Level) {
+implement Ord(Level) {
     theorem irreflexive by assume("level_rank strict less-than is irreflexive");
     theorem transitive  by assume("level_rank strict less-than is transitive");
     theorem le_total    by assume("level_rank <= is total");
@@ -93,7 +93,7 @@ satisfy Ord(Level) {
 pub fn Level.format(a: lifetime, self: &Level, f: ^fmt.Formatter(a)) -> Result(void, fmt.FmtErr) {
     return f.write_str(self.name());
 }
-satisfy fmt.Format(Level) { const fmt = Level.format; }
+implement fmt.Format(Level) { const fmt = Level.format; }
 
 pub enum LineFormat { Text, Json }
 
@@ -146,7 +146,7 @@ pub fn LogErr.message(self: &LogErr) -> str(static) {
         LogErr.UnknownLevel(_) => { return "unknown log level"; }
     }
 }
-satisfy error.Error(LogErr) { const message = LogErr.message; }
+implement error.Error(LogErr) { const message = LogErr.message; }
 
 // ---- Formatting helpers ----
 
@@ -455,7 +455,7 @@ pub fn StderrSink.flush(self: ref(StderrSink)) -> bool {
     const _ = self;
     return true;
 }
-satisfy Sink(StderrSink) {
+implement Sink(StderrSink) {
     const write = StderrSink.write;
     const flush = StderrSink.flush;
 }
@@ -466,7 +466,7 @@ pub fn NullSink.write(a: lifetime, self: ref(NullSink), r: ref(Record(a))) -> bo
     const _ = self; const _ = r; return true;
 }
 pub fn NullSink.flush(self: ref(NullSink)) -> bool { const _ = self; return true; }
-satisfy Sink(NullSink) {
+implement Sink(NullSink) {
     const write = NullSink.write;
     const flush = NullSink.flush;
 }
@@ -505,7 +505,7 @@ pub fn WriterSink(W: type).into_inner(self: WriterSink(W)) -> W where rw.Writer(
     const WriterSink { w, fmt: _ } = self;
     return w;
 }
-satisfy(W: type) Sink(WriterSink(W)) where rw.Writer(W) {
+implement(W: type) Sink(WriterSink(W)) where rw.Writer(W) {
     const write = WriterSink(W).write;
     const flush = WriterSink(W).flush;
 }

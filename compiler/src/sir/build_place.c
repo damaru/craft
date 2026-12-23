@@ -457,7 +457,7 @@ static HirTy *tyarg_node(Sema *s, SirTy t, Pos at) {
 }
 
 /* Build `get(&x, k)`, `get_ref(&x, k)` or `get_mut(^x, k)` for a left-over
- * typeck `HX_INDEX` of a type with a protocol satisfaction, execute it into a
+ * typeck `HX_INDEX` of a type with a protocol implementation, execute it into a
  * temp local and return that temp's place (typed by E->TY, the view the
  * context asked for). */
 static SirPlace place_index_user(Bld *b, const HirExpr *e, const HirExpr *key,

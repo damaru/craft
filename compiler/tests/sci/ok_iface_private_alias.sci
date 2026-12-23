@@ -22,7 +22,7 @@
   (cexport Count alias "__craft_ct_09e5bf4e9358258e_Count" hidden)
 )
 (@laws
-  (prelude-sha256 "48f4b3f46336e0260adcfa00ffc00f65d5e37bc39e1d31e9ada9a275fb1210ac")
+  (prelude-sha256 "8b8ffbb61f52011dbefc2caf5856fa6d57291be667706343dd73ee6b641d0151")
 )
 (@inline
   (fn "ok_iface_private_alias.craft" make_int (body (block (stmts (return (local (local v)))) (tail _))))

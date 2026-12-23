@@ -38,7 +38,7 @@ pub fn ParseErr.message(a: lifetime, self: ref(a, ParseErr)) -> str(a) {
     }
 }
 
-satisfy error.Error(ParseErr) {
+implement error.Error(ParseErr) {
     const message = ParseErr.message;
 }
 

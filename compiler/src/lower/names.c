@@ -190,7 +190,7 @@ const struct HirDef *name_method_recv(Emit *e, const struct HirDef *d) {
 }
 
 /* The receiver type component of a method's C name. Interface stubs and
-   satisfaction bindings can reach lowering without `parent`/`self_ty` filled
+   implementation bindings can reach lowering without `parent`/`self_ty` filled
    (the.sci reader keeps the type head in the method AST/parameters), so
    recover the head name from the resolved declaration, the AST type head or
    the first parameter's pointee; all spell the same base type name the

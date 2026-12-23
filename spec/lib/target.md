@@ -85,7 +85,7 @@ The constants are *intrinsic constants* (`pub const NAME: T;`, no initializer; `
 
 ## 4. Protocols
 
-None declared, none satisfied.
+None declared, none implemented.
 
 ## 5. Functions and methods
 
@@ -120,7 +120,7 @@ There are no functions. Each constant has these rules.
 
 ## 7. Safety
 
-No `unsafe`, no `unsafe satisfy`. A wrong `ARCH`, `OS`, `ENDIAN` or `HOSTED` in the configuration selects the wrong branch of a `when`; safe code cannot become unsound because of it (safe Craft does not depend on byte order or pointer width), but `unsafe` code that reinterprets bytes or assumes a width (`union` reads, `ptr` casts, `asm`) can, as in C. For that reason `PTR_BITS` and `USIZE_BITS` are checked by the C99 test of §5, and `ENDIAN` is a trusted input. `HAS_GC` and `HAS_THREADS` cannot cause unsoundness: a use of a missing binding is a compile error (E214) or a link failure (E406); a `single` binding is the documented behaviour of `scope` (children run at start, a wait that nothing can satisfy traps, `spec/concurrency.md` §7).
+No `unsafe`, no `unsafe implement`. A wrong `ARCH`, `OS`, `ENDIAN` or `HOSTED` in the configuration selects the wrong branch of a `when`; safe code cannot become unsound because of it (safe Craft does not depend on byte order or pointer width), but `unsafe` code that reinterprets bytes or assumes a width (`union` reads, `ptr` casts, `asm`) can, as in C. For that reason `PTR_BITS` and `USIZE_BITS` are checked by the C99 test of §5, and `ENDIAN` is a trusted input. `HAS_GC` and `HAS_THREADS` cannot cause unsoundness: a use of a missing binding is a compile error (E214) or a link failure (E406); a `single` binding is the documented behaviour of `scope` (children run at start, a wait that nothing can satisfy traps, `spec/concurrency.md` §7).
 
 ## 8. C lowering and platform
 

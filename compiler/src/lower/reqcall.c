@@ -746,7 +746,7 @@ const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c) {
             if (ex)
                 return ex;
         }
-        /* A built-in satisfaction may be recorded with no bound function
+        /* A built-in implementation may be recorded with no bound function
            (for an operation-free protocol or an environment answer); try
            the operator by protocol/op name as the last built-in step. */
         if (binop_of(pr, opname, &bo)) {

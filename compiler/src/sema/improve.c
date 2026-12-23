@@ -4,26 +4,26 @@
 
    A protocol declares output parameters with `out` (`protocol Iterator(I:
    type, out T: type)`). Once the input (non-`out`) tuple is concrete, the
-   `out` arguments are those of the unique satisfaction: `for x in it` needs no
+   `out` arguments are those of the unique implementation: `for x in it` needs no
    annotation of the item type, and a user protocol like `Graph(G, out Node,
    out Edge)` improves both outputs from G. Any protocol may declare `out`
    parameters; there is no hardcoded list of names.
 
    The recursion through the candidate's `where` clause is essential, not a
-   refinement. The prelude's forwarding satisfaction
+   refinement. The prelude's forwarding implementation
 
-       satisfy(a: lifetime, I: type, T: type) Iterator(mut(a, I), T) where Iterator(I, T)
+       implement(a: lifetime, I: type, T: type) Iterator(mut(a, I), T) where Iterator(I, T)
 
    matches `mut(a, Vec(X))` and leaves `T` bound only to the caller's unknown
    argument; the item type comes from `Iterator(X, T)` one step down the chain
    (Q185: `for x in ^v` goes `IntoIter(mut(a, Vec(T)), _)`, then `Iterator`, then
-   the `Vec`'s own satisfaction). A non-recursive improvement passes the simple
+   the `Vec`'s own implementation). A non-recursive improvement passes the simple
    `Iterator(I, ?T)` case and leaves the Q185 case unresolved. Depth-limited so
    a malformed chain cannot loop.
 
    The answer is `true` only when an unknown argument actually became concrete:
    a unique candidate whose chain ends without an answer (the forwarding
-   satisfaction with nothing under it) has not improved anything, and the caller
+   implementation with nothing under it) has not improved anything, and the caller
    should keep its own tuple. */
 
 enum { IMPROVE_MAX_DEPTH = 8 };

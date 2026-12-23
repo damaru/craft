@@ -7,17 +7,17 @@
 #include "syntax/ast.h"
 #include "sema/dropck.h"
 
-/* `Sat` from `satisfy` items, and coherence.
+/* `Sat` from `implement` items, and coherence.
 
-   sema reads a source `satisfy` as far as its own parameters, its protocol
+   sema reads a source `implement` as far as its own parameters, its protocol
    declaration and its argument list (`as.sat.gen`, `as.sat.req`,
    `as.sat.args`; the argument list is built with the parameters in scope so
-   `satisfy(T: type) Has(Vec(T))` resolves `T`). `as.sat.ops` is filled by
-   the `.crafti` reader, which does not even build `satisfy` records --
-   imported satisfactions come from 's `@sats` section. For the unit
+   `implement(T: type) Has(Vec(T))` resolves `T`). `as.sat.ops` is filled by
+   the `.crafti` reader, which does not even build `implement` records --
+   imported implementations come from 's `@sats` section. For the unit
    being compiled the AST (`NK_SATISFY`) is authoritative:
 
-     a NK_GENERICS the satisfaction's own parameters;
+     a NK_GENERICS the implementation's own parameters;
      b NK_WHERE its `where` clauses;
      c NK_PATH the protocol (resolved by sema into as.sat.req);
      list types the argument tuple;
@@ -25,9 +25,9 @@
                             NK_SAT_LAW (a law line with its `by MODE`),
                             NK_SAT_CONTRACT (`requires`/`ensures by MODE`).
 
-   `Sat.gen.params` are noted in the satisfaction's declaration (synthesized
+   `Sat.gen.params` are noted in the implementation's declaration (synthesized
    parameter defs, one `CollectPK` per parameter with `owner` = the
-   satisfaction), and the argument tuple and `where` are elaborated with that
+   implementation), and the argument tuple and `where` are elaborated with that
    key. A binding's `fn` is the declaration its right-hand side names
    (`resolve_path`/`resolve_member`); an anonymous or computed right-hand side
    keeps `fn == NULL` and the original node stays in `SatBind.expr` for (which reports what it cannot check). `SatBind.op` is the operation's index
@@ -42,10 +42,10 @@
    `requires`), and `UINT32_MAX` when the protocol has none or several, so
    's contract-line rule (E508) sees the line and decides.
 
-   Finally `coh_add` runs for every satisfaction of the unit, after all are
+   Finally `coh_add` runs for every implementation of the unit, after all are
    collected, in source order: placement (E507) then overlap (E506) then the
-   table. A unit's own satisfactions must see each other, which is why the
-   pass is two-phase; imported satisfactions are loaded before this by. */
+   table. A unit's own implementations must see each other, which is why the
+   pass is two-phase; imported implementations are loaded before this by. */
 
 static LawMode mode_of_discharge(GenCtx *g, const Node *dis) {
     const char *w = NULL;
@@ -330,8 +330,8 @@ uint32_t sat_collect_unit(GenCtx *g, Unit u) {
     }
     tc->unit = u0;
     tc->fn = f0;
-    /* Coherence runs after every satisfaction of the unit is collected, in
-       source order, so two satisfactions of one protocol see each other. */
+    /* Coherence runs after every implementation of the unit is collected, in
+       source order, so two implementations of one protocol see each other. */
     for (i = 0; i < n; i++)
         errs += coh_add(g, sats[i]);
     return errs;

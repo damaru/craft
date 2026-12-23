@@ -106,7 +106,7 @@ static DefKind kind_from(const char *s) {
     if (strcmp(s, "protocol") == 0) return DK_REQ;
     if (strcmp(s, "req-op") == 0) return DK_REQ_OP;
     if (strcmp(s, "protocol-op") == 0) return DK_REQ_OP;
-    if (strcmp(s, "satisfy") == 0) return DK_SATISFY;
+    if (strcmp(s, "implement") == 0) return DK_SATISFY;
     if (strcmp(s, "law") == 0) return DK_LAW;
     if (strcmp(s, "test") == 0) return DK_TEST;
     if (strcmp(s, "module") == 0) return DK_MODULE;
@@ -1028,7 +1028,7 @@ static HirDef *make_stub(ExpCtx *e, const SexpNode *rec, const char *tag) {
         scope_declare(e->exp->defscope, d);
         return d;
     }
-    if (strcmp(tag, "satisfy") == 0)
+    if (strcmp(tag, "implement") == 0)
         return NULL;
     if (strcmp(tag, "foreign") == 0)
         kind = atom_is(rec->kids ? rec->kids->next : NULL, "type") ? DK_FOREIGN_TYPE : DK_FOREIGN_FN;
@@ -1057,7 +1057,7 @@ static HirDef *make_stub(ExpCtx *e, const SexpNode *rec, const char *tag) {
         return d;
     }
     if (!pub)
-        return NULL;            /* satisfies, private laws: not nameable */
+        return NULL;            /* implements, private laws: not nameable */
     d = new_stub(e, kind, rec_sym(e, rec), rec);
     if (d->kind == DK_FOREIGN_FN || d->kind == DK_FOREIGN_TYPE)
         d->flags |= DF_FOREIGN;

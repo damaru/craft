@@ -4,7 +4,7 @@
 // when the two error types differ (spec/errors.md §2.2, spec/proposals/
 // try-error-conversion-and-from.md).  The two requirements are independent:
 // writing `From` for an error type lets both `?` and explicit `From.from`
-// calls convert it without a second `ErrFrom` satisfaction.
+// calls convert it without a second `ErrFrom` implementation.
 
 pub protocol From(T: type, U: type) {
     fn from(v: U) -> T;

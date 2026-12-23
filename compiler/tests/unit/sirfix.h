@@ -80,7 +80,7 @@ typedef struct HbTy {
     bool has_drop_sat;                  /* TyView.has_drop_sat */
     bool gc_carrying;                   /* TyView.gc_carrying */
     bool interior_mut;                  /* TyView.interior_mut */
-    uint32_t sat;                       /* bit (1u << SirReq) set: protocol satisfied */
+    uint32_t sat;                       /* bit (1u << SirReq) set: protocol implemented */
     const SirSlot *slots;               /* canonical region slots */
     uint32_t nslots;
     const uint8_t *drop_mask;           /* 1 = drop-live slot */
@@ -242,7 +242,7 @@ static inline void sfix_tv_print(void *cx, SirTy t, FILE *out) {
 
 /* ---- type builders ---- */
 
-/* A primitive-like leaf with COPY satisfaction when COPY is true. */
+/* A primitive-like leaf with COPY implementation when COPY is true. */
 static inline SirTy sfix_leaf(Hb *f, SirTyKind kind, const char *name, bool copy) {
     SirTy t = HB_ty_named(f, kind, name);
 

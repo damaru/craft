@@ -127,7 +127,7 @@ const Node *p_satisfy(Parser *p) {
             p_expect(p, P_SEMI);
             p_buf_push(p, &members, p_end(p, m));
         } else {
-            p_unexpected(p, "a satisfaction member");
+            p_unexpected(p, "an implementation member");
         }
     }
     p_expect(p, P_RBRACE);
@@ -137,5 +137,5 @@ const Node *p_satisfy(Parser *p) {
 
 bool p_satisfy_ahead(Parser *p, uint32_t k) {
     return p_peekn(p, k)->kind == TK_IDENT &&
-           p_peekn(p, k)->sym == ast_words(p->ast)->satisfy;
+           p_peekn(p, k)->sym == ast_words(p->ast)->implement;
 }

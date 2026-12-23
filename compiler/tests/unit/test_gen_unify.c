@@ -52,7 +52,7 @@ static void concrete_against_parameter(void) {
     fx_free(&fx);
 }
 
-/* `satisfy(T) R(T)` overlaps everything; `(T, T)` against `(i32, u8)` does
+/* `implement(T) R(T)` overlaps everything; `(T, T)` against `(i32, u8)` does
    not, because the repeat must agree. */
 static void repeat_parameter(void) {
     Fx fx;

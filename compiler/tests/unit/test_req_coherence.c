@@ -2,12 +2,12 @@
 
 /* M4a A26: coherence (coherence.c, A17, rules.md H.2, language Q95/Q97/Q139).
 
-   Two satisfactions of one protocol overlap when their argument tuples unify
+   Two implementations of one protocol overlap when their argument tuples unify
    after the parameters of each are renamed apart; `where` clauses are ignored
    and so are lifetimes.  A determining protocol compares only its leading
    determining arguments.  A wrapped form and the unwrapped form never unify.
-   A satisfaction the compiler already answers for is E506; a plain
-   `satisfy Send` is E506 too (only `unsafe satisfy` adds to the table). */
+   An implementation the compiler already answers for is E506; a plain
+   `implement Send` is E506 too (only `unsafe implement` adds to the table). */
 
 typedef struct World {
     Fx fx;
@@ -92,7 +92,7 @@ static void overlap(void) {
     world_close(&w);
 }
 
-/* `where` clauses never make two satisfactions disjoint, and lifetimes never
+/* `where` clauses never make two implementations disjoint, and lifetimes never
    distinguish two (H.2, Key decision 1). */
 static void where_and_lifetimes_ignored(void) {
     World w;
@@ -107,7 +107,7 @@ static void where_and_lifetimes_ignored(void) {
     i32 = fx_prim(f, P_I32);
     vp = fx_ty(f, w.vec, i32);
 
-    /* satisfy(T) Show(Vec(T)) where ... - two different `where` clauses. */
+    /* implement(T) Show(Vec(T)) where ... - two different `where` clauses. */
     gd = fx_sat_decl(f, w.user, 1);
     t = fx_param(f, gd, 0);
     wh[0] = fx_where(f, w.rcopy, t, NULL);
@@ -214,7 +214,7 @@ static void determining(void) {
                                    NULL, 0)) == 1);
 
     /* ISS-681: a user protocol with an `out` parameter is determining on
-       its input tuple: two satisfactions for one input overlap even when the
+       its input tuple: two implementations for one input overlap even when the
        out types differ. */
     {
         ReqId rpeek = fx_req(f, "Peek", w.user, 2, (ReqId)0);
@@ -229,18 +229,18 @@ static void determining(void) {
                                        NULL, 0)) == 1);
     }
 
-    /* A generic forwarding satisfaction and a user's: `Iterator(mut(a, I), T)`
+    /* A generic forwarding implementation and a user's: `Iterator(mut(a, I), T)`
        against `Iterator(mut(a, Vec(T)), T)` overlaps on the first argument. */
     {
         Decl g1 = fx_sat_decl(f, w.user, 2);
         const Type *i = fx_param(f, g1, 0), *it = fx_param(f, g1, 1);
 
-        /* The forwarding satisfaction is a prelude entry (place 1: the
+        /* The forwarding implementation is a prelude entry (place 1: the
            protocol's unit; `mut(a, I)` has no head). */
         CHECK(coh_add(f->g, fx_sat_rec(f, g1, w.riter, f->prelude_unit,
                                        (const Type *[]){ fx_mut(f, i), it }, 2, NULL, 0)) == 0);
         /* A first argument with a different outer constructor does not reach
-           the forwarding satisfaction: `Map(..)` is not `mut(a, I)`. */
+           the forwarding implementation: `Map(..)` is not `mut(a, I)`. */
         CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 0), w.riter, w.user,
                                        (const Type *[]){ fx_ty(f, w.map, i32, i32),
                                                          i32 }, 2, NULL, 0)) == 0);
@@ -315,7 +315,7 @@ static void neutral_terms(void) {
     world_close(&w);
 }
 
-/* Q139: a type may satisfy `AsSlice` or `AsStr`, not both. */
+/* Q139: a type may implement `AsSlice` or `AsStr`, not both. */
 static void range_view_twice(void) {
     World w;
     Fx *f;
@@ -340,7 +340,7 @@ static void range_view_twice(void) {
 }
 
 /* The compiler's own answers: Copy/Zeroable/Integer may not be written, and a
-   plain `satisfy Send` is E506 while `unsafe satisfy Send` is the way to add
+   plain `implement Send` is E506 while `unsafe implement Send` is the way to add
    one (Requirement 10, decision R3-2, concurrency.md §3). */
 static void provided(void) {
     World w;
@@ -357,7 +357,7 @@ static void provided(void) {
                                    (const Type *[]){ i32 }, 1, NULL, 0)) == 1);
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 0), w.rcopy, w.user,
                                    (const Type *[]){ own_i32 }, 1, NULL, 0)) == 1);
-    /* A blanket `satisfy(T) Copy(T)` would overlap every answer. */
+    /* A blanket `implement(T) Copy(T)` would overlap every answer. */
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 1), w.rcopy, w.user,
                                    (const Type *[]){ fx_param(f, fx_sat_decl(f, w.user, 1), 0) },
                                    1, NULL, 0)) == 1);
@@ -381,7 +381,7 @@ static void provided(void) {
 }
 
 /* coh_check_all is the link-time pass: it finds overlaps without coh_add, for
-   satisfactions that several units' interfaces brought in. */
+   implementations that several units' interfaces brought in. */
 static void check_all(void) {
     World w;
     Fx *f;

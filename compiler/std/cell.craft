@@ -28,7 +28,7 @@ pub fn BorrowErr.message(a: lifetime, self: ref(a, BorrowErr)) -> str(a) {
     }
 }
 
-satisfy error.Error(BorrowErr) {
+implement error.Error(BorrowErr) {
     const message = BorrowErr.message;
 }
 
@@ -141,7 +141,7 @@ pub fn ref_drop(a: lifetime, T: type, self: ^Ref(a, T)) -> void {
     }
 }
 
-satisfy(a: lifetime, T: type) Drop(Ref(a, T)) {
+implement(a: lifetime, T: type) Drop(Ref(a, T)) {
     const drop = ref_drop;
 }
 
@@ -152,7 +152,7 @@ pub fn ref_mut_drop(a: lifetime, T: type, self: ^RefMut(a, T)) -> void {
     }
 }
 
-satisfy(a: lifetime, T: type) Drop(RefMut(a, T)) {
+implement(a: lifetime, T: type) Drop(RefMut(a, T)) {
     const drop = ref_mut_drop;
 }
 
@@ -171,14 +171,14 @@ pub fn RefMut(a: lifetime, T: type).deref_mut(b: lifetime, g: mut(b, RefMut(a, T
     }
 }
 
-satisfy(a: lifetime, T: type) Deref(Ref(a, T), T) {
+implement(a: lifetime, T: type) Deref(Ref(a, T), T) {
     const deref = Ref.deref;
 }
 
-satisfy(a: lifetime, T: type) Deref(RefMut(a, T), T) {
+implement(a: lifetime, T: type) Deref(RefMut(a, T), T) {
     const deref = RefMut.deref;
 }
 
-satisfy(a: lifetime, T: type) DerefMut(RefMut(a, T), T) {
+implement(a: lifetime, T: type) DerefMut(RefMut(a, T), T) {
     const deref_mut = RefMut.deref_mut;
 }

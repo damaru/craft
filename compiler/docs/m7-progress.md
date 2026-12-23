@@ -11,7 +11,7 @@ Reference: `spec/rules.md` (§B, §C, §D, §G), `compiler/docs/core-format.md`
 | **M7b** | Concrete evaluator (`eval.c`), SplitMix64 `by test(D)` generator (`testgen.c`), `mode_test.c`, D.2 report & G.4.5 gate (`report.c`) | **Complete** | `test_proof_eval` PASS (all(), sample() boundary-first counterex, gate_exit) |
 | **M7c** | Symbolic C.3 normaliser (`norm.c`), C.2 bidirectional proof checker (`check.c`), C.4 termination (`termin.c`), `mode_proof.c` | **Complete** | `test_proof_norm` PASS (u8 wrap, neutral x+0, `count_down_zero` induction) |
 | **M7d** | Standalone C99 `compiler/judge/` executable (1,133 lines, zero `src/` includes) + `j_sha.c` + `tests/judge/{indep,diff_int}.sh` | **Complete** | `make judge`, `tests/judge/indep.sh`, `tests/judge/diff_int.sh` (12/12) PASS |
-| **M7e** | Contracts (`requires`/`ensures`/`old(x)`/`by runtime`/SSA `mut`), satisfactions, C.3a `facts_flow` + `collect_call` + `(dcert ...)`, `by check(Goal)`, `@laws` `.crafti` section (`sci_laws.{h,c}`), `lchk_proofdeps` & `lchk_gate`, `requires` elision in `unit_pipe.c`, unblocked all 24 `prelude/laws.craft` generic `Eq`/`Ord` satisfactions (0 `BLOCKED`), and `M7-002` `holds`/`eq` prop type-checking | **Complete** | `test_proof_sci_link` PASS, 14/14 `tests/proof/` PASS, `tests/build/m7_laws_sci/run.sh` PASS (`build`: 23/0), `check_prelude.sh`/`hdrcheck`/`qcheck` (205/205) PASS |
+| **M7e** | Contracts (`requires`/`ensures`/`old(x)`/`by runtime`/SSA `mut`), implementations, C.3a `facts_flow` + `collect_call` + `(dcert ...)`, `by check(Goal)`, `@laws` `.crafti` section (`sci_laws.{h,c}`), `lchk_proofdeps` & `lchk_gate`, `requires` elision in `unit_pipe.c`, unblocked all 24 `prelude/laws.craft` generic `Eq`/`Ord` implementations (0 `BLOCKED`), and `M7-002` `holds`/`eq` prop type-checking | **Complete** | `test_proof_sci_link` PASS, 14/14 `tests/proof/` PASS, `tests/build/m7_laws_sci/run.sh` PASS (`build`: 23/0), `check_prelude.sh`/`hdrcheck`/`qcheck` (205/205) PASS |
 
 ## Files Added / Updated on `m7-proofs`
 
@@ -23,7 +23,7 @@ Reference: `spec/rules.md` (§B, §C, §D, §G), `compiler/docs/core-format.md`
 - `eval.h`, `eval.c`, `testgen.h`, `testgen.c`, `mode_test.c` — concrete evaluator with `PM_MUT` copy-in/copy-out, SplitMix64 + FNV-1a stream seeding, boundary-first generation, `all()` $2^{20}$ cap, counterexample formatting.
 - `norm.h`, `norm.c`, `termin.h`, `termin.c`, `check.h`, `check.c`, `mode_proof.c` — C.3 symbolic normaliser (neutral preservation + fact refinement + function unfolding), C.4 structural/arithmetic smaller-arg & Q91 loop termination, C.2 proof checker (`refl`, `rewrite`, `absurd`, `plam`, `ih`, `match`/`if`, `todo`).
 - `proof.h`, `proof.c`, `report.c` — `proof_run_unit`, `proof_discharged`, `proof_dump_core`, D.2 text/JSON reports, G.4.5 `gate_exit`.
-- `collect_contract.c`, `collect_sat.c`, `facts_flow.h`, `facts_flow.c`, `collect_call.c` — function contracts (`requires`/`ensures`/`old(x)`/`by runtime`/SSA `mut` `by proof`), `satisfy` law/contract lines, forward C.3a dataflow over `SirBody` + `BodyFacts`, call-site discharge (`(dcert ...)` emission and `proof_discharged`).
+- `collect_contract.c`, `collect_sat.c`, `facts_flow.h`, `facts_flow.c`, `collect_call.c` — function contracts (`requires`/`ensures`/`old(x)`/`by runtime`/SSA `mut` `by proof`), `implement` law/contract lines, forward C.3a dataflow over `SirBody` + `BodyFacts`, call-site discharge (`(dcert ...)` emission and `proof_discharged`).
 - `corefile.h`, `corefile.c`, `mode_check.h`, `mode_check.c`, `mode_assume.c`, `mode_runtime.c`, `mode_static.c` — `.core` emission + `judge_run` (`E_509`), `by check(Goal)` runner, `by assume`/`by axiom` (`E_116`), `by runtime`.
 - `sci_laws.h`, `sci_laws.c` — `@laws` `.crafti` section writer/reader (`prelude-sha256`, `gate`, `(law name status (assumes ...))`), registered in `sci_m6_register()`.
 
@@ -57,7 +57,7 @@ Reference: `spec/rules.md` (§B, §C, §D, §G), `compiler/docs/core-format.md`
   - `err_policy_float.craft` (`E603`), `err_policy_unsafe.craft` (`E503`), `err_policy_sizeof_abstract.craft` (`E609`)
   - `ok_by_proof_refl_judge.craft` (`--require=proved-strict --judge`), `err_axiom_outside_prelude.craft` (`E116`)
   - `ok_contract_ensures_runtime.craft` (`old(x)` + `by runtime`), `ok_contract_call_discharged.craft` (C.3a `(dcert ...)` + `--judge`), `err_contract_call_undischarged.craft` (`E514`)
-  - `ok_satisfy_law_tested.craft` (`satisfy` law line `by test(all())`)
+  - `ok_satisfy_law_tested.craft` (`implement` law line `by test(all())`)
 - `craft check compiler/std/proof.craft` — PASS
 
 ### Spec Proposals Integrated (#12–#16)

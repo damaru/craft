@@ -59,7 +59,7 @@ pub fn Stdin.read(self: ^Stdin, buf: ^[]u8) -> Result(usize, rw.IoErr) {
     return Ok(n);
 }
 
-satisfy rw.Reader(Stdin) { const read = Stdin.read; }
+implement rw.Reader(Stdin) { const read = Stdin.read; }
 
 pub fn Stdout.write(self: ^Stdout, buf: []u8) -> Result(usize, rw.IoErr) {
     const _ = self;
@@ -85,7 +85,7 @@ pub fn Stdout.flush(self: ^Stdout) -> Result(void, rw.IoErr) {
     return Ok();
 }
 
-satisfy rw.Writer(Stdout) {
+implement rw.Writer(Stdout) {
     const write = Stdout.write;
     const flush = Stdout.flush;
 }
@@ -114,7 +114,7 @@ pub fn Stderr.flush(self: ^Stderr) -> Result(void, rw.IoErr) {
     return Ok();
 }
 
-satisfy rw.Writer(Stderr) {
+implement rw.Writer(Stderr) {
     const write = Stderr.write;
     const flush = Stderr.flush;
 }
@@ -218,7 +218,7 @@ pub fn BufReader(R: type).into_inner(self: BufReader(R)) -> R where rw.Reader(R)
     return inner;
 }
 
-satisfy(R: type) rw.Reader(BufReader(R)) where rw.Reader(R) {
+implement(R: type) rw.Reader(BufReader(R)) where rw.Reader(R) {
     const read = BufReader.read;
 }
 
@@ -295,7 +295,7 @@ pub fn buf_writer_drop(W: type, self: ^BufWriter(W)) -> void where rw.Writer(W) 
     }
 }
 
-satisfy(W: type) Drop(BufWriter(W)) where rw.Writer(W) {
+implement(W: type) Drop(BufWriter(W)) where rw.Writer(W) {
     const drop = buf_writer_drop;
 }
 
@@ -332,7 +332,7 @@ pub fn BufWriter(W: type).into_inner(self: BufWriter(W)) -> Result(W, rw.IoErr) 
     }
 }
 
-satisfy(W: type) rw.Writer(BufWriter(W)) where rw.Writer(W) {
+implement(W: type) rw.Writer(BufWriter(W)) where rw.Writer(W) {
     const write = BufWriter.write;
     const flush = BufWriter.flush;
 }
@@ -616,7 +616,7 @@ pub fn Printer.drop(self: ^Printer) -> void {
     self.release();
 }
 
-satisfy Drop(Printer) {
+implement Drop(Printer) {
     const drop = Printer.drop;
 }
 
@@ -681,6 +681,6 @@ pub fn Lines(a: lifetime, R: type).next(self: ^Lines(a, R)) -> Option(Result(tex
     return None;
 }
 
-satisfy(a: lifetime, R: type) Iterator(Lines(a, R), Result(text.String, rw.IoErr)) where rw.Reader(R) {
+implement(a: lifetime, R: type) Iterator(Lines(a, R), Result(text.String, rw.IoErr)) where rw.Reader(R) {
     const next = Lines.next;
 }

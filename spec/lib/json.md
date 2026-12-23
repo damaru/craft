@@ -40,14 +40,14 @@ pub struct ParseOpts { max_depth: u32, int_overflow: IntOverflow }            //
 
 ## 4. Protocols
 
-`JsonErr` satisfies `Error` (`spec/errors.md` §3):
+`JsonErr` implements `Error` (`spec/errors.md` §3):
 
 ```
-satisfy Error(JsonErr) { const message = JsonErr.message; }
+implement Error(JsonErr) { const message = JsonErr.message; }
 pub fn JsonErr.message(a: lifetime, self: ref(a, JsonErr)) -> str(a);     // a str(static) naming the kind, e.g. "unexpected end of input"
 ```
 
-Users convert it with `satisfy ErrFrom(AppErr, JsonErr) { ... }` (`errors.md` §2.2) to use `?` (`spec/errors.md` §2.3 example). `std/json` declares no other protocol.
+Users convert it with `implement ErrFrom(AppErr, JsonErr) { ... }` (`errors.md` §2.2) to use `?` (`spec/errors.md` §2.3 example). `std/json` declares no other protocol.
 
 ## 5. Mapping between JSON and `Dyn`
 
@@ -122,7 +122,7 @@ const text = json.stringify(IntoDyn.into_dyn(p));              // Point -> text
 const back = FromDyn.from_dyn(json.parse(bytes)?)?;            // text -> Result(Point, DynErr)
 ```
 
-The JSON shape is the `derive_dyn` encoding (a struct is an object keyed by field name, in declaration order; a payload-free variant a string; a variant with payload an object with a `"tag"` entry). A decoding failure is a `DynErr { kind, field }` of `std/dyn`, a parse failure a `JsonErr`; `?` in a function with another error type needs an `ErrFrom` satisfaction for each (the pattern of §10). `derive_dyn` traps on a `u64` field above `i64`'s maximum (`derive.md` §5.5), so untrusted `u64` values are converted explicitly before `into_dyn`.
+The JSON shape is the `derive_dyn` encoding (a struct is an object keyed by field name, in declaration order; a payload-free variant a string; a variant with payload an object with a `"tag"` entry). A decoding failure is a `DynErr { kind, field }` of `std/dyn`, a parse failure a `JsonErr`; `?` in a function with another error type needs an `ErrFrom` implementation for each (the pattern of §10). `derive_dyn` traps on a `u64` field above `i64`'s maximum (`derive.md` §5.5), so untrusted `u64` values are converted explicitly before `into_dyn`.
 
 ## 7. Errors
 
@@ -150,8 +150,8 @@ use text = include(std/str.craft);
 include(std/dyn.craft);                               // Dyn unqualified, as used below
 
 enum AppErr { Io(rw.IoErr), Json(json.JsonErr), Missing }
-satisfy ErrFrom(AppErr, rw.IoErr)     { const from_err = (e: rw.IoErr) -> AppErr => AppErr.Io(e); }
-satisfy ErrFrom(AppErr, json.JsonErr) { const from_err = (e: json.JsonErr) -> AppErr => AppErr.Json(e); }
+implement ErrFrom(AppErr, rw.IoErr)     { const from_err = (e: rw.IoErr) -> AppErr => AppErr.Io(e); }
+implement ErrFrom(AppErr, json.JsonErr) { const from_err = (e: json.JsonErr) -> AppErr => AppErr.Json(e); }
 
 fn port(path: str) -> i64 or AppErr {
     const raw = io.read_file(path)?;               // Result(Vec(u8), IoErr)

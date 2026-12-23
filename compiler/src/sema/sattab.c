@@ -5,13 +5,13 @@
 #include "hash.h"
 #include "map.h"
 
-/* generics A10: the satisfaction table.
+/* generics A10: the implementation table.
 
-   Satisfaction buckets by the head of the first argument after stripping the
+   Implementation buckets by the head of the first argument after stripping the
    transparent wrappers of Q138, so a lookup of `Iterator`
    over `mut(a, VecIter(a, T))` goes straight to the `VecIter` bucket and then
    always also scans the WILD bucket, where the headless forwarding
-   satisfaction `Iterator(mut(a, I), T) where Iterator(I, T)` sits.
+   implementation `Iterator(mut(a, I), T) where Iterator(I, T)` sits.
 
    The bucket is a *lookup* device, not the orphan head: `bucket` strips all
    wrappers down to the first declared type, while `orphan_head` (orphan.c)

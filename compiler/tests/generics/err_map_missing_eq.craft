@@ -1,7 +1,7 @@
 // expect: E505 line 23
 // q: Q94 Q140
-// A map.craft-shaped unit whose key type satisfies Hash but not its prerequisite
-// Eq: a satisfaction states every prerequisite of its protocol, and Eq(Key)
+// A map.craft-shaped unit whose key type implements Hash but not its prerequisite
+// Eq: an implementation states every prerequisite of its protocol, and Eq(Key)
 // does not hold (rules.md B.3, generics.md §4, Requirement 12).  The unit is
 // self-contained (it names its own streaming Hash-shaped protocol) so the
 // test does not depend on the map_stubs directory (D03/D04).
@@ -20,7 +20,7 @@ fn key_hash(H: type, x: ref(Key), h: mut(H)) -> void where KeyHasher(H) {
     unreachable();
 }
 
-satisfy KeyHash(Key) {
+implement KeyHash(Key) {
     const hash = key_hash;
     theorem consistent by assume("stub: equal keys write equal bytes");
 }

@@ -9,4 +9,4 @@ struct Key { x: i32 }
 
 fn hash_key(H: type, x: ref(Key), h: mut(H)) -> u64 { return 0; }
 
-satisfy Hasher(Key) { const hash = hash_key; }
+implement Hasher(Key) { const hash = hash_key; }

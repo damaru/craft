@@ -15,7 +15,7 @@ typedef struct Vtable {
     ReqId req; const Type *payload; const Sat *sat;
     VtEntry *ents; uint32_t n; bool has_drop;
 } Vtable;
-Vtable *dyn_vtable(GenCtx *g, const Env *e, ReqId r, const Type *payload);   /* NULL if no satisfaction */
+Vtable *dyn_vtable(GenCtx *g, const Env *e, ReqId r, const Type *payload);   /* NULL if no implementation */
 
 typedef enum { DCO_OK, DCO_NO_SAT, DCO_NOT_OBJECT_SAFE, DCO_BORROW_IN_OWN, DCO_BOUND, DCO_SHARED_TO_MUT, DCO_MODE } DynCoerceRes;
 typedef struct DynCoerce { Vtable *vt; DynBounds bounds; } DynCoerce;

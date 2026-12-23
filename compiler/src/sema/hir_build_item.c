@@ -332,9 +332,9 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
 
         d = hdef_new(s, DK_SATISFY, 0, node_pos(n), sc->unit);
         d->ast = n;
-        /* The satisfaction's own parameters are in scope for its argument
-           list: `satisfy(T: type) Has(Vec(T))` resolves T to the
-           satisfaction's parameter, not a unit name. */
+        /* The implementation's own parameters are in scope for its argument
+           list: `implement(T: type) Has(Vec(T))` resolves T to the
+           implementation's parameter, not a unit name. */
         if (n->a && n->a->kind == NK_GENERICS && n->a->list.n) {
             uint32_t ng = n->a->list.n;
 

@@ -72,7 +72,7 @@ void own_ctx_free(OwnCx *oc);
 bool own_is_tracked(const SirBody *b, SirLocal local);
 bool own_type_is_own(const SirBody *b, SirTy ty);       /* own(T) / own closure */
 bool own_type_needs_drop(const SirBody *b, SirTy ty);
-bool own_type_is_drop(const SirBody *b, SirTy ty);      /* direct Drop satisfaction */
+bool own_type_is_drop(const SirBody *b, SirTy ty);      /* direct Drop implementation */
 
 /* Type of a place through the TyView; false when it cannot be computed. */
 bool own_place_type(const SirBody *b, const SirPlace *p, SirTy *out);
@@ -123,12 +123,12 @@ typedef enum OwnMoveResult {
  * A whole-local move returns OWN_MOVE_WHOLE; a legal SOF_DESTRUCT part move
  * returns OWN_MOVE_OK; field/index/deref/borrow moves without SOF_DESTRUCT,
  * part moves through an index/deref/borrow, and moves into a type that
- * satisfies Drop report E002 and return OWN_MOVE_REJECT. */
+ * implements Drop report E002 and return OWN_MOVE_REJECT. */
 OwnMoveResult own_place_move_check(OwnCx *oc, const SirPlace *p, uint8_t op_flags,
                                    const SirOrigin *org);
 
 /* Checks the source place of ST_CONSUME: a whole local whose type does not
- * satisfy Drop. Returns false after reporting E002. */
+ * implement Drop. Returns false after reporting E002. */
 bool own_place_consume_check(OwnCx *oc, const SirPlace *p, const SirOrigin *org);
 
 /* Checks a free place: E012 for a non-own type, E002 for a field/index/deref

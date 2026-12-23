@@ -53,7 +53,7 @@ Q: What is a where clause in Craft?
 A: A where clause constrains generic parameters with requirements.
 <|endoftext|>
 Q: How do you implement a protocol in Craft?
-A: Use satisfy to implement a protocol for a type.
+A: Use implement to implement a protocol for a type.
 <|endoftext|>
 Q: What is a comptime fn in Craft?
 A: comptime fn defines a compile-time function that is used as a macro.

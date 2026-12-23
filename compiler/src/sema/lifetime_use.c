@@ -89,7 +89,7 @@ static const HirDefs *gen_params(const HirDef *it) {
 /* The two declarations whose fields cannot show their lifetime use (Q205):
    the prelude marker `Held(a, T)` itself, which has no data and exists only
    to name an unused lifetime, and an intrinsic type declaration (`struct
-   Task(s, R);`, Q157) whose representation and satisfactions belong to the
+   Task(s, R);`, Q157) whose representation and implementations belong to the
    compiler, so the source has no field list to inspect. Without this the
    diagnostic fired on the prelude while elaborating any `Held(a, T)` field
    (E332 at core.craft:54) and on any mention of `Task`. */

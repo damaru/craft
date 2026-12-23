@@ -86,7 +86,7 @@ fn main() -> i32 {
     }
     if lc != 2 { return 7; }
 
-    // HashMap destructuring binder through its IntoIter satisfaction.
+    // HashMap destructuring binder through its IntoIter implementation.
     var hm: map.HashMap(i32, i32, hash.Fnv1a64) =
         map.HashMap(i32, i32, hash.Fnv1a64).new();
     hm.insert(1, 10);

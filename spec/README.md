@@ -9,7 +9,7 @@ This directory is the normative specification of Craft, current as of 2026-12-21
 | [language.md](language.md) | Core language: lexical structure, program model, compile-time evaluation, types, declarations, expressions, statements, functions, memory, unsafe code, foreign functions, behaviour, diagnostics. |
 | [grammar.md](grammar.md) | Complete lexical and syntactic grammar. Normative for syntax only. |
 | [borrow-checker.md](borrow-checker.md) | Ownership, moves, drops, borrows, lifetimes, control-flow joins, regions, concurrency, and the checking algorithm (`§10`). |
-| [rules.md](rules.md) | Rules, laws, contracts, satisfactions, proofs, the checker, dispatch and coherence. |
+| [rules.md](rules.md) | Rules, laws, contracts, implementations, proofs, the checker, dispatch and coherence. |
 | [type-inference.md](type-inference.md) | Inference, obligations, unification, monomorphisation and inference diagnostics. |
 | [generics.md](generics.md) | Generic parameters, lifetime parameters on types, aliases, unions, operator protocols and trait objects. |
 | [control-flow.md](control-flow.md) | `defer`, extended patterns and labelled loops. |

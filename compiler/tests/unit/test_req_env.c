@@ -6,7 +6,7 @@
    The environment is a definition's own `where` predicates, their prerequisite
    closure, and - only where the language gives them - implied bounds: the
    `where` of `S(params)` holds inside the methods of `S` and inside the
-   satisfactions whose first argument is `S(params)`, nowhere else.  Facts are
+   implementations whose first argument is `S(params)`, nowhere else.  Facts are
    compared region-erased, like every other rule about requirements. */
 
 typedef struct World {

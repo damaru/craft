@@ -92,7 +92,7 @@ else
     bad "no generated C at $C"
 fi
 
-# The emitted C must satisfy the C constraint that caught this, so compile it
+# The emitted C must implement the C constraint that caught this, so compile it
 # with both C compilers under -Wpedantic -Werror rather than trusting the
 # build.  #pragma STDC FP_CONTRACT is accepted by gcc with a warning, so the
 # one pragma warning is masked exactly as `craft build` masks it.

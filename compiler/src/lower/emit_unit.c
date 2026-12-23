@@ -390,7 +390,7 @@ static void reachability(Emit *e, UnitBody *ents, uint32_t n) {
             if (!sat)
                 break;
             for (uint32_t bi = 0; bi < sat->nbinds; bi++)
-                /* A satisfaction may be used from another unit (the drop glue
+                /* An implementation may be used from another unit (the drop glue
                    for a returned ADT is generated in its caller), so its bound
                    function must have external linkage as well. */
                 mark_def_reach((const HirDef *)sat->binds[bi].fn, ents, n, &changed, true);

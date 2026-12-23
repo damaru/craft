@@ -29,7 +29,7 @@ pub enum   EntropyErr { Unavailable, Failed }
 ```
 
 - **`SplitMix64`** and **`Pcg32`**: private fields; created by `new`/`from_entropy`. Both are declared `pragma(no_copy)` (`language.md` §3.1, §9.8): **not `Copy`**, so a generator is move-only and `var b = a;` moves the stream instead of duplicating it. They are not owners and have no `Drop` (the pragma implies none), are `Send` and `Sync` (a generator is used through `^g`, so there is no shared mutation), not GC-carrying, and plain C structs (`uint64_t` fields). `split` is the fork: it derives an independent generator from the stream; there is no way to replay a stream from a copy, so a test that wants a replay creates the generator again from the same seed (`new(seed)`, `for_name`). Zero state is a valid state for `SplitMix64`; for `Pcg32` `new` stores the `stream` and every step computes the odd increment `(stream << 1) | 1`, so every state, including a zeroed one, is valid.
-- **`EntropyErr`**: `Unavailable` (no source on this system or the interface is not yet ready) and `Failed` (the source reported an error). A plain enum: `Copy`, `Zeroable` (zero is `Unavailable`), `Send`, `Sync`; satisfies `Error` (`message` returns `"entropy source unavailable"` or `"entropy source failed"`, `str(static)`).
+- **`EntropyErr`**: `Unavailable` (no source on this system or the interface is not yet ready) and `Failed` (the source reported an error). A plain enum: `Copy`, `Zeroable` (zero is `Unavailable`), `Send`, `Sync`; implements `Error` (`message` returns `"entropy source unavailable"` or `"entropy source failed"`, `str(static)`).
 
 ## Protocols
 
@@ -47,7 +47,7 @@ pub protocol EntropySource(E: type) {
 - **`Rng(R)`**: `next_u32` and `next_u64` advance the generator and return the next 32 or 64 uniformly distributed bits. Their relationship is fixed by the generator, not by the protocol. Object-safe (`R` only as receiver), so `dyn_mut(a, Rng)` can be passed where code must not be generic over the generator. No laws: randomness quality is not a proposition of the proof language (and floats and tests of distributions are outside `by proof`, `spec/rules.md` C.5).
 - **`EntropySource(E)`**: `fill` overwrites **every** byte of `buf` with fresh unpredictable bytes or returns an error, in which case the content of `buf` is unspecified. It may block (a hosted source may wait for the pool); a blocking source documents that it is a cancellation point (`spec/concurrency.md` §4).
 
-Satisfactions provided here: `Rng(SplitMix64)` and `Rng(Pcg32)`. `std/os` provides `EntropySource(OsEntropy)`.
+Implementations provided here: `Rng(SplitMix64)` and `Rng(Pcg32)`. `std/os` provides `EntropySource(OsEntropy)`.
 
 ## Generators
 
@@ -119,7 +119,7 @@ pub fn seed_bytes(E: type, src: ^E, buf: ^[]u8) -> Result(void, EntropyErr) wher
 
 `seed_u64` fills 8 bytes through `src.fill` and reads them as a little-endian `u64`; `seed_bytes` is `src.fill(buf)`. `SplitMix64.from_entropy` is `seed_u64` then `SplitMix64.new`; `Pcg32.from_entropy` draws 16 bytes (seed then stream, each a little-endian `u64`) and calls `Pcg32.new`. An `EntropyErr` is returned, never a weak seed: there is no fallback to the clock or an address. The functions block exactly as the source blocks.
 
-**The split between tiers.** Tier 1 (this module, freestanding): the generators, the derived operations, `EntropySource`, `seed_*` and `from_entropy`. binding-backed (`std/os`, Tier 2): `pub struct OsEntropy` (a zero-state struct) with `satisfy rand.EntropySource(OsEntropy)`, declared in `os.md` §6.7 under the capability `HAS_ENTROPY`, implemented with `getrandom(2)` (Linux), `arc4random_buf` (BSD, macOS), `BCryptGenRandom` (Windows) or `/dev/urandom` as the last resort; where `HAS_ENTROPY` is false it is not declared (E200), and it returns `Failed` on a platform error. `std/os` therefore depends on `std/rand` and not the reverse, so `std/rand` stays usable on freestanding targets and C99 has nothing to link for it. A freestanding program writes its own small `satisfy rand.EntropySource(MyHwRng)`.
+**The split between tiers.** Tier 1 (this module, freestanding): the generators, the derived operations, `EntropySource`, `seed_*` and `from_entropy`. binding-backed (`std/os`, Tier 2): `pub struct OsEntropy` (a zero-state struct) with `implement rand.EntropySource(OsEntropy)`, declared in `os.md` §6.7 under the capability `HAS_ENTROPY`, implemented with `getrandom(2)` (Linux), `arc4random_buf` (BSD, macOS), `BCryptGenRandom` (Windows) or `/dev/urandom` as the last resort; where `HAS_ENTROPY` is false it is not declared (E200), and it returns `Failed` on a platform error. `std/os` therefore depends on `std/rand` and not the reverse, so `std/rand` stays usable on freestanding targets and C99 has nothing to link for it. A freestanding program writes its own small `implement rand.EntropySource(MyHwRng)`.
 
 ## Errors
 
@@ -127,7 +127,7 @@ pub fn seed_bytes(E: type, src: ^E, buf: ^[]u8) -> Result(void, EntropyErr) wher
 
 ## Safety
 
-All functions are safe: pure integer arithmetic on private state; no `unsafe`, no `unsafe satisfy`. The only invariant is arithmetic modulo 2^64 (wrapping is the language's integer behaviour, `spec/language.md` §4.1, so there is no overflow UB). `shuffle` uses `swap_at`, which traps on out-of-range, but its indices are in range by construction. Entropy buffers filled by a source are plain bytes (no invalid bit patterns for `u8`).
+All functions are safe: pure integer arithmetic on private state; no `unsafe`, no `unsafe implement`. The only invariant is arithmetic modulo 2^64 (wrapping is the language's integer behaviour, `spec/language.md` §4.1, so there is no overflow UB). `shuffle` uses `swap_at`, which traps on out-of-range, but its indices are in range by construction. Entropy buffers filled by a source are plain bytes (no invalid bit patterns for `u8`).
 
 ## C lowering and platform
 

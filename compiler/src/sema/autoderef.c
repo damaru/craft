@@ -11,7 +11,7 @@
 
   An operand is first taken at its own type; if that is a built-in wrapper
   (ref/mut/own/gc, or an array seen as a slice) the wrapper is stripped, and
-  at an ADT that satisfies the prelude `Deref(T, U)` the single user step to
+  at an ADT that implements the prelude `Deref(T, U)` the single user step to
   `U` is taken, after which the built-in steps of `U` follow. The user step
   is taken at most once per lookup, so `Deref` never chains; callers that
   want a second level write `*`. `AutoDeref` reports the resolved type and

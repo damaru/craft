@@ -2,7 +2,7 @@
 
 /* M4a A23a: one-way matching for dispatch (tyops_match.c, A08, rules.md H.4).
 
-   The pattern is a satisfaction's argument tuple: its owner's parameters bind
+   The pattern is an implementation's argument tuple: its owner's parameters bind
    once and a repeat must agree after `shape`; every other parameter is rigid
    and equals only itself.  An inference variable on the right matches and binds
    nothing, so dispatch can still see the candidate that would improve it. */

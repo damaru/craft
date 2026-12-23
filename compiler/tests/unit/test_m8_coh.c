@@ -30,9 +30,9 @@ int main(void) {
     paths[0] = p1;
     paths[1] = p2;
 
-    /* Distinct satisfactions across units -> pass. */
-    write_file_str(p1, "(sci 1 (satisfy Show Foo))\n");
-    write_file_str(p2, "(sci 1 (satisfy Show Bar))\n");
+    /* Distinct implementations across units -> pass. */
+    write_file_str(p1, "(sci 1 (implement Show Foo))\n");
+    write_file_str(p2, "(sci 1 (implement Show Bar))\n");
     plan = build_plan_from_ifaces(paths, 2);
     assert(plan != NULL);
     sm = srcmap_new();
@@ -46,9 +46,9 @@ int main(void) {
     srcmap_free(sm);
     build_plan_free(plan);
 
-    /* Duplicate satisfaction across two units -> E406 failure. */
-    write_file_str(p1, "(sci 1 (satisfy Show Foo))\n");
-    write_file_str(p2, "(sci 1 (satisfy Show Foo))\n");
+    /* Duplicate implementation across two units -> E406 failure. */
+    write_file_str(p1, "(sci 1 (implement Show Foo))\n");
+    write_file_str(p2, "(sci 1 (implement Show Foo))\n");
     plan = build_plan_from_ifaces(paths, 2);
     assert(plan != NULL);
     sm = srcmap_new();

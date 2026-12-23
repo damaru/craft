@@ -5,4 +5,4 @@
 protocol Talk(T: type) { fn speak(x: ref(T)) -> i32; }
 struct Dog { age: i32 }
 fn dog_speak(x: ref(Dog), y: i32) -> i32 { return x.age; }
-satisfy Talk(Dog) { const speak = dog_speak; }
+implement Talk(Dog) { const speak = dog_speak; }

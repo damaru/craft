@@ -1,6 +1,6 @@
 #include "sema/reqs.h"
 
-/* generics A11: where a satisfaction may be written (rules.md H.3, Q95, Q138).
+/* generics A11: where an implementation may be written (rules.md H.3, Q95, Q138).
 
    Place 1 is the unit that declares the protocol, place 2 the unit that
    declares the head type of the first argument. The head is found by peeling
@@ -16,7 +16,7 @@
    `Drop`, `Deref`, `DerefMut`, `Send` and `Sync` (`RQ_UNIT_ONLY`) do not move
    with the head: they are written only in the unit that declares the type,
    and the first argument must be the declared type itself, never a wrapper,
-   so `satisfy Drop(ref(a, Vec(T)))` is BAD everywhere.
+   so `implement Drop(ref(a, Vec(T)))` is BAD everywhere.
 
    All `prelude/` units count as one unit (decision). */
 
@@ -102,7 +102,7 @@ Place orphan_place(const GenCtx *g, const Sat *s) {
             && unit_same(g, s->unit, g->host.decl_unit(g->host.ud, head.decl)))
             return PLACE_OK;
     }
-    /* A prelude protocol is satisfied for a primitive only in the prelude
+    /* A prelude protocol is implemented for a primitive only in the prelude
        (G.4.0); a primitive has no head, so place 2 already failed above. */
     return PLACE_BAD;
 }

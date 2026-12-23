@@ -1,6 +1,6 @@
 // expect: E505 line 15
 // q: Q136
-// `ptr(T)` keeps the built-in `==` and has no `PartialEq` satisfaction, so
+// `ptr(T)` keeps the built-in `==` and has no `PartialEq` implementation, so
 // `where PartialEq(T)` with `ptr(i32)` is E505 (generics.md §4, Q136).
 type PI = ptr(i32);
 

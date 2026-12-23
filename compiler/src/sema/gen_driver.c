@@ -12,23 +12,23 @@
 
    Ordering. gen_prepare_unit (the collection half) runs before the type checker's
    sema_check_unit, because the type checker's typing pass needs the generics stage's TcGenHooks, the
-   protocol/satisfaction tables and the generics stage's SatHost as soon as a body calls a
+   protocol/implementation tables and the generics stage's SatHost as soon as a body calls a
    generic: a call's `where` predicates resolve through gcall_close against
-   the tables, and a generic body's `satisfy`/operator queries go through the
+   the tables, and a generic body's `implement`/operator queries go through the
    SatHost. The rest runs in gen_check_unit after typeck:
 
      gen_prepare_unit -> gen_collect_unit, req_collect_unit, sat_collect_unit
                           (+ coh_add), then gen_hooks_install
      gen_check_unit -> sat_host_install (if not already in), then
      decl_rules_unit -> definition-time declaration rules (E321, B.3, B.5)
-     sat_check_unit -> satisfaction checks (E505, E508, E300)
+     sat_check_unit -> implementation checks (E505, E508, E300)
      wf_check_unit -> declaration-level well-formedness (Q156)
      wf_drain -> anything queued while collecting
-     gen_check_bodies_unit -> generic bodies (and satisfaction bound bodies)
+     gen_check_bodies_unit -> generic bodies (and implementation bound bodies)
 
    The first prepare sweeps every module's unit (prelude and imported units
    loaded from source) so the tables answer for an imported protocol or
-   satisfaction. That is one pass per loaded source unit, marked in
+   implementation. That is one pass per loaded source unit, marked in
    GenCtx.prepared_units so a second prepare for another unit (cmd_build checks
    each user module) skips it; collect_* elaborate their signatures on demand
    with ty_elab, so the sweep can touch a unit before the type checker's item pass.
@@ -43,7 +43,7 @@
    keep the type checker's sat_simple host, and gen_check_unit installs the table-backed
    host after typeck for the sat_check pass. This split is kept on purpose:
    installing the table-backed host before typeck changes how the legacy
-   `satisfy` fixtures resolve methods and indexing (methods/ok_satisfy,
+   `implement` fixtures resolve methods and indexing (methods/ok_satisfy,
    desugar/ok_user_indexset and friends), which still expect the type checker's host for a
    non-generic body.
 
@@ -397,8 +397,8 @@ uint32_t gen_prepare_unit(GenCtx *g, Unit u) {
     s = collect_sema(g);
     /* Source units other than the one being compiled (the prelude and
        imported units loaded from source) carry their own declarations and
-       satisfactions; collect them first so the tables answer for an imported
-       protocol or satisfaction. Imported.sci satisfactions are already
+       implementations; collect them first so the tables answer for an imported
+       protocol or implementation. Imported.sci implementations are already
        in the table from iface_sats_attach. prepare_one marks each unit, so
        checking another module later does not collect it twice. */
     if (s) {

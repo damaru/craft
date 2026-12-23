@@ -3,7 +3,7 @@
 // q: Q23 Q58
 // ISS-216 (AC-11.y): raw-pointer indexing is the built-in rule `p[i]` =
 // `*(p + i)`; outside `unsafe` it is E400, not E505 (the code for a missing
-// `Index` satisfaction).
+// `Index` implementation).
 fn f(p: ptr(i32)) -> i32 {
     var v: i32 = 0;
     v = p[0];

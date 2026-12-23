@@ -44,7 +44,7 @@
      - `scheme_check_preds` is the call half: the inferred `where` predicates
        substituted with the call's instantiation are resolved once their
        arguments are concrete, and are E505 through `diag_unsat` when no
-       satisfaction exists (Q99: the body is checked once at its definition; a
+       implementation exists (Q99: the body is checked once at its definition; a
        call checks only those predicates).
 
    What becomes an inferred `where`. The protocol calls of the typed body

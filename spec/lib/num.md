@@ -36,7 +36,7 @@ pub struct ParseErr { pub kind: ParseErrKind, pub at: usize }
 
 ## 4. Protocols
 
-`Error(ParseErr)` is satisfied in this unit (`rules.md` H.3, place 2: the head type's unit); `message` returns a fixed `str(static)` per kind (`"empty number"`, `"invalid digit"`, `"number too large"`, `"number too small"`), accepted as `str(a)` (`spec/errors.md` §3). The module declares no protocol of its own; it uses the prelude `Integer(T)` (`generics.md` §4) to constrain the type arguments of `parse_int` and the float conversions.
+`Error(ParseErr)` is implemented in this unit (`rules.md` H.3, place 2: the head type's unit); `message` returns a fixed `str(static)` per kind (`"empty number"`, `"invalid digit"`, `"number too large"`, `"number too small"`), accepted as `str(a)` (`spec/errors.md` §3). The module declares no protocol of its own; it uses the prelude `Integer(T)` (`generics.md` §4) to constrain the type arguments of `parse_int` and the float conversions.
 
 ## 5. Constants
 
@@ -129,11 +129,11 @@ pub fn sat_float_to_int(T: type, x: f64) -> T where Integer(T);
 
 ## 7. Errors
 
-`ParseErr` (3) satisfies `Error`. Traps (documented in 6.1 and 6.2): division or remainder by zero in `wrapping_div`, `wrapping_rem`, `saturating_div`, `saturating_rem`; `abs(MIN)`; `isqrt` of a negative value; `pow` overflow; `parse_int_radix` with a radix outside 2 to 36. Diagnostics from misuse (`language.md` §15.2): E505 (`parse_int`, `checked_from` or a float conversion with a type that is not an integer type: `bool`, `char`, a float or an enum has no `Integer` satisfaction; a user `satisfy Integer` is an error, `rules.md` G.4.0), E322 (a `match` on `ParseErrKind` without a `default` arm outside this unit), E114 (a call such as `u32.max_value()` written as a `match` pattern), E313 (a literal out of range for its type).
+`ParseErr` (3) implements `Error`. Traps (documented in 6.1 and 6.2): division or remainder by zero in `wrapping_div`, `wrapping_rem`, `saturating_div`, `saturating_rem`; `abs(MIN)`; `isqrt` of a negative value; `pow` overflow; `parse_int_radix` with a radix outside 2 to 36. Diagnostics from misuse (`language.md` §15.2): E505 (`parse_int`, `checked_from` or a float conversion with a type that is not an integer type: `bool`, `char`, a float or an enum has no `Integer` implementation; a user `implement Integer` is an error, `rules.md` G.4.0), E322 (a `match` on `ParseErrKind` without a `default` arm outside this unit), E114 (a call such as `u32.max_value()` written as a `match` pattern), E313 (a literal out of range for its type).
 
 ## 8. Safety
 
-All functions are safe; there is no `unsafe` surface and no `unsafe satisfy`. The intrinsics are implemented by the compiler or libcraft C that uses the unsigned arithmetic of C99 (so signed overflow is never undefined behaviour, `language.md` §14.2). No `law` is stated; the facts of 6.1 and 6.3 are checked by the library's conformance tests, and the folded `min_value()`/`max_value()` take part in proofs as constants (`rules.md` C.3).
+All functions are safe; there is no `unsafe` surface and no `unsafe implement`. The intrinsics are implemented by the compiler or libcraft C that uses the unsigned arithmetic of C99 (so signed overflow is never undefined behaviour, `language.md` §14.2). No `law` is stated; the facts of 6.1 and 6.3 are checked by the library's conformance tests, and the folded `min_value()`/`max_value()` take part in proofs as constants (`rules.md` C.3).
 
 ## 9. C lowering and platform
 

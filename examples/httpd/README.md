@@ -143,7 +143,7 @@ Each adapter exposes safe `Result`-returning APIs and owns its C resources:
   setup and documented Send/Sync for sharing across workers); `TlsStream`
   owns `SSL` + the `TcpStream` (shutdown/free/take-drop in Drop). ALPN
   selection is a `pub extern "C" fn` thunk choosing `h2` or `http/1.1`;
-  `TlsStream` satisfies the safe `Transport` protocol. Handshake/read/write
+  `TlsStream` implements the safe `Transport` protocol. Handshake/read/write
   map OpenSSL and `errno` failures to typed errors; timeouts map to
   `IoErrKind.TimedOut`.
 * `h2_nghttp2.craft`: `H2Conn` owns the nghttp2 session + callback table (freed
@@ -154,7 +154,7 @@ Each adapter exposes safe `Result`-returning APIs and owns its C resources:
   `String`/`Vec`, and never expose a callback pointer to core. It enforces
   max streams/headers/header bytes/body, maps streams to `Request`/`Response`
   through `SharedRouter`, supports response DATA via a provider callback,
-  SETTINGS/GOAWAY/RST, and satisfies safe `H2Conn.feed/drain/dispatch_ready`.
+  SETTINGS/GOAWAY/RST, and implements safe `H2Conn.feed/drain/dispatch_ready`.
 * `compress_brotli.craft`: bounded 64 KiB `compress`/`decompress` wrappers.
 * `h3_ngtcp2.craft`: safe capability gate reporting HTTP/3 unavailable with the
   exact compiler blockers; no fake transport.

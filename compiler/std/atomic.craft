@@ -129,7 +129,7 @@ fn check_atomic_size(sz: usize) -> void {
 }
 
 protocol AtomicBool(T: type) { }
-satisfy AtomicBool(bool) { }
+implement AtomicBool(bool) { }
 
 pragma(no_copy)
 pub struct Atomic(T: type) where Copy(T) {
@@ -631,5 +631,5 @@ pub fn Atomic(T: type).fetch_not(self: ref(Atomic(T)), ord: Ordering) -> T where
     }
 }
 
-unsafe satisfy(T: type) Send(Atomic(T)) where Copy(T) {}
-unsafe satisfy(T: type) Sync(Atomic(T)) where Copy(T) {}
+unsafe implement(T: type) Send(Atomic(T)) where Copy(T) {}
+unsafe implement(T: type) Sync(Atomic(T)) where Copy(T) {}

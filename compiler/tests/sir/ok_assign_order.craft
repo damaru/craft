@@ -16,8 +16,8 @@ fn box_set(self: mut(Box), k: i32, v: i32) {
     self.x = v - k;
 }
 
-satisfy Index(Box, i32, i32) { const has = box_has; const get = box_get; }
-satisfy IndexSet(Box, i32, i32) { const set = box_set; }
+implement Index(Box, i32, i32) { const has = box_has; const get = box_get; }
+implement IndexSet(Box, i32, i32) { const set = box_set; }
 
 struct Slot { x: i32 }
 
@@ -38,8 +38,8 @@ fn Slot.len(self: ref(Slot)) -> i32 {
     return 1;
 }
 
-satisfy Index(Slot, i32, i32) { const has = slot_has; const get = slot_get; }
-satisfy IndexMut(Slot, i32, i32) { const has = slot_has; const get_mut = slot_get_mut; }
+implement Index(Slot, i32, i32) { const has = slot_has; const get = slot_get; }
+implement IndexMut(Slot, i32, i32) { const has = slot_has; const get_mut = slot_get_mut; }
 
 fn key() -> i32 {
     return 1;

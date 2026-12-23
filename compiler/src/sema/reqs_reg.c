@@ -45,7 +45,7 @@ static uint32_t flags_for(PreludeReq k) {
     case PR_DEREF_MUT:
         /* H.2/Q155: satisfiable only in the type's own unit, with the declared
            type itself as the first argument (user smart pointers included),
-           so `satisfy Deref(ref(a, Vec(T)), U)` is E507 everywhere. That the
+           so `implement Deref(ref(a, Vec(T)), U)` is E507 everywhere. That the
            second parameter is `out` (determining) is the prelude's own
            declaration now, not a flag set here. */
         return RQ_UNIT_ONLY;

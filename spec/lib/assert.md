@@ -54,7 +54,7 @@ pub const DEBUG_ASSERTIONS: bool = target.DEBUG;   // target = include(std/targe
 
 ## Protocols
 
-None declared. `assert_eq` and `assert_ne` use the built-in `==` and `!=` of the operand type (`spec/language.md` §7.1), which on a type parameter resolves through the prelude protocol `PartialEq(T)` (`spec/generics.md` §4), and the protocol `Format(T)` of `std/fmt` for the failure report; no satisfaction is provided beyond that.
+None declared. `assert_eq` and `assert_ne` use the built-in `==` and `!=` of the operand type (`spec/language.md` §7.1), which on a type parameter resolves through the prelude protocol `PartialEq(T)` (`spec/generics.md` §4), and the protocol `Format(T)` of `std/fmt` for the failure report; no implementation is provided beyond that.
 
 ## Why macros, and how they behave
 
@@ -92,7 +92,7 @@ pub comptime fn debug_assert_ne(left: expr, right: expr) -> stmt
       if !(_l == _r) { assert.fail_eq(&_l, &_r, TEXT, LOC); }
   }
   ```
- where `TEXT` is the source text of the comparison (`meta.text_of(left)`, `" == "`, `meta.text_of(right)`, joined at compile time) and `LOC` is the call-site `Location` (`file()`, `line()`, `meta.column()`). On failure the program traps with the message `assertion failed: {TEXT}`, a newline, ` left: {a}`, a newline and ` right: {b}`, where `{a}` and `{b}` are the `Display` formats of the two values (`std/fmt`); the trap routine escapes the newlines as `\x0a` when it writes the line (`spec/language.md` §14.4). `left` then `right` are each evaluated exactly once, in that order (`spec/language.md` §7.5), and moved or copied into hygienic temporaries. `==` must be defined for their common type: integers, floats (IEEE: `assert_eq` of two NaNs fails), `bool`, `char`, plain enums, `ptr(T)`, `str`, slices, arrays, tuples, `Option`, `Result`, `String`, `Vec(T)` and any type with a `PartialEq` satisfaction (content equality), or an abstract `T` under `where PartialEq(T)`; for a struct or payload enum without a `PartialEq` satisfaction the expansion is E300. The type must also satisfy `Format(T)` (`std/fmt`), because the failure report prints both values; a type without one (for example `ptr(T)`) is E505 at the `fail_eq` call. The comparison `_l == _r` borrows the temporaries (`equals(&_l, &_r)`, `spec/language.md` §7.1), so operands of a move-only type are bound by value, compared through borrows and dropped at the end of the block.
+ where `TEXT` is the source text of the comparison (`meta.text_of(left)`, `" == "`, `meta.text_of(right)`, joined at compile time) and `LOC` is the call-site `Location` (`file()`, `line()`, `meta.column()`). On failure the program traps with the message `assertion failed: {TEXT}`, a newline, ` left: {a}`, a newline and ` right: {b}`, where `{a}` and `{b}` are the `Display` formats of the two values (`std/fmt`); the trap routine escapes the newlines as `\x0a` when it writes the line (`spec/language.md` §14.4). `left` then `right` are each evaluated exactly once, in that order (`spec/language.md` §7.5), and moved or copied into hygienic temporaries. `==` must be defined for their common type: integers, floats (IEEE: `assert_eq` of two NaNs fails), `bool`, `char`, plain enums, `ptr(T)`, `str`, slices, arrays, tuples, `Option`, `Result`, `String`, `Vec(T)` and any type with a `PartialEq` implementation (content equality), or an abstract `T` under `where PartialEq(T)`; for a struct or payload enum without a `PartialEq` implementation the expansion is E300. The type must also implement `Format(T)` (`std/fmt`), because the failure report prints both values; a type without one (for example `ptr(T)`) is E505 at the `fail_eq` call. The comparison `_l == _r` borrows the temporaries (`equals(&_l, &_r)`, `spec/language.md` §7.1), so operands of a move-only type are bound by value, compared through borrows and dropped at the end of the block.
 - **`assert_ne(left, right)`**: `!(_l != _r)` i.e. traps when `_l == _r`, through `assert.fail_ne(&_l, &_r, TEXT, LOC)` with the same message layout (`assertion failed: {TEXT}`, then the two values, with `!=` in `TEXT`); same operand rules, including `Format(T)`.
 - **Failure helpers.** The macros call two ordinary library functions, out of line:
   ```
@@ -115,11 +115,11 @@ A failing assertion is reported by the trap routine of §14.4: one line to stand
 
 ## Errors
 
-None: the module has no error type and no function returns a `Result`; a failing check traps (§14.4). Diagnostics raised by misuse: E300 (`cond` is not `bool`; `msg` is not `str(static)`; operands of different types or without `==`), E310 (a macro call in expression position), E512 (`assert_eq` in a generic body on a `T` without a `PartialEq(T)` constraint: the `==` is not allowed there), E505 (an instantiation of such a body whose `T` has no satisfaction, or an `assert_eq`/`assert_ne` operand type without `Format(T)`), E603 (the build constant read in compile-time code that needs an evaluation it cannot make).
+None: the module has no error type and no function returns a `Result`; a failing check traps (§14.4). Diagnostics raised by misuse: E300 (`cond` is not `bool`; `msg` is not `str(static)`; operands of different types or without `==`), E310 (a macro call in expression position), E512 (`assert_eq` in a generic body on a `T` without a `PartialEq(T)` constraint: the `==` is not allowed there), E505 (an instantiation of such a body whose `T` has no implementation, or an `assert_eq`/`assert_ne` operand type without `Format(T)`), E603 (the build constant read in compile-time code that needs an evaluation it cannot make).
 
 ## Safety
 
-All macros are safe and expand to safe code (their tokens carry the macro's own safety context; operands carry the call site's, `spec/language.md` §3.5). A caller's operand that needs `unsafe` (a raw-pointer dereference) is allowed only when the call is already inside `unsafe`. No `unsafe` surface of the module, no `unsafe satisfy`.
+All macros are safe and expand to safe code (their tokens carry the macro's own safety context; operands carry the call site's, `spec/language.md` §3.5). A caller's operand that needs `unsafe` (a raw-pointer dereference) is allowed only when the call is already inside `unsafe`. No `unsafe` surface of the module, no `unsafe implement`.
 
 ## C lowering and platform
 

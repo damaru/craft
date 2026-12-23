@@ -310,13 +310,13 @@ static unsigned coerce_fail(Tc *tc, HirExpr *e, GenCtx *g, const Type *src,
         if (src->elem)
             ty_str_buf(tc->tctx, src->elem, ps, sizeof ps);
         e->ty = tc_err(tc, e->pos, E_505,
-                       "the payload type '%s' does not satisfy protocol `%s`",
+                       "the payload type '%s' does not implement protocol `%s`",
                        ps, q ? sym_text(tc, q->name) : "?");
         return E_505;
     }
     case DCO_BOUND:
         e->ty = tc_err(tc, e->pos, E_505,
-                       "the payload type of '%s' does not satisfy its Send/Sync bound", ws);
+                       "the payload type of '%s' does not implement its Send/Sync bound", ws);
         return E_505;
     case DCO_MODE:
         if (want->n && want->kids && want->kids[0] && src->elem) {

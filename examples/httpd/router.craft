@@ -44,7 +44,7 @@ pub fn fn_handler_handle(self: ref(FnHandler), req: &reqm.Request, params: &Para
     return self.f(req, params);
 }
 
-satisfy Handler(FnHandler) { const handle = fn_handler_handle; }
+implement Handler(FnHandler) { const handle = fn_handler_handle; }
 
 pub struct Route {
     pub method: text.String,

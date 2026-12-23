@@ -39,23 +39,23 @@ pub enum TryRecvErr { Empty, Closed }          //
 | `Copy` | no | no | no | no | no |
 | `Zeroable` | no (needs a drop: it drops `T` and destroys the lock, `concurrency.md` §7.2) | no | no (needs a drop) | no | no |
 | `Drop` | yes: drops the inline `T`, then `sc_mutex_destroy` | yes, `sc_rwlock_destroy` | yes, `sc_cond_destroy` | yes: drains remaining elements, drops each, `sc_chan_free` | yes: releases the lock |
-| `Send` | `unsafe satisfy` when `T: Send` | when `T: Send` | always | when `T: Send` | **never** (a lock is released by the task that took it) |
+| `Send` | `unsafe implement` when `T: Send` | when `T: Send` | always | when `T: Send` | **never** (a lock is released by the task that took it) |
 | `Sync` | when `T: Send` | when `T: Send` and `T: Sync` | always | when `T: Send` | `MutexGuard`: when `T: Sync`; read/write guards: when `T: Sync` (`concurrency.md` §3 table) |
 | GC-carrying | when `T` is; then neither `Send` nor `Sync` (`language.md` §11.4) | same | no | same | same |
 | Variance | invariant in `T` (interior mutability, `borrow-checker.md` §10.6) | invariant | not generic | invariant | covariant in `a`, invariant in `T` |
 | C layout | `struct { sc_mutex_t lock; T value; }` | `struct { sc_rwlock_t lock; T value; }` | `struct { sc_cond_t cond; }` | `struct { sc_chan_t *c; ... }` | pointer to the lock |
 
-The `Send`/`Sync` facts of `Mutex`, `RwLock`, `Condvar`, `Channel` are stated with `unsafe satisfy(T: type) Send(Mutex(T)) where Send(T) { }` and the like, in this unit (`concurrency.md` §3). A top-level `const` of one of these types needs `Sync` (`language.md` §6.4), which they provide. `Atomic(T)` and `Ordering` are declared in `std/atomic` (`atomic.md`).
+The `Send`/`Sync` facts of `Mutex`, `RwLock`, `Condvar`, `Channel` are stated with `unsafe implement(T: type) Send(Mutex(T)) where Send(T) { }` and the like, in this unit (`concurrency.md` §3). A top-level `const` of one of these types needs `Sync` (`language.md` §6.4), which they provide. `Atomic(T)` and `Ordering` are declared in `std/atomic` (`atomic.md`).
 
 `Cancelled` is the prelude unit-like struct of `t.join()`/`sleep`; `SendErr(T)`'s variant also named `Cancelled` is always written qualified (`SendErr.Cancelled(v)`).
 
-## 4. Protocols and satisfactions
+## 4. Protocols and implementations
 
-- `std/sync` declares no protocol. It satisfies `Error` for `RecvErr` and `TryRecvErr`, and `satisfy(T: type) Error(SendErr(T))` (message: `channel closed` or `cancelled`), so these work with `?` conversions through user `ErrFrom` satisfactions (`spec/errors.md` §2.2).
-- Guards: `satisfy(a: lifetime, T: type) Deref(MutexGuard(a, T), T)` and `DerefMut(MutexGuard(a, T), T)`, `Deref(ReadGuard(a, T), T)`, `Deref(WriteGuard(a, T), T)` and `DerefMut(WriteGuard(a, T), T)`, each binding a qualified associated function (`const deref = MutexGuard(a, T).deref;`, as `cell.md` does for `Ref`); the guards satisfy `Drop` and declare no `self` methods (E321). `ReadGuard` has no `DerefMut`.
+- `std/sync` declares no protocol. It implements `Error` for `RecvErr` and `TryRecvErr`, and `implement(T: type) Error(SendErr(T))` (message: `channel closed` or `cancelled`), so these work with `?` conversions through user `ErrFrom` implementations (`spec/errors.md` §2.2).
+- Guards: `implement(a: lifetime, T: type) Deref(MutexGuard(a, T), T)` and `DerefMut(MutexGuard(a, T), T)`, `Deref(ReadGuard(a, T), T)`, `Deref(WriteGuard(a, T), T)` and `DerefMut(WriteGuard(a, T), T)`, each binding a qualified associated function (`const deref = MutexGuard(a, T).deref;`, as `cell.md` does for `Ref`); the guards implement `Drop` and declare no `self` methods (E321). `ReadGuard` has no `DerefMut`.
 - `Channel.new` requires `Send(T)`; `RwLock(T): Sync` additionally requires `Sync(T)` (§3).
 - `Mutex.new`, `RwLock.new` and `Condvar.new` are **constant constructors** known to the compiler by name, like `Atomic.new` of `std/atomic` (§6.6).
-- `Condvar` is on the closed interior-mutability list (`language.md` §7.2) and satisfies `Drop`; `unsafe satisfy Send(Condvar)` and `unsafe satisfy Sync(Condvar)` are written in this unit.
+- `Condvar` is on the closed interior-mutability list (`language.md` §7.2) and implements `Drop`; `unsafe implement Send(Condvar)` and `unsafe implement Sync(Condvar)` are written in this unit.
 
 ## 5. Semantics shared by all operations
 
@@ -84,7 +84,7 @@ pub fn MutexGuard.unlock(a: lifetime, T: type, g: MutexGuard(a, T)); // consumin
 - `lock` blocks until the lock is acquired, or returns `Err(Cancelled)` at once if the task is cancelled (before or while waiting). A cancellation point. The guard is tied to `a`: the mutex cannot move or drop while a guard lives.
 - `try_lock` returns `None` when the lock is held (including by the calling task); never blocks.
 - **`lock_nc`.** Blocks until the lock is acquired and **ignores the cancellation flag**: it returns the guard directly (no `Result`), it is **not** a cancellation point, and it never returns `Cancelled` even in a cancelled task. It exists for code that must run during cancellation cleanup (logging, flushing a sink, releasing a resource under a lock), where `lock` would return `Err(Cancelled)` at once and `try_lock` can fail spuriously under contention. Obligation on callers: a lock taken with `lock_nc` must have holders that release in bounded time, so no code may block on a cancellable wait (`recv`, `send`, `lock`, `read`, `write`, a socket or pipe read) while holding such a guard; the library cannot check this, and a violation is a deadlock of the cleanup path, not unsafety. Same guard type, same `Drop`, same non-recursive rule as `lock`. The name is `lock_nc`; the binding operation is `int sc_mutex_lock_nc(sc_mutex_t *)` (always `SC_OK`; it waits without observing the task's wake object), in `craft_thread.h` and `concurrency.md` §7.4 next to `sc_mutex_lock`, part of `sc_thread_abi_1`. It never returns `SC_CANCELLED`; under `single` it traps on a deadlock like `lock`. `RwLock` has the twins `read_nc` and `write_nc` (§6.2).
-- **Guard.** `MutexGuard(a, T)` satisfies `Deref` and `DerefMut` (`language.md` §7.2): `&g` gives `ref(_, T)` and `^g` gives `mut(_, T)` (the latter needs `var g = m.lock()?;`), and field access, indexing and method calls on `g` resolve on `T` after the guard's own type. The guard declares no `self` methods (E321); `MutexGuard.unlock(g)` is a consuming associated function. Dropping the guard (scope end in reverse declaration order, or `drop(g)`) releases the lock; `T` is unreachable except through a live guard, so unsynchronised access is a compile-time error (`concurrency.md` §5.1). `MutexGuard` is not `Send`.
+- **Guard.** `MutexGuard(a, T)` implements `Deref` and `DerefMut` (`language.md` §7.2): `&g` gives `ref(_, T)` and `^g` gives `mut(_, T)` (the latter needs `var g = m.lock()?;`), and field access, indexing and method calls on `g` resolve on `T` after the guard's own type. The guard declares no `self` methods (E321); `MutexGuard.unlock(g)` is a consuming associated function. Dropping the guard (scope end in reverse declaration order, or `drop(g)`) releases the lock; `T` is unreachable except through a live guard, so unsynchronised access is a compile-time error (`concurrency.md` §5.1). `MutexGuard` is not `Send`.
 - `into_inner` consumes the mutex and returns the value (exclusive ownership needs no lock); `inner_mut` gives `mut(a, T)` through an exclusive borrow of the mutex without locking. Neither blocks.
 
 ### 6.2 `RwLock(T)`
@@ -100,7 +100,7 @@ pub fn RwLock(T: type).try_write(a: lifetime, self: ref(a, RwLock(T))) -> Option
 pub fn RwLock(T: type).into_inner(self: RwLock(T)) -> T;                                   //
 ```
 
-`read` gives shared access (`ReadGuard` satisfies `Deref`, so `&g` is `ref(_, T)`), any number at once; `write` gives exclusive access (`WriteGuard` satisfies `Deref` and `DerefMut`, so `^g` is `mut(_, T)`), no other guard (guards declare no `self` methods, E321). Both are cancellation points; `read_nc` and `write_nc` are their non-cancellable twins (the same properties and caller obligation as `Mutex.lock_nc`, §6.1; bindings `sc_rwlock_read_nc`, `sc_rwlock_write_nc`). Guards satisfy `Drop`, unlock at scope end or `drop(g)`, and are not `Send`.
+`read` gives shared access (`ReadGuard` implements `Deref`, so `&g` is `ref(_, T)`), any number at once; `write` gives exclusive access (`WriteGuard` implements `Deref` and `DerefMut`, so `^g` is `mut(_, T)`), no other guard (guards declare no `self` methods, E321). Both are cancellation points; `read_nc` and `write_nc` are their non-cancellable twins (the same properties and caller obligation as `Mutex.lock_nc`, §6.1; bindings `sc_rwlock_read_nc`, `sc_rwlock_write_nc`). Guards implement `Drop`, unlock at scope end or `drop(g)`, and are not `Send`.
 
 **Policy.** Writers have preference: while a writer waits, new `read` calls block until it has run, so a writer is never starved. Reads are **not reentrant**: a task that holds a `ReadGuard` and calls `read` or `write` again can deadlock behind a waiting writer, and under the `single` binding the nested read traps with the deadlock message. The binding obligations are in `bindings.md` §2.4: `posix` requests `PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP` (or builds the lock from a mutex and condition variable) and `c11` builds the lock from `mtx` and `cnd`. `try_read` returns `None` while a writer holds or waits for the lock.
 
@@ -132,7 +132,7 @@ cv.notify_all();
 
 - **Properties.** `Condvar` has `Drop` (`sc_cond_destroy`), so it is not `Zeroable` and is built with `Condvar.new()`, a constant constructor (§6.6). It is `Send` and `Sync`, on the interior-mutability list, and not `Copy`.
 - **Binding to a mutex.** A condvar binds to the first mutex it waits with. Waiting with a different mutex traps.
-- **Under `single`.** A wait that no other task can satisfy traps with the deadlock message; `wait_timeout` can be satisfied by its timeout (it blocks for `ms` when the binding has a clock, and traps otherwise, `bindings.md` §2.6).
+- **Under `single`.** A wait that no other task can satisfy traps with the deadlock message; `wait_timeout` can be implemented by its timeout (it blocks for `ms` when the binding has a clock, and traps otherwise, `bindings.md` §2.6).
 
 ### 6.3 `Atomic(T)` and `Ordering` (moved)
 
@@ -182,9 +182,9 @@ No other function is a constant constructor; `Channel.new` is not (it allocates)
 
 ## 8. Safety
 
-- The `unsafe` surface is the module's internals: calls into the thread binding with pointers to the inline lock storage, the byte copy of channel elements, and the `unsafe satisfy Send/Sync` lines. Public API is safe.
+- The `unsafe` surface is the module's internals: calls into the thread binding with pointers to the inline lock storage, the byte copy of channel elements, and the `unsafe implement Send/Sync` lines. Public API is safe.
 - Invariants: a lock is only unlocked by the task that locked it (guards are not `Send`); `T` inside `Mutex`/`RwLock` is reachable only through a guard of the matching mode, or through an exclusive owner (`into_inner`, `inner_mut`); a channel element is moved exactly once (to a receiver, back to the sender in `Err`, or dropped by the channel's `Drop`); the all-zero storage of the opaque types is a valid initial state (`concurrency.md` §7.2).
-- `unsafe satisfy`: `Send(Mutex(T))` and `Sync(Mutex(T))` where `T: Send`; `Send(RwLock(T))` where `T: Send`; `Sync(RwLock(T))` where `T: Send` and `T: Sync`; `Send`, `Sync` of `Condvar` (always); `Send`, `Sync` of `Channel(T)` where `T: Send` (those of `Atomic(T)` are written in `std/atomic`). These assert that the binding serialises access correctly.
+- `unsafe implement`: `Send(Mutex(T))` and `Sync(Mutex(T))` where `T: Send`; `Send(RwLock(T))` where `T: Send`; `Sync(RwLock(T))` where `T: Send` and `T: Sync`; `Send`, `Sync` of `Condvar` (always); `Send`, `Sync` of `Channel(T)` where `T: Send` (those of `Atomic(T)` are written in `std/atomic`). These assert that the binding serialises access correctly.
 
 ## 9. C lowering and platform
 

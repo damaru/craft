@@ -6,7 +6,7 @@
    It wraps M3's `TyFix` (tests/unit/tyfix.h: a TyCtx with a fake TyHost, a
    stub WellKnown and the common types) and adds what M4 needs beyond the type
    context: units, declarations with a class and an owning unit, requirements,
-   satisfactions, and a fake `GenHost` whose six callbacks answer from those
+   implementations, and a fake `GenHost` whose six callbacks answer from those
    little tables.
 
    Declarations are identified by their address, like tyfix.h: a `Decl` is the
@@ -49,7 +49,7 @@ typedef struct FxDecl {
     uint32_t nparams;
 } FxDecl;
 
-/* One `where` entry of a satisfaction or protocol, in fixture terms. */
+/* One `where` entry of an implementation or protocol, in fixture terms. */
 typedef struct FxWhere { ReqId req; const Type *const *args; uint32_t n; } FxWhere;
 
 typedef struct Fx {
@@ -510,18 +510,18 @@ static inline ReqId fx_prelude_req(Fx *f, PreludeReq k, uint32_t nparams) {
 }
 
 
-/* ---- satisfactions ---- */
+/* ---- implementations ---- */
 
-/* A satisfaction declaration, which owns its parameters: build the arguments
-   of a generic satisfaction with fx_param(f, decl, i). */
+/* An implementation declaration, which owns its parameters: build the arguments
+   of a generic implementation with fx_param(f, decl, i). */
 static inline Decl fx_sat_decl(Fx *f, FxUnit *u, uint32_t nparams) {
-    return fx_decl(f, "satisfy", u, DC_SAT, nparams);
+    return fx_decl(f, "implement", u, DC_SAT, nparams);
 }
 
 /* The record, not added to the table.  Type parameters are taken from the
    declaration (all GP_TYPE, named T0.. as fx_decl names them).
 
-   Build a generic satisfaction's arguments from the parameters of the SAME
+   Build a generic implementation's arguments from the parameters of the SAME
    declaration the record is made under:
 
        Decl d = fx_sat_decl(f, u, 1);
@@ -586,7 +586,7 @@ static inline SatId fx_sat_add(Fx *f, const Sat *s) {
     return sattab_add(f->g, s);
 }
 
-/* A concrete satisfaction (no parameters, no `where`). */
+/* A concrete implementation (no parameters, no `where`). */
 static inline SatId fx_sat0(Fx *f, ReqId req, FxUnit *u, const Type *const *args,
                             uint32_t nargs) {
     Decl d = fx_sat_decl(f, u, 0);
@@ -594,13 +594,13 @@ static inline SatId fx_sat0(Fx *f, ReqId req, FxUnit *u, const Type *const *args
     return fx_sat_add(f, fx_sat_rec(f, d, req, u, args, nargs, NULL, 0));
 }
 
-/* A satisfaction over the parameters of `def`, added to the table. */
+/* An implementation over the parameters of `def`, added to the table. */
 static inline SatId fx_sat_g(Fx *f, Decl def, ReqId req, FxUnit *u, const Type *const *args,
                              uint32_t nargs, const FxWhere *where, uint32_t nwhere) {
     return fx_sat_add(f, fx_sat_rec(f, def, req, u, args, nargs, where, nwhere));
 }
 
-/* `unsafe satisfy R(...)`: the only form Send/Sync accept from a unit. */
+/* `unsafe implement R(...)`: the only form Send/Sync accept from a unit. */
 static inline SatId fx_sat_unsafe(Fx *f, ReqId req, FxUnit *u, const Type *const *args,
                                   uint32_t nargs) {
     Decl d = fx_sat_decl(f, u, 0);
@@ -612,12 +612,12 @@ static inline SatId fx_sat_unsafe(Fx *f, ReqId req, FxUnit *u, const Type *const
 }
 
 /* The table record itself, for a test that sets `binds`, `laws` or `clauses`
-   after the satisfaction was added (the table owns a copy of the record). */
+   after the implementation was added (the table owns a copy of the record). */
 static inline Sat *fx_sat_mut(Fx *f, SatId id) {
     return (Sat *)sat_get(f->g, id);
 }
 
-/* Binds operation `op` of the satisfaction's protocol to the function
+/* Binds operation `op` of the implementation's protocol to the function
    `fn` (`const equals = vec_equals;` in the source). */
 static inline void fx_sat_bind(Fx *f, SatId id, uint32_t op, Decl fn) {
     Sat *s = fx_sat_mut(f, id);

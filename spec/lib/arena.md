@@ -31,7 +31,7 @@ pub struct Arena { /* private: chunk list, bump pointer, used, capacity */ }
 | Owner, needs a drop | yes, `Drop` |
 | `Copy` | no |
 | `Zeroable` | no (a `Drop` type, `language.md` §9.8) |
-| `Send` | yes (new, via `unsafe satisfy Send(Arena)`: the arena owns its chunks and, once moved, nothing aliases them across threads) |
+| `Send` | yes (new, via `unsafe implement Send(Arena)`: the arena owns its chunks and, once moved, nothing aliases them across threads) |
 | `Sync` | no (new: `alloc` mutates through `ref`, so `Arena` is on the interior-mutability list) |
 | GC-carrying | never; rejects GC-carrying elements (E013, §Functions) |
 | Variance | n/a |
@@ -41,7 +41,7 @@ pub struct Arena { /* private: chunk list, bump pointer, used, capacity */ }
 
 ## Protocols
 
-The module declares no protocol. It provides `Drop(Arena)`, written in this unit (`spec/rules.md` H.3). Its `drop` body uses `unsafe`; it frees all chunks as described below and is never called by name. It also declares `unsafe satisfy Send(Arena)` (see Safety) and never `Sync`.
+The module declares no protocol. It provides `Drop(Arena)`, written in this unit (`spec/rules.md` H.3). Its `drop` body uses `unsafe`; it frees all chunks as described below and is never called by name. It also declares `unsafe implement Send(Arena)` (see Safety) and never `Sync`.
 
 ## Functions and methods
 
@@ -82,13 +82,13 @@ pub fn Arena.capacity(self: &Arena) -> usize;   // total bytes of all chunks
 ## Errors
 
 - The module defines no error type. Failures are traps (`language.md` §14.4): allocation failure of `Arena.new` and of `alloc` chunks. The `try_*` forms return the value or `None` instead of aborting.
-- Diagnostics raised by misuse: **E320** (arena element needs a drop), **E013** (GC-carrying arena element; `Arena` inside `gc(T)`), **E001** (`reset` or `drop` of an arena with a live borrow), **E011** (arena borrow used after the arena is destroyed), **E012** (`free` on an arena allocation), **E505** (a missing `Copy`/`Zeroable` satisfaction, `Zeroable` for `alloc_slice`).
+- Diagnostics raised by misuse: **E320** (arena element needs a drop), **E013** (GC-carrying arena element; `Arena` inside `gc(T)`), **E001** (`reset` or `drop` of an arena with a live borrow), **E011** (arena borrow used after the arena is destroyed), **E012** (`free` on an arena allocation), **E505** (a missing `Copy`/`Zeroable` implementation, `Zeroable` for `alloc_slice`).
 
 ## Safety
 
 - `unsafe` surface: chunk management, pointer-to-borrow conversions in `alloc`, the `drop` body. None is visible in the signatures.
 - Invariants the safe API relies on: every arena allocation is aligned, disjoint from every other, and lives until `reset`/drop; no allocation in an arena needs a drop or holds `gc` (so skipping element drops on `reset` is sound and the collector never misses a root).
-- `unsafe satisfy Send(Arena)`: justified because the arena owns all of its chunks, holds only non-`gc`, non-`Drop` data, and once moved to another task nothing aliases the chunks across threads. `Sync` is never satisfied: `alloc` mutates through `ref` (interior-mutability list).
+- `unsafe implement Send(Arena)`: justified because the arena owns all of its chunks, holds only non-`gc`, non-`Drop` data, and once moved to another task nothing aliases the chunks across threads. `Sync` is never implemented: `alloc` mutates through `ref` (interior-mutability list).
 
 ## C lowering and platform
 

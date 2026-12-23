@@ -55,7 +55,7 @@ both. `tests/patterns/err_e303_duplicate_literal` likewise became a warn case.
 | Rule | Evidence |
 |---|---|
 | five kinds (plain, `ref`, `mut`, `own`, `gc`) | `tests/closures/ok_kind_*`; the typed dump shows `ref(_, (i32) -> i32)`, `mut(_, …)`, `own(…)`, `gc(…)`, and a bare `(i32) -> i32` for a capture-free literal |
-| a closure type is a *type constructor applied to a function type* (Q123), never a pointer to a function-pointer variable | dumps above; a capture-free literal satisfies a `(i32) -> i32` parameter (`ok_fn_expected`) |
+| a closure type is a *type constructor applied to a function type* (Q123), never a pointer to a function-pointer variable | dumps above; a capture-free literal implements a `(i32) -> i32` parameter (`ok_fn_expected`) |
 | `&f` on a function pointer yields a closure with a null environment | `const h: ref((i32) -> i32) = &g;` exits 0 and calls through |
 | capture modes follow the kind (Q84/§7.6) | implicit capture records `copy` for a `Copy` read, `move` for a non-`Copy` by-value use, exclusive borrow for a write; `tests/closures/ok_implicit_capture` |
 | an explicit list must agree with the kind and the body | `use [^n]` on a `ref` closure reports E300 naming both modes and E018 "an exclusive capture does not fit a shared closure" |

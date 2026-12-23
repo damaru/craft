@@ -38,20 +38,20 @@ fn clone_char(x: ref(char)) -> char { return *x; }
 fn clone_f32(x: ref(f32)) -> f32 { return *x; }
 fn clone_f64(x: ref(f64)) -> f64 { return *x; }
 
-satisfy Clone(i8) { const clone = clone_i8; }
-satisfy Clone(i16) { const clone = clone_i16; }
-satisfy Clone(i32) { const clone = clone_i32; }
-satisfy Clone(i64) { const clone = clone_i64; }
-satisfy Clone(isize) { const clone = clone_isize; }
-satisfy Clone(u8) { const clone = clone_u8; }
-satisfy Clone(u16) { const clone = clone_u16; }
-satisfy Clone(u32) { const clone = clone_u32; }
-satisfy Clone(u64) { const clone = clone_u64; }
-satisfy Clone(usize) { const clone = clone_usize; }
-satisfy Clone(bool) { const clone = clone_bool; }
-satisfy Clone(char) { const clone = clone_char; }
-satisfy Clone(f32) { const clone = clone_f32; }
-satisfy Clone(f64) { const clone = clone_f64; }
+implement Clone(i8) { const clone = clone_i8; }
+implement Clone(i16) { const clone = clone_i16; }
+implement Clone(i32) { const clone = clone_i32; }
+implement Clone(i64) { const clone = clone_i64; }
+implement Clone(isize) { const clone = clone_isize; }
+implement Clone(u8) { const clone = clone_u8; }
+implement Clone(u16) { const clone = clone_u16; }
+implement Clone(u32) { const clone = clone_u32; }
+implement Clone(u64) { const clone = clone_u64; }
+implement Clone(usize) { const clone = clone_usize; }
+implement Clone(bool) { const clone = clone_bool; }
+implement Clone(char) { const clone = clone_char; }
+implement Clone(f32) { const clone = clone_f32; }
+implement Clone(f64) { const clone = clone_f64; }
 
 fn default_i8(dummy: ref(i8)) -> i8 { return 0; }
 fn default_i16(dummy: ref(i16)) -> i16 { return 0; }
@@ -67,19 +67,19 @@ fn default_bool(dummy: ref(bool)) -> bool { return false; }
 fn default_f32(dummy: ref(f32)) -> f32 { return 0.0; }
 fn default_f64(dummy: ref(f64)) -> f64 { return 0.0; }
 
-satisfy Default(i8) { const init = default_i8; }
-satisfy Default(i16) { const init = default_i16; }
-satisfy Default(i32) { const init = default_i32; }
-satisfy Default(i64) { const init = default_i64; }
-satisfy Default(isize) { const init = default_isize; }
-satisfy Default(u8) { const init = default_u8; }
-satisfy Default(u16) { const init = default_u16; }
-satisfy Default(u32) { const init = default_u32; }
-satisfy Default(u64) { const init = default_u64; }
-satisfy Default(usize) { const init = default_usize; }
-satisfy Default(bool) { const init = default_bool; }
-satisfy Default(f32) { const init = default_f32; }
-satisfy Default(f64) { const init = default_f64; }
+implement Default(i8) { const init = default_i8; }
+implement Default(i16) { const init = default_i16; }
+implement Default(i32) { const init = default_i32; }
+implement Default(i64) { const init = default_i64; }
+implement Default(isize) { const init = default_isize; }
+implement Default(u8) { const init = default_u8; }
+implement Default(u16) { const init = default_u16; }
+implement Default(u32) { const init = default_u32; }
+implement Default(u64) { const init = default_u64; }
+implement Default(usize) { const init = default_usize; }
+implement Default(bool) { const init = default_bool; }
+implement Default(f32) { const init = default_f32; }
+implement Default(f64) { const init = default_f64; }
 
 pub fn hash_field(T: type, H: type, v: ref(T), h: ^H) -> void
     where hash.Hash(T), hash.Hasher(H) {
@@ -429,7 +429,7 @@ pub comptime fn derive_partial_eq(T: type) -> decl {
                 fn $name($gd, a: ref($T($ta)), b: ref($T($ta))) -> bool where $bd {
                     return ($body)(a, b);
                 }
-                satisfy($gd) PartialEq($T($ta)) where $bd {
+                implement($gd) PartialEq($T($ta)) where $bd {
                     const equals = $name;
                 }
             };
@@ -443,7 +443,7 @@ pub comptime fn derive_partial_eq(T: type) -> decl {
                     $arms
                 };
             }
-            satisfy($gd) PartialEq($T($ta)) where $bd {
+            implement($gd) PartialEq($T($ta)) where $bd {
                 const equals = $name;
             }
         };
@@ -454,7 +454,7 @@ pub comptime fn derive_partial_eq(T: type) -> decl {
             fn $name(a: ref($T), b: ref($T)) -> bool {
                 return ($body)(a, b);
             }
-            satisfy PartialEq($T) {
+            implement PartialEq($T) {
                 const equals = $name;
             }
         };
@@ -468,7 +468,7 @@ pub comptime fn derive_partial_eq(T: type) -> decl {
                 $arms
             };
         }
-        satisfy PartialEq($T) {
+        implement PartialEq($T) {
             const equals = $name;
         }
     };
@@ -488,10 +488,10 @@ pub comptime fn derive_eq(T: type) -> decl {
                 fn $name($gd, a: ref($T($ta)), b: ref($T($ta))) -> bool where $b1 {
                     return ($body)(a, b);
                 }
-                satisfy($gd) PartialEq($T($ta)) where $b1 {
+                implement($gd) PartialEq($T($ta)) where $b1 {
                     const equals = $name;
                 }
-                satisfy($gd) Eq($T($ta)) where $b2 {
+                implement($gd) Eq($T($ta)) where $b2 {
                     theorem reflexive by test(sample(256));
                     theorem symmetric by test(sample(256));
                     theorem transitive by test(sample(256));
@@ -507,10 +507,10 @@ pub comptime fn derive_eq(T: type) -> decl {
                     $arms
                 };
             }
-            satisfy($gd) PartialEq($T($ta)) where $b1 {
+            implement($gd) PartialEq($T($ta)) where $b1 {
                 const equals = $name;
             }
-            satisfy($gd) Eq($T($ta)) where $b2 {
+            implement($gd) Eq($T($ta)) where $b2 {
                 theorem reflexive by test(sample(256));
                 theorem symmetric by test(sample(256));
                 theorem transitive by test(sample(256));
@@ -523,10 +523,10 @@ pub comptime fn derive_eq(T: type) -> decl {
             fn $name(a: ref($T), b: ref($T)) -> bool {
                 return ($body)(a, b);
             }
-            satisfy PartialEq($T) {
+            implement PartialEq($T) {
                 const equals = $name;
             }
-            satisfy Eq($T) {
+            implement Eq($T) {
                 theorem reflexive by test(sample(256));
                 theorem symmetric by test(sample(256));
                 theorem transitive by test(sample(256));
@@ -542,10 +542,10 @@ pub comptime fn derive_eq(T: type) -> decl {
                 $arms
             };
         }
-        satisfy PartialEq($T) {
+        implement PartialEq($T) {
             const equals = $name;
         }
-        satisfy Eq($T) {
+        implement Eq($T) {
             theorem reflexive by test(sample(256));
             theorem symmetric by test(sample(256));
             theorem transitive by test(sample(256));
@@ -573,7 +573,7 @@ pub comptime fn derive_hash(T: type) -> decl {
                     $stmts
                     return;
                 }
-                satisfy($gd) hash.Hash($T($ta)) where $bd {
+                implement($gd) hash.Hash($T($ta)) where $bd {
                     const hash = $name;
                     theorem consistent by test(sample(256));
                 }
@@ -585,7 +585,7 @@ pub comptime fn derive_hash(T: type) -> decl {
                 $stmts
                 return;
             }
-            satisfy hash.Hash($T) {
+            implement hash.Hash($T) {
                 const hash = $name;
                 theorem consistent by test(sample(256));
             }
@@ -601,7 +601,7 @@ pub comptime fn derive_hash(T: type) -> decl {
                 where hash.Hasher($Htok), $bd {
                 match $xtok { $arms }
             }
-            satisfy($gd) hash.Hash($T($ta)) where $bd {
+            implement($gd) hash.Hash($T($ta)) where $bd {
                 const hash = $name;
                 theorem consistent by test(sample(256));
             }
@@ -614,7 +614,7 @@ pub comptime fn derive_hash(T: type) -> decl {
                 where hash.Hasher($Htok) {
                 match $xtok { $arms }
             }
-            satisfy hash.Hash($T) {
+            implement hash.Hash($T) {
                 const hash = $name;
                 theorem consistent by test(sample(256));
             }
@@ -641,7 +641,7 @@ pub comptime fn derive_format(T: type) -> decl {
                     $stmts
                     return Ok();
                 }
-                satisfy($gd) fmt.Format($T($ta)) where $bd {
+                implement($gd) fmt.Format($T($ta)) where $bd {
                     const fmt = $name;
                 }
             };
@@ -652,7 +652,7 @@ pub comptime fn derive_format(T: type) -> decl {
                 $stmts
                 return Ok();
             }
-            satisfy fmt.Format($T) {
+            implement fmt.Format($T) {
                 const fmt = $name;
             }
         };
@@ -668,7 +668,7 @@ pub comptime fn derive_format(T: type) -> decl {
                 match $xtok { $arms }
                 return Ok();
             }
-            satisfy($gd) fmt.Format($T($ta)) where $bd {
+            implement($gd) fmt.Format($T($ta)) where $bd {
                 const fmt = $name;
             }
         };
@@ -681,7 +681,7 @@ pub comptime fn derive_format(T: type) -> decl {
                 match $xtok { $arms }
                 return Ok();
             }
-            satisfy fmt.Format($T) {
+            implement fmt.Format($T) {
                 const fmt = $name;
             }
         };
@@ -708,7 +708,7 @@ pub comptime fn derive_clone(T: type) -> decl {
                 fn $name($gd, $xtok: ref($T($ta))) -> $T($ta) where $bd {
                     return $T($ta) { $inits };
                 }
-                satisfy($gd) Clone($T($ta)) where $bd {
+                implement($gd) Clone($T($ta)) where $bd {
                     const clone = $name;
                 }
             };
@@ -717,7 +717,7 @@ pub comptime fn derive_clone(T: type) -> decl {
             fn $name($xtok: ref($T)) -> $T {
                 return $T { $inits };
             }
-            satisfy Clone($T) {
+            implement Clone($T) {
                 const clone = $name;
             }
         };
@@ -732,7 +732,7 @@ pub comptime fn derive_clone(T: type) -> decl {
                 fn $name($gd, x: ref($T($ta))) -> $T($ta) where $bd {
                     match x { $arms }
                 }
-                satisfy($gd) Clone($T($ta)) where $bd {
+                implement($gd) Clone($T($ta)) where $bd {
                     const clone = $name;
                 }
             };
@@ -741,7 +741,7 @@ pub comptime fn derive_clone(T: type) -> decl {
             fn $name(x: ref($T)) -> $T {
                 match x { $arms }
             }
-            satisfy Clone($T) {
+            implement Clone($T) {
                 const clone = $name;
             }
         };
@@ -768,7 +768,7 @@ pub comptime fn derive_default(T: type) -> decl {
                 fn $name($gd, dummy: ref($T($ta))) -> $T($ta) where $bd {
                     return $T($ta) { $inits };
                 }
-                satisfy($gd) Default($T($ta)) where $bd {
+                implement($gd) Default($T($ta)) where $bd {
                     const init = $name;
                 }
             };
@@ -777,7 +777,7 @@ pub comptime fn derive_default(T: type) -> decl {
             fn $name(dummy: ref($T)) -> $T {
                 return $T { $inits };
             }
-            satisfy Default($T) {
+            implement Default($T) {
                 const init = $name;
             }
         };
@@ -803,7 +803,7 @@ pub comptime fn derive_default(T: type) -> decl {
                     fn $name($gd, dummy: ref($T($ta))) -> $T($ta) where $bd {
                         return $vexpr($cargs);
                     }
-                    satisfy($gd) Default($T($ta)) where $bd {
+                    implement($gd) Default($T($ta)) where $bd {
                         const init = $name;
                     }
                 };
@@ -812,7 +812,7 @@ pub comptime fn derive_default(T: type) -> decl {
                 fn $name($gd, dummy: ref($T($ta))) -> $T($ta) where $bd {
                     return $vexpr;
                 }
-                satisfy($gd) Default($T($ta)) where $bd {
+                implement($gd) Default($T($ta)) where $bd {
                     const init = $name;
                 }
             };
@@ -822,7 +822,7 @@ pub comptime fn derive_default(T: type) -> decl {
                 fn $name(dummy: ref($T)) -> $T {
                     return $vexpr($cargs);
                 }
-                satisfy Default($T) {
+                implement Default($T) {
                     const init = $name;
                 }
             };
@@ -831,7 +831,7 @@ pub comptime fn derive_default(T: type) -> decl {
             fn $name(dummy: ref($T)) -> $T {
                 return $vexpr;
             }
-            satisfy Default($T) {
+            implement Default($T) {
                 const init = $name;
             }
         };
@@ -853,7 +853,7 @@ comptime fn payload_error_like(T: type, P: type) -> bool {
     if payload_uses_params(T, P) {
         return true;
     }
-    return meta.satisfies(P, "error.Error");
+    return meta.implements(P, "error.Error");
 }
 
 comptime fn payload_unique(T: type, v: meta.Variant) -> bool {
@@ -951,7 +951,7 @@ comptime fn errfrom_items(T: type) -> meta.Tokens {
                     }
                 });
                 items.push(quote {
-                    satisfy($gd) ErrFrom($T($ta), $P) where error.Error($P) {
+                    implement($gd) ErrFrom($T($ta), $P) where error.Error($P) {
                         const from_err = $fname;
                     }
                 });
@@ -962,7 +962,7 @@ comptime fn errfrom_items(T: type) -> meta.Tokens {
                     }
                 });
                 items.push(quote {
-                    satisfy($gd) ErrFrom($T($ta), $P) {
+                    implement($gd) ErrFrom($T($ta), $P) {
                         const from_err = $fname;
                     }
                 });
@@ -974,7 +974,7 @@ comptime fn errfrom_items(T: type) -> meta.Tokens {
                 }
             });
             items.push(quote {
-                satisfy ErrFrom($T, $P) {
+                implement ErrFrom($T, $P) {
                     const from_err = $fname;
                 }
             });
@@ -1012,7 +1012,7 @@ pub comptime fn derive_error(T: type) -> decl {
                 fn $name($gd, a: lifetime, $xtok: ref(a, $T($ta))) -> str(a) where $bd {
                     match $xtok { $arms }
                 }
-                satisfy($gd) error.Error($T($ta)) where $bd {
+                implement($gd) error.Error($T($ta)) where $bd {
                     const message = $name;
                 }
                 $items
@@ -1022,7 +1022,7 @@ pub comptime fn derive_error(T: type) -> decl {
             fn $name($gd, a: lifetime, $xtok: ref(a, $T($ta))) -> str(a) {
                 match $xtok { $arms }
             }
-            satisfy($gd) error.Error($T($ta)) {
+            implement($gd) error.Error($T($ta)) {
                 const message = $name;
             }
             $items
@@ -1032,7 +1032,7 @@ pub comptime fn derive_error(T: type) -> decl {
         fn $name(a: lifetime, $xtok: ref(a, $T)) -> str(a) {
             match $xtok { $arms }
         }
-        satisfy error.Error($T) {
+        implement error.Error($T) {
             const message = $name;
         }
         $items

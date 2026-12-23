@@ -33,7 +33,7 @@
  * `slots` and `drop_slots` delegate to the canonical region-slot enumeration
  * (`check/tyslots.c`) and the Drop-Check Rule slot mask (`check/dropck.c`);
  * `drop_slots` runs with the body's where-environment, so a `Drop`
- * satisfaction carrying `may_dangle` is answered exactly. */
+ * implementation carrying `may_dangle` is answered exactly. */
 
 #include <stdio.h>
 #include <string.h>
@@ -385,10 +385,10 @@ static ReqId tv_req_id(GenCtx *g, PreludeReq k) {
     return r;
 }
 
-/* Does `ty` satisfy the given protocol? Copy and Zeroable are the
+/* Does `ty` implement the given protocol? Copy and Zeroable are the
  * compiler-provided answers; Drop, Deref, DerefMut and Send/Sync come from
  * the protocol tables and the body's environment (generics answers only explicit
- * Send/Sync satisfactions; the structural Send/Sync table belongs to the
+ * Send/Sync implementations; the structural Send/Sync table belongs to the
  * checker). */
 static bool tv_sat_req(TvReal *r, const Type *ty, SirReq which) {
     GenCtx *g = r && r->cx ? r->cx->gen : NULL;

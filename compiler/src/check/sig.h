@@ -18,7 +18,7 @@
  * `sig_elide` is the only elision pass in borrowck and reports E010 itself;
  * protocol operations elide through the same function (Q154). `sig_of`
  * caches `sig_elide` per declaration in `CheckCx.sigs`.
- * `sig_alpha_equal` compares a satisfaction bound against a
+ * `sig_alpha_equal` compares an implementation bound against a
  * protocol operation for E300 in `unit_checks` (e22). */
 
 #include "base.h"
@@ -43,6 +43,6 @@ typedef struct SirSig {
 } SirSig;
 SirSig *sig_elide(CheckCx*, const struct HirDef *fn_or_op, Diags*);   /* E010 here; protocol ops use the same function (Q154); borrowck is the only elision */
 const SirSig *sig_of(CheckCx*, HirId decl);                    /* cached */
-bool sig_alpha_equal(const SirSig*, const SirSig*);            /* satisfaction bound vs protocol op, E300 caller (e22 over generics sat_pairs) */
+bool sig_alpha_equal(const SirSig*, const SirSig*);            /* implementation bound vs protocol op, E300 caller (e22 over generics sat_pairs) */
 
 #endif

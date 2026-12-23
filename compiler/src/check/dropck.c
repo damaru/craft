@@ -9,7 +9,7 @@
  * The rule of §10.4 is implemented as a declaration profile (one lifetime
  * bit and one type-parameter mode per declared parameter) computed by a
  * monotone fixed point over fields/variant payloads and the declaration's
- * `Drop` satisfaction:
+ * `Drop` implementation:
  *
  *   - a field (or payload) type contributes the parameters it uses on drop;
  *     reference-like leaf types (`ref`, `mut`, slices, `str`, `dyn_ref`,
@@ -21,17 +21,17 @@
  *     argument: NONE ignores it, REC applies `drop_slots` to the argument
  *     (the argument itself uses lifetimes on drop), FULL marks every slot in
  *     the argument live;
- *   - a declaration with a `Drop` satisfaction always uses every lifetime
+ *   - a declaration with a `Drop` implementation always uses every lifetime
  *     argument of C, and for each type argument Ti of C uses all slots of
- *     Ti unless the corresponding satisfaction parameter is `may_dangle`;
+ *     Ti unless the corresponding implementation parameter is `may_dangle`;
  *     a may_dangle argument uses only the slots Ti itself uses on drop.
  *     The `may_dangle` bitmask is the one generics records on the `Sat` (:
- *     bit i is parameter i of the satisfaction's generics list); when no
- *     satisfaction table is available the rule is conservative (all slots
+ *     bit i is parameter i of the implementation's generics list); when no
+ *     implementation table is available the rule is conservative (all slots
  *     live for a drop-bearing declaration);
  *   - `Held(a, T)` has no data and no drop, so its slots are not live.
  *
- * `Vec(ref(a, T))` is the canonical accepted case: Vec's `Drop` satisfaction
+ * `Vec(ref(a, T))` is the canonical accepted case: Vec's `Drop` implementation
  * has `may_dangle(T)`, `ref(a, T)` is a leaf borrow using no lifetime on
  * drop, so slot `a` is not drop-live. A non-may_dangle destructor such as
  * `Audit(T)` uses all slots of Ti, so `Audit(ref(a, T))` keeps `a` live.
@@ -41,7 +41,7 @@
  *                       const Type *t, uint8_t *mask, uint32_t cap);
  * The callback returns the total slot count (same as ty_slots(t)); up to
  * `cap` bytes of `mask` are written. `g` and `env` may be NULL for
- * non-Drop types; a Drop satisfaction with no table is treated
+ * non-Drop types; a Drop implementation with no table is treated
  * conservatively. */
 
 #include <stdlib.h>
@@ -386,7 +386,7 @@ static void dk_abstract_drop(TyCtx *tc, const TyHost *h, DkTab *tab,
     }
 }
 
-/* ---- Drop satisfaction rule (rule 2) ---- */
+/* ---- Drop implementation rule (rule 2) ---- */
 
 static ReqId dk_drop_req(GenCtx *g) {
     ReqId r;
@@ -479,7 +479,7 @@ static void dk_rule2(TyCtx *tc, GenCtx *g, const struct Env *env,
                 nd->mode[i] = DK_MODE_FULL;
         }
     } else if (has_drop) {
-        /* A destructor exists but its satisfaction is not in the table:
+        /* A destructor exists but its implementation is not in the table:
          * conservative reading of the Drop-Check Rule. */
         for (i = 0; i < nd->nlife; i++)
             nd->life[i] = 1;

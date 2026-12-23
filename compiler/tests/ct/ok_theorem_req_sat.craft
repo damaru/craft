@@ -1,11 +1,11 @@
 // dump: ast
-// theorem inside protocol and satisfy desugars to the canonical law
-// member and satisfaction law line (ISS-219).
+// theorem inside protocol and implement desugars to the canonical law
+// member and implementation law line (ISS-219).
 protocol Ord(T: type) {
     theorem irreflexive(a: ref(T)) -> holds(!lt(a, a));
 }
 
-satisfy Ord(u8) {
+implement Ord(u8) {
     theorem irreflexive by test(all());
 }
 

@@ -31,19 +31,19 @@ pub struct RawPrev { disp: ptr void, sig: Signal }
 
 - `Args`: iterator over the program's arguments. `Copy`, `Zeroable`, `Send`, `Sync`; not an owner. A private snapshot index only; the strings live in static storage of the program (§6, `args`).
 - `EnvVars`: iterator over the environment snapshot (§6.2): `Copy`, `Zeroable`, `Send`, `Sync`; not an owner; `pos` is a private index into the binding's snapshot.
-- `Signal`: plain enum (`Copy`, `Zeroable`, `Eq`, `Send`, `Sync`; it satisfies `PartialEq`/`Eq` by the compiler's plain-enum rule, `spec/generics.md` §4). It names only signals that are *asynchronous and safely observable*; the synchronous fault signals (`SIGSEGV`, `SIGFPE`, `SIGILL`, `SIGBUS`, `SIGABRT`) are not members, because the program cannot continue after them (`spec/language.md` §14.2). `Interrupt` is `SIGINT` or console Ctrl-C/Ctrl-Break; `Terminate` is `SIGTERM` or console close/logoff/shutdown. The other seven exist on POSIX targets only (`HAS_SIGNALS_POSIX`, §9.3).
+- `Signal`: plain enum (`Copy`, `Zeroable`, `Eq`, `Send`, `Sync`; it implements `PartialEq`/`Eq` by the compiler's plain-enum rule, `spec/generics.md` §4). It names only signals that are *asynchronous and safely observable*; the synchronous fault signals (`SIGSEGV`, `SIGFPE`, `SIGILL`, `SIGBUS`, `SIGABRT`) are not members, because the program cannot continue after them (`spec/language.md` §14.2). `Interrupt` is `SIGINT` or console Ctrl-C/Ctrl-Break; `Terminate` is `SIGTERM` or console close/logoff/shutdown. The other seven exist on POSIX targets only (`HAS_SIGNALS_POSIX`, §9.3).
 - `SignalSet`: bit set of `Signal` (bit `i` for the `i`-th variant). `Copy`, `Zeroable` (all-zero is the empty set), `Eq`, `Send`, `Sync`.
-- `Signals`: a **watch** on a set of signals (§6.5). An owner: satisfies `Drop`, not `Copy`, not `Zeroable`. `Send` (it may be moved to the task that waits) and `Sync` (`pending`/`take` use atomics). Not GC-carrying. Not C-ABI-compatible; the field `id` indexes a binding-owned table.
+- `Signals`: a **watch** on a set of signals (§6.5). An owner: implements `Drop`, not `Copy`, not `Zeroable`. `Send` (it may be moved to the task that waits) and `Sync` (`pending`/`take` use atomics). Not GC-carrying. Not C-ABI-compatible; the field `id` indexes a binding-owned table.
 - `RawPrev`: the previous disposition returned by the `unsafe` raw installer (§6.6). `Copy`, neither `Send` nor `Sync` (it contains a `ptr`).
 
 ## 5. Protocols
 
-None declared. `Signal` and `SignalSet` use the prelude `Eq`; `Args` and `EnvVars` satisfy the prelude `Iterator` (`spec/language.md` §8.5):
+None declared. `Signal` and `SignalSet` use the prelude `Eq`; `Args` and `EnvVars` implement the prelude `Iterator` (`spec/language.md` §8.5):
 
 ```
-satisfy Iterator(Args, str(static)) { const next = Args.next; }
+implement Iterator(Args, str(static)) { const next = Args.next; }
 pub fn Args.next(self: ^Args) -> Option(str(static));
-satisfy Iterator(EnvVars, (str(static), str(static))) { const next = EnvVars.next; }
+implement Iterator(EnvVars, (str(static), str(static))) { const next = EnvVars.next; }
 ```
 
 ## 6. Functions and methods
@@ -104,7 +104,7 @@ pub fn exit(code: i32) diverges;
 pub fn abort() diverges;
 ```
 
-- `exit` lowers to C99 `exit(code)`: `atexit` handlers run and C streams are flushed. **It does not return and is declared `diverges`** (`spec/language.md` §6.3, §8.2): the call is an exit edge with no drop points, and code after it is unreachable. Its body is a trusted foreign call (C `exit`), and the generated C follows it with `sc_trap_unreachable()`. Owner drops, `defer` blocks and `Drop` satisfactions of every live frame are **not** run (as after a trap, §14.4): temporary files owned by a `TempDir`, lock guards and unflushed `BufWriter`s are not released. Prefer returning from `main` when cleanup matters; `exit` is for fatal paths and for the cli helpers.
+- `exit` lowers to C99 `exit(code)`: `atexit` handlers run and C streams are flushed. **It does not return and is declared `diverges`** (`spec/language.md` §6.3, §8.2): the call is an exit edge with no drop points, and code after it is unreachable. Its body is a trusted foreign call (C `exit`), and the generated C follows it with `sc_trap_unreachable()`. Owner drops, `defer` blocks and `Drop` implementations of every live frame are **not** run (as after a trap, §14.4): temporary files owned by a `TempDir`, lock guards and unflushed `BufWriter`s are not released. Prefer returning from `main` when cleanup matters; `exit` is for fatal paths and for the cli helpers.
 - `code` is passed through; values outside 0..255 are truncated by the host (implementation-defined, C99 7.20.4.3). In a task other than the main task, `exit` ends the whole process without joining other tasks.
 - `abort` is C99 `abort()`, the same termination as a trap without the trap message (`spec/language.md` §14.4).
 
@@ -127,7 +127,7 @@ pub fn default_signal(s: Signal) -> void or IoErr;
 pub fn raise(s: Signal) -> void or IoErr;
 ```
 
-- `watch(set)` installs the library handler for each signal in `set`, remembering the previous disposition. A signal can be watched by at most one live `Signals`; a second `watch` naming it is `Err` of kind `AlreadyExists`, and nothing is installed. An empty set is `InvalidInput`. A signal not available on the target is `Unsupported`. Dropping a `Signals` restores the previous dispositions (a `Drop` satisfaction; errors are ignored).
+- `watch(set)` installs the library handler for each signal in `set`, remembering the previous disposition. A signal can be watched by at most one live `Signals`; a second `watch` naming it is `Err` of kind `AlreadyExists`, and nothing is installed. An empty set is `InvalidInput`. A signal not available on the target is `Unsupported`. Dropping a `Signals` restores the previous dispositions (a `Drop` implementation; errors are ignored).
 - `pending` is a non-destructive read of the flags; `take` atomically clears and returns the lowest-numbered pending signal of the watched set (variant order), or `None`. Delivery is **coalescing**: any number of deliveries between two reads report once. Never blocks, not a cancellation point, safe to call from any task.
 - `wait` blocks until a watched signal is pending, takes and returns it. It **is a cancellation point**: inside a cancelled task it returns `Err` of kind `Cancelled` at once (`spec/concurrency.md` §4), and a task blocked in it is woken by the cancellation (the binding's wake object, `spec/bindings.md` §3.4). `wait_timeout` returns `Ok(None)` when `timeout_ms` elapses; `wait_timeout(0)` polls once (`take` without blocking), no value means "forever", and waiting without a limit is `wait` (`std/time` §Timeout convention; a `Duration` converts with `as_ms_ceil()`); the timeout is a `u64` of milliseconds so duration literals (`2s`) can be written directly (`spec/language.md` §5). `^Signals` makes the waiter unique.
 - `ignore_signal`/`default_signal` set the disposition (`SIG_IGN`, `SIG_DFL`) without running code, so they are safe. `ignore_signal(Signal.Pipe)` is the usual way to turn `SIGPIPE` into an `EPIPE` error; `std/net` and `std/process` pipes already use no-signal send paths and do not need it. Applying either to a signal that a live `Signals` watches is `AlreadyExists`.
@@ -152,10 +152,10 @@ pub unsafe fn raw_restore(prev: RawPrev) -> void or IoErr;
 ```
 pub struct OsEntropy { }                                                          // zero-state; every value is the same source
 pub fn OsEntropy.fill(self: mut(OsEntropy), buf: ^[]u8) -> Result(void, rand.EntropyErr);
-satisfy rand.EntropySource(OsEntropy) { const fill = OsEntropy.fill; }
+implement rand.EntropySource(OsEntropy) { const fill = OsEntropy.fill; }
 ```
 
-`fill` overwrites every byte of `buf` with unpredictable bytes from the platform generator (`getrandom(2)` on Linux, `arc4random_buf` on the BSDs and macOS, `BCryptGenRandom` on Windows, `/dev/urandom` as a fallback; all through `sc_os_entropy`, `spec/bindings.md` §3.7) and returns `Err(EntropyErr.Failed)` when the binding reports a failure; it is **never** satisfied by the clock or an address. It is declared only `when (target.HAS_ENTROPY)`, so `Unavailable` is a compile-time absence (E200), not a run-time value. `OsEntropy` is `Copy`, `Zeroable`, `Send`, `Sync`, not an owner. `fill` is not a cancellation point (the platform call returns promptly once the pool is initialised). Used by `fs.TempDir.create` for the random suffix, and by programs for `SplitMix64.from_entropy`/`Pcg32.from_entropy` and `SipHash` keys. The empty struct declaration and the literal `os.OsEntropy{}` need the grammar to accept a field-less struct.
+`fill` overwrites every byte of `buf` with unpredictable bytes from the platform generator (`getrandom(2)` on Linux, `arc4random_buf` on the BSDs and macOS, `BCryptGenRandom` on Windows, `/dev/urandom` as a fallback; all through `sc_os_entropy`, `spec/bindings.md` §3.7) and returns `Err(EntropyErr.Failed)` when the binding reports a failure; it is **never** implemented by the clock or an address. It is declared only `when (target.HAS_ENTROPY)`, so `Unavailable` is a compile-time absence (E200), not a run-time value. `OsEntropy` is `Copy`, `Zeroable`, `Send`, `Sync`, not an owner. `fill` is not a cancellation point (the platform call returns promptly once the pool is initialised). Used by `fs.TempDir.create` for the random suffix, and by programs for `SplitMix64.from_entropy`/`Pcg32.from_entropy` and `SipHash` keys. The empty struct declaration and the literal `os.OsEntropy{}` need the grammar to accept a field-less struct.
 
 ## 7. Errors
 
@@ -168,7 +168,7 @@ Compile-time diagnostics: E214 for any item used while the OS binding is not sel
 - `unsafe` surface: `c_setenv`, `c_unsetenv` (race with foreign readers; invisible to the snapshot), `args_from_raw` (lifetime and NUL assertions), `raw_install`/`raw_restore` (async-signal-safety of the body).
 - Invariants the safe API relies on: the library handler touches only flag storage; `Signals.take` is the only clearing path; the previous dispositions saved by `watch` are restored exactly once by `Drop`; the argument vector is recorded once, in `sc_program_init`, and never mutated.
 - Internal `unsafe`: the argument and signal tables are module-private `var` globals (`spec/language.md` §6.4) guarded by atomics; the environment snapshot is binding-owned and immutable (§6.2); they contain no `own`.
-- No `unsafe satisfy`: `Signals` and `Args` satisfy `Send`/`Sync` structurally (their fields are integers).
+- No `unsafe implement`: `Signals` and `Args` implement `Send`/`Sync` structurally (their fields are integers).
 
 ## 9. C lowering and platform
 

@@ -1,7 +1,7 @@
 // q: Q109
 // Same-unit generics baseline: a generic struct/method with `where Copy(T)`,
 // a generic free function returning `Option(T)`, and a generic `for x in c`
-// through `IntoIter`/`Iterator` satisfactions all defined in this unit.  This
+// through `IntoIter`/`Iterator` implementations all defined in this unit.  This
 // guards the same-unit path while cross-unit instantiation is exercised by
 // ok_cross_unit_generic.
 // run: bag=5/7
@@ -28,8 +28,8 @@ fn PairVec(T: type).into_iter(self: PairVec(T)) -> PairIt(T) {
     return PairIt(T) { v: self, pos: 0 };
 }
 
-satisfy(T: type) Iterator(PairIt(T), T) where Copy(T) { const next = PairIt.next; }
-satisfy(T: type) IntoIter(PairVec(T), PairIt(T)) { const into_iter = PairVec.into_iter; }
+implement(T: type) Iterator(PairIt(T), T) where Copy(T) { const next = PairIt.next; }
+implement(T: type) IntoIter(PairVec(T), PairIt(T)) { const into_iter = PairVec.into_iter; }
 
 struct Bag(T: type) { n: i32, v: T }
 

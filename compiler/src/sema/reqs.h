@@ -1,7 +1,7 @@
 #ifndef SC_SEMA_REQS_H
 #define SC_SEMA_REQS_H
 
-/* generics A01: requirements, satisfactions, the satisfaction table, coherence,
+/* generics A01: requirements, implementations, the implementation table, coherence,
    dispatch and the SatHost the type checker's typer queries.
 
    generics reconciliation against the merged typeck/sema headers:
@@ -86,7 +86,7 @@ typedef struct Sat {
     Generics gen;                             /* gen.owner = def */
     const Type **args; uint32_t nargs;
     bool is_unsafe, imported;
-    uint32_t may_dangle;                      /* Drop satisfaction: may_dangle bitmask over gen.params (Q192/Q207) */
+    uint32_t may_dangle;                      /* Drop implementation: may_dangle bitmask over gen.params (Q192/Q207) */
     SatBind *binds; uint32_t nbinds;
     SatLaw *laws; uint32_t nlaws;
     SatClause *clauses; uint32_t nclauses;
@@ -127,7 +127,7 @@ SatList sattab_candidates(const GenCtx *g, ReqId r, const Type *first_arg);   /*
 SatList sattab_of_req(const GenCtx *g, ReqId r);    /* all buckets; coherence uses it only for a WILD first argument */
 void sattab_free(SatTable *t);                      /* frees the bucket map only */
 
-/* Coherence (H.2). Two satisfactions either cannot overlap, do overlap, or
+/* Coherence (H.2). Two implementations either cannot overlap, do overlap, or
    *may* overlap: their tuples unify only under the assumption that a
    CONST_NEUTRAL term equals a closed one (G.5.3), so the overlap is possible
    and must be reported rather than assumed away. */
@@ -162,12 +162,12 @@ uint32_t req_nin(const Req *r);
 uint32_t req_nout(const Req *r);
 
 /* Determining improvement: with the input tuple concrete, the `out` arguments
-   of the unique satisfaction (Requirement 22). */
+   of the unique implementation (Requirement 22). */
 bool req_improve(GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n, const Type ***out_args);
 
-/* Compiler-provided satisfactions beyond the type checker's structural Copy/Zeroable/Integer. */
+/* Compiler-provided implementations beyond the type checker's structural Copy/Zeroable/Integer. */
 bool req_builtin(GenCtx *g, const Env *e, PreludeReq k, const Type *t);     /* abstract leaves through env; plain-enum PartialEq/Eq; delegates to ty_is_copy etc. */
-bool req_builtin_domain(GenCtx *g, PreludeReq k, const Type *t);            /* is t in what the compiler satisfies (E506 on a user satisfy) */
+bool req_builtin_domain(GenCtx *g, PreludeReq k, const Type *t);            /* is t in what the compiler implements (E506 on a user implement) */
 /* Registers the ParamOracle with the TyCtx (tyctx_set_param_oracle), so that
    ty_is_copy/ty_is_zeroable/ty_needs_drop answer for an abstract leaf from the
    environment `gen_set_env` recorded. Idempotent; sat_host_install calls it. */
@@ -188,21 +188,21 @@ void sat_host_forget(GenCtx *g);                            /* gen_free: drop th
 
 /* ---- diagnostics owned by diag_req.c (A14) ---- */
 
-/* E506 for two satisfactions of one protocol that overlap on `tuple`
+/* E506 for two implementations of one protocol that overlap on `tuple`
    (`n` entries; NULL and 0 when the caller has no unified tuple). Adds one
-   note per satisfaction and returns 1. */
+   note per implementation and returns 1. */
 uint32_t diag_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple, uint32_t n);
-/* E506 for two satisfactions that *may* overlap: the tuples unify only when a
+/* E506 for two implementations that *may* overlap: the tuples unify only when a
    CONST_NEUTRAL term is assumed equal to a closed one (H.2, G.5.3), so the
    overlap is possible and is reported rather than assumed away. */
 uint32_t diag_possible_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple, uint32_t n);
-/* E506 for a satisfaction the compiler already answers for (`Copy`,
+/* E506 for an implementation the compiler already answers for (`Copy`,
    `Zeroable`, `Integer`, a plain enum's `PartialEq`/`Eq`: Q77, Q179, Q136,
-   Q184, decision) or for a plain `satisfy Send`/`Sync` that must be
+   Q184, decision) or for a plain `implement Send`/`Sync` that must be
    `unsafe` (concurrency.md §3). `why` becomes the note. */
 uint32_t diag_provided(GenCtx *g, const Sat *s, const char *why);
 /* E506 for both `AsSlice(T, _)` and `AsStr(T, _)`: language Q139's
-   "range-index view satisfied twice". */
+   "range-index view implemented twice". */
 uint32_t diag_view_twice(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple, uint32_t n);
 /* E507 naming the two legal places: the unit that declares the protocol
    and the unit that declares the head type of the first argument. */

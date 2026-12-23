@@ -9,7 +9,7 @@ fn Inner.message(a: lifetime, self: ref(a, Inner)) -> str(a) {
     return "inner error";
 }
 
-satisfy error.Error(Inner) { const message = Inner.message; }
+implement error.Error(Inner) { const message = Inner.message; }
 
 derive(derive.Error)
 pub enum Boxed(A: type) {

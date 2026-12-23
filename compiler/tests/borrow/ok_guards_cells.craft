@@ -1,7 +1,7 @@
 // q: Q155 Q122
 // §10.4/memory.md §2b: `Cell(T)` hands out copies through a shared borrow
 // (its set/get take `self: ref(Cell(T))`), so safe code mutates it through a
-// shared reference; `RefCell(T)` lends a `Ref` guard that satisfies `Deref`
+// shared reference; `RefCell(T)` lends a `Ref` guard that implements `Deref`
 // and `Drop`, and the guard's derived shared borrow is read through `&g`.
 include("lib_guards.craft");
 

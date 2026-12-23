@@ -4,17 +4,17 @@
 
 /* generics A17: coherence (rules.md H.2, language Q95/Q97/Q139, Requirement 8).
 
-   Two satisfactions of one protocol *overlap* when their argument tuples
+   Two implementations of one protocol *overlap* when their argument tuples
    unify after the parameters of each are renamed apart; `where` clauses are
    ignored and so is every lifetime (a lifetime never distinguishes two
-   satisfactions). Renaming apart is free because a parameter is keyed by
-   `(decl, index)`: the two satisfactions have different
+   implementations). Renaming apart is free because a parameter is keyed by
+   `(decl, index)`: the two implementations have different
    owners, so `unif_args` treats both sets as variables and nothing can be
    captured. For a determining protocol (`Iterator`, `IntoIter`, `Deref`,
    `DerefMut`, `AsSlice`, `AsSliceMut`, or any user protocol with `out`
    parameters) only the input arguments - the leading `req_nin`
    parameters - are compared, whatever the `out` arguments are: two
-   satisfactions whose input tuples unify overlap even when their `out` types
+   implementations whose input tuples unify overlap even when their `out` types
    differ.
 
    A wrapped form and the unwrapped form never unify (different outer
@@ -29,17 +29,17 @@
 
    `coh_add` is the per-unit check of Requirement 8: placement first (H.3),
    then the compiler-provided names (Requirement 10), then overlap against the
-   satisfactions already in the table - the bucket of the new satisfaction's
+   implementations already in the table - the bucket of the new implementation's
    first argument plus the headless bucket, or, when the new first argument has
    no head at all, every bucket of the protocol in insertion order, which is
    the order generics loads interfaces (imports before the unit's own). */
 
-/* Which PreludeReq pair is "the range-index view satisfied twice" (Q139). */
+/* Which PreludeReq pair is "the range-index view implemented twice" (Q139). */
 static bool is_view_pair(PreludeReq a, PreludeReq b) {
     return (a == PR_AS_SLICE && b == PR_AS_STR) || (a == PR_AS_STR && b == PR_AS_SLICE);
 }
 
-/* Is this satisfaction's first argument in the WILD bucket (no head even after
+/* Is this implementation's first argument in the WILD bucket (no head even after
    stripping wrappers)? Then coherence must look at every bucket. */
 static bool first_is_wild(GenCtx *g, const Sat *s) {
     const Type *t = s->nargs ? s->args[0] : NULL;
@@ -119,7 +119,7 @@ Overlap sat_overlap_ex(GenCtx *g, const Sat *a, const Sat *b, const Type ***tupl
 
     if (a->req != b->req) {
         /* The one cross-protocol rule (Q139): `AsSlice` and `AsStr` are both
-           determining on their first argument, and a type that satisfies both
+           determining on their first argument, and a type that implements both
            has two views for range indexing. */
         PreludeReq ka = req_prelude_of(g, a->req), kb = req_prelude_of(g, b->req);
 
@@ -209,18 +209,18 @@ uint32_t coh_add(GenCtx *g, const Sat *s) {
 
     k = req_prelude_of(g, s->req);
     /* Copy, Zeroable, Integer and a plain enum's PartialEq/Eq are the
-       compiler's own answers; a user satisfaction would overlap them
+       compiler's own answers; a user implementation would overlap them
        (Requirement 10, decision). */
     if (k != PR__COUNT && req_builtin_domain(g, k, s->nargs ? s->args[0] : NULL))
         return diag_provided(g, s,
                              "the compiler provides this answer for every type it "
-                             "applies to, so no `satisfy` may be written for it");
-    /* Send and Sync are structural; only `unsafe satisfy` adds to the table
-       (concurrency.md §3 "Who may satisfy them"). */
+                             "applies to, so no `implement` may be written for it");
+    /* Send and Sync are structural; only `unsafe implement` adds to the table
+       (concurrency.md §3 "Who may implement them"). */
     if ((req->flags & RQ_STRUCTURAL) && !s->is_unsafe)
         return diag_provided(g, s,
                              "thread safety is answered structurally; write `unsafe "
-                             "satisfy` to assert it for a type the table cannot prove");
+                             "implement` to assert it for a type the table cannot prove");
 
     if (first_is_wild(g, s)) {
         cands = sattab_of_req(g, s->req);
@@ -231,7 +231,7 @@ uint32_t coh_add(GenCtx *g, const Sat *s) {
     if (errs)
         return errs;
 
-    /* Q139's pair is checked across requirements too: a type that satisfies
+    /* Q139's pair is checked across requirements too: a type that implements
        AsSlice above and AsStr here (or the other way round). */
     if (k == PR_AS_SLICE || k == PR_AS_STR) {
         PreludeReq other = k == PR_AS_SLICE ? PR_AS_STR : PR_AS_SLICE;

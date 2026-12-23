@@ -18,7 +18,7 @@
  *
  * A violation is E304 naming the value, its type and the missing
  * protocol; `ss_body_type_ok` supplies the leaf component reason from the
- * structural table (tab/sendsync.def) and any explicit `unsafe satisfy`.
+ * structural table (tab/sendsync.def) and any explicit `unsafe implement`.
  *
  * The top-level `const` Sync obligation of spec/borrow-checker.md §10.9 is a
  * unit-level declaration check (unit_checks), not a per-body one; a body's

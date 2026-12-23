@@ -58,11 +58,11 @@ Data-race freedom is enforced through two structural prelude protocols:
 
 Moving a non-`Send` value into a task, returning a non-`Send` task result, or sharing a non-`Sync` value across tasks is error **E304**.
 
-Notice that **`Copy` implies neither `Send` nor `Sync`**: `ptr(T)`, `gc(T)`, `Dyn`, `Rc(T)`, `Cell(T)`, and `RefCell(T)` are all neither `Send` nor `Sync`. Synchronization primitives whose thread safety is established with `unsafe` code declare `unsafe satisfy Send(T) { }` / `unsafe satisfy Sync(T) { }` in their own unit (**E507**).
+Notice that **`Copy` implies neither `Send` nor `Sync`**: `ptr(T)`, `gc(T)`, `Dyn`, `Rc(T)`, `Cell(T)`, and `RefCell(T)` are all neither `Send` nor `Sync`. Synchronization primitives whose thread safety is established with `unsafe` code declare `unsafe implement Send(T) { }` / `unsafe implement Sync(T) { }` in their own unit (**E507**).
 
 ### Global State
 
-- **Top-level `const`:** must satisfy `Sync`. Safe code shares mutable global state exclusively through a `const` holding a `Sync` interior-mutability type whose constructor is `const`:
+- **Top-level `const`:** must implement `Sync`. Safe code shares mutable global state exclusively through a `const` holding a `Sync` interior-mutability type whose constructor is `const`:
   ```craft
   const HITS: atomic.Atomic(u64) = atomic.Atomic.new(0);
   const TABLE: sync.Mutex([16]u32) = sync.Mutex.new([..]);
@@ -122,7 +122,7 @@ fn main() -> i32 {
 - **`Mutex(T)` and `RwLock(T)` (`std/sync`):** own the data they protect — you cannot access `T` without locking.
   - `m.lock()` returns `Result(MutexGuard(a, T), Cancelled)` (`lock_nc()` ignores cancellation for cleanup code; `try_lock()` never blocks).
   - `rw.read()` / `rw.write()` return `ReadGuard` / `WriteGuard` (`RwLock` prefers writers and reads are non-reentrant).
-  - Guards are non-`Send` `Drop` types that unlock automatically on scope exit and satisfy `Deref` / `DerefMut` (`&g` borrows `T`, `^g` mutably borrows `T` when `g` is `var`, and guards have no `self` methods, **E321**).
+  - Guards are non-`Send` `Drop` types that unlock automatically on scope exit and implement `Deref` / `DerefMut` (`&g` borrows `T`, `^g` mutably borrows `T` when `g` is `var`, and guards have no `self` methods, **E321**).
   - `Condvar` (`wait`, `wait_while`, `wait_timeout`, `notify_one`, `notify_all`) pairs with a `MutexGuard`.
 - **`Atomic(T)` (`std/atomic`):** supports `Relaxed`, `Acquire`, `Release`, `AcqRel`, and `SeqCst` orderings (invalid orderings for an operation, such as `Release` on `load`, are **E318**). Operations: `load`, `store`, `swap`, `cas` (returning `Result(T, T)`, `Ok(prev)` on success), integer `fetch_add`/`fetch_sub`/`fetch_and`/`fetch_or`/`fetch_xor`/`fetch_min`/`fetch_max`, `is_lock_free()`, and the free function `atomic.fence(ord)`.
 

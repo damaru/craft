@@ -202,7 +202,7 @@ pub fn static_handler_handle(self: ref(StaticHandler), req: &reqm.Request, param
     return r;
 }
 
-satisfy router.Handler(StaticHandler) {
+implement router.Handler(StaticHandler) {
     const handle = static_handler_handle;
 }
 

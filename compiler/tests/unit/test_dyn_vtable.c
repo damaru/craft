@@ -5,8 +5,8 @@
 
    R(payload) is resolved with req_resolve; the vtable has one entry per
    operation in operation order, each with the operation's receiver mode and
-   the bound function the satisfaction names, and `has_drop` records whether
-   the payload has a `Drop` satisfaction.  No satisfaction -> NULL. */
+   the bound function the implementation names, and `has_drop` records whether
+   the payload has a `Drop` implementation.  No implementation -> NULL. */
 
 static ReqOp *add_op(Fx *f, ReqId id, const char *name, SelfMode self, const Type *sig) {
     Req *r = (Req *)req_get(f->g, id);
@@ -47,7 +47,7 @@ static void entries_and_drop(void) {
     own_t[0] = fx_own(&fx, t);
     (void)add_op(&fx, r, "into", SELF_OWN, ty_fn(fx.tf.tc, own_t, 1, i32, 0));
 
-    /* No satisfaction yet -> NULL. */
+    /* No implementation yet -> NULL. */
     CHECK(dyn_vtable(fx.g, NULL, r, pt_ty) == NULL);
 
     sid = fx_sat0(&fx, r, u, &pt_ty, 1);
@@ -80,21 +80,21 @@ static void entries_and_drop(void) {
     CHECK(vt->ents[2].fn == f2);
     CHECK(!vt->has_drop);
 
-    /* A payload with a Drop satisfaction sets the drop flag. */
+    /* A payload with a Drop implementation sets the drop flag. */
     drop = fx_prelude_req(&fx, PR_DROP, 1);
     CHECK(drop != 0);
     (void)fx_sat0(&fx, drop, u, &pt_ty, 1);
     vt = dyn_vtable(fx.g, NULL, r, pt_ty);
     CHECK(vt != NULL && vt->has_drop);
 
-    /* Another payload with no satisfaction: NULL. */
+    /* Another payload with no implementation: NULL. */
     {
         Decl other = fx_adt(&fx, "Blob", u, 0);
 
         CHECK(dyn_vtable(fx.g, NULL, r, fx_ty0(&fx, other)) == NULL);
     }
 
-    /* A protocol of the environment is not a table satisfaction: a
+    /* A protocol of the environment is not a table implementation: a
        concrete payload still has no vtable. */
     {
         ReqId r2 = fx_req(&fx, "Other", u, 1, (ReqId)0);

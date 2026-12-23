@@ -15,7 +15,7 @@ typedef struct SatHost {
        per-check TyCtx at start-up, and the level-0 answers (Copy, Zeroable, Integer) need one to
        look inside ADTs. Decision: explicit argument, so no caller convention is implied. */
     SatResult (*query)(void *self, TyCtx *tc, const void *req, const Type *const *args, uint32_t n,
-                       const Type *const **out_args, const void **out_sat);   /* out_args: satisfaction's arguments, may bind variables */
+                       const Type *const **out_args, const void **out_sat);   /* out_args: implementation's arguments, may bind variables */
     const void *(*op)(void *self, TyCtx *tc, const void *sat, Sym op_name);  /* fn item bound to the operation */
 } SatHost;
 extern const SatHost sat_builtin_host;     /* builtin_sat.c: Copy, Zeroable, Integer by structure */
@@ -48,7 +48,7 @@ typedef struct TcGenHooks {
     /* generics D05: a call of a protocol operation written `R.op(args...)` whose receiver is not
        an abstract parameter (check_qual_op's param route did not take it), e.g.
        `Hash.hash(SipHash13, &k, ^h)` (spec/examples/map.craft). generics resolves the operation's own
-       type parameters and checks the protocol through the satisfaction table. NULL: the type checker's
+       type parameters and checks the protocol through the implementation table. NULL: the type checker's
        ordinary error path. */
     const Type *(*req_op)(void *self, struct Tc *tc, struct HirExpr *call);
     /* MD-1: a method call `Type(args).m(vargs...)` through a type

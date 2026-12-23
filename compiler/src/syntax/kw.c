@@ -43,7 +43,7 @@ Kw kw_lookup(const char *s, size_t n) {
 void words_init(Interner *in, Words *w) {
 #define W(field, text) w->field = intern(in, text, sizeof text - 1)
     W(protocol, "protocol");
-    W(satisfy, "satisfy");
+    W(implement, "implement");
     W(theorem, "theorem");
     W(comptime, "comptime");
     W(macro, "macro");

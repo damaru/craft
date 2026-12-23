@@ -43,7 +43,7 @@ pub fn tiny_bound(self: ref(Tiny)) -> u8 {
     return self.n;
 }
 
-satisfy Bound(Tiny) {
+implement Bound(Tiny) {
     const bound = tiny_bound;
     theorem bounded by test(sample(64));
 }

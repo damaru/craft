@@ -3,4 +3,4 @@
 // Deref is written only in the unit that declares the type; this unit is not
 // that unit.
 include("lib.craft");
-satisfy Deref(Foreign, i32) { }
+implement Deref(Foreign, i32) { }

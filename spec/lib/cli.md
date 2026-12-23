@@ -49,13 +49,13 @@ pub protocol FromArg(T: type) {
 }
 ```
 
-The protocol has no laws; every satisfaction must be total (it never traps, whatever bytes `s` holds), which the unit's tests exercise. Satisfactions provided in this unit, which declares the protocol (orphan rule, `spec/rules.md` H.3):
+The protocol has no laws; every implementation must be total (it never traps, whatever bytes `s` holds), which the unit's tests exercise. Implementations provided in this unit, which declares the protocol (orphan rule, `spec/rules.md` H.3):
 
 - Integers `i8 i16 i32 i64 u8 u16 u32 u64 usize isize`: optional leading `-` (signed only) or `+`, then a decimal literal, or `0x`/`0o`/`0b` followed by digits; `_` is **not** accepted; the value must fit the type, else `Err("integer out of range")`; empty or other text `Err("not an integer")`. The digits are read by `std/num`: a decimal word is `num.parse_int(T, s)`; for a prefixed word `cli` strips the sign and the prefix and calls `num.parse_int_radix(u64, digits, 16 | 8 | 2)`, then applies the sign with `T.checked_from` (the prefix is `cli`'s, not `std/num`'s, which parses none). A `ParseErr` of kind `Overflow` or `Underflow` is `"integer out of range"`, any other `"not an integer"`.
 - `f32`, `f64`: `num.parse_f64` and `num.parse_f32`: decimal or exponent forms with an optional sign, plus `inf`, `infinity` and `nan` (any case); correctly rounded and locale-free; `Err("not a number")` for any `ParseErr`.
 - `bool`: `true`/`false`, `yes`/`no`, `on`/`off`, `1`/`0`, any ASCII case; else `Err("not a boolean")`.
 - `char`: exactly one UTF-8 scalar value; `String`: copies the bytes (no validation); `Duration` (`std/time`): `Duration.parse` (`"250ms"`, `"1h30m"`), so `--timeout 5s` works; a bare integer is **not** accepted (units are mandatory). The value is a `time.Duration`; it is passed to any library timeout (`timeout_ms: u64`, the library-wide convention, `lib/README.md`) as `d.as_ms_ceil()` (`time.md` §2).
-- User types may satisfy `FromArg` in their own unit.
+- User types may implement `FromArg` in their own unit.
 
 ## 6. Functions and methods
 
@@ -107,7 +107,7 @@ pub fn Cmd.parse_or_exit(a: lifetime, self: &Cmd, argv: []str(a)) -> Matches(a);
 
 - `parse` returns `Err(CliErr)` for every failure and never traps on input; on success the `Matches` borrows from `argv`.
 - `parse_or_exit` is for `main`: on `Help` or `Version` it prints the text to standard output and calls `os.exit(0)`; on any other error it prints `text` to standard error and calls `os.exit(2)`; on success it returns. `os.exit` is declared `diverges` (`std/os` §6.4), so the arms that call it need no `unreachable()` after the call. It does **not** run `defer` blocks or drops of its callers (`os.exit`), so call it at the top of `main`.
-- `CliErr.exit_code(self: &CliErr) -> i32` is `0` for `Help`/`Version`, else `2`; the message is the `Error` satisfaction's `message` (`e.message()`), the same text.
+- `CliErr.exit_code(self: &CliErr) -> i32` is `0` for `Help`/`Version`, else `2`; the message is the `Error` implementation's `message` (`e.message()`), the same text.
 
 ### 6.3 Reading results
 
@@ -128,11 +128,11 @@ pub fn Matches(a: lifetime).subcommand(b: lifetime, self: ref(b, Matches(a))) ->
 
 ## 7. Errors
 
-`CliErr` satisfies `Error` (`spec/errors.md` §3): `message(a, self: ref(a, CliErr)) -> str(a)` is `text`. `CliErrKind` is the plain enum of §4 (a `Copy` enum with `PartialEq`/`Eq` from the plain-enum rule). `ArgParseErr` satisfies `Error` with its static `msg`. `CliErr` is the usual error type of an application's argument layer and converts into an application error with `satisfy ErrFrom(AppErr, CliErr)` (`spec/errors.md` §2.2). Diagnostics: E505 when `get` is called with a `T` that has no `FromArg` satisfaction (the diagnostic names `FromArg(T)` and the call); E300 for passing a non-`static` string to `Arg`/`Cmd` constructors (a `String` or computed name: use a literal); E010 for returning a `str(a)` from `value` without tying it to the `argv` lifetime; E001 for modifying the `argv` vector while a `Matches` is live.
+`CliErr` implements `Error` (`spec/errors.md` §3): `message(a, self: ref(a, CliErr)) -> str(a)` is `text`. `CliErrKind` is the plain enum of §4 (a `Copy` enum with `PartialEq`/`Eq` from the plain-enum rule). `ArgParseErr` implements `Error` with its static `msg`. `CliErr` is the usual error type of an application's argument layer and converts into an application error with `implement ErrFrom(AppErr, CliErr)` (`spec/errors.md` §2.2). Diagnostics: E505 when `get` is called with a `T` that has no `FromArg` implementation (the diagnostic names `FromArg(T)` and the call); E300 for passing a non-`static` string to `Arg`/`Cmd` constructors (a `String` or computed name: use a literal); E010 for returning a `str(a)` from `value` without tying it to the `argv` lifetime; E001 for modifying the `argv` vector while a `Matches` is live.
 
 ## 8. Safety
 
-No `unsafe` surface and no `unsafe satisfy`. Invariants: every `str(a)` stored in a `Matches` is a sub-view of an argument word (splitting at ASCII `=` and `-` only, so a valid-UTF-8 word gives valid-UTF-8 views) and lives for `a`, enforced by the borrow checker through the lifetime parameter of `parse`; the specification is immutable after construction by the time `parse` takes `&Cmd`. The `own(Matches)` subtree is created and dropped only by this module.
+No `unsafe` surface and no `unsafe implement`. Invariants: every `str(a)` stored in a `Matches` is a sub-view of an argument word (splitting at ASCII `=` and `-` only, so a valid-UTF-8 word gives valid-UTF-8 views) and lives for `a`, enforced by the borrow checker through the lifetime parameter of `parse`; the specification is immutable after construction by the time `parse` takes `&Cmd`. The `own(Matches)` subtree is created and dropped only by this module.
 
 ## 9. C lowering and platform
 

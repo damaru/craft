@@ -21,7 +21,7 @@ extern bool tc_is_place(const HirExpr *e);
    provide, or reports E512 through `gen_e512` and returns TY_ERR.
 
    The environment is the body's `Env` (`where` + prerequisite closure + the
-   implied bounds of the type whose method or satisfaction is being checked).
+   implied bounds of the type whose method or implementation is being checked).
    `tc_genv(tc)` is the checker's own pointer and is preferred; `g->curenv`
    is the fallback for a caller that set the GenCtx side only (EB-2:
    the two can diverge, so one of them is chosen, not both mixed).
@@ -370,7 +370,7 @@ static const HirDef *body_param_def(GenCtx *g, Decl owner, const Generics *gen, 
     if (i >= gen->nparams)
         return NULL;
     /* A method's own parameters follow its type head's list (collect_gen.c's
-       layout), and a satisfaction's are synthesized by the collect pass and
+       layout), and an implementation's are synthesized by the collect pass and
        have no HIR declaration to map back to. */
     if (hd->kind != DK_FN && hd->kind != DK_CTFN && hd->kind != DK_METHOD &&
         hd->kind != DK_FOREIGN_FN)

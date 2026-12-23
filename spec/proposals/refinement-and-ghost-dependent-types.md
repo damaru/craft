@@ -84,7 +84,7 @@ pub struct Range {
 ```
 
 ### 3.2 Predicate Well-Formedness
-A refinement predicate `P(x)` must satisfy the exact same purity/specification rules as `requires`/`ensures` (`spec/language.md` §13):
+A refinement predicate `P(x)` must implement the exact same purity/specification rules as `requires`/`ensures` (`spec/language.md` §13):
 - No side effects, no `unsafe`, no mutation, no non-terminating calls.
 - May reference the bound variable `x`, enclosing immutable (`const`) parameters/locals in scope (e.g., `xs.len` in `Index(xs.len)`), `comptime` constants, pure functions, and `forall`/`exists` quantifiers.
 - Must have type `bool`.

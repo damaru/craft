@@ -9,7 +9,7 @@ protocol Fixed(const n: usize, T: type) {
 
 struct Buf { n: i32 }
 fn buf_value(self: ref(Buf)) -> i32 { return self.n; }
-satisfy Fixed(Buf) { const value = buf_value; }
+implement Fixed(Buf) { const value = buf_value; }
 
 fn bad(a: lifetime, d: dyn_ref(a, Fixed)) -> i32 {
     return 0;

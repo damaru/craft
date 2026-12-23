@@ -2,7 +2,7 @@
 // ISS-681: a user-defined protocol with an `out` parameter is determining
 // on its input tuple.  `protocol Peek(T: type, out Item: type)` lets the
 // call `get1(b, 0)` infer both T (from `b`) and Item (from Peek's unique
-// satisfaction), with no type arguments written.
+// implementation), with no type arguments written.
 protocol Peek(T: type, out Item: type) {
     fn peek(a: ref(T)) -> Item;
 }
@@ -10,7 +10,7 @@ protocol Peek(T: type, out Item: type) {
 struct Box { v: i32 }
 
 fn box_peek(a: ref(Box)) -> i32 { return a.v; }
-satisfy Peek(Box, i32) { const peek = box_peek; }
+implement Peek(Box, i32) { const peek = box_peek; }
 
 fn get1(T: type, I: type, x: T, keep: I) -> I where Peek(T, I) {
     return keep;

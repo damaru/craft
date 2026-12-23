@@ -544,4 +544,4 @@ pub fn h2_conn_drop(self: ^H2Conn) -> void {
     self.state.streams = vec.Vec.new();
 }
 
-satisfy Drop(H2Conn) { const drop = h2_conn_drop; }
+implement Drop(H2Conn) { const drop = h2_conn_drop; }

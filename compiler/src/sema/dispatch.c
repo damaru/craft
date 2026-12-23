@@ -6,30 +6,30 @@
 
 /* generics A18: dispatch (rules.md H.4, language Q185, Requirement 12).
 
-   H.4 has four steps: substitute the call's arguments, find the satisfaction
+   H.4 has four steps: substitute the call's arguments, find the implementation
    whose tuple one-way matches them, check that candidate's `where` clause
    recursively, and call the operation it names. This file is steps 2 and
-   3, plus the two answers that are not satisfactions at all:
+   3, plus the two answers that are not implementations at all:
 
     - the environment, for a *leaf* predicate whose every argument is a bare
       type parameter: inside `fn f(T: type) where PartialEq(T)` the only ground
       for `PartialEq(T)` is the assumption (Requirement 13, language §9.8,
-      Q99). A blanket `satisfy(U: type) R(U)` must not be taken as the answer
+      Q99). A blanket `implement(U: type) R(U)` must not be taken as the answer
       for `R(T)`, because that is exactly the wrong answer. A tuple that
       merely *mentions* a parameter (`Iterator(Vec(T), _)`, `Deref(Cell(T), _)`)
       is a table question like any other (H.4 step 2 has no environment step):
-      the satisfaction matches, its `where` clause is checked recursively, and
+      the implementation matches, its `where` clause is checked recursively, and
       the environment answers only a leaf that recursion reaches. The
       environment is also the fallback when no candidate matches, so a `where`
       fact the table cannot hold still answers;
     - the compiler's own answers (req_builtin), for Copy, Zeroable, Integer,
       a plain enum's PartialEq/Eq and Send/Sync.
 
-   There is no fallback among satisfactions and no specialisation: the first
+   There is no fallback among implementations and no specialisation: the first
    matching candidate is the answer, and if its `where` clause fails that is
    RES_WHERE_FAILED, not a second attempt. The one exception is RM_QUERY
-   (§8.5, Q185), the "satisfies `Iterator`" test of the iterator `for`, where a
-   failed `where` clause means "not satisfied" and lets the loop fall through
+   (§8.5, Q185), the "implements `Iterator`" test of the iterator `for`, where a
+   failed `where` clause means "not implemented" and lets the loop fall through
    to `IntoIter`.
 
    A resolution that re-enters a tuple it is already checking is a cycle
@@ -74,10 +74,10 @@ static bool same_args(const Type *const *a, uint32_t na, const Type *const *b, u
    `bare` asks whether the deciding argument itself is an unsolved variable. A
    variable *inside* a constructor (`Option(_)`, `Index(Box, i32, _)`) is not a
    bare unknown: the head is known and one-way matching (H.4 step 2) can still
-   find the candidate the satisfaction table holds, while `ty_match` treats the
+   find the candidate the implementation table holds, while `ty_match` treats the
    hole as a wildcard that binds nothing. `index.c` queries `Index*` with a
    fresh variable for the element type and reads the type back from
-   out_args; a satisfaction that matches the known positions settles it. */
+   out_args; an implementation that matches the known positions settles it. */
 static bool any_unknown(const Type *const *args, uint32_t n, uint32_t ndet) {
     uint32_t i, m = ndet == 0 ? n : (ndet < n ? ndet : n);
 
@@ -102,7 +102,7 @@ static bool bare_unknown(const Type *const *args, uint32_t n, uint32_t ndet) {
 
         /* The first argument selects the bucket (H.2): while it is an unsolved
            variable nothing is decided. A later argument that is a variable is
-           a hole the matched satisfaction fills in (Requirement 20's out_args;
+           a hole the matched implementation fills in (Requirement 20's out_args;
            the type checker's index desugar queries `Index*` that way). */
         return !t || t->kind == TY_VAR;
     }
@@ -110,7 +110,7 @@ static bool bare_unknown(const Type *const *args, uint32_t n, uint32_t ndet) {
 
 /* A leaf: every argument is a bare type parameter. Only the environment can
    answer it (language §9.8, Q99); a table entry that would match it is a
-   blanket satisfaction and must not decide a body's assumption. */
+   blanket implementation and must not decide a body's assumption. */
 static bool param_leaf(const Type *const *args, uint32_t n) {
     uint32_t i;
 
@@ -286,7 +286,7 @@ static bool check_where(DState *st, const Sat *s, const Subst *sb, Resolution *o
             && (inner.kind == RES_WHERE_FAILED || inner.kind == RES_NONE)) {
             /* §8.5/Q185: the query asks whether Iterator holds; a candidate
                whose `where` clause fails - because a predicate has no
-               satisfaction or because one of its own failed - counts as no, and
+               implementation or because one of its own failed - counts as no, and
                the loop tries IntoIter. Only this one query works this way. */
             out->kind = RES_NONE;
             return false;
@@ -340,7 +340,7 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
 
     /* A leaf whose every argument is a bare type parameter is answered from
        the environment and by nothing else: the assumption is its only ground,
-       and a blanket `satisfy(U) R(U)` must not answer for `R(T)` (language
+       and a blanket `implement(U) R(U)` must not answer for `R(T)` (language
        §9.8, Q99). */
     if (param_leaf(args, n)) {
         out->kind = env_holds(g, st->e, r, args, n) ? RES_ASSUMED : RES_NONE;
@@ -376,7 +376,7 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
             continue;
         /* ty_match deliberately leaves a right-hand inference variable
            unbound. For an output position (`Iterator(I, out T)` queried with
-           a fresh T), bind the satisfaction's own parameter to that variable
+           a fresh T), bind the implementation's own parameter to that variable
            so the `where` predicates below can resolve it through the chain
            (e.g. `Iterator(Enumerate(I,T), ...) where Iterator(I,T)`). */
         for (j = 0; j < n; j++) {
@@ -400,10 +400,10 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
     }
     if (!found) {
         /* H.4 step 2 has no environment step, but a `where` fact is not a
-           satisfaction and can only be in the environment: a tuple that
+           implementation and can only be in the environment: a tuple that
            mentions a parameter (`Iterator(Vec(T), _)` inside a body) falls
            back to the assumption when the table has no candidate. This is
-           the last resort, not a short circuit: a satisfaction whose tuple
+           the last resort, not a short circuit: an implementation whose tuple
            one-way matches is the answer (H.4 step 2) and its `where` clause is
            what has to hold (step 3). */
         if (any_param(args, n) && env_holds(g, st->e, r, args, n)) {
@@ -412,7 +412,7 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
         }
         /* No candidate matched. A variable inside a deciding argument may
            still resolve to a type that matches; a concrete head with none is
-           NONE (the table holds no satisfaction for it). */
+           NONE (the table holds no implementation for it). */
         out->kind = any_unknown(args, n, ndet) ? RES_STUCK : RES_NONE;
         return;
     }

@@ -743,11 +743,11 @@ static int bi_type_params_of(CtCtx *cx, const CtCall *call, CtVal *out) {
     return 0;
 }
 
-/* satisfies(T, R): whether T satisfies the protocol named by the string R.
+/* implements(T, R): whether T implements the protocol named by the string R.
  * The name is resolved like a path at the compiling unit's definition site
  * (`error.Error` uses the module alias `error`), falling back to a unique
- * protocol of that simple name. The query asks the active satisfaction
- * host, then scans loaded source items for concrete satisfactions (an item
+ * protocol of that simple name. The query asks the active implementation
+ * host, then scans loaded source items for concrete implementations (an item
  * expansion runs before the generics tables cover the unit being built). */
 static const HirDef *req_in_exp(const Module *m, Sym name) {
     const Exports *exp;
@@ -918,11 +918,11 @@ static int bi_satisfies(CtCtx *cx, const CtCall *call, CtVal *out) {
     Tc *tc;
     const Type *T;
 
-    if (need_type(cx, call, 0, "satisfies", &tv))
+    if (need_type(cx, call, 0, "implements", &tv))
         return 1;
     rv = call->nargs > 1 ? call->args[1] : NULL;
     if (!rv || rv->k != CV_STR) {
-        ct_trap(cx, 308, call->pos, "satisfies() needs a protocol name (a str)");
+        ct_trap(cx, 308, call->pos, "implements() needs a protocol name (a str)");
         return 1;
     }
     if (ct_step(cx, call->pos))
@@ -1068,6 +1068,6 @@ void ct_register_meta_types(void) {
     (void)ct_register_intrinsic("std/meta", "params_of", bi_params_of);
     (void)ct_register_intrinsic("std/meta", "type_params_of", bi_type_params_of);
     (void)ct_register_intrinsic("std/meta", "uses_param", bi_uses_param);
-    (void)ct_register_intrinsic("std/meta", "satisfies", bi_satisfies);
+    (void)ct_register_intrinsic("std/meta", "implements", bi_satisfies);
     (void)ct_register_intrinsic("std/meta", "offset_of", bi_offset_of);
 }

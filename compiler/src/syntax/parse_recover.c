@@ -57,7 +57,7 @@ static bool item_start(Parser *p) {
             break;
         }
     return p_at_word(p, ast_words(p->ast)->protocol) ||
-           p_at_word(p, ast_words(p->ast)->satisfy) ||
+           p_at_word(p, ast_words(p->ast)->implement) ||
            p_at_word(p, ast_words(p->ast)->theorem);
 }
 

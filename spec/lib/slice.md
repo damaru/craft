@@ -31,7 +31,7 @@ pub struct Windows(a: lifetime, T: type) { rest: slice(a, T), size: usize }
 ```
 
 - Both are iterators over shared sub-slices (`slice(a, T)`) of the slice they were made from; fields are private.
-- `Copy` (structural: `slice(a, T)` and `usize` are `Copy`, `language.md` §9.8, not marked `pragma(no_copy)`); copying an iterator forks it. **Iterators are `Copy` (L-utf8-2):** `for c in it {... }` iterates a **copy** of `it` and leaves `it` unchanged, after the loop and after a `break` alike. To resume where a loop stopped, drive the iterator by hand, `match it.next() { Some(c) => {... } None => {... } }` in a `while true` loop, which advances `it` itself. `for c in ^it` advances `it` in place (the prelude's forwarding `Iterator(mut(a, I), T)` satisfaction, `language.md` §8.5; `it` must be a `var`), so a loop can stop and resume. Iterators stay `Copy` and are not marked `pragma(no_copy)`, and no iterator type declares its own `mut`-forwarding satisfaction (E506 by overlap). The same holds for `Utf8Chars` (`utf8.md`) and the other iterators of the library. Not `Zeroable`-constructible by users (private fields); not `Drop`; not owners; not GC-carrying.
+- `Copy` (structural: `slice(a, T)` and `usize` are `Copy`, `language.md` §9.8, not marked `pragma(no_copy)`); copying an iterator forks it. **Iterators are `Copy` (L-utf8-2):** `for c in it {... }` iterates a **copy** of `it` and leaves `it` unchanged, after the loop and after a `break` alike. To resume where a loop stopped, drive the iterator by hand, `match it.next() { Some(c) => {... } None => {... } }` in a `while true` loop, which advances `it` itself. `for c in ^it` advances `it` in place (the prelude's forwarding `Iterator(mut(a, I), T)` implementation, `language.md` §8.5; `it` must be a `var`), so a loop can stop and resume. Iterators stay `Copy` and are not marked `pragma(no_copy)`, and no iterator type declares its own `mut`-forwarding implementation (E506 by overlap). The same holds for `Utf8Chars` (`utf8.md`) and the other iterators of the library. Not `Zeroable`-constructible by users (private fields); not `Drop`; not owners; not GC-carrying.
 - `Send` when `T: Sync`, `Sync` when `T: Sync` (structural, `spec/concurrency.md` §3). Covariant in `a` and `T` (`spec/generics.md` §2).
 - C layout: a plain struct holding the slice struct (`{ T *ptr; size_t len; }`) and a `size_t`, emitted per instantiation.
 
@@ -41,11 +41,11 @@ There is no `Ordering` type: comparisons are expressed by the boolean `lt`/`le` 
 
 None declared. The module is generic over the prelude protocols `PartialEq(T)`, `PartialOrd(T)`, `Ord(T)` and over closures (`spec/generics.md` §4).
 
-Satisfactions provided:
+Implementations provided:
 
 ```
-satisfy(a: lifetime, T: type) Iterator(Chunks(a, T), slice(a, T))  { const next = Chunks.next; }
-satisfy(a: lifetime, T: type) Iterator(Windows(a, T), slice(a, T)) { const next = Windows.next; }
+implement(a: lifetime, T: type) Iterator(Chunks(a, T), slice(a, T))  { const next = Chunks.next; }
+implement(a: lifetime, T: type) Iterator(Windows(a, T), slice(a, T)) { const next = Windows.next; }
 ```
 
 so `for c in slice.chunks(xs[..], 4) { ... }` works (`spec/language.md` §8.5). `Iterator` has no laws, so there is nothing to discharge.
@@ -54,7 +54,7 @@ so `for c in slice.chunks(xs[..], 4) { ... }` works (`spec/language.md` §8.5). 
 
 - **Elements are never copied.** Reordering functions exchange elements with the semantics of the prelude `swap`, so `T` needs no `Copy` and a move-only `T` (an `own(U)`, a `String`) is sorted correctly; no element is duplicated or dropped.
 - **Comparisons through operators.** `where Ord(T)` bodies use `<`, `<=`, `>`, `>=`, `==` which bind to `lt`, `le` and `equals` (`spec/generics.md` §4). The operators borrow their operands, so the functions never move an element into a comparison.
-- **Floats.** `f32` and `f64` satisfy only `PartialEq` and `PartialOrd`, so `sort`, `lower_bound`, `binary_search`, `is_sorted` reject them with E505. Use the `_by` forms with `f64.total_lt` (`spec/generics.md` §4).
+- **Floats.** `f32` and `f64` implement only `PartialEq` and `PartialOrd`, so `sort`, `lower_bound`, `binary_search`, `is_sorted` reject them with E505. Use the `_by` forms with `f64.total_lt` (`spec/generics.md` §4).
 - **Comparators** have type `&((&T, &T) -> bool)` (a shared closure, `spec/language.md` §4.6, §9.5). `less(x, y)` must be a strict weak order: irreflexive, transitive, and with transitive incomparability. A comparator that is not one is not undefined behaviour: the algorithms still terminate, never read or write out of range, and leave a permutation of the input, but the order of the result is then unspecified.
 - **Predicates** have type `&((&T) -> bool)`.
 - **Traps.** A function traps (`spec/language.md` §14.4) exactly where a `requires` clause is written; the clause is discharged statically when the judgment of `spec/rules.md` C.3a can, otherwise checked at run time.
@@ -171,7 +171,7 @@ pub fn Windows(a: lifetime, T: type).next(self: ^Windows(a, T)) -> Option(slice(
 
 None. The module defines no error type: absence is `Option`, a search miss is `Result(usize, usize)` carrying the insertion point (not an error in the sense of `spec/errors.md` §3), and contract violations trap.
 
-Diagnostics raised by misuse: E505 (`Ord(T)` or `PartialEq(T)` unsatisfied, e.g. sorting `f64` or a struct without a satisfaction), E300 (comparator of the wrong type), E001 (two exclusive views of one slice; use `split_at_mut`), E016 (a capturing literal passed where a plain function pointer is expected; comparators are closures, so this does not arise for `&((..) -> bool)`).
+Diagnostics raised by misuse: E505 (`Ord(T)` or `PartialEq(T)` unsatisfied, e.g. sorting `f64` or a struct without an implementation), E300 (comparator of the wrong type), E001 (two exclusive views of one slice; use `split_at_mut`), E016 (a capturing literal passed where a plain function pointer is expected; comparators are closures, so this does not arise for `&((..) -> bool)`).
 
 ## Safety
 
@@ -180,7 +180,7 @@ All public functions are safe. The implementation uses `unsafe` only to exchange
 - the comparator is called only with borrows of elements that are in the slice at that moment;
 - `split_at_mut` returns ranges `[0, mid)` and `[mid, len)` of one allocation, never overlapping, tied to the lifetime `a` of the input view.
 
-No `unsafe satisfy`.
+No `unsafe implement`.
 
 ## C lowering and platform
 

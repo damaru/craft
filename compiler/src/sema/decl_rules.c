@@ -10,7 +10,7 @@
    language.md §6.7).
 
    The checks here are the ones that are syntactic or local to one
-   declaration and have no satisfaction or body to attach to:
+   declaration and have no implementation or body to attach to:
 
      - `where` on a `struct`, `enum` or `union` admits protocol
        constraints only (a proposition constraint or a lifetime-outlives
@@ -27,14 +27,14 @@
      - a protocol's parameter kinds are `type` or `const` (a lifetime
        parameter is E505), and a `const` parameter's type is an integer,
        `bool` or `char` type (Requirement 1);
-     - every compile-time parameter of a satisfaction occurs in its argument
+     - every compile-time parameter of an implementation occurs in its argument
        list (rules.md B.5, E508);
-     - a type that satisfies `Deref` may not declare a method with a `self`
+     - a type that implements `Deref` may not declare a method with a `self`
        receiver (E321, `deref_check_self_methods`).
 
    For a source declaration the AST is authoritative: the resolver's HIR does not fill
    `HirGenerics.where` for source items (only the `.crafti` reader does), and a
-   `satisfy` item's own parameter list is not in scope when sema builds its
+   `implement` item's own parameter list is not in scope when sema builds its
    arguments. Imported declarations, which have no AST, are read from their
    HIR payloads. */
 
@@ -71,7 +71,7 @@ static const char *kind_word(DefKind k) {
     case DK_UNION: return "union";
     case DK_ALIAS: return "type alias";
     case DK_REQ: return "protocol";
-    case DK_SATISFY: return "satisfaction";
+    case DK_SATISFY: return "implementation";
     default: return "declaration";
     }
 }
@@ -707,7 +707,7 @@ static uint32_t check_prereq_cycles(GenCtx *g, Unit u) {
     return errs;
 }
 
-/* ---- satisfaction parameters occur in the argument list (rules.md B.5) ---- */
+/* ---- implementation parameters occur in the argument list (rules.md B.5) ---- */
 
 static uint32_t check_sat_params(GenCtx *g, const HirDef *d) {
     const Node *ast = d->ast;
@@ -732,10 +732,10 @@ static uint32_t check_sat_params(GenCtx *g, const HirDef *d) {
         if (!found) {
             if (g->dg) {
                 DiagId id = diag_add(g->dg, SEV_ERROR, E_508, node_pos(gp),
-                    "parameter `%s` of this satisfaction does not occur in its argument list",
+                    "parameter `%s` of this implementation does not occur in its argument list",
                     sym_text(g, gp->name));
                 diag_note(g->dg, id, d->pos,
-                          "every satisfaction parameter must occur in the argument list, and "
+                          "every implementation parameter must occur in the argument list, and "
                           "no other free name may (rules.md B.5)");
             }
             errs++;
@@ -744,7 +744,7 @@ static uint32_t check_sat_params(GenCtx *g, const HirDef *d) {
     return errs;
 }
 
-/* ---- E321: no self methods on a type that satisfies Deref ---- */
+/* ---- E321: no self methods on a type that implements Deref ---- */
 
 static bool method_of(const HirDef *m, const HirDef *it) {
     if (!m || m->kind != DK_METHOD)
@@ -828,7 +828,7 @@ uint32_t deref_check_self_methods(GenCtx *g, const Type *adt, const Decl *method
                 continue;
             if (g->dg) {
                 DiagId id = diag_add(g->dg, SEV_ERROR, E_321, m->pos,
-                    "type `%s` satisfies `Deref` and may not declare method `%s` with a `self` "
+                    "type `%s` implements `Deref` and may not declare method `%s` with a `self` "
                     "receiver", tname, decl_name(g, m));
                 diag_note(g->dg, id, m->pos,
                           "a `Deref` type's operations are qualified associated functions "

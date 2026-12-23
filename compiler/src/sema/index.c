@@ -19,7 +19,7 @@
   bounds check, rejects `ptr(void)` and function-pointer pointees (E300), and
   a `ptr(const(T))` base is read-only (E003 on write). Any other base type is
   resolved through the prelude requirements Index, IndexRef, IndexMut and
-  IndexSet with the satisfaction host; the host answers NOMATCH for the
+  IndexSet with the implementation host; the host answers NOMATCH for the
   level-0 requirements until D13 installs the full table, so that path only
   types and leaves the node in place.
 
@@ -47,7 +47,7 @@ static bool int_like(const Type *t) {
 /* An abstract key type: `Integer(K)` must hold as a constraint of the body
    (language §7.1, §4.3: an array takes a key of any integer type, generics.md
    §4: `Integer` is a protocol, so a generic key carries it in `where`).
-   The satisfaction host answers from the body's environment. */
+   The implementation host answers from the body's environment. */
 static bool key_integer(Tc *tc, const Type *k) {
     const void *req = tc && tc->wk ? tc->wk->req_integer : NULL;
     const Type *args[1];
@@ -271,10 +271,10 @@ static const Region *base_region(Tc *tc, const Type *t) {
     return region_elided(tc->tctx);
 }
 
-/* Ask the satisfaction host for one of the four indexing requirements. The
+/* Ask the implementation host for one of the four indexing requirements. The
    element type V is a fresh variable the host may bind; without a full host
    (the level-0 one answers NOMATCH) this reports no match. out_k receives
-   the matched key type from the satisfaction tuple. */
+   the matched key type from the implementation tuple. */
 static bool sat_index(Tc *tc, const void *req, const Type *T, const Type *key,
                       const Type **out_v, const Type **out_k) {
     const Type *args[3];
@@ -299,7 +299,7 @@ static bool sat_index(Tc *tc, const void *req, const Type *T, const Type *key,
 }
 
 /* An unresolved integer literal key (a VK_INT variable, e.g. `v[1]`) is
-   accepted against the satisfaction's key type, which the host reports in
+   accepted against the implementation's key type, which the host reports in
    the matched tuple. Commit the literal's type to the matched key type so
    later HIR/SIR lowering constructs `Index(T, K, V)` with K = usize rather
    than the defaulted literal type i32. */
@@ -319,7 +319,7 @@ static const Type *no_index(Tc *tc, HirExpr *e, const Type *T, const Type *key,
     ty_str_buf(tc->tctx, key, ks, sizeof ks);
     e->ty = ty_err(tc->tctx);
     return tc_err(tc, e->pos, E_505,
-                  "type '%s' does not satisfy '%s' for key type '%s'",
+                  "type '%s' does not implement '%s' for key type '%s'",
                   ts, req, ks);
 }
 

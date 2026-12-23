@@ -6,7 +6,7 @@
    `&d` on a dyn_ref, dyn_mut(a, R) or dyn_own(R) place yields dyn_ref(b, R);
    `^d` on a dyn_mut(a, R) place or a var dyn_own(R) place yields dyn_mut(b, R),
    with b bounded by a. The Send/Sync bits of the object type are kept: the
-   erased payload still satisfies them.
+   erased payload still implements them.
 
    `^d` on a dyn_ref place is not a type result (E003 at the caller), so
    `dyn_reborrow_type(g, dyn_ref, true, b)` returns NULL; the caller reports

@@ -7,10 +7,10 @@
 
    M3 owns the desugaring of `==`, `<`, indexing, `for` and `Deref` and asks
    whether a protocol holds; the host answers from the protocol tables and
-   hands back the satisfaction's arguments (so a `for` learns its item type) and
-   the satisfaction itself (so `op` can name the bound function).  The four
+   hands back the implementation's arguments (so a `for` learns its item type) and
+   the implementation itself (so `op` can name the bound function).  The four
    SatResult values are M3's, and SAT_WHERE_FAILED must reach M3: it is E505
-   everywhere except the "satisfies Iterator" query of §8.5, which falls through
+   everywhere except the "implements Iterator" query of §8.5, which falls through
    to IntoIter. */
 
 typedef struct World {
@@ -76,8 +76,8 @@ static void install_sets_both(void) {
     fx_free(&fx);
 }
 
-/* found: SAT_MATCH with the satisfaction's arguments (improved) and the
-   satisfaction itself. */
+/* found: SAT_MATCH with the implementation's arguments (improved) and the
+   implementation itself. */
 static void match(void) {
     World w;
     Fx *f;
@@ -137,7 +137,7 @@ static void four_values(void) {
     i32 = fx_prim(f, P_I32);
     req = fx_wk_decl(f, PR_INTO_ITER);
 
-    /* NOMATCH: nothing satisfies IntoIter(mut(a, Vec(i32)), _) yet. */
+    /* NOMATCH: nothing implements IntoIter(mut(a, Vec(i32)), _) yet. */
     CHECK_EQ_INT(gen_sat_host.query(NULL, f->tf.tc, req,
                                     (const Type *[]){ fx_mut(f, fx_ty(f, w.vec, i32)),
                                                       fx_ty(f, w.iter, i32) }, 2,
@@ -145,7 +145,7 @@ static void four_values(void) {
                  SAT_NOMATCH);
     CHECK(sat == NULL);
 
-    /* MATCH through a satisfaction that has no `where` clause. */
+    /* MATCH through an implementation that has no `where` clause. */
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 0), w.rintod, w.user,
                                    (const Type *[]){ fx_mut(f, fx_ty(f, w.vec, i32)),
                                                      fx_ty(f, w.iter, i32) }, 2,
@@ -191,7 +191,7 @@ static void four_values(void) {
     world_close(&w);
 }
 
-/* op: the function a satisfaction binds to an operation of its protocol. */
+/* op: the function an implementation binds to an operation of its protocol. */
 static void bound_function(void) {
     World w;
     Fx *f;
@@ -216,7 +216,7 @@ static void bound_function(void) {
     CHECK(sat == sat_get(f->g, id));
     CHECK(gen_sat_host.op(NULL, f->tf.tc, sat, intern(f->tf.names, "equals", 6))
           == w.vec_equals);
-    /* An operation the satisfaction does not bind, or one the protocol does
+    /* An operation the implementation does not bind, or one the protocol does
        not declare, is NULL. */
     CHECK(gen_sat_host.op(NULL, f->tf.tc, sat, intern(f->tf.names, "hash", 4)) == NULL);
     CHECK(gen_sat_host.op(NULL, f->tf.tc, NULL, intern(f->tf.names, "equals", 6)) == NULL);

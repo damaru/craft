@@ -35,7 +35,7 @@ static void world_close(World *w) {
     fx_free(&w->fx);
 }
 
-/* `satisfy(T: type) Peq(Vec(T)) where Peq(T)` with `satisfy Peq(i32)`: the
+/* `implement(T: type) Peq(Vec(T)) where Peq(T)` with `implement Peq(i32)`: the
    generic candidate is found for Vec(i32) and its `where` clause holds; for
    Vec(str) the clause fails and dispatch says so, naming the clause. */
 static void where_clause(void) {
@@ -69,7 +69,7 @@ static void where_clause(void) {
     CHECK(subst_get(&res.sb, gd, 0)->ty == i32);
 
     /* Vec(str): the candidate matches, its `where` clause does not, and there
-       is no fallback: `satisfy Peq(i32)` above does not make Peq(Vec(str))
+       is no fallback: `implement Peq(i32)` above does not make Peq(Vec(str))
        hold, and dispatch does not look for another candidate. */
     res = req_resolve(f->g, NULL, w.rpeq, (const Type *[]){ fx_ty(f, w.vec, f->tf.str) }, 1,
                       RM_STRICT);
@@ -128,7 +128,7 @@ static void cycle(void) {
 }
 
 /* A tuple with a type parameter is answered from the environment only: a
-   headless `satisfy(U) Peq(U)` must not be taken as the answer for `Peq(T)`. */
+   headless `implement(U) Peq(U)` must not be taken as the answer for `Peq(T)`. */
 static void abstract_tuple(void) {
     World w;
     Fx *f;
@@ -142,13 +142,13 @@ static void abstract_tuple(void) {
     f = &w.fx;
     fn = fx_decl(f, "generic", w.user, DC_FN, 1);
     tp = fx_param(f, fn, 0);
-    /* A blanket satisfaction that would match anything. */
+    /* A blanket implementation that would match anything. */
     gd = fx_sat_decl(f, w.user, 1);
     tu = fx_param(f, gd, 0);
     CHECK(coh_add(f->g, fx_sat_rec(f, gd, w.rpeq, w.user, (const Type *[]){ tu }, 1,
                                    NULL, 0)) == 0);
 
-    /* No assumption: not satisfied. */
+    /* No assumption: not implemented. */
     res = req_resolve(f->g, NULL, w.rpeq, (const Type *[]){ tp }, 1, RM_STRICT);
     CHECK_EQ_INT(res.kind, RES_NONE);
 
@@ -200,10 +200,10 @@ static void stuck(void) {
 
 /* Q185: the prelude's forwarding `Iterator(mut(a, I), T) where Iterator(I, T)`
    matches `mut(a, Vec(T))`; when the inner `Iterator(Vec(T), T)` does not hold,
-   strict mode says RES_WHERE_FAILED and query mode says "not satisfied", which
+   strict mode says RES_WHERE_FAILED and query mode says "not implemented", which
    is what lets `for` fall through to IntoIter (§8.5).
    A tuple that only *mentions* a parameter is not an abstract leaf: the
-   prelude's `satisfy(U: type) Iterator(Vec(U), VecIter(U))` holds for every
+   prelude's `implement(U: type) Iterator(Vec(U), VecIter(U))` holds for every
    `U` and must answer inside a generic body (H.4 step 2, no environment
    step). */
 static void q185(void) {
@@ -239,12 +239,12 @@ static void q185(void) {
     CHECK(res.failed.req == w.riter);
     CHECK(res.failed.args[0] == fx_ty(f, w.vec, u8));
 
-    /* Query mode: the same tuple is simply not satisfied (Q185). */
+    /* Query mode: the same tuple is simply not implemented (Q185). */
     res = req_resolve(f->g, NULL, w.riter,
                       (const Type *[]){ fx_mut(f, fx_ty(f, w.vec, u8)), u8 }, 2, RM_QUERY);
     CHECK_EQ_INT(res.kind, RES_NONE);
 
-    /* With the Vec's own satisfaction in place, the same query is found - and
+    /* With the Vec's own implementation in place, the same query is found - and
        strict mode agrees. */
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 0), w.riter,
                                    w.user, (const Type *[]){ vi32, i32 }, 2, NULL, 0)) == 0);
@@ -258,7 +258,7 @@ static void q185(void) {
     world_close(&w);
 }
 
-/* A generic body's query about `Vec(T)`: the prelude's satisfaction has no
+/* A generic body's query about `Vec(T)`: the prelude's implementation has no
    `where` clause and applies for every `U`, so `Iterator(Vec(T), VecIter(T))`
    is the table's answer (rules.md H.4 step 2).  The environment answers only
    a leaf that the `where` recursion reaches (language §9.8, Q99), never a
@@ -312,7 +312,7 @@ static void generic_vec_iterator(void) {
     CHECK_EQ_INT(res.kind, RES_FOUND);
 
     /* And a compound tuple the table cannot answer falls back to the
-       assumption instead of reporting "no satisfaction". */
+       assumption instead of reporting "no implementation". */
     wh[0] = fx_where(f, w.riter, fx_ty(f, w.vec, tp), fx_ty0(f, w.point), NULL);
     e = fx_env(f, wh, 1);
     res = req_resolve(f->g, e, w.riter,
@@ -323,7 +323,7 @@ static void generic_vec_iterator(void) {
     world_close(&w);
 }
 
-/* Dispatch reaches IntoIter too: a satisfaction of `IntoIter(mut(a, Vec(T)),
+/* Dispatch reaches IntoIter too: an implementation of `IntoIter(mut(a, Vec(T)),
    VecIter(a, T))` with the same style of `where` clause. */
 static void into_iter(void) {
     World w;

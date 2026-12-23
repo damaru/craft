@@ -38,17 +38,17 @@ pub const SEP: u8 = when (target.OS == target.Os.Windows) { 92 } else { 47 };   
 
 ## 5. Protocols
 
-Satisfactions provided (written in this unit):
+Implementations provided (written in this unit):
 
 ```
-satisfy(a: lifetime) Iterator(Components(a), Component(a)) { const next = Components.next; }
-satisfy(a: lifetime) PartialEq(Path(a)) { const equals = Path.equals; }
-satisfy(a: lifetime) Eq(Path(a)) { theorem reflexive by test(sample(256)); theorem symmetric by test(sample(256)); theorem transitive by test(sample(256)); }
-satisfy(a: lifetime) Hash(Path(a)) { ... }          // hash of the component sequence, consistent with equals
-satisfy PartialEq(PathBuf), Eq(PathBuf), Hash(PathBuf)   // as for Path of the same text
+implement(a: lifetime) Iterator(Components(a), Component(a)) { const next = Components.next; }
+implement(a: lifetime) PartialEq(Path(a)) { const equals = Path.equals; }
+implement(a: lifetime) Eq(Path(a)) { theorem reflexive by test(sample(256)); theorem symmetric by test(sample(256)); theorem transitive by test(sample(256)); }
+implement(a: lifetime) Hash(Path(a)) { ... }          // hash of the component sequence, consistent with equals
+implement PartialEq(PathBuf), Eq(PathBuf), Hash(PathBuf)   // as for Path of the same text
 ```
 
-`equals` is **component-wise**: `a//b`, `a/b/` and `a/./b` are equal to `a/b`; `./a` and `a` are not equal (a leading `.` is a component); `..` is never cancelled. `Hash` hashes the component sequence so that `equals(p, q)` implies equal hashes (the law that `std/map` requires). `Path(a)` also satisfies `Format` (`std/fmt`) printing its text unchanged. No other protocol is declared.
+`equals` is **component-wise**: `a//b`, `a/b/` and `a/./b` are equal to `a/b`; `./a` and `a` are not equal (a leading `.` is a component); `..` is never cancelled. `Hash` hashes the component sequence so that `equals(p, q)` implies equal hashes (the law that `std/map` requires). `Path(a)` also implements `Format` (`std/fmt`) printing its text unchanged. No other protocol is declared.
 
 ## 6. Functions and methods
 
@@ -136,7 +136,7 @@ None: the module declares no error type and no function returns `Result`. A path
 
 ## 8. Safety
 
-No `unsafe` surface and no `unsafe satisfy`. Invariants: a `Path(a)` is a sub-view of text that is live for `a`; every split point falls on an ASCII separator or ASCII `.` byte, so sub-views never cut a multi-byte UTF-8 sequence in a valid-UTF-8 path (so valid UTF-8 in gives valid UTF-8 out, `std/utf8`), and invalid input yields invalid output only at bytes the input already had. Internally the slicing uses bounds-checked `str` range indexing (`spec/language.md` §4.4), which the proofs of `law`s can discharge by test.
+No `unsafe` surface and no `unsafe implement`. Invariants: a `Path(a)` is a sub-view of text that is live for `a`; every split point falls on an ASCII separator or ASCII `.` byte, so sub-views never cut a multi-byte UTF-8 sequence in a valid-UTF-8 path (so valid UTF-8 in gives valid UTF-8 out, `std/utf8`), and invalid input yields invalid output only at bytes the input already had. Internally the slicing uses bounds-checked `str` range indexing (`spec/language.md` §4.4), which the proofs of `law`s can discharge by test.
 
 ## 9. C lowering and platform
 

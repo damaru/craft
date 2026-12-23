@@ -58,7 +58,7 @@ All three tools share `libcraft_syntax` (`docs/plans/syntax-lib-and-dyn-vm.md`) 
 - **Doc comment convention:** `///` (item doc comment) and `//!` (module-level doc comment), parsed as structured trivia in `libcraft_syntax`.
 - **CLI:** `craft doc [--out DIR] [--format html|md] [--open] [PATH|WORKSPACE]`.
 - **Output:**
-  - Reads public items, signatures, `where` bounds, `requires`/`ensures`/`theorem` contracts, and `satisfy` relationships from `.crafti` / `Sema` (reusing `cmd_api.c` data structures).
+  - Reads public items, signatures, `where` bounds, `requires`/`ensures`/`theorem` contracts, and `implement` relationships from `.crafti` / `Sema` (reusing `cmd_api.c` data structures).
   - Emits static searchable HTML (or Markdown) with cross-linked types, protocol implementors, and runnable doc-test extraction (`craft test --doc`).
 
 ---

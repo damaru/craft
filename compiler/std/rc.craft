@@ -138,7 +138,7 @@ pub fn rc_drop(T: type, self: ^Rc(T)) -> void {
     }
 }
 
-satisfy(T: type) Drop(Rc(T)) {
+implement(T: type) Drop(Rc(T)) {
     const drop = rc_drop;
 }
 
@@ -189,7 +189,7 @@ pub fn weak_drop(T: type, self: ^Weak(T)) -> void {
     }
 }
 
-satisfy(T: type) Drop(Weak(T)) {
+implement(T: type) Drop(Weak(T)) {
     const drop = weak_drop;
 }
 
@@ -285,7 +285,7 @@ pub fn arc_drop(T: type, self: ^Arc(T)) -> void {
     }
 }
 
-satisfy(T: type) Drop(Arc(T)) {
+implement(T: type) Drop(Arc(T)) {
     const drop = arc_drop;
 }
 
@@ -340,11 +340,11 @@ pub fn arc_weak_drop(T: type, self: ^ArcWeak(T)) -> void {
     }
 }
 
-satisfy(T: type) Drop(ArcWeak(T)) {
+implement(T: type) Drop(ArcWeak(T)) {
     const drop = arc_weak_drop;
 }
 
-unsafe satisfy(T: type) Send(Arc(T)) where Send(T), Sync(T) {}
-unsafe satisfy(T: type) Sync(Arc(T)) where Send(T), Sync(T) {}
-unsafe satisfy(T: type) Send(ArcWeak(T)) where Send(T), Sync(T) {}
-unsafe satisfy(T: type) Sync(ArcWeak(T)) where Send(T), Sync(T) {}
+unsafe implement(T: type) Send(Arc(T)) where Send(T), Sync(T) {}
+unsafe implement(T: type) Sync(Arc(T)) where Send(T), Sync(T) {}
+unsafe implement(T: type) Send(ArcWeak(T)) where Send(T), Sync(T) {}
+unsafe implement(T: type) Sync(ArcWeak(T)) where Send(T), Sync(T) {}

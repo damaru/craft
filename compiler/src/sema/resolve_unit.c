@@ -84,7 +84,7 @@ static void predeclare(Sema *s, HirUnit *u, const Node *item) {
 
 /* Names the interface records as `(hidden NAME KIND)` so an importer can tell
  * E204 (known but private) from E200 (not declared). Tests, laws and
- * satisfactions are not nameable across a unit boundary. */
+ * implementations are not nameable across a unit boundary. */
 static bool hidden_nameable(DefKind k) {
     switch (k) {
     case DK_FN: case DK_CTFN: case DK_METHOD: case DK_FOREIGN_FN:

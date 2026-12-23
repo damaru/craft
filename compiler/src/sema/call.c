@@ -370,7 +370,7 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
     /* generics D05: a qualified protocol operation call `R.op(args)` whose
        receiver is not an abstract parameter (`Hash.hash(SipHash13, &k, ^h)`,
        spec/examples/map.craft). generics resolves the protocol through the
-       satisfaction table; NULL falls through to the type checker's ordinary rules. */
+       implementation table; NULL falls through to the type checker's ordinary rules. */
     if (e->a->kind == HX_MEMBER && e->a->a && e->a->a->def &&
         e->a->a->def->kind == DK_REQ && tc->gen && tc->gen->req_op) {
         const Type *qt = tc->gen->req_op(tc->gen->self, tc, e);

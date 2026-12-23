@@ -628,9 +628,9 @@ Spec: nothing in `spec/` forbids generic function lowering; it is the M6
 handoff item ("no generic function/struct lowering").
 
 Reading implemented: P1's shipped units are non-generic except the checked
-`Error(own(T))` satisfaction; a `where Error(T)` function that calls
+`Error(own(T))` implementation; a `where Error(T)` function that calls
 `e.message()` checks (with SI-041's imported operation signatures and the
-`method.c` satisfaction lookup fix) but a call to it fails at build with
+`method.c` implementation lookup fix) but a call to it fails at build with
 `E600-slice: call to generic function ... is not lowered yet`. The stdlib
 fixture for that form is check-only until M6.
 
@@ -710,8 +710,8 @@ operation-free marker requirements (`Copy`, `Zeroable`, `Integer`, `Send`,
 `Sync`, `AtomicValue`) are declared in `compiler/prelude/core.craft`; `reqs.craft`
 holds only the requirements with operations.  `Plain` is therefore declared
 in `prelude/core.craft` as `pub protocol Plain(T: type) where Copy(T) { }`
-with `RQ_COMPILER_ONLY` (compiler-owned domain: user `satisfy Plain` is
-E506, unlike `Send`/`Sync`, which admit `unsafe satisfy`), and answered by
+with `RQ_COMPILER_ONLY` (compiler-owned domain: user `implement Plain` is
+E506, unlike `Send`/`Sync`, which admit `unsafe implement`), and answered by
 `req_builtin`/`req_builtin_domain` through `wf_union_field_violation` (the
 same predicate as the untagged-union field rules) plus `ty_is_plain` for
 the level-0 host and `PQ_PLAIN` for the ParamOracle.  No semantic conflict
@@ -719,7 +719,7 @@ with the proposal; only the file location and the `where Copy(T)`
 prerequisite (which the proposal's "equivalent" definition implies) differ
 from its wording.
 
-## SI-047. Q156 implied bounds on function signatures and Q154 lifetime subsumption in `satisfy` (ISS-683)
+## SI-047. Q156 implied bounds on function signatures and Q154 lifetime subsumption in `implement` (ISS-683)
 
 Status: M4 half implemented 2026-12-16 (ISS-683, proposal
 `spec/proposals/generics-implied-bounds-and-lifetime-subsumption.md`); the
@@ -734,7 +734,7 @@ it finds, recursively through type arguments (`Option(Map(K, V))`) and
 through the constructors that wrap an element (`ref`, `mut`, `own`, `gc`,
 `ptr`, slices, arrays, `vec`, tuples, function types, `dyn`).  `gen_body_env`
 applies it to a function's or method's parameter and return types (rekeyed to
-M4's `(owner, position)` parameter key) and, recursively, to a satisfaction's
+M4's `(owner, position)` parameter key) and, recursively, to an implementation's
 first argument; the existing method head application remains.  Struct, enum
 and union fields and type expressions written only in a body (local
 annotation, cast, explicit generic argument) do not imply bounds.
@@ -789,15 +789,15 @@ bound is rejected (E505 / E300); `dyn_own(R)` without a lifetime bound has the
 on all three constructors, not only `dyn_own` (the `DB_SEND`/`DB_SYNC` bits and
 the region live in `TY_DYN` for all kinds).
 
-## SI-049. Trait objects over compiler-satisfied or assumed requirements and the static `dyn_own(R)` obligation (ISS-309, M4c C05/C06)
+## SI-049. Trait objects over compiler-implemented or assumed requirements and the static `dyn_own(R)` obligation (ISS-309, M4c C05/C06)
 
 Two points `spec/generics.md` §5 leaves open:
 
 - `dyn_object_safe` accepts any protocol with one type parameter and
   receiver-only operations, including the operation-free prelude markers
   (`dyn_ref(a, Copy)` is accepted at type formation), but `dyn_vtable` builds
-  a `Vtable` only from a satisfaction record (`RES_FOUND`).  A compiler-
-  satisfied protocol (`RES_BUILTIN`) and an abstract payload whose `R(T)`
+  a `Vtable` only from an implementation record (`RES_FOUND`).  A compiler-
+  implemented protocol (`RES_BUILTIN`) and an abstract payload whose `R(T)`
   is only an environment assumption (`RES_ASSUMED`) therefore have no vtable
   and `dyn_coerce` answers `DCO_NO_SAT`.  The spec does not say whether a
   trait object over a marker or assumed protocol may be formed.
@@ -825,39 +825,39 @@ The spec says "an error at the declaration" for a proposition or lifetime
 outlives constraint in a type's `where` (Q156), a generic union without
 `Copy(T)` or with a lifetime parameter (generics.md §3), a prerequisite cycle
 (rules.md B.3), a missing `law` line (B.5), a parameter not occurring in the
-argument list (B.5), a user `satisfy Copy`/`Zeroable`/`Integer` (G.4.0) and an
+argument list (B.5), a user `implement Copy`/`Zeroable`/`Integer` (G.4.0) and an
 explicit lifetime argument at a call (borrow-checker.md §10.6).  M4 uses E505
 for the `where`, union and cycle cases; E506 for compiler-provided requirements
-and a plain `satisfy Send`/`Sync`; E508 for a missing law line and a parameter
+and a plain `implement Send`/`Sync`; E508 for a missing law line and a parameter
 not in the arguments; E308 for an explicit lifetime argument at a call
 (provisional; §15.2 numbers may replace them).
 
 ## SI-052. Prelude units as one unit and where laws live (ISS-323, M4d D16; R3-3)
 
 All `prelude/*.craft` units count as one unit for H.3 place 1 and for G.4.0, and
-each imports the earlier ones so C1 sees every satisfaction.  The unit list of
+each imports the earlier ones so C1 sees every implementation.  The unit list of
 modules-and-tooling.md §5 is extended accordingly (`c99.craft` stays M2/M6's).
 B.9 is read literally: every prelude item that states a law (`Eq`/`Ord`
-requirements, satisfactions with law lines, the B.9 entries) lives in
+requirements, implementations with law lines, the B.9 entries) lives in
 `prelude/laws.craft`, generated from `tools/laws.tab`; `reqs.craft` and the other
 files state none.
 
 ## SI-053. Implied bounds for a wrapped first argument (ISS-323, M4d D16; Q156)
 
-Q156 says implied bounds hold "in satisfactions whose first argument is
-`S(params)`".  Satisfactions such as `IntoIter(ref(a, Vec(T)), …)` have
+Q156 says implied bounds hold "in implementations whose first argument is
+`S(params)`".  Implementations such as `IntoIter(ref(a, Vec(T)), …)` have
 `ref(a, S(T))`.  Reading: literal — only a first argument that is exactly
 `S(params)`; the wrapped form restates the constraint.  Widening later is
 compatible, as Q156 notes.  (ISS-683 later widened the function-signature half
-of Q156; the reading here is the satisfaction half.)
+of Q156; the reading here is the implementation half.)
 
 ## SI-054. `Index*` are not determining (ISS-323, M4d D16; R3-4)
 
 Only the six requirements that carry `out` parameters (`Iterator`, `IntoIter`,
 `Deref`, `DerefMut`, `AsSlice`, `AsSliceMut`) are determining (H.2 literally).
-M3's index desugaring queries M4's satisfaction host, which takes the unique
+M3's index desugaring queries M4's implementation host, which takes the unique
 candidate for `(T, K)` and reports E311 at the use when two exist; the element
-type `V` is filled from the matched satisfaction's argument tuple.
+type `V` is filled from the matched implementation's argument tuple.
 
 ## SI-055. Contract refinement identity (ISS-323, M4d D16)
 
@@ -865,7 +865,7 @@ B.5 discharges "at once" when the bound function's `requires` equals the
 operation's after substitution, but `Map.get`'s `requires(self.has(key))` and
 `Index.get`'s `requires(has(self, key))` differ syntactically (a method call
 versus a protocol operation).  M4 stores both and checks nothing; M7 must
-decide whether to normalise protocol operations to the satisfaction's bound
+decide whether to normalise protocol operations to the implementation's bound
 functions.
 
 ## SI-056. `spec/examples/map.craft` was corrected (ISS-323, M4d D16; R3-1)
@@ -882,10 +882,10 @@ prerequisite.
 one `T`.  Reading: only a single-type-parameter protocol is allowed in
 `dyn_*`; any other is E505 "multi-parameter protocol".
 
-## SI-058. Tuple arity of prelude satisfactions (ISS-323, M4d D16)
+## SI-058. Tuple arity of prelude implementations (ISS-323, M4d D16)
 
 generics.md §4 says "tuples per arity" with no bound.  Reading: arities 2–8 in
-`prelude/cmp.craft` and `laws.craft`; a larger tuple has no satisfaction.  (M4d's
+`prelude/cmp.craft` and `laws.craft`; a larger tuple has no implementation.  (M4d's
 unblocked `cmp.craft` provides PartialEq/PartialOrd for 2..8.)
 
 ## SI-059. Unqualified protocol operations from two constraints (ISS-323, M4d D16)
@@ -914,13 +914,13 @@ The structural rule (concurrency.md §3) and region constraints are M5's.  M5's
 plugin installs `GenHooks.send_sync` through `gen_set_hooks`; `dyn_own(R + a)`
 coercions are recorded as `DynOutlives` for M5.  M4 checks no region itself.
 
-## SI-063. Forwarding satisfaction body (ISS-323, M4d D16)
+## SI-063. Forwarding implementation body (ISS-323, M4d D16)
 
 `Iterator(mut(a, I), T)`'s bound function calls `next` through `mut(mut(a, I))`;
 it must type-check in the prelude (`prelude/reqs.craft`) but its implicit reborrow
 (language §9.8 Copy bullet) is a borrow-checker rule.  The prelude declares it
 as an intrinsic (`fn iter_mut_next(I, T, it) -> Option(T) where Iterator(I, T);`)
-and the satisfaction binds it; its body belongs to the library plan.
+and the implementation binds it; its body belongs to the library plan.
 
 ## SI-064. Trait objects and the checker: what M4d could and could not wire (ISS-334, ISS-335)
 
@@ -959,7 +959,7 @@ Details decided there:
 
 - `pi[K]` is a place segment only for the built-in indexing of `[N]T`, `[]T`
   and `slice_mut(a, T)` (`language.md` §4.3).  Indexing through an `Index` /
-  `IndexSet` satisfaction remains the method call it desugars to and borrows
+  `IndexSet` implementation remains the method call it desugars to and borrows
   the base place as a whole; raw-pointer `p[k]` remains `*(p + k)`.
 - `K` is the constant index of §4.3 (a literal or constant expression the
   compiler evaluates to an integer).  For `[N]T` bounds are static; for a
@@ -967,7 +967,7 @@ Details decided there:
   `K < a.len()` check stays.  The proposal's open question (disjointness for
   slices) is answered yes, so `s[K1]` and `s[K2]` with `K1 != K2` are disjoint.
 - A struct pattern in a `const`/`var` binder destructures by value only when
-  every struct type it destructures has no `Drop` satisfaction of its own;
+  every struct type it destructures has no `Drop` implementation of its own;
   this restriction is stated for by-value `match` struct patterns too
   (`borrow-checker.md` §10.2, E002).  The diagnostic note for an E002 use
   after a join-edge drop suggests `var opt = Some(x);` + `opt.take()`.
@@ -993,17 +993,17 @@ The Drop-Check Rule (`spec/borrow-checker.md` §10.4), `may_dangle`
 implementation, and what M4 does now versus what M5 must do:
 
 - **Error codes.**  `pragma(may_dangle(...))` is an item pragma on a
-  `satisfy` only; on any other item it is the Q111 placement error **E206**
-  (`'may_dangle' does not apply here`).  The satisfaction-specific failures
+  `implement` only; on any other item it is the Q111 placement error **E206**
+  (`'may_dangle' does not apply here`).  The implementation-specific failures
   use **E505** (as the proposal names): no arguments, a non-`Drop`
-  satisfaction, a `satisfy` not declared `unsafe`, an argument that is not a
-  type parameter of the satisfaction, and a parameter named in the
-  satisfaction's `where` clause.  A second `may_dangle` on one satisfaction
+  implementation, a `implement` not declared `unsafe`, an argument that is not a
+  type parameter of the implementation, and a parameter named in the
+  implementation's `where` clause.  A second `may_dangle` on one implementation
   is the duplicate-pragma error **E207**.  A non-identifier argument is also
   E505.  This keeps Q111's E206 for placement and uses E505 for rule
   violations rather than adding a code.
 - **Type parameters only.**  `may_dangle` names type parameters of the
-  satisfaction.  A lifetime parameter of a `Drop` satisfaction is always
+  implementation.  A lifetime parameter of a `Drop` implementation is always
   used (there is no `may_dangle(b)` for a lifetime argument); naming one is
   E505 (`not a type parameter`).  The proposal's "any lifetime argument `b`
   not marked `may_dangle(b)`" is therefore read as "every lifetime argument
@@ -1023,9 +1023,9 @@ implementation, and what M4 does now versus what M5 must do:
   per-function `uses_unsafe` summary.  These are conservative gaps, not
   unsoundness.
 - **Bitmask shape and `.crafti`.**  Bit `i` is parameter `i` of the
-  satisfaction's written `(generics ...)` list (all kinds, so a lifetime
+  implementation's written `(generics ...)` list (all kinds, so a lifetime
   parameter before `T` shifts `T`'s bit).  The mask is written as
-  `(may-dangle N)` in the `@decls` `(satisfy ...)` record (computed from the
+  `(may-dangle N)` in the `@decls` `(implement ...)` record (computed from the
   AST, so it is present even on the pre-generics interface path) and in the
   M4 `@sats` `(sat ...)` record; absent means 0, the conservative reading.
   Adding an optional child to existing records changes their grammar, so
@@ -1034,23 +1034,23 @@ implementation, and what M4 does now versus what M5 must do:
   `iface_sats.c` validates one integer with no extra children.
 - **What M4 implements now.**  Parsing and validation of the pragma; the
   explicit and automatic masks on `HirDef.as.sat.may_dangle` and `Sat.may_dangle`;
-  `unsafe satisfy` allowed for `Drop` beside `Send`/`Sync` (`check_sat.c`);
+  `unsafe implement` allowed for `Drop` beside `Send`/`Sync` (`check_sat.c`);
   serialization and reading of the mask in `.crafti`; documentation and
   fixtures.  No borrow checker exists yet, so no drop-liveness enforcement.
 - **What M5 (`sir-borrowck`) must do.**  (1) Implement the Drop-Check Rule
   in Q192: at every drop point, compute the lifetimes a drop uses from the
-  fields/elements recursively and from the `Drop` satisfaction's `may_dangle`
+  fields/elements recursively and from the `Drop` implementation's `may_dangle`
   mask, and check the loans they keep live against E017/E001.  (2) Populate
   the `may_dangle` bitmask in the `judge` core file (§10.12) and have
   `judge` apply the identical rule without inspecting drop bodies.  (3) Add
   the E017 fixtures (the proposal's `Audit` with `where Inspect(T)` is
   rejected; `Vec(ref(a, T))` with `may_dangle(T)` is accepted).  (4) Complete
-  the imported-satisfaction path for `Drop`: `iface_sats_attach` still skips
-  imported satisfactions whose argument tuple names an ADT (`TODO(B18)` in
+  the imported-implementation path for `Drop`: `iface_sats_attach` still skips
+  imported implementations whose argument tuple names an ADT (`TODO(B18)` in
   `iface_sats.c` rebuilds only primitives and protocol parameters), and
   the `@sats` section is filled only when a unit has been through
   `gen_prepare_unit`; until that is wired into the interface writer, a
-  cross-unit `Drop` satisfaction's mask lives in `@decls` and is not in the
+  cross-unit `Drop` implementation's mask lives in `@decls` and is not in the
   `Sat` table.  M5's drop-check must read it from the imported interface
   (or finish B18) before cross-unit drop-liveness is enforced.  (5) Decide
   whether `Arena`/`Scratch` guards need any explicit mask (the spec already
@@ -1102,11 +1102,11 @@ the resolution of carries MC-3, MC-4 and MC-5 of `docs/reviews/m4c-dyn.md`.
   non-`var` `dyn_own` place is E003.
 - **Marker and assumed requirements (MC-4, SI-049).** A protocol answered by
   the compiler (`RES_BUILTIN`) or assumed by the body's environment
-  (`RES_ASSUMED`) has no satisfaction record, but §5 does not exclude it from
+  (`RES_ASSUMED`) has no implementation record, but §5 does not exclude it from
   a trait object: `dyn_vtable` yields an empty table for an operation-free
   marker protocol (Copy, Zeroable, Integer, Plain, Send, Sync) and, for an
   assumed protocol over an abstract payload, one entry per operation with
-  `fn == NULL`, which M6 instantiates from the concrete satisfaction.  The
+  `fn == NULL`, which M6 instantiates from the concrete implementation.  The
   structural `Send`/`Sync` answer remains M5's hook; until that table is
   installed coercion to `R + Send`/`R + Sync` follows the permissive default
   exactly as a `where Send` predicate does.
@@ -1151,7 +1151,7 @@ Reading implemented:
   (`exports_from_sci`) onto the source item with the same name and kind, and
   `ty_elab`, the protocol collector, the item-type entry points, struct
   literals, variants and patterns use the canonical declaration.  Requirements
-  and satisfactions are therefore keyed by one source declaration identity on
+  and implementations are therefore keyed by one source declaration identity on
   both sides of the import (RS-1 `req_by_decl`), and `@sats` still does not
   need to rebuild ADT arguments (ISS-702 item 5 is avoided rather than only
   worked around).  The ParamOracle also normalises an operand's M3 parameter
@@ -1166,14 +1166,14 @@ Reading implemented:
 - **Eq/Ord law names.**  `spec/generics.md` §4 declares `Eq` with `reflexive`,
   `symmetric` and `transitive`, and `Ord` with `irreflexive`, `transitive`,
   `le_total` and `lt_equals`; `spec/examples/map.craft` lines all four of Eq's
-  (three) and the code of `satisfy Eq(Key)`.  The law table had the
+  (three) and the code of `implement Eq(Key)`.  The law table had the
   implications commented out as blocked because `spec/grammar.md` §2.9 makes
   `prop_expr = expr` while rules.md B.1 spells implication `(P) -> Q` as a
   type.  Rules.md B.2 gives an equivalent spelling: hypothesis parameters
   `theorem symmetric(a: ref(T), b: ref(T), h: holds(equals(a, b))) -> holds(equals(b, a))`
   state the same proposition.  The Eq/Ord law entries and their prelude
-  satisfaction lines in `tools/laws.tab` now use that spelling (the remaining
-  generic-satisfaction blocks are M2-satgen's, not these); `prelude/laws.craft`
+  implementation lines in `tools/laws.tab` now use that spelling (the remaining
+  generic-implementation blocks are M2-satgen's, not these); `prelude/laws.craft`
   is regenerated and `ok_reqs_dump.reqs` updated.  The grammar's missing
   expression form for `(P) -> Q` remains a front-end item for M7.
 - **D03 stub field name.**  `spec/lib/vec.md` §3 names a private field `len`
@@ -1292,7 +1292,7 @@ Status: open (M3 gap)
 
 Spec: `spec/borrow-checker.md` §10.2 (Q124/SI-066): a by-value struct
 destructure or `match s` moves non-`Copy` payloads, including `own` fields,
-into fresh bindings; only a type satisfying `Drop` may not be destructured.
+into fresh bindings; only a type implementing `Drop` may not be destructured.
 
 Reading implemented: M3's `pat_check.c` rejects a pattern binder whose
 scrutinee part has type `own(T)` with **E300** "cannot match an owned value;
@@ -1525,7 +1525,7 @@ on facts yet.
 
 Status: decided 2026-12-17 (with an e22 precondition)
 
-Spec: `spec/borrow-checker.md` §10.6, Q154; `spec/generics.md` (satisfaction
+Spec: `spec/borrow-checker.md` §10.6, Q154; `spec/generics.md` (implementation
 bound functions).
 
 Reading implemented: `sig_alpha_equal(a, b)` compares receiver mode,
@@ -1552,7 +1552,7 @@ Assumptions / limits:
   more than 8 they are paired in index order and the bounds checked under
   that pairing. That can reject a signature that has some other valid
   renaming (false negative), and accepts only when the index-order pairing
-  itself satisfies the bounds. A signature with >8 lifetime parameters
+  itself implements the bounds. A signature with >8 lifetime parameters
   occurring only in bounds is therefore treated conservatively.
 
 ## SI-082. Requirement-operation elision is tested through the hand-built fallback (ISS-430; Q154, §10.6)
@@ -1592,13 +1592,13 @@ Spec: `spec/borrow-checker.md` §10.4, Q192/Q207, SI-067;
 Reading implemented: `drop_slots` computes a per-declaration profile (one
 bit per lifetime parameter, `NONE`/`REC`/`FULL` per type parameter) by a
 monotone fixed point over fields and variant payloads plus the `Drop`
-satisfaction (`dk_rule2`): a `Drop` satisfaction makes every lifetime
-argument live and every type argument live unless the satisfaction's
-`may_dangle` bit (in the satisfaction's full generics list, SI-067) says
+implementation (`dk_rule2`): a `Drop` implementation makes every lifetime
+argument live and every type argument live unless the implementation's
+`may_dangle` bit (in the implementation's full generics list, SI-067) says
 otherwise; `own`/`gc` recurse (treat the argument as `may_dangle`);
 `Held(a, T)` has no data and no drop; leaf borrows (`ref`, `mut`, slices,
 `str`, `ptr`, `fn`) use no lifetime; `dyn_own` is fully live, `dyn_ref`/
-`dyn_mut` not. A drop-bearing declaration whose `Drop` satisfaction is not
+`dyn_mut` not. A drop-bearing declaration whose `Drop` implementation is not
 in the table is read conservatively (all slots live).
 
 Coverage in `test_chk_slots.c`: `Vec(ref(a, T))` with `may_dangle(T)`
@@ -1614,10 +1614,10 @@ Gaps:
   lattice height bounds the number of passes needed by a dependency chain
   longer than 64 declarations; such a chain would under-approximate
   silently (conservative in the wrong direction). No test reaches the cap.
-- The `may_dangle` test ignores bits >= 32 (`pj->idx < 32`); a satisfaction
+- The `may_dangle` test ignores bits >= 32 (`pj->idx < 32`); an implementation
   with more than 32 generics treats higher type parameters as not
   may-dangle.
-- No test covers `gc(T)` on drop, a satisfaction with const arguments, or
+- No test covers `gc(T)` on drop, an implementation with const arguments, or
   mutual recursion through two drop-bearing types; there are no `.craft`
   conformance fixtures for `drop_slots` yet (the e4x ownership suites use
   hand SIR/mock types).
@@ -1735,7 +1735,7 @@ Spec: `compiler/docs/sir.md`; plan Design "Position in the pipeline",
 Stage exit criteria status:
 
 - **Every function of every `tests/sir` case lowers, verifies and dumps to
-  its golden** — satisfied: `sh compiler/tests/run.sh sir` reports 32
+  its golden** — implemented: `sh compiler/tests/run.sh sir` reports 32
   passed, 0 failed (the a52-a58 suites cover straight/control/exits/defer/
   calls/assign/diverge/generic/global, and every `.craft` has its `.sir`
   golden).
@@ -1745,7 +1745,7 @@ Stage exit criteria status:
   `conflict_run` and M5d's `sendsync_run`/`gcroots_run`/`unit_checks`/
   `ssapi` stubs remain as the plan's staged boundary requires.
 - **`craft --check --dump-sir` works on the grammar-valid subset M3 types**
-  — satisfied for the typed subset exercised by `tests/sir` (mode
+  — implemented for the typed subset exercised by `tests/sir` (mode
   `borrowck`; runner uses `craft --check --dump-sir` and compares the
   golden).
 - **No `docs/plans` references in `compiler/src/` or `compiler/tests/`** —
@@ -1786,7 +1786,7 @@ no body are emitted; the function's remaining statements continue as if
 the loop were not written.
 
 Observed with a small probe (a `for x in it` over a `struct It` with an
-`Iterator(It, i32)` satisfaction): `craft --check --dump-sir` exited 0 and
+`Iterator(It, i32)` implementation): `craft --check --dump-sir` exited 0 and
 `main`'s SIR contained no loop, no `next` call and no body. The existing
 `tests/generics/ok_for_*.craft` fixtures are check-only and do not dump SIR,
 so this silent omission is not caught by them. Implementing the protocol
@@ -1989,7 +1989,7 @@ Implementation covered by the review:
   13 structural rows of concurrency.md §3 are represented in the table and
   exercised in `test_chk_sendsync.c` (every row, nested aggregates/arrays/
   tuples/enums/recursive ADTs, `Task(s,T)`, guards, `Cell`/`RefCell`/`Rc`,
-  `dyn_*` bounds, explicit `unsafe satisfy Send/Sync` and its propagation
+  `dyn_*` bounds, explicit `unsafe implement Send/Sync` and its propagation
   through a containing aggregate/borrow, the M4 `GenHooks` installation and
   multiple E304 violations in one hand-built `IN_TASK_START`).
 - **Unsafe boundary, target features and setjmp (`unsafe.c`,
@@ -2242,7 +2242,7 @@ a non-GC closure type is accepted structurally because `TyView`/`Type`
 carry only the signature, and `sendsync_run` checks every task capture
 operand and the child/result value at `IN_TASK_START`. The unit tests cover
 `ref`/`mut`/`own`/`gc` closure values, all table rows, explicit `unsafe
-satisfy` and E304 naming value/type/reason.
+implement` and E304 naming value/type/reason.
 
 Gaps:
 
@@ -2260,7 +2260,7 @@ Gaps:
 - **GC binding Send/Sync override.** `tab/sendsync.def` has the
   `SS_F_GC_BINDING` flag, but no thread-aware binding override is modelled
   in the structural engine; a GC-carrying type is always `Send == false`,
-  `Sync == false` unless explicitly satisfied. This matches the default
+  `Sync == false` unless explicitly implemented. This matches the default
   binding and Q55; a future binding-provided answer is not wired.
 - **Closure capture modes inside nested closures.** The task capture check
   inspects the immediate `IN_TASK_START` operands; captures already
@@ -2378,7 +2378,7 @@ Status: open (M3/M5 boundary gap; carried into the M5 close-out)
 Spec: `spec/language.md` §8.5, Q85, Q185; SI-087.
 
 Reading implemented: unchanged from SI-087. An e60 probe of
-`for x in it` over a user `struct It` with an `Iterator(It, i32)` satisfaction
+`for x in it` over a user `struct It` with an `Iterator(It, i32)` implementation
 still produces no loop blocks, no `next` call and no body in `main`'s SIR
 (`--check --dump-sir` exits 0). M3 types the form (the `generics` area's
 `ok_for_iterator_next` fixture exercises the protocol operation and fails
@@ -2550,11 +2550,11 @@ Status: decided 2026-12-23
 Spec: `spec/errors.md` §2.2, `spec/lib/convert.md`, `spec/proposals/try-error-conversion-and-from.md`.
 
 `std/convert.craft` declares `From(T, U)` and `TryFrom(T, U, out E)`. The
-proposal's suggested blanket satisfaction `satisfy(E, F) ErrFrom(E, F) where
+proposal's suggested blanket implementation `implement(E, F) ErrFrom(E, F) where
 From(E, F)` was not used because rules.md H.2 ignores `where` and it would
-overlap every concrete `ErrFrom` satisfaction. Instead `?` tries `ErrFrom`
-first and falls back to a visible `From(E, F)` satisfaction, emitting a call
-to `From.from(f)`; when both are satisfied `ErrFrom` wins. The identity case
+overlap every concrete `ErrFrom` implementation. Instead `?` tries `ErrFrom`
+first and falls back to a visible `From(E, F)` implementation, emitting a call
+to `From.from(f)`; when both are implemented `ErrFrom` wins. The identity case
 still bypasses both. Requirement operation lookup for constraints was
 extended so an operation parameter matching any input of a multi-input
 protocol (`TryFrom`'s source type `U`) is found, and lowering infers the
@@ -2562,7 +2562,7 @@ protocol tuple from the operation result when an input appears only there.
 
 `derive.Error` emits both `error.Error(T)` and the unique single-payload
 `ErrFrom(T, P)` conversions; `derive.ErrFrom` emits only the latter. Payload
-satisfaction is queried with the new `meta.satisfies(T, R)` intrinsic.
+implementation is queried with the new `meta.implements(T, R)` intrinsic.
 `Result.map_err` lives in the prelude; `with_context` is a module function in
 `std/errobj` (not a `Result` method) because methods belong to the type's
 unit under rules.md H.3.
@@ -2581,7 +2581,7 @@ formats with 4-space indentation, canonical token spacing, 100-column list
 wrapping, trailing commas on wrapped/multiline lists, and leaves all tokens
 and comments in source order. `craft doc` reads public items from Sema/HIR
 and extracts `///`/`//!` docs and declaration heads from source spans; it
-renders Markdown or searchable HTML with cross-links and satisfaction lists.
+renders Markdown or searchable HTML with cross-links and implementation lists.
 `craft lsp` is a stdio JSON-RPC server with in-memory document overlays and
 live diagnostics via a temporary sibling file checked by `craft check
 --json`; hover, definition, symbols, completion, references, rename, inlay

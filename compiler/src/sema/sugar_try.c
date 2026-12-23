@@ -28,7 +28,7 @@
  * result type of the function is compared with the operand first (Q169): the
  * identity case builds no protocol call at all. Otherwise the error is
  * converted through the prelude `ErrFrom` protocol (spelled `ErrFrom` in
- * the specification), and a missing satisfaction is E505 at the `?`.
+ * the specification), and a missing implementation is E505 at the `?`.
  *
  * A `?` inside a defer body is rejected by stmt.c's scan_expr with E300
  * before this checker runs; that node already carries TY_ERR and must not get
@@ -281,7 +281,7 @@ static HirTy *tyarg_of(Tc *tc, const Type *t, Pos at) {
     return h;
 }
 
-/* Check a satisfaction for an error-conversion protocol R(E, F). The
+/* Check an implementation for an error-conversion protocol R(E, F). The
    host answers first; the local scan keeps the level-0 (pre-generics) path
    working. */
 static bool req_sat(Tc *tc, const void *req, const Type *e, const Type *f,
@@ -336,8 +336,8 @@ static bool req_sat(Tc *tc, const void *req, const Type *e, const Type *f,
 
 /* The `From` protocol visible to this unit (declared locally or pub in an
    imported module, under any alias). `?` consults it after ErrFrom misses;
-   no blanket satisfaction is written because it would overlap every concrete
-   ErrFrom satisfaction (rules.md H.2). */
+   no blanket implementation is written because it would overlap every concrete
+   ErrFrom implementation (rules.md H.2). */
 static const void *from_req_of(Tc *tc) {
     Sym sym;
     HirDef *d;
@@ -404,7 +404,7 @@ static HirExpr *convert_err(Tc *tc, HirExpr *arg, const Type *f,
         ty_str_buf(tc->tctx, ty_prune(e), es, sizeof es);
         ty_str_buf(tc->tctx, ty_prune(f), fs, sizeof fs);
         (void)tc_err(tc, at, E_505,
-                     "no satisfaction for ErrFrom('%s', '%s') or From('%s', '%s') at '?'",
+                     "no implementation for ErrFrom('%s', '%s') or From('%s', '%s') at '?'",
                      es, fs, es, fs);
     }
     return call;

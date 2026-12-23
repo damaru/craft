@@ -212,7 +212,7 @@ fn drop_probe(self: ^DropProbe) -> void {
     unsafe { *self.hits = *self.hits + 1; }
 }
 
-satisfy Drop(DropProbe) { const drop = drop_probe; }
+implement Drop(DropProbe) { const drop = drop_probe; }
 
 fn test_wave4() -> i32 {
     // 1. Rc payload Drop

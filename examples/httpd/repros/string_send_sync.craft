@@ -1,6 +1,6 @@
-// Repro: std/String and std/Vec lack Send/Sync satisfaction although
+// Repro: std/String and std/Vec lack Send/Sync implementation although
 // spec/memory.md §2 says String is Send and Sync as Vec(u8) is.
-// E505: no satisfaction of Send(String) / Sync(String) / Send(Vec(u8)).
+// E505: no implementation of Send(String) / Sync(String) / Send(Vec(u8)).
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
 fn need_send(T: type) -> void where Send(T) { }

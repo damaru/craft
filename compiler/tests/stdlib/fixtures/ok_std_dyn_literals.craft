@@ -17,7 +17,7 @@ fn main() -> i32 {
     const empty = {};
     if Dyn.len(empty) != 0 { return 4; }
 
-    // Static Dyn satisfies Index(Dyn, Dyn, Dyn) with a non-integer key.
+    // Static Dyn implements Index(Dyn, Dyn, Dyn) with a non-integer key.
     const idx: Dyn = Dyn.from_i64(0);
     if xs[idx].as_i64() != 1 { return 5; }
     var ys: Dyn = Dyn.list();
