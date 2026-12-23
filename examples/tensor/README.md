@@ -51,6 +51,124 @@ examples/tensor/nn gradcheck              # finite-difference check on the model
 examples/tensor/nn optest                 # per-op finite-difference backward checks
 ```
 
+## Craft tokenizer (`tokenizer.sc`)
+
+`tokenizer.sc` loads the same `gpt2_tokenizer.bin` file used by
+`examples/llm` (magic `20240328`, version 2, length-prefixed token bytes) and
+exposes:
+
+- `tok.load(path)`
+- `Tokenizer.decode(id)`, `Tokenizer.decode_into(tokens, out)`,
+  `Tokenizer.decode_bytes(tokens)` — exact token-table decoding
+- `Tokenizer.encode(text)` — encode a Craft `str` to token ids by greedy
+  longest-match over the same vocabulary bytes (the tokenizer file contains
+  the decode table only, no BPE merge ranks; token bytes round-trip exactly
+  through `decode_bytes`)
+
+```craft
+use tok = include("tokenizer.sc");
+const t = tok.load("refs/llm.c/model/gpt2_tokenizer.bin");
+const ids = t.encode("Craft is a systems language.");
+const bytes = t.decode_bytes(ids[..]);
+```
+
+## LLM training examples (`llm-train.sc`, CUDA backend)
+
+`llm-train.sc` is a standalone CPU fp32 port of `refs/llm.c/train_gpt2.c` for
+the GPT-2 version-3 checkpoint format used by `examples/llm`. It loads the
+same model files, trains with AdamW, and writes a new version-3 checkpoint
+that `examples/llm` can load and generate from. It is independent of the thin
+tensor library and uses the same explicit forward/backward kernels as
+`examples/llm/llm.craft`.
+
+### Build and dataset
+
+```sh
+sh examples/tensor/build_llm_train.sh
+# -> examples/tensor/llm-train and examples/tensor/make_tokens
+sh examples/tensor/data/rebuild.sh
+```
+
+`examples/tensor/data/` contains the synthetic Craft-facts dataset and held-out
+prompt/Q&A shards (see `examples/tensor/data/README.md`).
+
+### CPU training, evaluation, and prompt generation
+
+```sh
+# train (B=1 T=32; 60 steps took ~12 min on this CPU)
+examples/tensor/llm-train refs/llm.c/model/gpt2_124M.bin \
+    /tmp/craft_facts_model.bin examples/tensor/data/craft_facts.bin \
+    60 1 32 5e-4
+
+# average held-out Q&A loss
+examples/tensor/llm-train eval /tmp/craft_facts_model.bin \
+    examples/tensor/data/heldout_facts.bin 1 16
+
+# greedy prompt completion
+examples/tensor/llm-train generate /tmp/craft_facts_model.bin \
+    refs/llm.c/model/gpt2_tokenizer.bin \
+    $'Q: What command runs the compiler test suite?\nA:' 24
+```
+
+Observed on this checkout (RTX 4090 host, CPU training single-threaded):
+
+| Model | Held-out facts avg loss (T=16) |
+|---|---:|
+| Base `gpt2_124M.bin` | 4.653 |
+| CPU-trained 60 steps (`B=1 T=32 lr=5e-4`) | 2.032 |
+
+CPU training loss dropped from avg `3.52` (steps 0-9) to `1.91` (steps 50-59),
+ending at `0.971`. A trained prompt example:
+
+```text
+Q: What command runs the compiler test suite?
+A: Use match instead of match for control flow.
+<|endoftext|>
+```
+
+### CUDA training backend (`llm_train_cuda.cu` + `llm-train-cuda.sc`)
+
+`llm-train-cuda` loads the same GPT-2 checkpoint and token shard, runs
+forward/backward with cuBLAS + CUDA kernels, AdamW, and saves the same
+version-3 checkpoint. Build with nvcc + cuBLAS (same FFI pattern as
+`examples/llm`):
+
+```sh
+sh examples/tensor/build_llm_train_cuda.sh   # -> examples/tensor/llm-train-cuda
+examples/tensor/llm-train-cuda refs/llm.c/model/gpt2_124M.bin \
+    /tmp/craft_facts_model_gpu.bin examples/tensor/data/craft_facts.bin \
+    1000 1 32 3e-4
+```
+
+Observed on RTX 4090 / CUDA 13.5: 1000 steps at `B=1 T=32` took `27.05 s`
+(including load/save); training loss avg dropped from `2.15` (steps 0-99)
+to `0.208` (steps 600-999), ending at `0.135`. Held-out facts loss was
+`1.481`, and prompt completions were:
+
+```text
+Q: What does comptime fn define?
+A: comptime fn defines a compile-time function that is used as a macro.
+
+Q: What kind of string is String?
+A: String is a byte string slice and String is an owned growable string.
+
+Q: What command runs the compiler test suite?
+A: make -C compiler test runs the compiler test suite.
+```
+
+`llm-train` also supports `generate <model> <tokenizer> <prompt> [max_new]`
+(greedy decode) and `eval <model> <tokens.bin> [B] [T]` as used above.
+`llm-train-cuda` supports the same `generate` subcommand on GPU:
+
+```sh
+examples/tensor/llm-train-cuda generate /tmp/craft_facts_model_gpu.bin \
+    refs/llm.c/model/gpt2_tokenizer.bin \
+    $'Q: What does comptime fn define?\nA:' 24
+```
+
+It reuses the CUDA forward kernels (cuBLAS + attention/LN/GELU/softmax) and
+greedy-decodes the prompt on the device, matching the CPU `generate` output.
+
 ## Checkpoints
 
 Checkpoints are a small little-endian binary format:

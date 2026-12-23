@@ -14,4 +14,7 @@
 
 # Built nn tensor app and its build artifacts (rebuild with build_tensor.sh).
 /tensor/nn
+/tensor/llm-train
+/tensor/llm-train-cuda
+/tensor/make_tokens
 /tensor/build/

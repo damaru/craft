@@ -1,0 +1,9 @@
+Q: What does comptime fn define?
+A: comptime fn defines a compile-time function that is used as a macro.
+<|endoftext|>
+Q: What kind of string is String?
+A: String is an owned growable string.
+<|endoftext|>
+Q: What command runs the compiler test suite?
+A: make -C compiler test runs the compiler test suite.
+<|endoftext|>

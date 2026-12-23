@@ -1,0 +1,96 @@
+Q: What is Craft?
+A: Craft is a systems programming language based on C that compiles to C99.
+<|endoftext|>
+Q: What are Craft's main features?
+A: Craft has explicit types, ownership and borrowing, generics and requirements, laws and proofs, and compile-time functions and macros.
+<|endoftext|>
+Q: Does Craft have a C preprocessor?
+A: No. Craft has no C preprocessor; it uses compile-time functions and macros.
+<|endoftext|>
+Q: How do you define a function in Craft?
+A: Use fn name(x: i32) -> i32 { return x; } to define a function.
+<|endoftext|>
+Q: How do you declare bindings in Craft?
+A: const declares an immutable binding and var declares a mutable binding.
+<|endoftext|>
+Q: How do you import a module in Craft?
+A: Use use m = include("m.craft"); to import a module.
+<|endoftext|>
+Q: How do you define a struct in Craft?
+A: Use struct Name { field: i32 } to define a struct.
+<|endoftext|>
+Q: What do pub, struct, enum, and union do in Craft?
+A: pub exports an item, struct defines a struct, enum defines an enum, and union defines a union.
+<|endoftext|>
+Q: What is Vec(T) in Craft?
+A: Vec(T) is a growable vector; Vec.new() creates an empty one.
+<|endoftext|>
+Q: What is the difference between []T and ^[]T?
+A: []T is a shared slice and ^[]T is an exclusive slice.
+<|endoftext|>
+Q: What is the difference between str and String?
+A: str is a byte string slice and String is an owned growable string.
+<|endoftext|>
+Q: How does Craft handle control flow?
+A: Craft uses if, while, match, and for x in 0..N for control flow.
+<|endoftext|>
+Q: Why use match instead of switch in Craft?
+A: Craft uses match for pattern matching; switch is a reserved word.
+<|endoftext|>
+Q: What are Option and Result in Craft?
+A: Option(T) has Some(T) and None; Result(T, E) has Ok(T) and Err(E).
+<|endoftext|>
+Q: How are lifetimes written in Craft?
+A: Lifetimes are explicit parameters such as a: lifetime.
+<|endoftext|>
+Q: What are ref and mut in Craft?
+A: ref(a, T) is a shared borrow and mut(a, T) is an exclusive borrow.
+<|endoftext|>
+Q: How are generic parameters written in Craft?
+A: Generic parameters use parentheses, as in struct Pair(A: type, B: type).
+<|endoftext|>
+Q: What is a where clause in Craft?
+A: A where clause constrains generic parameters with requirements.
+<|endoftext|>
+Q: How do you implement a requirement in Craft?
+A: Use satisfy to implement a requirement for a type.
+<|endoftext|>
+Q: What is a comptime fn in Craft?
+A: comptime fn defines a compile-time function that is used as a macro.
+<|endoftext|>
+Q: When is unsafe required in Craft?
+A: unsafe is required for raw pointer operations and extern C calls.
+<|endoftext|>
+Q: What is ptr(T) in Craft?
+A: ptr(T) is a raw pointer and null is its null value.
+<|endoftext|>
+Q: How do you call C from Craft?
+A: Declare foreign functions with extern "C"; cinclude includes C headers.
+<|endoftext|>
+Q: What does trap do in Craft?
+A: trap("message") aborts the program on a safety violation.
+<|endoftext|>
+Q: What happens on out-of-range indexing in Craft?
+A: Craft checks bounds by default and traps on out-of-range indexing.
+<|endoftext|>
+Q: How do you print a line in Craft?
+A: Use io.println to print a line to standard output.
+<|endoftext|>
+Q: How do you build a Craft program?
+A: craft build --target linux-x86_64 --release file.craft -o out builds a program.
+<|endoftext|>
+Q: How do you run the Craft compiler tests?
+A: make -C compiler test runs the compiler test suite.
+<|endoftext|>
+Q: What is tensor.graph in examples/tensor?
+A: tensor.graph(ctx, expr) is a compile-time macro that captures and executes a tensor graph.
+<|endoftext|>
+Q: What format are examples/llm checkpoints?
+A: GPT-2 model checkpoints use version 3 with magic 20240326.
+<|endoftext|>
+Q: What does examples/llm do?
+A: examples/llm loads a GPT-2 model and tokenizer and generates text.
+<|endoftext|>
+Q: How does Craft relate to C99?
+A: Craft translates programs to C99 and keeps explicit ownership and types.
+<|endoftext|>

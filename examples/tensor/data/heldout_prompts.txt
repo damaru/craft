@@ -1,0 +1,6 @@
+Q: What does comptime fn define?
+A:
+Q: What kind of string is String?
+A:
+Q: What command runs the compiler test suite?
+A:
