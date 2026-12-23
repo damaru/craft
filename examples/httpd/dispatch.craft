@@ -32,9 +32,8 @@ pub fn dispatch_with_timeout(req: &reqm.Request, router: &rtm.SharedRouter,
     if timeout_ms == 0 {
         return dispatch_one(req, router, metrics);
     }
-    // The timeout is enforced on a child task: a scope timeout bounds tasks
-    // launched inside it (the scope body deadline is not applied to the
-    // current task by the current thread binding; see PORTING-REPORT.md).
+    // Enforce the timeout on a child task joined inside a timeout scope so a
+    // cancelled request does not keep running in the caller.
     const r: Result(resp.Response, Cancelled) = scope timeout(timeout_ms) {
         const t = start dispatch_one(req, router, metrics);
         t.join()

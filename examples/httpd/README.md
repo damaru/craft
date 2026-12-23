@@ -17,7 +17,6 @@ Application and core code is **100% safe Craft**: no `unsafe` blocks, no
 ```text
 examples/httpd/
   README.md
-  PORTING-REPORT.md
   build.sh
   main.craft                 # base HTTP/1.1 entry (no protocol libraries)
   main_tls_h2.craft          # TLS + HTTP/2 entry (OpenSSL + nghttp2)
@@ -50,7 +49,7 @@ examples/httpd/
   tests/
     http1.sh tls_h2.sh h3.sh stress.sh safety_scan.sh proofs.sh
     brotli_selftest.craft dynamic_config.json
-  repros/                 # minimal compiler/stdlib blocker repros
+  repros/                 # historical compiler/stdlib blocker regression repros
 ```
 
 ## Build and run
@@ -60,7 +59,7 @@ examples/httpd/
 sh build.sh                # probes pkg-config, builds build/httpd_h1,
                            # build/httpd_tls_h2 when OpenSSL+nghttp2 exist,
                            # build/brotli_selftest when Brotli exists, prints
-                           # a capability table (HTTP/3 is reported blocked)
+                           # a capability table (HTTP/3 adapter is not built)
 build/httpd_h1 --port 8080 --root ./tests --config tests/dynamic_config.json
 ```
 
@@ -76,13 +75,12 @@ Dependency matrix:
 | `httpd_h1` | no protocol library; std/json+Dyn needs the Boehm GC binding (`libgc.so`) | built/run/tested |
 | `httpd_tls_h2` | OpenSSL + nghttp2 (`pkg-config openssl libnghttp2`) | built/run/tested |
 | `brotli_selftest` | `libbrotlienc` + `libbrotlidec` + `libbrotlicommon` | built/run/tested |
-| `httpd_h3` | OpenSSL + ngtcp2 + nghttp3 | **blocked** by Craft cinclude limitations (see `PORTING-REPORT.md`) |
+| `httpd_h3` | OpenSSL + ngtcp2 + nghttp3 | available for implementation; adapter not yet written |
 
 Note on "zero external dependencies": the base binary links no protocol C
 library, but because `apps/api.craft` and `config.craft` use `std/json`/`Dyn`, the
-current toolchain requires `--gc-binding=boehm` and therefore `libgc.so`; the
-default target `gc_binding=posix` has no runtime archive in this tree. This is
-recorded in `PORTING-REPORT.md`.
+Boehm GC runtime (`libgc.so`) is linked via the target's default
+`gc_binding=boehm`.
 
 ## HTTP/1.1 core
 
@@ -176,16 +174,7 @@ Each adapter exposes safe `Result`-returning APIs and owns its C resources:
 
 ## Known gaps
 
-See `PORTING-REPORT.md` for exact blockers and minimal repros. Highlights:
-HTTP/3 is unavailable due to cinclude limitations; `--proof-report` on the
-full binary fails inside `std/error` (standalone `proofs.craft` report passes);
-`scope timeout` does not bound the scope body task (worked around on a child
-task); `scope` + generic `std/sync`/`std/atomic` in one unit collides with
-`craft_thread.h` prototypes (worked around with concrete wrappers in
-`sync_support.craft`); `usize`/`c_int` literals are range-limited to 65535;
-top-level `const str` emits malformed C; nested Drop fields are not dropped
-after a custom Drop; hand-written opaque `extern "C"` types emit bare C names
-(worked around with minimal headers); `String`/`Vec` lack `Send`/`Sync`
-satisfactions; `Signals.take` collides with the prelude `take` builtin.
+The HTTP/3 adapter is not written yet; the compiler/cinclude blockers that
+previously prevented it are fixed, and `repros/` retains the regression cases.
 `Range` and `Last-Modified` static responses are not implemented; HTTP/2
 metrics count connections rather than individual streams.

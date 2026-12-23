@@ -23,7 +23,7 @@ fn main() -> i32 {
         }
     };
     if cfg.h3 {
-        io.eprintln("httpd: HTTP/3 variant is unavailable (see PORTING-REPORT.md)");
+        io.eprintln("httpd: HTTP/3 adapter is not implemented yet");
         return 2;
     }
     var r: router.Router = router.Router.create();

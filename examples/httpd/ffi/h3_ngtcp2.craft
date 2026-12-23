@@ -1,21 +1,11 @@
 // ffi/h3_ngtcp2.craft: HTTP/3 / QUIC adapter capability gate.
 //
 // The optional HTTP/3 variant requires ngtcp2 + nghttp3 + OpenSSL QUIC/TLS
-// 1.3 integration. On this compiler tree that adapter cannot be written in
-// Craft FFI without bypassing missing cinclude functionality:
-//   * ngtcp2's public entry points (ngtcp2_conn_server_new, ngtcp2_conn_read_pkt,
-//     ngtcp2_conn_writev_stream, ...) are function-like C macros and are not
-//     translated by cinclude (Q67);
-//   * ngtcp2_callbacks / nghttp3_callbacks contain C function-pointer fields,
-//     which cinclude does not translate, so the structs are not constructible
-//     or usable from Craft;
-//   * including both ngtcp2.h and nghttp3.h through cinclude in one unit
-//     produces duplicate declarations (E201) for common C typedefs.
-// The libraries are detected by build.sh, but the variant is reported
-// unavailable rather than faked or worked around with a C shim. See
-// PORTING-REPORT.md and repros/ for exact diagnostics.
-//
-// This module is safe Craft and exposes only the capability report.
+// 1.3 integration. The compiler/cinclude blockers for the previous attempt
+// (function-like macros, callback structs, duplicate cinclude headers) are
+// fixed and kept as regression repros under repros/; the full HTTP/3 adapter
+// itself is not implemented yet. This module is safe Craft and exposes only
+// the capability report.
 
 pub enum H3Availability {
     Unavailable,
@@ -29,7 +19,7 @@ pub struct H3Status {
 pub fn H3Status.current() -> H3Status {
     return H3Status {
         availability: H3Availability.Unavailable,
-        reason: "ngtcp2/nghttp3 cinclude blockers: function-like macros untranslatable; callback structs untranslatable; duplicate cinclude headers (E201)",
+        reason: "HTTP/3 adapter not implemented yet",
     };
 }
 

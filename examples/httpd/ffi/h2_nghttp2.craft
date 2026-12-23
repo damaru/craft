@@ -540,8 +540,7 @@ pub fn h2_conn_drop(self: ^H2Conn) -> void {
         unsafe { nghttp2_session_callbacks_del(self.callbacks as ptr h2.nghttp2_session_callbacks); }
         self.callbacks = null;
     }
-    // Overwrite the stream Vec so its elements and buffer are dropped even if
-    // field drop glue does not run after a custom Drop (see PORTING-REPORT).
+    // Replace the stream Vec so its elements and buffer are released here.
     self.state.streams = vec.Vec.new();
 }
 

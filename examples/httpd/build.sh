@@ -85,7 +85,7 @@ have_pkg libngtcp2 && HAVE_NGTCP2=1
 HAVE_NGHTTP3=0
 have_pkg libnghttp3 && HAVE_NGHTTP3=1
 if [ "$HAVE_SSL" = 1 ] && [ "$HAVE_NGTCP2" = 1 ] && [ "$HAVE_NGHTTP3" = 1 ]; then
-    echo "httpd_h3: BLOCKED by Craft compiler/cinclude limitations (ngtcp2/nghttp3 function-like macros untranslatable, callback structs not usable, duplicate cinclude header declarations); see PORTING-REPORT.md and repros/. Libraries are present but the variant is not built."
+    echo "httpd_h3: libraries present, but the HTTP/3 adapter is not implemented yet."
 else
     echo "httpd_h3: unavailable (need pkg-config openssl + libngtcp2 + libnghttp3)"
 fi
