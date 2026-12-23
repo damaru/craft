@@ -1,0 +1,34 @@
+// q: Q106 Q139
+// An exclusive range view of a field reached through an exclusive view
+// (`^P` or `mut(P)`) is an exclusive-capable place even when the parameter
+// binding itself is not `var` (spec/language.md §4.3, §10.4).
+use vec = include(std/vec.craft);
+
+struct P {
+    v: [2]i32,
+    w: vec.Vec(i32),
+}
+
+fn write(s: ^[]i32) -> void {
+    s[0] = 9;
+}
+
+fn view_array_field(p: ^P) -> void {
+    write(^p.v[..]);
+}
+
+fn view_vec_field(p: ^P) -> i32 {
+    const m = ^p.w[0..0];
+    return m.len as i32;
+}
+
+fn main() -> i32 {
+    var p: P = P { v: [1, 2], w: vec.Vec(i32).new() };
+    p.w.push(3);
+    view_array_field(^p);
+    const n: i32 = view_vec_field(^p);
+    if p.v[0] != 9 || n != 1 {
+        return 1;
+    }
+    return 0;
+}
