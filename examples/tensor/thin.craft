@@ -1,0 +1,715 @@
+// thin.craft: tiny dense-transformer app built on the tensor library in
+// tensor.craft (tensor tape + reverse-mode autograd, CPU + CUDA backends).
+//
+// Scope (deliberately small):
+//   - Tensor tape, ops, backward, optimizer state and the CPU/CUDA backend
+//     dispatch live in tensor.craft; this file is only the model and driver.
+//   - Model: one-head causal transformer (token + position one-hot embedding,
+//     RMSNorm, Q/K/V/O projections, scaled dot-product attention with an
+//     additive causal mask, GELU MLP) and AdamW. Single sequence, batch 1.
+//   - Backends: CPU loops in tensor.craft; CUDA via the naive kernels in
+//     tensor_cuda.cu (linked with nvcc, same FFI pattern as examples/llm).
+//
+// Build: sh examples/tensor/build_tensor.sh
+// Run:   thin cpu [ckpt] | thin cuda [ckpt] | thin load <ckpt>
+//        thin saveload [ckpt] | thin gradcheck | thin optest | thin parity
+
+use fs = include(std/fs.craft);
+use io = include(std/io.craft);
+use math = include(std/math.craft);
+use os = include(std/os.craft);
+use vec = include(std/vec.craft);
+
+use tensor = include("tensor.craft");
+
+// ---------------------------------------------------------------------------
+// Tiny dense transformer
+
+struct Cfg {
+    V: usize,
+    T: usize,
+    C: usize,
+    F: usize,
+    L: usize,
+}
+
+struct Layer {
+    ln1: usize,
+    wq: usize,
+    wk: usize,
+    wv: usize,
+    wo: usize,
+    ln2: usize,
+    w1: usize,
+    w2: usize,
+}
+
+struct Model {
+    cfg: Cfg,
+    wte: usize,
+    wpe: usize,
+    lnf: usize,
+    head: usize,
+    layers: vec.Vec(Layer),
+}
+
+fn build_model(ctx: ^tensor.Ctx, cfg: Cfg, scale: f32) -> Model {
+    const wte: usize = ctx.leaf_rand(cfg.V, cfg.C, scale);
+    const wpe: usize = ctx.leaf_rand(cfg.T, cfg.C, scale);
+    var layers: vec.Vec(Layer) = vec.Vec(Layer).with_capacity(cfg.L);
+    var l: usize = 0;
+    while l < cfg.L {
+        const ln1: usize = ctx.leaf_filled(1, cfg.C, 1.0, true);
+        const wq: usize = ctx.leaf_rand(cfg.C, cfg.C, scale);
+        const wk: usize = ctx.leaf_rand(cfg.C, cfg.C, scale);
+        const wv: usize = ctx.leaf_rand(cfg.C, cfg.C, scale);
+        const wo: usize = ctx.leaf_rand(cfg.C, cfg.C, scale);
+        const ln2: usize = ctx.leaf_filled(1, cfg.C, 1.0, true);
+        const w1: usize = ctx.leaf_rand(cfg.C, cfg.F, scale);
+        const w2: usize = ctx.leaf_rand(cfg.F, cfg.C, scale);
+        layers.push(Layer {
+            ln1: ln1, wq: wq, wk: wk, wv: wv, wo: wo,
+            ln2: ln2, w1: w1, w2: w2,
+        });
+        l = l + 1;
+    }
+    const lnf: usize = ctx.leaf_filled(1, cfg.C, 1.0, true);
+    const head: usize = ctx.leaf_rand(cfg.C, cfg.V, scale);
+    return Model { cfg: cfg, wte: wte, wpe: wpe, lnf: lnf, head: head, layers: layers };
+}
+
+// Forward for B=1 on tokens/targets of length T. pos is the [T,T] identity
+// constant and mask the [T,T] additive causal mask constant.
+fn forward(ctx: ^tensor.Ctx, m: ref(Model), tokens: []u32, targets: []u32,
+           pos: usize, mask: usize) -> usize {
+    const cfg: Cfg = m.cfg;
+    const t: usize = cfg.T;
+    const c: usize = cfg.C;
+    const scale: f32 = 1.0 / math.sqrtf(c as f32);
+
+    const x_in: usize = ctx.onehot(tokens, t, cfg.V);
+    const x_tgt: usize = ctx.onehot(targets, t, cfg.V);
+    const emb_tok: usize = ctx.op_matmul(x_in, m.wte);
+    const emb_pos: usize = ctx.op_matmul(pos, m.wpe);
+    var x: usize = ctx.op_add(emb_tok, emb_pos);
+
+    var l: usize = 0;
+    while l < cfg.L {
+        const ly: Layer = m.layers[l];
+        const h: usize = ctx.op_rmsnorm(x, ly.ln1);
+        const q: usize = ctx.op_matmul(h, ly.wq);
+        const k: usize = ctx.op_matmul(h, ly.wk);
+        const v: usize = ctx.op_matmul(h, ly.wv);
+        const kt: usize = ctx.op_transpose(k);
+        const qk: usize = ctx.op_matmul(q, kt);
+        const scores: usize = ctx.op_scale(qk, scale);
+        const masked: usize = ctx.op_add(scores, mask);
+        const probs: usize = ctx.op_softmax(masked);
+        const att: usize = ctx.op_matmul(probs, v);
+        const ao: usize = ctx.op_matmul(att, ly.wo);
+        x = ctx.op_add(x, ao);
+        const h2: usize = ctx.op_rmsnorm(x, ly.ln2);
+        const f1: usize = ctx.op_gelu(ctx.op_matmul(h2, ly.w1));
+        const f2: usize = ctx.op_matmul(f1, ly.w2);
+        x = ctx.op_add(x, f2);
+        l = l + 1;
+    }
+    const xf: usize = ctx.op_rmsnorm(x, m.lnf);
+    const logits: usize = ctx.op_matmul(xf, m.head);
+    const loss: usize = ctx.op_ce(logits, x_tgt);
+    return loss;
+}
+
+fn make_tokens(t: usize, vocab: usize) -> vec.Vec(u32) {
+    // A fixed synthetic sequence with repeating/incrementing structure; the
+    // task is next-token prediction on tokens[0..T] -> tokens[1..T+1].
+    var v: vec.Vec(u32) = vec.Vec(u32).with_capacity(t + 1);
+    var i: usize = 0;
+    while i <= t {
+        const x: usize = (i * 5 + 3) % vocab;
+        v.push(x as u32);
+        i = i + 1;
+    }
+    return v;
+}
+
+// ---------------------------------------------------------------------------
+// Checkpoints
+//
+// Binary format (little endian):
+//   magic "TENS" | version u32 (1) | V,T,C,F,L u32 | n_params u32
+//   then for each parameter in collect_params() order:
+//   rows u32 | cols u32 | rows*cols IEEE-754 f32 bits
+
+struct TrainResult {
+    loss: f32,
+    ok: i32,
+}
+
+struct EvalResult {
+    loss: f32,
+    ok: i32,
+}
+
+fn default_cfg() -> Cfg {
+    return Cfg { V: 16, T: 8, C: 16, F: 32, L: 2 };
+}
+
+fn collect_params(m: ref(Model)) -> vec.Vec(usize) {
+    var ids: vec.Vec(usize) = vec.Vec(usize).with_capacity(10 + 8 * m.layers.len());
+    ids.push(m.wte);
+    ids.push(m.wpe);
+    var l: usize = 0;
+    while l < m.layers.len() {
+        const ly: Layer = m.layers[l];
+        ids.push(ly.ln1);
+        ids.push(ly.wq);
+        ids.push(ly.wk);
+        ids.push(ly.wv);
+        ids.push(ly.wo);
+        ids.push(ly.ln2);
+        ids.push(ly.w1);
+        ids.push(ly.w2);
+        l = l + 1;
+    }
+    ids.push(m.lnf);
+    ids.push(m.head);
+    return ids;
+}
+
+fn push_u32le(out: ^vec.Vec(u8), v: u32) -> void {
+    out.push((v & 0xFF) as u8);
+    out.push(((v >> 8) & 0xFF) as u8);
+    out.push(((v >> 16) & 0xFF) as u8);
+    out.push(((v >> 24) & 0xFF) as u8);
+}
+
+fn read_u32le(buf: []u8, off: usize) -> u32 {
+    const b0: u32 = buf[off] as u32;
+    const b1: u32 = buf[off + 1] as u32;
+    const b2: u32 = buf[off + 2] as u32;
+    const b3: u32 = buf[off + 3] as u32;
+    return (b0 | (b1 << 8)) | ((b2 << 16) | (b3 << 24));
+}
+
+fn header_matches(buf: []u8) -> bool {
+    if buf.len < 32 { return false; }
+    if buf[0] != 84 || buf[1] != 69 || buf[2] != 78 || buf[3] != 83 { return false; }
+    if read_u32le(buf, 4) != 1 { return false; }
+    return true;
+}
+
+fn cfg_eq(a: Cfg, b: Cfg) -> bool {
+    if a.V != b.V || a.T != b.T || a.C != b.C || a.F != b.F || a.L != b.L {
+        return false;
+    }
+    return true;
+}
+
+fn save_model(ctx: ^tensor.Ctx, m: ref(Model), path: str) -> i32 {
+    const cfg: Cfg = m.cfg;
+    var bytes: vec.Vec(u8) = vec.Vec(u8).with_capacity(1024);
+    bytes.push(84);
+    bytes.push(69);
+    bytes.push(78);
+    bytes.push(83);
+    push_u32le(^bytes, 1);
+    push_u32le(^bytes, cfg.V as u32);
+    push_u32le(^bytes, cfg.T as u32);
+    push_u32le(^bytes, cfg.C as u32);
+    push_u32le(^bytes, cfg.F as u32);
+    push_u32le(^bytes, cfg.L as u32);
+    const pids: vec.Vec(usize) = collect_params(m);
+    push_u32le(^bytes, pids.len() as u32);
+
+    var k: usize = 0;
+    while k < pids.len() {
+        const pid: usize = pids[k];
+        const rows: usize = ctx.shape_rows(pid);
+        const cols: usize = ctx.shape_cols(pid);
+        const n: usize = rows * cols;
+        push_u32le(^bytes, rows as u32);
+        push_u32le(^bytes, cols as u32);
+        var buf: vec.Vec(f32) = vec.Vec(f32).with_capacity(n);
+        var i: usize = 0;
+        while i < n {
+            buf.push(0.0);
+            i = i + 1;
+        }
+        ctx.copy_to_host(pid, ^buf[..]);
+        i = 0;
+        while i < n {
+            push_u32le(^bytes, math.to_bitsf(buf[i]));
+            i = i + 1;
+        }
+        k = k + 1;
+    }
+
+    match io.write_file(path, bytes[..]) {
+        Ok(_) => {
+            io.println("[thin] saved ", path, " bytes ", bytes.len());
+            return 0;
+        }
+        Err(_) => {
+            io.eprintln("[thin] failed to write checkpoint: ", path);
+            return 1;
+        }
+    }
+}
+
+fn read_cfg(path: str) -> Result(Cfg, i32) {
+    const bytes: vec.Vec(u8) = match io.read_file_bytes(path) {
+        Ok(v) => { v }
+        Err(_) => {
+            io.eprintln("[thin] cannot read checkpoint: ", path);
+            return Err(1);
+        }
+    };
+    const raw: []u8 = bytes[..];
+    if !header_matches(raw) {
+        io.eprintln("[thin] bad checkpoint header: ", path);
+        return Err(1);
+    }
+    const cfg: Cfg = Cfg {
+        V: read_u32le(raw, 8) as usize,
+        T: read_u32le(raw, 12) as usize,
+        C: read_u32le(raw, 16) as usize,
+        F: read_u32le(raw, 20) as usize,
+        L: read_u32le(raw, 24) as usize,
+    };
+    if cfg.V == 0 || cfg.T == 0 || cfg.C == 0 || cfg.F == 0 || cfg.L == 0 {
+        io.eprintln("[thin] invalid checkpoint config: ", path);
+        return Err(1);
+    }
+    return Ok(cfg);
+}
+
+fn load_model(ctx: ^tensor.Ctx, m: ref(Model), path: str) -> i32 {
+    const bytes: vec.Vec(u8) = match io.read_file_bytes(path) {
+        Ok(v) => { v }
+        Err(_) => {
+            io.eprintln("[thin] cannot read checkpoint: ", path);
+            return 1;
+        }
+    };
+    const raw: []u8 = bytes[..];
+    if !header_matches(raw) {
+        io.eprintln("[thin] bad checkpoint header: ", path);
+        return 1;
+    }
+    const fcfg: Cfg = Cfg {
+        V: read_u32le(raw, 8) as usize,
+        T: read_u32le(raw, 12) as usize,
+        C: read_u32le(raw, 16) as usize,
+        F: read_u32le(raw, 20) as usize,
+        L: read_u32le(raw, 24) as usize,
+    };
+    if !cfg_eq(fcfg, m.cfg) {
+        io.eprintln("[thin] checkpoint config does not match model: ", path);
+        return 1;
+    }
+    const pids: vec.Vec(usize) = collect_params(m);
+    var off: usize = 28;
+    if off + 4 > raw.len {
+        io.eprintln("[thin] truncated checkpoint: ", path);
+        return 1;
+    }
+    const nparams: usize = read_u32le(raw, off) as usize;
+    off = off + 4;
+    if nparams != pids.len() {
+        io.eprintln("[thin] checkpoint parameter count mismatch: ", path);
+        return 1;
+    }
+    var k: usize = 0;
+    while k < pids.len() {
+        const pid: usize = pids[k];
+        if off + 8 > raw.len {
+            io.eprintln("[thin] truncated checkpoint: ", path);
+            return 1;
+        }
+        const rows: usize = read_u32le(raw, off) as usize;
+        const cols: usize = read_u32le(raw, off + 4) as usize;
+        off = off + 8;
+        if rows != ctx.shape_rows(pid) || cols != ctx.shape_cols(pid) {
+            io.eprintln("[thin] checkpoint shape mismatch: ", path);
+            return 1;
+        }
+        const n: usize = rows * cols;
+        if off + 4 * n > raw.len {
+            io.eprintln("[thin] truncated checkpoint: ", path);
+            return 1;
+        }
+        var buf: vec.Vec(f32) = vec.Vec(f32).with_capacity(n);
+        var i: usize = 0;
+        while i < n {
+            buf.push(math.from_bitsf(read_u32le(raw, off + i * 4)));
+            i = i + 1;
+        }
+        off = off + 4 * n;
+        ctx.copy_from_host(pid, buf[..]);
+        k = k + 1;
+    }
+    if off != raw.len {
+        io.eprintln("[thin] trailing bytes in checkpoint: ", path);
+        return 1;
+    }
+    io.println("[thin] loaded ", path, " params ", pids.len());
+    return 0;
+}
+
+fn eval_loaded(use_cuda: bool, path: str, cfg: Cfg) -> EvalResult {
+    var ctx: tensor.Ctx = tensor.Ctx.new(use_cuda);
+    const m: Model = build_model(^ctx, cfg, 0.2);
+    const rc: i32 = load_model(^ctx, &m, path);
+    if rc != 0 {
+        ctx.deinit();
+        return EvalResult { loss: 0.0, ok: rc };
+    }
+    const pos: usize = ctx.identity(cfg.T);
+    const mask: usize = ctx.causal_mask(cfg.T);
+    const toks: vec.Vec(u32) = make_tokens(cfg.T, cfg.V);
+    const loss_id: usize = forward(^ctx, &m, toks[0..cfg.T], toks[1..cfg.T + 1], pos, mask);
+    const lv: f32 = ctx.read_scalar(loss_id);
+    ctx.deinit();
+    return EvalResult { loss: lv, ok: 0 };
+}
+
+fn cmd_load(path: str) -> i32 {
+    const cfg: Cfg = match read_cfg(path) {
+        Ok(c) => { c }
+        Err(e) => { return e; }
+    };
+    const e: EvalResult = eval_loaded(false, path, cfg);
+    if e.ok != 0 {
+        return 1;
+    }
+    io.println("[thin] loaded checkpoint ", path, " loss ", e.loss);
+    return 0;
+}
+
+fn cmd_saveload(path: str) -> i32 {
+    const cfg: Cfg = default_cfg();
+    io.println("[thin] checkpoint roundtrip: ", path);
+
+    const r1: TrainResult = train(false, 20, 0.001, false, path);
+    if r1.ok != 0 { return 1; }
+    const e_cpu: EvalResult = eval_loaded(false, path, cfg);
+    const e_cuda: EvalResult = eval_loaded(true, path, cfg);
+    if e_cpu.ok != 0 || e_cuda.ok != 0 { return 1; }
+    const d_cpu: f32 = math.fabsf(r1.loss - e_cpu.loss);
+    const d_cuda: f32 = math.fabsf(r1.loss - e_cuda.loss);
+    io.println("[thin] saveload cpu-trained ", r1.loss, " cpu-loaded ", e_cpu.loss,
+               " cuda-loaded ", e_cuda.loss, " diffs ", d_cpu, " ", d_cuda);
+
+    const r2: TrainResult = train(true, 20, 0.001, false, path);
+    if r2.ok != 0 { return 1; }
+    const e_from_cuda: EvalResult = eval_loaded(false, path, cfg);
+    if e_from_cuda.ok != 0 { return 1; }
+    const d_from_cuda: f32 = math.fabsf(r2.loss - e_from_cuda.loss);
+    io.println("[thin] saveload cuda-trained ", r2.loss, " cpu-loaded ", e_from_cuda.loss,
+               " diff ", d_from_cuda);
+
+    match fs.remove_file(path) {
+        Ok(_) => { }
+        Err(_) => { }
+    }
+    if d_cpu < 1e-4 && d_cuda < 1e-3 && d_from_cuda < 1e-4 { return 0; }
+    return 1;
+}
+
+fn train(use_cuda: bool, steps: usize, lr: f32, verbose: bool, save_path: str) -> TrainResult {
+    var ctx: tensor.Ctx = tensor.Ctx.new(use_cuda);
+    const cfg: Cfg = default_cfg();
+    const m: Model = build_model(^ctx, cfg, 0.2);
+    const pos: usize = ctx.identity(cfg.T);
+    const mask: usize = ctx.causal_mask(cfg.T);
+    const toks: vec.Vec(u32) = make_tokens(cfg.T, cfg.V);
+    ctx.opt_init();
+
+    var step: usize = 0;
+    var last: f32 = 0.0;
+    while step < steps {
+        ctx.zero_grads();
+        const loss_id: usize = forward(^ctx, &m, toks[0..cfg.T], toks[1..cfg.T + 1], pos, mask);
+        last = ctx.read_scalar(loss_id);
+        ctx.backward(loss_id);
+        ctx.adamw_step(lr, 0.9, 0.999, 1e-8, 0.01, step + 1);
+        if verbose && (step == 0 || step + 1 == steps || (step + 1) % 10 == 0) {
+            io.println("[thin] step ", step + 1, " loss ", last);
+        }
+        step = step + 1;
+    }
+    // Evaluate on the post-update weights so the reported final loss matches a
+    // saved checkpoint.
+    ctx.zero_grads();
+    const final_id: usize = forward(^ctx, &m, toks[0..cfg.T], toks[1..cfg.T + 1], pos, mask);
+    last = ctx.read_scalar(final_id);
+    var ok: i32 = 0;
+    if save_path.len > 0 {
+        ok = save_model(^ctx, &m, save_path);
+    }
+    ctx.deinit();
+    return TrainResult { loss: last, ok: ok };
+}
+
+fn check_param(ctx: ^tensor.Ctx, m: ref(Model), param: usize, idx: usize,
+               tokens: []u32, targets: []u32, pos: usize, mask: usize, eps: f32) -> f32 {
+    const orig: f32 = ctx.get_host(param, idx);
+    const analytic: f32 = ctx.get_grad_host(param, idx);
+    ctx.set_host(param, idx, orig + eps);
+    const lp: f32 = ctx.read_scalar(forward(ctx, m, tokens, targets, pos, mask));
+    ctx.set_host(param, idx, orig - eps);
+    const lm: f32 = ctx.read_scalar(forward(ctx, m, tokens, targets, pos, mask));
+    ctx.set_host(param, idx, orig);
+    const numeric: f32 = (lp - lm) / (2.0 * eps);
+    const denom: f32 = math.fabsf(analytic) + math.fabsf(numeric) + 1e-4;
+    const rel: f32 = math.fabsf(analytic - numeric) / denom;
+    io.println("[thin] gradcheck param ", param, " idx ", idx,
+               " analytic ", analytic, " numeric ", numeric, " rel ", rel);
+    return rel;
+}
+
+fn cmd_gradcheck() -> i32 {
+    var ctx: tensor.Ctx = tensor.Ctx.new(false);
+    const cfg: Cfg = Cfg { V: 6, T: 4, C: 8, F: 16, L: 1 };
+    const m: Model = build_model(^ctx, cfg, 0.2);
+    const pos: usize = ctx.identity(cfg.T);
+    const mask: usize = ctx.causal_mask(cfg.T);
+    const toks: vec.Vec(u32) = make_tokens(cfg.T, cfg.V);
+    const tokens: []u32 = toks[0..cfg.T];
+    const targets: []u32 = toks[1..cfg.T + 1];
+
+    ctx.zero_grads();
+    const loss: usize = forward(^ctx, &m, tokens, targets, pos, mask);
+    const lv: f32 = ctx.read_scalar(loss);
+    io.println("[thin] gradcheck loss ", lv);
+    ctx.backward(loss);
+
+    var max_rel: f32 = 0.0;
+    const ly: Layer = m.layers[0];
+    var r: f32 = 0.0;
+    r = check_param(^ctx, &m, m.wte, 5, tokens, targets, pos, mask, 2e-3);
+    if r > max_rel { max_rel = r; }
+    r = check_param(^ctx, &m, ly.wq, 3, tokens, targets, pos, mask, 2e-3);
+    if r > max_rel { max_rel = r; }
+    r = check_param(^ctx, &m, ly.w1, 2, tokens, targets, pos, mask, 2e-3);
+    if r > max_rel { max_rel = r; }
+    r = check_param(^ctx, &m, m.lnf, 1, tokens, targets, pos, mask, 2e-3);
+    if r > max_rel { max_rel = r; }
+    r = check_param(^ctx, &m, m.head, 7, tokens, targets, pos, mask, 2e-3);
+    if r > max_rel { max_rel = r; }
+    ctx.deinit();
+    io.println("[thin] gradcheck max relative error ", max_rel);
+    if max_rel < 0.05 { return 0; }
+    return 1;
+}
+
+fn cmd_parity() -> i32 {
+    io.println("[thin] parity: running CPU then CUDA with identical seed/init");
+    const rc: TrainResult = train(false, 10, 0.001, false, "");
+    const rg: TrainResult = train(true, 10, 0.001, false, "");
+    const lc: f32 = rc.loss;
+    const lg: f32 = rg.loss;
+    const diff: f32 = math.fabsf(lc - lg);
+    io.println("[thin] parity final loss cpu ", lc, " cuda ", lg, " diff ", diff);
+    if diff < 1e-2 { return 0; }
+    return 1;
+}
+
+fn apply_mode(ctx: ^tensor.Ctx, mode: u32, a: usize, b: usize) -> usize {
+    if mode == 1 { return ctx.op_matmul(a, b); }
+    if mode == 2 { return ctx.op_rmsnorm(a, b); }
+    if mode == 3 { return ctx.op_softmax(a); }
+    if mode == 4 { return ctx.op_gelu(a); }
+    if mode == 5 { return ctx.op_transpose(a); }
+    if mode == 6 { return ctx.op_add(a, b); }
+    if mode == 7 { return ctx.op_scale(a, 0.7); }
+    return ctx.op_ce(a, b);
+}
+
+fn weighted_sum_host(ctx: ^tensor.Ctx, id: usize, seed: []f32) -> f32 {
+    const n: usize = ctx.numel(id);
+    var s: f32 = 0.0;
+    var i: usize = 0;
+    while i < n {
+        s = s + seed[i] * ctx.get_host(id, i);
+        i = i + 1;
+    }
+    return s;
+}
+
+fn rel_err(a: f32, b: f32) -> f32 {
+    return math.fabsf(a - b) / (math.fabsf(a) + math.fabsf(b) + 1e-4);
+}
+
+fn numeric_grad(ctx: ^tensor.Ctx, mode: u32, leaf: usize, other: usize, leaf_first: bool,
+                seed: []f32, idx: usize, eps: f32) -> f32 {
+    const orig: f32 = ctx.get_host(leaf, idx);
+    ctx.set_host(leaf, idx, orig + eps);
+    var o2: usize = 0;
+    if leaf_first { o2 = apply_mode(ctx, mode, leaf, other); }
+    else { o2 = apply_mode(ctx, mode, other, leaf); }
+    const lp: f32 = weighted_sum_host(ctx, o2, seed);
+    ctx.set_host(leaf, idx, orig - eps);
+    var o3: usize = 0;
+    if leaf_first { o3 = apply_mode(ctx, mode, leaf, other); }
+    else { o3 = apply_mode(ctx, mode, other, leaf); }
+    const lm: f32 = weighted_sum_host(ctx, o3, seed);
+    ctx.set_host(leaf, idx, orig);
+    return (lp - lm) / (2.0 * eps);
+}
+
+fn test_op(mode: u32, ar: usize, ac: usize, br: usize, bc: usize, req_b: bool,
+           seed: []f32) -> f32 {
+    var ctx: tensor.Ctx = tensor.Ctx.new(false);
+    const a: usize = ctx.leaf(ar, ac, true);
+    var i: usize = 0;
+    while i < ar * ac {
+        const raw: usize = (i * 7 + 1) % 11;
+        ctx.set_host(a, i, (raw as f32 - 5.0) * 0.13);
+        i = i + 1;
+    }
+    var b: usize = a;
+    if br > 0 {
+        b = ctx.leaf(br, bc, req_b);
+        i = 0;
+        while i < br * bc {
+            if mode == 8 {
+                const row: usize = i / bc;
+                const col: usize = i % bc;
+                var tv: f32 = 0.0;
+                if col == row % bc { tv = 1.0; }
+                ctx.set_host(b, i, tv);
+            } else {
+                const raw: usize = (i * 5 + 3) % 13;
+                ctx.set_host(b, i, (raw as f32 - 6.0) * 0.11);
+            }
+            i = i + 1;
+        }
+    }
+    var out: usize = 0;
+    if br > 0 { out = apply_mode(^ctx, mode, a, b); }
+    else { out = apply_mode(^ctx, mode, a, a); }
+    ctx.zero_grads();
+    ctx.backward_seed_host(out, seed);
+
+    var max_rel: f32 = 0.0;
+    const eps: f32 = 1e-3;
+    i = 0;
+    while i < ar * ac {
+        const ana: f32 = ctx.get_grad_host(a, i);
+        const num: f32 = numeric_grad(^ctx, mode, a, b, true, seed, i, eps);
+        const r: f32 = rel_err(ana, num);
+        if r > max_rel { max_rel = r; }
+        i = i + 1;
+    }
+    if req_b && b != a {
+        i = 0;
+        while i < br * bc {
+            const ana: f32 = ctx.get_grad_host(b, i);
+            const num: f32 = numeric_grad(^ctx, mode, b, a, false, seed, i, eps);
+            const r: f32 = rel_err(ana, num);
+            if r > max_rel { max_rel = r; }
+            i = i + 1;
+        }
+    }
+    ctx.deinit();
+    return max_rel;
+}
+
+fn cmd_optest() -> i32 {
+    const m4: [4]f32 = [0.3, -0.7, 1.1, 0.25];
+    const m6: [6]f32 = [0.3, -0.7, 1.1, 0.25, -0.4, 0.9];
+    const m1: [1]f32 = [1.0];
+    var fail: i32 = 0;
+    var r: f32 = test_op(1, 2, 3, 3, 2, true, m4[..]);
+    io.println("[optest] matmul ", r);
+    if r >= 0.05 { fail = 1; }
+    r = test_op(2, 2, 3, 1, 3, true, m6[..]);
+    io.println("[optest] rmsnorm ", r);
+    if r >= 0.05 { fail = 1; }
+    r = test_op(3, 2, 3, 0, 0, false, m6[..]);
+    io.println("[optest] softmax ", r);
+    if r >= 0.05 { fail = 1; }
+    r = test_op(4, 2, 3, 0, 0, false, m6[..]);
+    io.println("[optest] gelu ", r);
+    if r >= 0.05 { fail = 1; }
+    r = test_op(5, 2, 3, 0, 0, false, m6[..]);
+    io.println("[optest] transpose ", r);
+    if r >= 0.05 { fail = 1; }
+    r = test_op(6, 2, 3, 2, 3, true, m6[..]);
+    io.println("[optest] add ", r);
+    if r >= 0.05 { fail = 1; }
+    r = test_op(7, 2, 3, 0, 0, false, m6[..]);
+    io.println("[optest] scale ", r);
+    if r >= 0.05 { fail = 1; }
+    r = test_op(8, 2, 4, 2, 4, false, m1[..]);
+    io.println("[optest] ce ", r);
+    if r >= 0.05 { fail = 1; }
+    return fail;
+}
+
+fn usage() -> void {
+    io.println("usage: thin cpu [checkpoint] | thin cuda [checkpoint]");
+    io.println("       thin load <checkpoint> | thin saveload [checkpoint]");
+    io.println("       thin gradcheck | thin optest | thin parity");
+}
+
+fn main() -> i32 {
+    const args = os.args();
+    if args.len() < 2 {
+        usage();
+        return 2;
+    }
+    const cmd: str = match args.get(1) {
+        Some(s) => { s }
+        None => { usage(); return 2; }
+    };
+    if cmd == "cpu" {
+        var save: str = "";
+        if args.len() >= 3 {
+            save = match args.get(2) { Some(s) => { s } None => { "" } };
+        }
+        const r: TrainResult = train(false, 100, 0.001, true, save);
+        io.println("[thin] cpu final loss ", r.loss);
+        return r.ok;
+    }
+    if cmd == "cuda" {
+        var save: str = "";
+        if args.len() >= 3 {
+            save = match args.get(2) { Some(s) => { s } None => { "" } };
+        }
+        const r: TrainResult = train(true, 100, 0.001, true, save);
+        io.println("[thin] cuda final loss ", r.loss);
+        return r.ok;
+    }
+    if cmd == "load" {
+        if args.len() < 3 {
+            usage();
+            return 2;
+        }
+        const path: str = match args.get(2) {
+            Some(s) => { s }
+            None => { usage(); return 2; }
+        };
+        return cmd_load(path);
+    }
+    if cmd == "saveload" {
+        var path: str = "/tmp/thin_checkpoint.bin";
+        if args.len() >= 3 {
+            path = match args.get(2) { Some(s) => { s } None => { path } };
+        }
+        return cmd_saveload(path);
+    }
+    if cmd == "gradcheck" {
+        return cmd_gradcheck();
+    }
+    if cmd == "optest" {
+        return cmd_optest();
+    }
+    if cmd == "parity" {
+        return cmd_parity();
+    }
+    usage();
+    return 2;
+}

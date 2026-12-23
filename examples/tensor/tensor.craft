@@ -1,115 +1,987 @@
-// tensor.craft: an illustrative strided N-d view over borrowed memory, written the way
-// a std/tensor could be. Not compiled. It is a stress test of the spec, see
-// spec/proposals/tensor-view-stress-test.md. The gaps it found are resolved by Q205
-// (spec/language.md Annex A); notes marked [GAP n, Q205] say how.
+// tensor.craft: thin tensor tape + reverse-mode autograd with CPU and CUDA
+// backends, written in Craft. This module is the tensor/autograd layer used by
+// thin.craft (the tiny dense transformer reference).
 //
-// Layout: element (i0, ..., iR-1) lives at data[offset + sum(ik * strides[k])].
-// Row-major strides, transposes, slices and broadcasts (stride 0) are all views.
+// Scope (deliberately small):
+//   - Row-major 2-D f32 tensors [rows, cols]; flat tape of nodes with owning
+//     buffers; shapes fixed per node. No views, dtypes, broadcasting,
+//     batching, or general indexing.
+//   - Ops: leaf/constant helpers, add, scale, matmul, transpose, row softmax,
+//     GELU, RMSNorm, cross-entropy (against a one-hot target matrix). Every op
+//     has a hand-written backward that accumulates into parent grads.
+//   - CPU kernels are pointer loops in this file; CUDA kernels live in
+//     tensor_cuda.cu behind a small C ABI (naive but numerically matching).
+//
+// Build with examples/tensor/build_tensor.sh.
 
-include(std/slice.craft);
-include(std/vec.craft);
+use math = include(std/math.craft);
+use vec = include(std/vec.craft);
 
-// Shared view. `data` is the whole buffer, so a shared view can be Copy and many may coexist.
-pub struct TensorView(a: lifetime, T: type, const R: u64) {
-    data: slice(a, T),
-    dims: [R]usize,
-    strides: [R]usize,
-    offset: usize,
+// C ABI (CPU allocator from std/vec, CUDA backend from tensor_cuda.cu)
+
+extern "C" {
+    fn sc_rt_alloc(n: usize, elem_size: usize) -> ptr void;
+    fn sc_rt_free(p: ptr void) -> void;
+
+    fn tensor_cuda_alloc(n: usize) -> usize;
+    fn tensor_cuda_free(h: usize) -> void;
+    fn tensor_cuda_upload(h: usize, src: ptr const f32, n: usize) -> void;
+    fn tensor_cuda_download(h: usize, dst: ptr f32, n: usize) -> void;
+    fn tensor_cuda_zero(h: usize, n: usize) -> void;
+    fn tensor_cuda_fill(h: usize, n: usize, v: f32) -> void;
+
+    fn tensor_cuda_add(out: usize, a: usize, b: usize, n: usize, add: u32) -> void;
+    fn tensor_cuda_add_inplace(dst: usize, src: usize, n: usize) -> void;
+    fn tensor_cuda_scale(out: usize, a: usize, n: usize, s: f32, add: u32) -> void;
+    fn tensor_cuda_matmul(out: usize, a: usize, b: usize, m: usize, k: usize, n: usize,
+                        ta: u32, tb: u32, add: u32) -> void;
+    fn tensor_cuda_transpose(out: usize, a: usize, r: usize, c: usize, add: u32) -> void;
+    fn tensor_cuda_gelu(out: usize, a: usize, n: usize) -> void;
+    fn tensor_cuda_gelu_bwd(out: usize, x: usize, dy: usize, n: usize) -> void;
+    fn tensor_cuda_softmax(out: usize, a: usize, m: usize, n: usize) -> void;
+    fn tensor_cuda_softmax_bwd(out: usize, y: usize, dy: usize, m: usize, n: usize) -> void;
+    fn tensor_cuda_rmsnorm_fwd(out: usize, x: usize, w: usize, m: usize, n: usize, eps: f32) -> void;
+    fn tensor_cuda_rmsnorm_bwd(dx: usize, dw: usize, x: usize, w: usize, dy: usize,
+                             m: usize, n: usize, eps: f32) -> void;
+    fn tensor_cuda_ce_fwd(loss: usize, logits: usize, target: usize, m: usize, v: usize) -> void;
+    fn tensor_cuda_ce_bwd(out: usize, logits: usize, target: usize, m: usize, v: usize) -> void;
+    fn tensor_cuda_adamw_step(p: usize, g: usize, m: usize, v: usize, n: usize,
+                            lr: f32, b1: f32, b2: f32, eps: f32, wd: f32, step: usize) -> void;
 }
 
-// Exclusive view. Two of these over ONE buffer must be able to coexist when they touch
-// disjoint elements (column halves of a matrix, interleaved lanes).
-// A `slice_mut(a, T)` of the whole buffer in each of them would be two overlapping
-// exclusive borrows: legal to build in `unsafe`, but then the field says something false.
-// What the type wants to say is "I hold the exclusive right to *some* elements of a".
-pub struct TensorViewMut(a: lifetime, T: type, const R: u64) {
-    held: Held(a, T),        // [GAP 1, Q205] the exclusive right for `a`: no data, not Copy, variance of mut(a, T)
-    base: ptr(T),            //               (a lifetime parameter no field uses would be E332)
-    len: usize,
-    dims: [R]usize,
-    strides: [R]usize,
-    offset: usize,
-}
+const OP_LEAF: u32 = 0;
+const OP_ADD: u32 = 1;
+const OP_SCALE: u32 = 2;
+const OP_MATMUL: u32 = 3;
+const OP_TRANSPOSE: u32 = 4;
+const OP_SOFTMAX: u32 = 5;
+const OP_GELU: u32 = 6;
+const OP_RMSNORM: u32 = 7;
+const OP_CE: u32 = 8;
 
-// [GAP 2, Q205] Send for a view whose safety rests on library invariants, as for Mutex(T):
-// an `unsafe satisfy`, justified by the range-disjointness contract (spec/memory.md §3).
-unsafe satisfy(a: lifetime, T: type, const R: u64) Send(TensorViewMut(a, T, R)) where Send(T) { }
+const RMS_EPS: f32 = 1e-5;
 
-fn offset_of(const R: u64)(strides: ref([R]usize), idx: ref([R]usize), base: usize) -> usize {
-    var o = base;
-    for k in 0..R { o += idx[k] * strides[k]; }
-    return o;
-}
+// ---------------------------------------------------------------------------
+// CPU kernels (pointer loops, same math as tensor_cuda.cu)
 
-// Subscript with a multi-index. K = [R]usize, so `t[[i, j]]` works for R = 2.
-pub fn TensorView(a: lifetime, T: type, const R: u64).get(self: ref(TensorView(a, T, R)), idx: [R]usize) -> T
-    where Copy(T) requires(true)  // every idx[k] < dims[k] is checked by the body, trapping like slice indexing
-{
-    for k in 0..R { if idx[k] >= self.dims[k] { trap("index out of range"); } }
-    return self.data[offset_of(R)(&self.strides, &idx, self.offset)];
-}
-
-// Index.has: bounds are enforced by the trap inside `get` (slice-indexing
-// semantics), so every multi-index is a valid key for the precondition.
-pub fn TensorView(a: lifetime, T: type, const R: u64).has(self: ref(TensorView(a, T, R)), idx: [R]usize) -> bool {
-    return true;
-}
-
-satisfy(a: lifetime, T: type, const R: u64) Index(TensorView(a, T, R), [R]usize, T) where Copy(T) {
-    const get = TensorView(a, T, R).get;
-    const has = TensorView(a, T, R).has;
-}
-
-// A view that drops one axis: rank R becomes R - 1.
-// [GAP 3, Q205] `R - 1` in a type argument: integer arithmetic on const parameters is a
-// constant expression in type arguments, and equality is decided by normal form (G.5.5).
-pub fn TensorView(a: lifetime, T: type, const R: u64).select(self: ref(TensorView(a, T, R)), axis: usize, at: usize)
-    -> TensorView(a, T, R - 1)
-    requires(axis < R) requires(at < self.dims[axis])
-{
-    var dims: [R - 1]usize = [0, ..];
-    var strides: [R - 1]usize = [0, ..];
-    var j = 0;
-    for k in 0..R {
-        if k != axis { dims[j] = self.dims[k]; strides[j] = self.strides[k]; j += 1; }
-    }
-    return TensorView(a, T, R - 1) {
-        data: self.data, dims: dims, strides: strides,
-        offset: self.offset + at * self.strides[axis],
-    };
-}
-
-// Disjoint exclusive views of one buffer, the tensor analogue of split_at_mut.
-// Safe API, `unsafe` body; the disjointness argument is in the doc comment of the real one.
-pub fn TensorViewMut(a: lifetime, T: type, const R: u64)
-    .split_axis_mut(self: TensorViewMut(a, T, R), axis: usize, mid: usize)
-    -> (TensorViewMut(a, T, R), TensorViewMut(a, T, R))
-    requires(axis < R) requires(mid <= self.dims[axis])
-{
-    var lo = self;   // [GAP 4, Q205] TensorViewMut is not Copy (Held): the real body makes `hi` as a bitwise
-                     // copy inside `unsafe`, justified by the range-disjointness contract (spec/memory.md §3)
-    var hi = self;
-    lo.dims[axis] = mid;
-    hi.dims[axis] = self.dims[axis] - mid;
-    hi.offset = self.offset + mid * self.strides[axis];
-    return (lo, hi);
-}
-
-// Data parallel update: each task gets a disjoint half. No locks, no unsafe in the caller.
-pub fn scale_rows(a: lifetime, m: TensorViewMut(a, f32, 2), k: f32) {
-    const (top, bottom) = m.split_axis_mut(0, m.dims[0] / 2);
-    scope {
-        start fill_scaled(top, k);        // captures a mut-bearing view: Send from the unsafe satisfy above (GAP 2)
-        start fill_scaled(bottom, k);
-    }
-}
-
-// A kernel over two exclusive views. Both pointers are `restrict` (Q201); that is sound although they share one base address, because C99 restrict
-// is about the *elements accessed*, and the two views access disjoint elements.
-fn fill_scaled(a: lifetime, m: TensorViewMut(a, f32, 2), k: f32) -> void {
-    for i in 0..m.dims[0] {
-        for j in 0..m.dims[1] {
-            // ... m.base[offset + i*s0 + j*s1] *= k;  (through get_mut in the real code)
+fn cpu_fill(p: ptr f32, n: usize, v: f32) -> void {
+    unsafe {
+        var i: usize = 0;
+        while i < n {
+            *(p + i) = v;
+            i = i + 1;
         }
     }
 }
+
+fn cpu_add(out: ptr f32, a: ptr f32, b: ptr f32, n: usize, add: bool) -> void {
+    unsafe {
+        var i: usize = 0;
+        while i < n {
+            var v: f32 = *(a + i) + *(b + i);
+            if add { v = *(out + i) + v; }
+            *(out + i) = v;
+            i = i + 1;
+        }
+    }
+}
+
+fn cpu_add_inplace(dst: ptr f32, src: ptr f32, n: usize) -> void {
+    unsafe {
+        var i: usize = 0;
+        while i < n {
+            *(dst + i) = *(dst + i) + *(src + i);
+            i = i + 1;
+        }
+    }
+}
+
+fn cpu_scale(out: ptr f32, a: ptr f32, n: usize, s: f32, add: bool) -> void {
+    unsafe {
+        var i: usize = 0;
+        while i < n {
+            var v: f32 = *(a + i) * s;
+            if add { v = *(out + i) + v; }
+            *(out + i) = v;
+            i = i + 1;
+        }
+    }
+}
+
+fn cpu_matmul(out: ptr f32, a: ptr f32, b: ptr f32, m: usize, k: usize, n: usize,
+              ta: bool, tb: bool, add: bool) -> void {
+    unsafe {
+        var i: usize = 0;
+        while i < m {
+            var j: usize = 0;
+            while j < n {
+                var acc: f32 = 0.0;
+                var kk: usize = 0;
+                while kk < k {
+                    var av: f32 = 0.0;
+                    if ta { av = *(a + kk * m + i); } else { av = *(a + i * k + kk); }
+                    var bv: f32 = 0.0;
+                    if tb { bv = *(b + j * k + kk); } else { bv = *(b + kk * n + j); }
+                    acc = acc + av * bv;
+                    kk = kk + 1;
+                }
+                if add { acc = *(out + i * n + j) + acc; }
+                *(out + i * n + j) = acc;
+                j = j + 1;
+            }
+            i = i + 1;
+        }
+    }
+}
+
+fn cpu_transpose(out: ptr f32, a: ptr f32, r: usize, c: usize, add: bool) -> void {
+    unsafe {
+        var i: usize = 0;
+        while i < r {
+            var j: usize = 0;
+            while j < c {
+                const v: f32 = *(a + i * c + j);
+                const oi: usize = j * r + i;
+                if add { *(out + oi) = *(out + oi) + v; } else { *(out + oi) = v; }
+                j = j + 1;
+            }
+            i = i + 1;
+        }
+    }
+}
+
+fn cpu_gelu_one(x: f32) -> f32 {
+    const c: f32 = 0.044715;
+    const s: f32 = 0.7978845608028654;
+    return 0.5 * x * (1.0 + math.tanhf(s * (x + c * x * x * x)));
+}
+
+fn cpu_gelu(out: ptr f32, a: ptr f32, n: usize) -> void {
+    unsafe {
+        var i: usize = 0;
+        while i < n {
+            *(out + i) = cpu_gelu_one(*(a + i));
+            i = i + 1;
+        }
+    }
+}
+
+fn cpu_gelu_bwd(out: ptr f32, x: ptr f32, dy: ptr f32, n: usize) -> void {
+    const c: f32 = 0.044715;
+    const s: f32 = 0.7978845608028654;
+    unsafe {
+        var i: usize = 0;
+        while i < n {
+            const v: f32 = *(x + i);
+            const u: f32 = s * (v + c * v * v * v);
+            const t: f32 = math.tanhf(u);
+            const du: f32 = s * (1.0 + 3.0 * c * v * v);
+            const d: f32 = 0.5 * (1.0 + t) + 0.5 * v * (1.0 - t * t) * du;
+            *(out + i) = *(out + i) + *(dy + i) * d;
+            i = i + 1;
+        }
+    }
+}
+
+fn cpu_softmax(out: ptr f32, a: ptr f32, m: usize, n: usize) -> void {
+    unsafe {
+        var r: usize = 0;
+        while r < m {
+            const row: usize = r * n;
+            var mx: f32 = *(a + row);
+            var j: usize = 1;
+            while j < n {
+                const v: f32 = *(a + row + j);
+                if v > mx { mx = v; }
+                j = j + 1;
+            }
+            var sum: f32 = 0.0;
+            j = 0;
+            while j < n {
+                sum = sum + math.expf(*(a + row + j) - mx);
+                j = j + 1;
+            }
+            j = 0;
+            while j < n {
+                *(out + row + j) = math.expf(*(a + row + j) - mx) / sum;
+                j = j + 1;
+            }
+            r = r + 1;
+        }
+    }
+}
+
+fn cpu_softmax_bwd(out: ptr f32, y: ptr f32, dy: ptr f32, m: usize, n: usize) -> void {
+    unsafe {
+        var r: usize = 0;
+        while r < m {
+            const row: usize = r * n;
+            var dot: f32 = 0.0;
+            var j: usize = 0;
+            while j < n {
+                dot = dot + *(dy + row + j) * *(y + row + j);
+                j = j + 1;
+            }
+            j = 0;
+            while j < n {
+                const yv: f32 = *(y + row + j);
+                *(out + row + j) = *(out + row + j) + yv * (*(dy + row + j) - dot);
+                j = j + 1;
+            }
+            r = r + 1;
+        }
+    }
+}
+
+fn cpu_rmsnorm_fwd(out: ptr f32, x: ptr f32, w: ptr f32, m: usize, n: usize, eps: f32) -> void {
+    unsafe {
+        var r: usize = 0;
+        while r < m {
+            const row: usize = r * n;
+            var ss: f32 = 0.0;
+            var j: usize = 0;
+            while j < n {
+                const xv: f32 = *(x + row + j);
+                ss = ss + xv * xv;
+                j = j + 1;
+            }
+            const inv: f32 = 1.0 / math.sqrtf(ss / (n as f32) + eps);
+            j = 0;
+            while j < n {
+                *(out + row + j) = *(x + row + j) * inv * *(w + j);
+                j = j + 1;
+            }
+            r = r + 1;
+        }
+    }
+}
+
+fn cpu_rmsnorm_bwd(dx: ptr f32, dw: ptr f32, x: ptr f32, w: ptr f32, dy: ptr f32,
+                   m: usize, n: usize, eps: f32) -> void {
+    unsafe {
+        var r: usize = 0;
+        while r < m {
+            const row: usize = r * n;
+            var ss: f32 = 0.0;
+            var j: usize = 0;
+            while j < n {
+                const xv: f32 = *(x + row + j);
+                ss = ss + xv * xv;
+                j = j + 1;
+            }
+            const inv: f32 = 1.0 / math.sqrtf(ss / (n as f32) + eps);
+            const inv3: f32 = inv * inv * inv;
+            var sum_gx: f32 = 0.0;
+            j = 0;
+            while j < n {
+                sum_gx = sum_gx + *(dy + row + j) * *(w + j) * *(x + row + j);
+                j = j + 1;
+            }
+            j = 0;
+            while j < n {
+                const g: f32 = *(dy + row + j) * *(w + j);
+                const xv: f32 = *(x + row + j);
+                *(dx + row + j) = *(dx + row + j) + g * inv - xv * inv3 * sum_gx / (n as f32);
+                *(dw + j) = *(dw + j) + *(dy + row + j) * xv * inv;
+                j = j + 1;
+            }
+            r = r + 1;
+        }
+    }
+}
+
+fn cpu_ce_fwd(loss: ptr f32, logits: ptr f32, target: ptr f32, m: usize, v: usize) -> void {
+    unsafe {
+        var total: f32 = 0.0;
+        var r: usize = 0;
+        while r < m {
+            const row: usize = r * v;
+            var mx: f32 = *(logits + row);
+            var j: usize = 1;
+            while j < v {
+                const lv: f32 = *(logits + row + j);
+                if lv > mx { mx = lv; }
+                j = j + 1;
+            }
+            var sum: f32 = 0.0;
+            j = 0;
+            while j < v {
+                sum = sum + math.expf(*(logits + row + j) - mx);
+                j = j + 1;
+            }
+            const lse: f32 = math.logf(sum) + mx;
+            var tsum: f32 = 0.0;
+            var tlogit: f32 = 0.0;
+            j = 0;
+            while j < v {
+                const tv: f32 = *(target + row + j);
+                tsum = tsum + tv;
+                tlogit = tlogit + tv * *(logits + row + j);
+                j = j + 1;
+            }
+            total = total + (lse * tsum - tlogit) / (m as f32);
+            r = r + 1;
+        }
+        *loss = total;
+    }
+}
+
+fn cpu_ce_bwd(out: ptr f32, logits: ptr f32, target: ptr f32, m: usize, v: usize) -> void {
+    unsafe {
+        var r: usize = 0;
+        while r < m {
+            const row: usize = r * v;
+            var mx: f32 = *(logits + row);
+            var j: usize = 1;
+            while j < v {
+                const lv: f32 = *(logits + row + j);
+                if lv > mx { mx = lv; }
+                j = j + 1;
+            }
+            var sum: f32 = 0.0;
+            j = 0;
+            while j < v {
+                sum = sum + math.expf(*(logits + row + j) - mx);
+                j = j + 1;
+            }
+            j = 0;
+            while j < v {
+                const p: f32 = math.expf(*(logits + row + j) - mx) / sum;
+                *(out + row + j) = *(out + row + j) + (p - *(target + row + j)) / (m as f32);
+                j = j + 1;
+            }
+            r = r + 1;
+        }
+    }
+}
+
+fn cpu_adamw(p: ptr f32, g: ptr f32, m: ptr f32, v: ptr f32, n: usize,
+             lr: f32, b1: f32, b2: f32, eps: f32, wd: f32, step: usize) -> void {
+    const b1t: f32 = math.powf(b1, step as f32);
+    const b2t: f32 = math.powf(b2, step as f32);
+    unsafe {
+        var i: usize = 0;
+        while i < n {
+            const gi: f32 = *(g + i);
+            const mi: f32 = b1 * *(m + i) + (1.0 - b1) * gi;
+            const vi: f32 = b2 * *(v + i) + (1.0 - b2) * gi * gi;
+            *(m + i) = mi;
+            *(v + i) = vi;
+            const mhat: f32 = mi / (1.0 - b1t);
+            const vhat: f32 = vi / (1.0 - b2t);
+            const pi: f32 = *(p + i);
+            *(p + i) = pi - lr * (mhat / (math.sqrtf(vhat) + eps) + wd * pi);
+            i = i + 1;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Autograd tape
+
+struct Node {
+    rows: usize,
+    cols: usize,
+    data: ptr f32,   // host data (CPU ops; leaves in CUDA mode)
+    grad: ptr f32,   // host grad (CPU mode)
+    dev: usize,      // CUDA data handle (CUDA mode)
+    devg: usize,     // CUDA grad handle
+    op: u32,
+    a: usize,
+    b: usize,
+    req: bool,
+    scalar: f32,
+}
+
+struct OptState {
+    p: usize,
+    m: ptr f32,
+    v: ptr f32,
+    md: usize,
+    vd: usize,
+}
+
+pub struct Ctx {
+    use_cuda: bool,
+    nodes: vec.Vec(Node),
+    params: vec.Vec(usize),
+    opts: vec.Vec(OptState),
+    rng: u64,
+}
+
+pub fn Ctx.new(use_cuda: bool) -> Ctx {
+    return Ctx {
+        use_cuda: use_cuda,
+        nodes: vec.Vec(Node).with_capacity(512),
+        params: vec.Vec(usize).with_capacity(64),
+        opts: vec.Vec(OptState).with_capacity(64),
+        rng: 0x123456789abcdef,
+    };
+}
+
+pub fn Ctx.numel(self: ^Ctx, id: usize) -> usize {
+    const nd: Node = self.nodes[id];
+    return nd.rows * nd.cols;
+}
+
+pub fn Ctx.shape_rows(self: ^Ctx, id: usize) -> usize {
+    const nd: Node = self.nodes[id];
+    return nd.rows;
+}
+
+pub fn Ctx.shape_cols(self: ^Ctx, id: usize) -> usize {
+    const nd: Node = self.nodes[id];
+    return nd.cols;
+}
+
+pub fn Ctx.next_u32(self: ^Ctx) -> u32 {
+    var x: u64 = self.rng;
+    x = x ^ (x >> 12);
+    x = x ^ (x << 25);
+    x = x ^ (x >> 27);
+    self.rng = x;
+    const mult: u64 = 0x2545F4914F6CDD1D;
+    return ((x * mult) >> 32) as u32;
+}
+
+pub fn Ctx.next_f32(self: ^Ctx) -> f32 {
+    return ((self.next_u32() >> 8) as f32) / 16777216.0;
+}
+
+pub fn Ctx.push_node(self: ^Ctx, rows: usize, cols: usize, op: u32,
+                 a: usize, b: usize, req: bool, scalar: f32) -> usize {
+    const n: usize = rows * cols;
+    var data: ptr f32 = null;
+    var grad: ptr f32 = null;
+    var dev: usize = 0;
+    var devg: usize = 0;
+    if self.use_cuda {
+        if op == OP_LEAF {
+            var raw: ptr void = null;
+            unsafe { raw = sc_rt_alloc(n, 4); }
+            unsafe { data = raw as ptr f32; }
+            cpu_fill(data, n, 0.0);
+            unsafe { dev = tensor_cuda_alloc(n); }
+        } else {
+            unsafe { dev = tensor_cuda_alloc(n); }
+        }
+        if req {
+            unsafe { devg = tensor_cuda_alloc(n); }
+        }
+    } else {
+        var raw: ptr void = null;
+        unsafe { raw = sc_rt_alloc(n, 4); }
+        unsafe { data = raw as ptr f32; }
+        cpu_fill(data, n, 0.0);
+        if req {
+            var rawg: ptr void = null;
+            unsafe { rawg = sc_rt_alloc(n, 4); }
+            unsafe { grad = rawg as ptr f32; }
+            cpu_fill(grad, n, 0.0);
+        }
+    }
+    const id: usize = self.nodes.len();
+    self.nodes.push(Node {
+        rows: rows, cols: cols, data: data, grad: grad, dev: dev, devg: devg,
+        op: op, a: a, b: b, req: req, scalar: scalar,
+    });
+    return id;
+}
+
+pub fn Ctx.leaf(self: ^Ctx, rows: usize, cols: usize, req: bool) -> usize {
+    const id: usize = self.push_node(rows, cols, OP_LEAF, 0, 0, req, 0.0);
+    if req {
+        self.params.push(id);
+    }
+    return id;
+}
+
+pub fn Ctx.upload(self: ^Ctx, id: usize) -> void {
+    if self.use_cuda {
+        const nd: Node = self.nodes[id];
+        const n: usize = nd.rows * nd.cols;
+        unsafe { tensor_cuda_upload(nd.dev, nd.data as ptr const f32, n); }
+    }
+}
+
+pub fn Ctx.leaf_const(self: ^Ctx, rows: usize, cols: usize) -> usize {
+    return self.leaf(rows, cols, false);
+}
+
+pub fn Ctx.leaf_filled(self: ^Ctx, rows: usize, cols: usize, v: f32, req: bool) -> usize {
+    const id: usize = self.leaf(rows, cols, req);
+    const nd: Node = self.nodes[id];
+    cpu_fill(nd.data, rows * cols, v);
+    self.upload(id);
+    return id;
+}
+
+pub fn Ctx.leaf_rand(self: ^Ctx, rows: usize, cols: usize, scale: f32) -> usize {
+    const id: usize = self.leaf(rows, cols, true);
+    const nd: Node = self.nodes[id];
+    const n: usize = rows * cols;
+    var i: usize = 0;
+    unsafe {
+        while i < n {
+            const r: f32 = self.next_f32();
+            *(nd.data + i) = (r * 2.0 - 1.0) * scale;
+            i = i + 1;
+        }
+    }
+    self.upload(id);
+    return id;
+}
+
+pub fn Ctx.identity(self: ^Ctx, n: usize) -> usize {
+    const id: usize = self.leaf_const(n, n);
+    const nd: Node = self.nodes[id];
+    unsafe {
+        var i: usize = 0;
+        while i < n {
+            *(nd.data + i * n + i) = 1.0;
+            i = i + 1;
+        }
+    }
+    self.upload(id);
+    return id;
+}
+
+pub fn Ctx.onehot(self: ^Ctx, ids: []u32, rows: usize, cols: usize) -> usize {
+    const id: usize = self.leaf_const(rows, cols);
+    const nd: Node = self.nodes[id];
+    unsafe {
+        var i: usize = 0;
+        while i < rows {
+            const k: usize = ids[i] as usize;
+            if k < cols {
+                *(nd.data + i * cols + k) = 1.0;
+            }
+            i = i + 1;
+        }
+    }
+    self.upload(id);
+    return id;
+}
+
+pub fn Ctx.causal_mask(self: ^Ctx, t: usize) -> usize {
+    const id: usize = self.leaf_const(t, t);
+    const nd: Node = self.nodes[id];
+    unsafe {
+        var i: usize = 0;
+        while i < t {
+            var j: usize = 0;
+            while j < t {
+                if j > i {
+                    *(nd.data + i * t + j) = -1000000000.0;
+                }
+                j = j + 1;
+            }
+            i = i + 1;
+        }
+    }
+    self.upload(id);
+    return id;
+}
+
+pub fn Ctx.read_scalar(self: ^Ctx, id: usize) -> f32 {
+    const nd: Node = self.nodes[id];
+    if self.use_cuda {
+        var tmp: [1]f32 = [0.0];
+        unsafe { tensor_cuda_download(nd.dev, raw_ptr(tmp) as ptr f32, 1); }
+        return tmp[0];
+    }
+    var v: f32 = 0.0;
+    unsafe { v = *(nd.data); }
+    return v;
+}
+
+pub fn Ctx.get_host(self: ^Ctx, id: usize, idx: usize) -> f32 {
+    const nd: Node = self.nodes[id];
+    var v: f32 = 0.0;
+    unsafe { v = *(nd.data + idx); }
+    return v;
+}
+
+pub fn Ctx.set_host(self: ^Ctx, id: usize, idx: usize, v: f32) -> void {
+    const nd: Node = self.nodes[id];
+    unsafe { *(nd.data + idx) = v; }
+    self.upload(id);
+}
+
+pub fn Ctx.get_grad_host(self: ^Ctx, id: usize, idx: usize) -> f32 {
+    const nd: Node = self.nodes[id];
+    var v: f32 = 0.0;
+    unsafe { v = *(nd.grad + idx); }
+    return v;
+}
+
+// Copy a full tensor's values to/from a host slice. Works for both backends:
+// CUDA download/upload for device tensors, plain host copies otherwise.
+pub fn Ctx.copy_to_host(self: ^Ctx, id: usize, dst: ^[]f32) -> void {
+    const nd: Node = self.nodes[id];
+    const n: usize = nd.rows * nd.cols;
+    if self.use_cuda {
+        unsafe { tensor_cuda_download(nd.dev, raw_ptr(dst) as ptr f32, n); }
+    } else {
+        var i: usize = 0;
+        unsafe {
+            while i < n {
+                dst[i] = *(nd.data + i);
+                i = i + 1;
+            }
+        }
+    }
+}
+
+pub fn Ctx.copy_from_host(self: ^Ctx, id: usize, src: []f32) -> void {
+    const nd: Node = self.nodes[id];
+    const n: usize = nd.rows * nd.cols;
+    if nd.data != null {
+        var i: usize = 0;
+        unsafe {
+            while i < n {
+                *(nd.data + i) = src[i];
+                i = i + 1;
+            }
+        }
+        self.upload(id);
+    } else if self.use_cuda {
+        unsafe { tensor_cuda_upload(nd.dev, raw_ptr(src) as ptr const f32, n); }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Graph ops (forward + tape entry)
+
+pub fn Ctx.op_add(self: ^Ctx, a: usize, b: usize) -> usize {
+    const na: Node = self.nodes[a];
+    const nb: Node = self.nodes[b];
+    const req: bool = na.req || nb.req;
+    const n: usize = na.rows * na.cols;
+    const id: usize = self.push_node(na.rows, na.cols, OP_ADD, a, b, req, 0.0);
+    const o: Node = self.nodes[id];
+    if self.use_cuda {
+        unsafe { tensor_cuda_add(o.dev, na.dev, nb.dev, n, 0); }
+    } else {
+        cpu_add(o.data, na.data, nb.data, n, false);
+    }
+    return id;
+}
+
+pub fn Ctx.op_scale(self: ^Ctx, a: usize, s: f32) -> usize {
+    const na: Node = self.nodes[a];
+    const n: usize = na.rows * na.cols;
+    const id: usize = self.push_node(na.rows, na.cols, OP_SCALE, a, 0, na.req, s);
+    const o: Node = self.nodes[id];
+    if self.use_cuda {
+        unsafe { tensor_cuda_scale(o.dev, na.dev, n, s, 0); }
+    } else {
+        cpu_scale(o.data, na.data, n, s, false);
+    }
+    return id;
+}
+
+pub fn Ctx.op_matmul(self: ^Ctx, a: usize, b: usize) -> usize {
+    const na: Node = self.nodes[a];
+    const nb: Node = self.nodes[b];
+    const m: usize = na.rows;
+    const k: usize = na.cols;
+    const n: usize = nb.cols;
+    if k != nb.rows { trap("thin: matmul shape mismatch"); }
+    const req: bool = na.req || nb.req;
+    const id: usize = self.push_node(m, n, OP_MATMUL, a, b, req, 0.0);
+    const o: Node = self.nodes[id];
+    if self.use_cuda {
+        unsafe { tensor_cuda_matmul(o.dev, na.dev, nb.dev, m, k, n, 0, 0, 0); }
+    } else {
+        cpu_matmul(o.data, na.data, nb.data, m, k, n, false, false, false);
+    }
+    return id;
+}
+
+pub fn Ctx.op_transpose(self: ^Ctx, a: usize) -> usize {
+    const na: Node = self.nodes[a];
+    const id: usize = self.push_node(na.cols, na.rows, OP_TRANSPOSE, a, 0, na.req, 0.0);
+    const o: Node = self.nodes[id];
+    if self.use_cuda {
+        unsafe { tensor_cuda_transpose(o.dev, na.dev, na.rows, na.cols, 0); }
+    } else {
+        cpu_transpose(o.data, na.data, na.rows, na.cols, false);
+    }
+    return id;
+}
+
+pub fn Ctx.op_softmax(self: ^Ctx, a: usize) -> usize {
+    const na: Node = self.nodes[a];
+    const id: usize = self.push_node(na.rows, na.cols, OP_SOFTMAX, a, 0, na.req, 0.0);
+    const o: Node = self.nodes[id];
+    if self.use_cuda {
+        unsafe { tensor_cuda_softmax(o.dev, na.dev, na.rows, na.cols); }
+    } else {
+        cpu_softmax(o.data, na.data, na.rows, na.cols);
+    }
+    return id;
+}
+
+pub fn Ctx.op_gelu(self: ^Ctx, a: usize) -> usize {
+    const na: Node = self.nodes[a];
+    const n: usize = na.rows * na.cols;
+    const id: usize = self.push_node(na.rows, na.cols, OP_GELU, a, 0, na.req, 0.0);
+    const o: Node = self.nodes[id];
+    if self.use_cuda {
+        unsafe { tensor_cuda_gelu(o.dev, na.dev, n); }
+    } else {
+        cpu_gelu(o.data, na.data, n);
+    }
+    return id;
+}
+
+pub fn Ctx.op_rmsnorm(self: ^Ctx, x: usize, w: usize) -> usize {
+    const nx: Node = self.nodes[x];
+    const nw: Node = self.nodes[w];
+    const req: bool = nx.req || nw.req;
+    const id: usize = self.push_node(nx.rows, nx.cols, OP_RMSNORM, x, w, req, RMS_EPS);
+    const o: Node = self.nodes[id];
+    if self.use_cuda {
+        unsafe { tensor_cuda_rmsnorm_fwd(o.dev, nx.dev, nw.dev, nx.rows, nx.cols, RMS_EPS); }
+    } else {
+        cpu_rmsnorm_fwd(o.data, nx.data, nw.data, nx.rows, nx.cols, RMS_EPS);
+    }
+    return id;
+}
+
+pub fn Ctx.op_ce(self: ^Ctx, logits: usize, target: usize) -> usize {
+    const nl: Node = self.nodes[logits];
+    const nt: Node = self.nodes[target];
+    const req: bool = nl.req || nt.req;
+    const id: usize = self.push_node(1, 1, OP_CE, logits, target, req, 0.0);
+    const o: Node = self.nodes[id];
+    if self.use_cuda {
+        unsafe { tensor_cuda_ce_fwd(o.dev, nl.dev, nt.dev, nl.rows, nl.cols); }
+    } else {
+        cpu_ce_fwd(o.data, nl.data, nt.data, nl.rows, nl.cols);
+    }
+    return id;
+}
+
+// ---------------------------------------------------------------------------
+// Backward pass and optimizer
+
+pub fn Ctx.zero_grads(self: ^Ctx) -> void {
+    var i: usize = 0;
+    while i < self.nodes.len() {
+        const nd: Node = self.nodes[i];
+        if nd.req {
+            const n: usize = nd.rows * nd.cols;
+            if self.use_cuda {
+                unsafe { tensor_cuda_zero(nd.devg, n); }
+            } else {
+                cpu_fill(nd.grad, n, 0.0);
+            }
+        }
+        i = i + 1;
+    }
+}
+
+pub fn Ctx.backward_seed_host(self: ^Ctx, out: usize, seed: []f32) -> void {
+    const nd: Node = self.nodes[out];
+    const n: usize = nd.rows * nd.cols;
+    var i: usize = 0;
+    while i < n {
+        ctx_set_grad_host(nd.grad, i, seed[i]);
+        i = i + 1;
+    }
+    self.backward_propagate();
+}
+
+pub fn Ctx.backward(self: ^Ctx, loss: usize) -> void {
+    const lnode: Node = self.nodes[loss];
+    if self.use_cuda {
+        unsafe { tensor_cuda_fill(lnode.devg, 1, 1.0); }
+    } else {
+        cpu_fill(lnode.grad, 1, 1.0);
+    }
+    self.backward_propagate();
+}
+
+fn ctx_set_grad_host(p: ptr f32, idx: usize, v: f32) -> void {
+    unsafe { *(p + idx) = v; }
+}
+
+pub fn Ctx.backward_propagate(self: ^Ctx) -> void {
+
+    var i: usize = self.nodes.len();
+    while i > 0 {
+        i = i - 1;
+        const n: Node = self.nodes[i];
+        if !n.req { continue; }
+        if n.op == OP_LEAF { continue; }
+
+        if n.op == OP_ADD {
+            const na: Node = self.nodes[n.a];
+            const nb: Node = self.nodes[n.b];
+            const sz: usize = na.rows * na.cols;
+            if na.req {
+                if self.use_cuda { unsafe { tensor_cuda_add_inplace(na.devg, n.devg, sz); } }
+                else { cpu_add_inplace(na.grad, n.grad, sz); }
+            }
+            if nb.req {
+                if self.use_cuda { unsafe { tensor_cuda_add_inplace(nb.devg, n.devg, sz); } }
+                else { cpu_add_inplace(nb.grad, n.grad, sz); }
+            }
+        } else if n.op == OP_SCALE {
+            const na: Node = self.nodes[n.a];
+            const sz: usize = na.rows * na.cols;
+            if na.req {
+                if self.use_cuda { unsafe { tensor_cuda_scale(na.devg, n.devg, sz, n.scalar, 1); } }
+                else { cpu_scale(na.grad, n.grad, sz, n.scalar, true); }
+            }
+        } else if n.op == OP_MATMUL {
+            const na: Node = self.nodes[n.a];
+            const nb: Node = self.nodes[n.b];
+            const m: usize = na.rows;
+            const k: usize = na.cols;
+            const nn: usize = nb.cols;
+            // dA[M,K] += dC[M,N] * B^T ; B stored [K,N] => tb=1, logical N x K
+            if na.req {
+                if self.use_cuda {
+                    unsafe { tensor_cuda_matmul(na.devg, n.devg, nb.dev, m, nn, k, 0, 1, 1); }
+                } else {
+                    cpu_matmul(na.grad, n.grad, nb.data, m, nn, k, false, true, true);
+                }
+            }
+            // dB[K,N] += A^T * dC ; A stored [M,K] => ta=1, logical K x M
+            if nb.req {
+                if self.use_cuda {
+                    unsafe { tensor_cuda_matmul(nb.devg, na.dev, n.devg, k, m, nn, 1, 0, 1); }
+                } else {
+                    cpu_matmul(nb.grad, na.data, n.grad, k, m, nn, true, false, true);
+                }
+            }
+        } else if n.op == OP_TRANSPOSE {
+            const na: Node = self.nodes[n.a];
+            if na.req {
+                if self.use_cuda {
+                    unsafe { tensor_cuda_transpose(na.devg, n.devg, n.rows, n.cols, 1); }
+                } else {
+                    cpu_transpose(na.grad, n.grad, n.rows, n.cols, true);
+                }
+            }
+        } else if n.op == OP_SOFTMAX {
+            const na: Node = self.nodes[n.a];
+            if na.req {
+                if self.use_cuda {
+                    unsafe { tensor_cuda_softmax_bwd(na.devg, n.dev, n.devg, n.rows, n.cols); }
+                } else {
+                    cpu_softmax_bwd(na.grad, n.data, n.grad, n.rows, n.cols);
+                }
+            }
+        } else if n.op == OP_GELU {
+            const na: Node = self.nodes[n.a];
+            const sz: usize = n.rows * n.cols;
+            if na.req {
+                if self.use_cuda {
+                    unsafe { tensor_cuda_gelu_bwd(na.devg, na.dev, n.devg, sz); }
+                } else {
+                    cpu_gelu_bwd(na.grad, na.data, n.grad, sz);
+                }
+            }
+        } else if n.op == OP_RMSNORM {
+            const na: Node = self.nodes[n.a];
+            const nb: Node = self.nodes[n.b];
+            if na.req && nb.req {
+                if self.use_cuda {
+                    unsafe {
+                        tensor_cuda_rmsnorm_bwd(na.devg, nb.devg, na.dev, nb.dev, n.devg,
+                                              n.rows, n.cols, RMS_EPS);
+                    }
+                } else {
+                    cpu_rmsnorm_bwd(na.grad, nb.grad, na.data, nb.data, n.grad,
+                                    n.rows, n.cols, RMS_EPS);
+                }
+            } else if na.req || nb.req {
+                trap("thin: rmsnorm partial gradient unsupported");
+            }
+        } else if n.op == OP_CE {
+            const nl: Node = self.nodes[n.a];
+            const nt: Node = self.nodes[n.b];
+            if nl.req {
+                if self.use_cuda {
+                    unsafe { tensor_cuda_ce_bwd(nl.devg, nl.dev, nt.dev, nl.rows, nl.cols); }
+                } else {
+                    cpu_ce_bwd(nl.grad, nl.data, nt.data, nl.rows, nl.cols);
+                }
+            }
+        }
+    }
+}
+
+pub fn Ctx.opt_init(self: ^Ctx) -> void {
+    var i: usize = 0;
+    while i < self.params.len() {
+        const p: usize = self.params[i];
+        const nd: Node = self.nodes[p];
+        const n: usize = nd.rows * nd.cols;
+        var mp: ptr f32 = null;
+        var vp: ptr f32 = null;
+        var md: usize = 0;
+        var vd: usize = 0;
+        if self.use_cuda {
+            unsafe {
+                md = tensor_cuda_alloc(n);
+                vd = tensor_cuda_alloc(n);
+            }
+        } else {
+            var raw: ptr void = null;
+            unsafe { raw = sc_rt_alloc(n, 4); }
+            unsafe { mp = raw as ptr f32; }
+            cpu_fill(mp, n, 0.0);
+            raw = null;
+            unsafe { raw = sc_rt_alloc(n, 4); }
+            unsafe { vp = raw as ptr f32; }
+            cpu_fill(vp, n, 0.0);
+        }
+        self.opts.push(OptState { p: p, m: mp, v: vp, md: md, vd: vd });
+        i = i + 1;
+    }
+}
+
+pub fn Ctx.adamw_step(self: ^Ctx, lr: f32, b1: f32, b2: f32, eps: f32, wd: f32, step: usize) -> void {
+    var i: usize = 0;
+    while i < self.opts.len() {
+        const ost: OptState = self.opts[i];
+        const nd: Node = self.nodes[ost.p];
+        const n: usize = nd.rows * nd.cols;
+        if self.use_cuda {
+            unsafe {
+                tensor_cuda_adamw_step(nd.dev, nd.devg, ost.md, ost.vd, n,
+                                     lr, b1, b2, eps, wd, step);
+            }
+        } else {
+            cpu_adamw(nd.data, nd.grad, ost.m, ost.v, n, lr, b1, b2, eps, wd, step);
+        }
+        i = i + 1;
+    }
+}
+
+pub fn Ctx.deinit(self: ^Ctx) -> void {
+    var i: usize = 0;
+    while i < self.nodes.len() {
+        const nd: Node = self.nodes[i];
+        if nd.data != null { unsafe { sc_rt_free(nd.data as ptr void); } }
+        if nd.grad != null { unsafe { sc_rt_free(nd.grad as ptr void); } }
+        if nd.dev != 0 { unsafe { tensor_cuda_free(nd.dev); } }
+        if nd.devg != 0 { unsafe { tensor_cuda_free(nd.devg); } }
+        i = i + 1;
+    }
+    i = 0;
+    while i < self.opts.len() {
+        const ost: OptState = self.opts[i];
+        if ost.m != null { unsafe { sc_rt_free(ost.m as ptr void); } }
+        if ost.v != null { unsafe { sc_rt_free(ost.v as ptr void); } }
+        if ost.md != 0 { unsafe { tensor_cuda_free(ost.md); } }
+        if ost.vd != 0 { unsafe { tensor_cuda_free(ost.vd); } }
+        i = i + 1;
+    }
+}
+
