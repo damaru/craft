@@ -1,0 +1,15 @@
+// `.len` as a field-style shortcut for the len() method on Args, Vec and String.
+use os = include(std/os.craft);
+use vec = include(std/vec.craft);
+
+fn main() -> i32 {
+    const a = os.args();
+    const an: usize = a.len;
+    if a.len != an { return 1; }
+    var v: vec.Vec(u8) = vec.Vec(u8).new();
+    v.push(1);
+    v.push(2);
+    const vn: usize = v.len;
+    if v.len != 2 || vn != 2 { return 2; }
+    return 0;
+}

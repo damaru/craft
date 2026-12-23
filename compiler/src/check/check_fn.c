@@ -638,6 +638,29 @@ const SirUnit *check_last_sir(void) {
 /* The `borrowck` Stage row: run the borrow checker's checker on the session's unit after the
  * generics stage. In the parse-only stage pipeline no Sema has installed
  * `borrowck_plugin`, so there is no CheckCx and the row is a no-op. */
+int stage_check_hu(Session *s, HirUnit *u) {
+    CheckCx *cx;
+    SirUnit su;
+    size_t before, after;
+    int rc;
+
+    if (!s || !s->opt || !u)
+        return 0;
+    cx = cx_last();
+    if (!cx || !cx->sema || err_count(cx) > 0)
+        return 0;
+    cx->s = s;
+    cx->diags = cx->diags ? cx->diags : s->diags;
+    cx->opt.dump_sir = s->opt->dump_sir;
+    cx->opt.explain_drops = s->opt->explain_drops;
+    cx->opt.dump_facts = s->opt->dump_facts;
+    before = err_count(cx);
+    memset(&su, 0, sizeof su);
+    rc = check_unit(cx, u, &su);
+    after = err_count(cx);
+    return rc != 0 || after > before ? 1 : 0;
+}
+
 int stage_check(Session *s, FileId root) {
     CheckCx *cx;
     HirUnit *u;

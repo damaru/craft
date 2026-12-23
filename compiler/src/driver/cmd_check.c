@@ -18,6 +18,8 @@
 #include "sema/sema.h"
 #include "sema/resolve.h"
 #include "sema/typeck.h"
+#include "sema/modules.h"
+#include "lower/view.h"
 #include "sema/gen_hir.h"   /* generics_plugin, stage_generics_unit */
 #include "check/check.h"    /* borrowck_plugin */
 #include "conc/conc.h"      /* conc_plugin */
@@ -35,6 +37,14 @@
 #include "sema/tc.h"
 #include "base/arena.h"
 #include "lower/emit.h"
+
+static bool visible_user_unit(const HirUnit *u, const HirUnit *main) {
+    if (!u || u == main || u->file == (main ? main->file : u->file))
+        return false;
+    /* Check imported project units; toolchain/standard units are already
+       compiled interfaces (and test stubs omit laws). */
+    return !unit_is_compiler_provided(u) && !unit_in_std_dir(u);
+}
 
 static bool typeck_stage(const char *after) {
     return !after || strcmp(after, "typeck") == 0;
@@ -294,6 +304,42 @@ int cmd_check(Session *s) {
         (void)sema_check_unit(sema, u);
         if (diags_count(sema->diags, SEV_ERROR) > 0)
             rc = 1;
+        /* `check` must type-check imported source units as well as the entry
+           unit; otherwise body errors in a dependency only appear at build
+           time. Mirror build's front_end ordering (main first, then imported
+           user units). */
+        if (rc == 0) {
+            GenCtx *g = gen_ctx(sema);
+            uint32_t i;
+
+            for (i = 0; i < sema->nmods; i++) {
+                Module *m = sema->mods[i];
+                HirUnit *mu = m ? m->unit : NULL;
+
+                if (!visible_user_unit(mu, u))
+                    continue;
+                if (!m->loaded)
+                    (void)unit_process(sema, mu);
+                mu = m->unit;
+                if (!mu)
+                    continue;
+                if (g)
+                    (void)gen_prepare_unit(g, genh_unit_handle(mu));
+                for (uint32_t k = 0; k < mu->items.n; k++) {
+                    HirDef *d = mu->items.v[k];
+                    const CtVal *v = NULL;
+
+                    if (d && d->kind == DK_CONST)
+                        (void)ct_eval_const(sema, d, &v);
+                }
+                (void)sema_check_unit(sema, mu);
+                if (rc == 0 && g &&
+                    diags_count(sema->diags, SEV_ERROR) == 0)
+                    (void)gen_check_unit(g, genh_unit_handle(mu));
+                if (diags_count(sema->diags, SEV_ERROR) > 0)
+                    rc = 1;
+            }
+        }
         /* the generics stage's generics stage, after the type checker's typeck. The two golden
            dumps are written to stdout after a clean unit. */
         if (rc == 0 && stage_generics_unit(sema, u, s->opt->dump_reqs,
@@ -304,6 +350,21 @@ int cmd_check(Session *s) {
            drives its stages directly, so it calls the same entry point. */
         if (rc == 0 && stage_check(s, u->file) > 0)
             rc = 1;
+        if (rc == 0) {
+            uint32_t i;
+
+            for (i = 0; i < sema->nmods; i++) {
+                Module *m = sema->mods[i];
+                HirUnit *mu = m ? m->unit : NULL;
+
+                if (!visible_user_unit(mu, u))
+                    continue;
+                if (stage_check_hu(s, mu) > 0) {
+                    rc = 1;
+                    break;
+                }
+            }
+        }
     }
     if (s->opt->dump_layout_checks && u)
         dump_layout_checks(sema, u, &tcfg);

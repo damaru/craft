@@ -1,0 +1,6 @@
+extern "C" { fn sc_rt_alloc(n: usize, elem_size: usize) -> ptr void; }
+pub fn f() -> ptr f32 {
+    var r: ptr void = null;
+    unsafe { r = sc_rt_alloc(4, 4); }
+    return r as ptr f32;
+}

@@ -1,0 +1,10 @@
+// q: Q23 Q32
+use vec = include(std/vec.craft);
+extern "C" { fn sink(p: ptr u8) -> void; }
+fn main() -> i32 {
+    var v: vec.Vec(u8) = vec.Vec(u8).with_capacity(4);
+    v.push(1);
+    v.push(2);
+    unsafe { sink(raw_ptr(v[0..2])); }
+    return 0;
+}

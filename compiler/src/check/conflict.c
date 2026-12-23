@@ -561,6 +561,15 @@ static void cf_check_accesses(ConflictCtx *ctx, const AccessList *list,
                     continue;
                 if (!place_overlaps(&a->place, &b->loans[l].place))
                     continue;
+                /* A two-phase loan that is still only reserved (not yet
+                   activated) has not acquired exclusive access yet.  An inner
+                   call argument such as `s.foo()` in `s.bar(s.foo())` may use
+                   the place exclusively and finish before this outer call
+                   activates its receiver loan; if the inner loan is still
+                   live at activation it is caught below/successor checks. */
+                if (access_loan_two_phase(b, l) &&
+                    (!active || !bits_test(active, l)))
+                    continue;
                 mut_eff = cf_loan_is_mut_effective(b, l, active);
                 if (!cf_matrix_conflict(a->action, mut_eff))
                     continue;

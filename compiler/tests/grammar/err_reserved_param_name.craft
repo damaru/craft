@@ -1,0 +1,4 @@
+// expect: E113 line 3
+// expect: E113 line 4
+extern "C" { fn f(start: usize) -> usize; }
+fn g(start: usize) -> usize { return start; }

@@ -1,0 +1,5 @@
+struct S { v: usize }
+fn S.foo(self: ^S) -> usize { return self.v; }
+fn S.bar(self: ^S, x: usize) -> usize { return self.v + x; }
+fn nested(s: ^S) -> usize { return s.bar(s.foo()); }
+fn main() -> i32 { return 0; }

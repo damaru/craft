@@ -1,8 +1,8 @@
 // q: Q77 Q81 Q122
-// The reserved exclusive receiver borrow of `v.push` conflicts with the
-// exclusive borrow formed by `v.pop()` in the argument list: at the call the
-// two exclusive loans overlap and activation is E001 (Q81).
-// expect: E001 line 16 col 17
+// Nested mutable-receiver calls are accepted: the outer receiver's reserved
+// two-phase borrow does not block the exclusive borrow formed by `v.pop()`
+// during argument evaluation, and the inner borrow ends before `v.push`
+// activates its receiver loan (Q81).
 struct V { n: usize }
 
 fn V.push(self: mut(V), x: usize) { self.n += x; }

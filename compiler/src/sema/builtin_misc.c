@@ -183,6 +183,18 @@ static const Type *run_swap(Tc *tc, HirExpr *call, const char *nm) {
     return ty_prim(tt, P_VOID);
 }
 
+/* A range view (`v[lo..hi]`) is lowered to a block whose tail is HK_VIEW.
+   The view value is a temporary slice pointing into the original place, so
+   raw_ptr can take its data pointer without requiring a named slice local. */
+static bool is_view_expr(const HirExpr *e) {
+    if (!e)
+        return false;
+    if (e->kind == HK_VIEW)
+        return true;
+    if (e->kind == HX_BLOCK && e->block && e->block->tail)
+        return is_view_expr(e->block->tail);
+    return false;
+}
 static const Type *run_raw_ptr(Tc *tc, HirExpr *call, const char *nm) {
     TyCtx *tt = tc->tctx;
     const Type *v = ty_prune(check_val(tc, call, 0));
@@ -197,7 +209,7 @@ static const Type *run_raw_ptr(Tc *tc, HirExpr *call, const char *nm) {
     else
         return fail(tc, call, nm, "a slice, array or str");
 
-    if (!is_place(arg_at(call, 0)))
+    if (!is_place(arg_at(call, 0)) && !is_view_expr(arg_at(call, 0)))
         return no_place(tc, call);
     /* §13.1: the call itself is safe; "using the pointer requires unsafe", and
        each use (deref, arithmetic, ordered comparison, cast, field access) is

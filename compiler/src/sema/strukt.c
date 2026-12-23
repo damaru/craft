@@ -629,6 +629,30 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
     }
 
     if (!is_agg(t) || !field_lookup(t, e->name, &idx)) {
+        /* `.len` as a field-style shortcut for a `len()` method on an
+           aggregate (Args, Vec, String): synthesize and check the method
+           call so the lowering is the ordinary method call. */
+        if (is_len_sym(tc, e->name) &&
+            method_lookup(tc, t, e->name, e->pos)) {
+            HirExpr *callee = hexpr_new(tc->sema, HX_MEMBER, e->pos);
+            HirExpr *call = hexpr_new(tc->sema, HX_CALL, e->pos);
+            const Type *r;
+
+            callee->a = e->a;
+            callee->name = e->name;
+            callee->pos = e->pos;
+            callee->ast = e->ast;
+            callee->hyg = e->hyg;
+            call->a = callee;
+            call->pos = e->pos;
+            call->ast = e->ast;
+            call->hyg = e->hyg;
+            r = check_method_call(tc, call, ex);
+            if (r) {
+                *e = *call;
+                return e->ty = r;
+            }
+        }
         report_no_field_access(tc, e->pos, e->name, t);
         return set_err(tc, e, ty_err_of(tc));
     }

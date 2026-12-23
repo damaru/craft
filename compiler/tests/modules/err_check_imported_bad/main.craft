@@ -1,0 +1,3 @@
+// expect: E400 line 5 file lib.craft
+use b = include(lib.craft);
+fn main() -> i32 { return 0; }

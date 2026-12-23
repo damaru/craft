@@ -73,6 +73,8 @@ NodeList p_param_list(Parser *p) {
                 pa->e = p_splice(p);
             else if (p_peek(p)->kind == TK_IDENT)
                 pa->name = p_ident(p);
+            else if (p_peek(p)->kind == TK_KW)
+                (void)p_ident(p);   /* E113 naming the reserved word */
             else if (!p_at(p, P_COMMA) && !p_at(p, P_RPAREN))
                 p_unexpected(p, "a parameter");
             if (p_accept(p, P_COLON)) {
