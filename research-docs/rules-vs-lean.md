@@ -1,8 +1,9 @@
 # Craft rules compared with Lean
 
-Status: background comparison, not normative. The rules themselves are in
-`spec/rules.md`. Facts about Lean come from the Wikipedia article on Lean
-(proof assistant), read in December 2026.
+Status: background comparison, not normative; updated 2026-12-23 to current
+Craft proof terminology. The rules themselves are in `spec/rules.md`. Facts
+about Lean come from the Wikipedia article on Lean (proof assistant), read in
+December 2026.
 
 ## 1. Two different jobs
 
@@ -14,7 +15,7 @@ mathlib, has formalised over 210,000 theorems and 100,000 definitions as of
 May 2025.
 
 Craft's rules are narrower. They state and check properties of Craft's own code:
-laws over functions, contracts on signatures, satisfactions of requirements, and
+theorems/laws over functions, contracts on signatures, satisfactions of requirements, and
 the borrow obligations of `spec/borrow-checker.md`. A proof is a term of a
 proposition that the program's own functions define (`spec/rules.md` B.1, C.1).
 Craft does not aim to formalise mathematics. Its target is "this program meets
@@ -24,10 +25,10 @@ this property, under these stated assumptions".
 
 | Idea | Lean | Craft |
 |---|---|---|
-| Proofs are terms | Propositions are types; a proof is a term of that type | A proof is a `fn @` whose result is a `prop`, and it is checked, never run (C.1, language 3.1) |
-| Definitional equality | The kernel accepts two terms as equal when they reduce to the same form | `refl()` is accepted when both sides have the same normal form under the interpreter (C.3, decided Q-P2 = A) |
-| Dependent types | Types may mention values | Propositions may mention values in types (Q-P1 = B, G.0, G.5) |
-| Induction by recursion | Recursive definitions, checked for termination | Recursive proof definitions, checked by a structural test (C.4, Q-P3 = C) |
+| Proofs are terms | Propositions are types; a proof is a term of that type | A proof is a `comptime fn` whose result is a `prop` (or the body of a `theorem`), checked, never run (C.1, language §3.1) |
+| Definitional equality | The kernel accepts two terms as equal when they reduce to the same form | `refl()` is accepted when both sides have the same normal form under the interpreter (C.3) |
+| Dependent types | Types may mention values | Propositions may mention values in types (G.0, G.5) |
+| Induction by recursion | Recursive definitions, checked for termination | Recursive proof definitions, checked by a structural test (C.4) |
 | Small checked core | A small kernel checks every proof | The normaliser and proof checker form the trusted core (D.3) |
 
 The shared part is the most important one: both systems check a proof by
@@ -38,16 +39,18 @@ evaluating terms and comparing their normal forms, not by searching.
 **One logic or many rules.** Lean has one foundational logic, and all proofs
 live in it. Craft has no foundational logic. Its propositions are the rules of
 `spec/rules.md` (laws, contracts, satisfactions), and each rests on a stated
-list of assumptions: the prelude laws of B.9. A Craft law can be `proved`,
-`proved assuming` a prelude entry, `tested`, `assumed`, or `checked by` a user
-checker (C.6). Lean has no such graded status; a theorem is either proved in the
-kernel or not.
+list of assumptions: the prelude laws of B.9. A Craft theorem (the checker's
+law obligation) can be `proved`, `proved assuming` a prelude entry, `tested`,
+`assumed`, or `checked by` a user checker (C.6). The surface spelling is
+`theorem`; `comptime fn name(...) -> prop` is the canonical proof definition.
+Lean has no such graded status; a theorem is either proved in the kernel or not.
 
 **Tactics.** Lean's usual style is tactic mode: `intro`, `apply`, `exact`,
 `grind`, and similar commands that build a term step by step. Craft has no
-tactics. Its proofs are terms written in the language: `refl()`, `rewrite`,
-`match`, `if`, and calls to lemmas (C.2). This keeps the proof language small,
-at the cost of more writing for each proof.
+tactics. Its proofs are terms written in the language as `comptime fn` proof
+definitions or `theorem` bodies: `refl()`, `rewrite`, `match`, `if`, and calls
+to lemmas (C.2). This keeps the proof language small, at the cost of more
+writing for each proof.
 
 **Automation.** Lean's `grind` tactic uses techniques from SMT solvers. Craft
 has no SMT or decision procedure in its core. Integer identities that need an
@@ -55,12 +58,16 @@ algebraic step, such as `x + 0 == x`, are prelude entries (B.9), not steps the
 checker finds. Decision procedures may be added later as user checkers that
 return proof terms (B.6, G.2), outside the core.
 
-**Trust.** Lean trusts its kernel and the foundational theory. Craft trusts the
-normaliser, the proof checker, the borrow rules until milestone M14, and the
-prelude list (D.3, B.9). It states these assumptions in every report, and each
-law carries its own assumption set (C.6). A second, independent program, `judge`,
-re-checks each claimed proof from a core file (D.3). Lean has no second checker
-of this kind; its safety rests on the kernel's size and review.
+**Trust.** Lean trusts its kernel and the foundational theory. When only the
+main checker runs, Craft trusts the parser, elaborator, interpreter/normaliser,
+proof checker, borrow rules, and the ordinary-code `requires` judgment; before
+discharge certificates are checked, `judge` does not re-check that judgment
+(D.3). The prelude list (B.9) is explicit rather than silently trusted, and
+each law obligation carries its own assumption set (C.6). A second, independent
+program, `judge`, rechecks each claimed proof from a core file, with its own
+evaluator, conversion check, termination check and assumption sets (D.3). Lean
+has no second checker of this kind; its safety rests on the kernel's size and
+review.
 
 **Scope of the library.** Lean's library is large and mathematical (mathlib). A
 Craft library would be an ordinary Craft library with proof patterns for common
@@ -87,7 +94,7 @@ Both events show that a machine-checked result is only as trustworthy as the
 checker and the assumptions behind it. Craft's response is already in the spec:
 
 - the second checker `judge` re-runs the proofs with its own evaluator (D.3);
-- every law reports its status and its assumption set (C.6), so an unproved
+- every theorem/law obligation reports its status and its assumption set (C.6), so an unproved
   assumption cannot hide inside a `proved` result;
 - the trusted list is a file with a hash, which `judge` checks (B.9).
 
