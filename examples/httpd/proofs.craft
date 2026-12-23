@@ -30,7 +30,7 @@ pub fn framing_invariant(chunked: bool, content_length: u64, body_len: u64) -> b
     return content_length == body_len;
 }
 
-pub requirement Bound(T: type) {
+pub protocol Bound(T: type) {
     fn bound(self: ref(T)) -> u8;
     theorem bounded(x: &T) -> bound(x) <= 16;
 }

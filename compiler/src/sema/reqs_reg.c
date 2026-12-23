@@ -5,14 +5,14 @@
 #include "hash.h"
 #include "map.h"
 
-/* generics A13: the requirement registry, the prelude binding and gen_new.
+/* generics A13: the protocol registry, the prelude binding and gen_new.
 
    The prelude names have exactly one source: the resolver's `wk_get`, reached through
    `GenHost.wk`. req_bind_known asks that callback for every PreludeReq and
    binds the record whose declaration the callback returns; nothing here holds
    a second name table, and `req_known_name` exists only to spell a PreludeReq
-   in a diagnostic. A requirement that no `wk` entry names stays unbound and
-   gets no flags, so a prelude requirement is recognised because the prelude
+   in a diagnostic. A protocol that no `wk` entry names stays unbound and
+   gets no flags, so a prelude protocol is recognised because the prelude
    declared it, not because its spelling matched. */
 
 struct ReqReg {
@@ -154,7 +154,7 @@ ReqId req_known(const GenCtx *g, PreludeReq k) {
     return g->reqs->known[k];
 }
 
-/* Bind one registered requirement to the PreludeReq whose declaration the resolver's
+/* Bind one registered protocol to the PreludeReq whose declaration the resolver's
    wk_get returns. A record already bound keeps its first binding. */
 bool req_bind_known(GenCtx *g, ReqId id) {
     const Req *r = req_get(g, id);
@@ -181,8 +181,8 @@ bool req_bind_known(GenCtx *g, ReqId id) {
     return bound;
 }
 
-/* the `out` shape of a requirement. Inputs come first and `out`
-   parameters last; a requirement with no `out` parameter is not determining. */
+/* the `out` shape of a protocol. Inputs come first and `out`
+   parameters last; a protocol with no `out` parameter is not determining. */
 uint32_t req_nout(const Req *r) {
     uint32_t i, n, nout = 0;
 
@@ -194,7 +194,7 @@ uint32_t req_nout(const Req *r) {
             nout++;
         else
             break;
-    /* an `out` in the middle is malformed: treat the requirement as plain */
+    /* an `out` in the middle is malformed: treat the protocol as plain */
     for (i = 0; i < n; i++)
         if (r->gen.params[i].is_out && i + nout < n)
             return 0;

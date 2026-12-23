@@ -3,7 +3,7 @@
 /* M4a A25: where a satisfaction may be written (orphan.c, A11, rules.md H.3,
    language Q95/Q138).
 
-   Place 1 is the unit that declares the requirement, place 2 the unit that
+   Place 1 is the unit that declares the protocol, place 2 the unit that
    declares the head type of the first argument.  The head is the first declared
    struct or enum reached by peeling `ref`, `mut`, `own`, `gc`, `[]T`,
    `slice_mut` and `[N]T` one at a time; reaching `ptr`, a tuple, a function or
@@ -73,7 +73,7 @@ static void head_placement(void) {
                                    args, 1, NULL, 0)) == 1);          /* E507 */
     CHECK_EQ_INT(diags_count(f->tf.diags, SEV_ERROR), 1);
 
-    /* place 1: the requirement's unit. */
+    /* place 1: the protocol's unit. */
     args[0] = fx_prim(f, P_I32);
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.show_unit, 0), w.rshow, w.show_unit,
                                    args, 1, NULL, 0)) == 0);
@@ -145,7 +145,7 @@ static void heads(void) {
     h = orphan_head(f->g, fx_ty0(f, w.point));
     CHECK(h.has && h.decl == w.point);
 
-    /* `satisfy(T) Show(T)` has no head, so only the requirement's unit is
+    /* `satisfy(T) Show(T)` has no head, so only the protocol's unit is
        legal; a wrapped parameter is the same. */
     args[0] = t;
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 1), w.rshow, w.user,
@@ -252,7 +252,7 @@ static void unit_only(void) {
         CHECK(coh_add(f->g, wrapped) == 1);
     }
 
-    /* Place 1 is the requirement's unit, and `Deref` is declared in the
+    /* Place 1 is the protocol's unit, and `Deref` is declared in the
        prelude: a prelude-unit satisfaction is still E507 unless the first
        argument is the declared type itself.  `Vec(t)` is Vec's business, not
        the prelude's. */
@@ -285,14 +285,14 @@ static void prelude_as_one_unit(void) {
 
     world_open(&w);
     f = &w.fx;
-    /* A requirement declared in one prelude unit and satisfied in another: both
+    /* A protocol declared in one prelude unit and satisfied in another: both
        are the prelude, so it is place 1. */
     rints = fx_req(f, "FromPrelude", w.prelude2, 1, (ReqId)0);
     args[0] = fx_prim(f, P_I32);
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, f->prelude_unit, 0), rints,
                                    f->prelude_unit, args, 1, NULL, 0)) == 0);
 
-    /* A primitive satisfied for a prelude requirement only in a prelude unit:
+    /* A primitive satisfied for a prelude protocol only in a prelude unit:
        a user unit has no head to fall back on. */
     CHECK(coh_add(f->g, fx_sat_rec(f, fx_sat_decl(f, w.user, 0), w.rshow, w.user,
                                    args, 1, NULL, 0)) == 1);

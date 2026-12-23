@@ -16,7 +16,7 @@
      dyn_own(R) dyn_own(R + Send + Sync + a)
 
    `a` is a lifetime (`_` elides it, `static` is the static lifetime); `R` is a
-   requirement, optionally applied to its payload type `R(P)` (`P` is written
+   protocol, optionally applied to its payload type `R(P)` (`P` is written
    only when the payload is named; the type still records it in `ty_dyn`'s
    arguments). `dyn_own(R)` without a lifetime bound has the `static` region:
    a `dyn_own` payload holds no borrow unless a lifetime bound is written.
@@ -24,16 +24,16 @@
    Error codes: E300 for a malformed constructor application (wrong argument
    count, an argument that is not a lifetime, a second lifetime bound, an
    unknown `+` bound), E308 for a lifetime written where a type is needed, and
-   E505 when `R` is not a requirement or is not object safe (dyn_object_safe's
+   E505 when `R` is not a protocol or is not object safe (dyn_object_safe's
    ObjWhy names the offending operation). A written payload type is checked
    with `wf_note(..., WF_DYN)` and drained by `wf_drain` (Requirement 15,
-   Q156), so the payload's `where` clause is the payload's own requirement,
+   Q156), so the payload's `where` clause is the payload's own protocol,
    not the erased type's. */
 
 enum { DYN_MAX_BOUNDS = 8, DYN_MAX_ARGS = 4 };
 
 typedef struct DynSpec {
-    HirTy *req;                               /* the requirement application */
+    HirTy *req;                               /* the protocol application */
     HirTy *bounds[DYN_MAX_BOUNDS];            /* extra `+ B` bounds */
     uint32_t nb;
     const Region *life;
@@ -115,12 +115,12 @@ static bool parse_spec(GenCtx *g, Tc *tc, HirTy *ht, HirTy *a, DynSpec *sp, bool
             }
             if (b->kind != HT_NAME || !b->def) {
                 (void)tc_err(tc, ht->pos, E_300,
-                             "a trait-object bound must be a requirement or a lifetime");
+                             "a trait-object bound must be a protocol or a lifetime");
                 return false;
             }
             if (b->def->kind != DK_REQ) {
                 (void)tc_err(tc, ht->pos, E_505,
-                             "`%s` is not a requirement; a trait object is built from a requirement",
+                             "`%s` is not a protocol; a trait object is built from a protocol",
                              sym_text(tc, b->def->name));
                 return false;
             }
@@ -134,7 +134,7 @@ static bool parse_spec(GenCtx *g, Tc *tc, HirTy *ht, HirTy *a, DynSpec *sp, bool
             }
         }
         if (!sp->req) {
-            (void)tc_err(tc, ht->pos, E_300, "a trait object needs a requirement");
+            (void)tc_err(tc, ht->pos, E_300, "a trait object needs a protocol");
             return false;
         }
         return true;
@@ -142,7 +142,7 @@ static bool parse_spec(GenCtx *g, Tc *tc, HirTy *ht, HirTy *a, DynSpec *sp, bool
     if (a->kind == HT_NAME && a->def) {
         if (a->def->kind != DK_REQ) {
             (void)tc_err(tc, ht->pos, E_505,
-                         "`%s` is not a requirement; a trait object is built from a requirement",
+                         "`%s` is not a protocol; a trait object is built from a protocol",
                          sym_text(tc, a->def->name));
             return false;
         }
@@ -151,11 +151,11 @@ static bool parse_spec(GenCtx *g, Tc *tc, HirTy *ht, HirTy *a, DynSpec *sp, bool
     }
     if (a->kind == HT_NAME && !a->def && a->ast) {
         (void)tc_err(tc, ht->pos, E_505,
-                     "not a requirement; a trait object is built from a requirement");
+                     "not a protocol; a trait object is built from a protocol");
         return false;
     }
     (void)tc_err(tc, ht->pos, E_300,
-                 "a trait object is built from a requirement (or a requirement bound list)");
+                 "a trait object is built from a protocol (or a protocol bound list)");
     return false;
 }
 
@@ -164,7 +164,7 @@ static const char *obj_why_text(ObjWhy why) {
     case OBJ_MULTI_PARAM_REQ: return "it must have exactly one type parameter";
     case OBJ_REQ_CONST_PARAM: return "it has a const parameter";
     case OBJ_OWN_PARAMS: return "the operation has its own type or const parameters";
-    case OBJ_OWN_CONSTRAINT: return "the operation has a requirement constraint of its own";
+    case OBJ_OWN_CONSTRAINT: return "the operation has a protocol constraint of its own";
     case OBJ_T_NOT_RECEIVER: return "a type parameter appears other than as the receiver";
     case OBJ_OK: break;
     }
@@ -203,7 +203,7 @@ const Type *ty_ctor_dyn(void *self, Tc *tc, HirTy *t) {
     memset(&sp, 0, sizeof sp);
     if (kind == DYN_REF || kind == DYN_MUT) {
         if (t->args.n != 2)
-            return tc_err(tc, t->pos, E_300, "'%s' needs a lifetime and a requirement", name);
+            return tc_err(tc, t->pos, E_300, "'%s' needs a lifetime and a protocol", name);
         if (!life_of(tc, t->args.v[0], &obj_life))
             return tc_err(tc, t->pos, E_308, "argument 1 of '%s' must be a lifetime", name);
         if (!parse_spec(g, tc, t, t->args.v[1], &sp, true))
@@ -215,7 +215,7 @@ const Type *ty_ctor_dyn(void *self, Tc *tc, HirTy *t) {
         req = sp.req;
     } else {
         if (t->args.n != 1)
-            return tc_err(tc, t->pos, E_300, "'dyn_own' needs a requirement or a bound list");
+            return tc_err(tc, t->pos, E_300, "'dyn_own' needs a protocol or a bound list");
         if (!parse_spec(g, tc, t, t->args.v[0], &sp, true))
             return ty_err(tc->tctx);
         req = sp.req;
@@ -230,7 +230,7 @@ const Type *ty_ctor_dyn(void *self, Tc *tc, HirTy *t) {
     if (!rid)
         rid = gen_collect_req(g, reqd);
     if (!rid)
-        return tc_err(tc, t->pos, E_505, "`%s` is not a requirement", rname);
+        return tc_err(tc, t->pos, E_505, "`%s` is not a protocol", rname);
     if (!dyn_object_safe(g, rid, &bad, &why)) {
         const Req *q = req_get(g, rid);
         const char *opname = (q && bad < q->nops && q->ops[bad].name)
@@ -238,9 +238,9 @@ const Type *ty_ctor_dyn(void *self, Tc *tc, HirTy *t) {
 
         if (why == OBJ_MULTI_PARAM_REQ || why == OBJ_REQ_CONST_PARAM)
             return tc_err(tc, t->pos, E_505,
-                          "requirement `%s` is not object safe: %s", rname, obj_why_text(why));
+                          "protocol `%s` is not object safe: %s", rname, obj_why_text(why));
         return tc_err(tc, t->pos, E_505,
-                      "requirement `%s` is not object safe: operation `%s`: %s",
+                      "protocol `%s` is not object safe: operation `%s`: %s",
                       rname, opname, obj_why_text(why));
     }
 
@@ -253,7 +253,7 @@ const Type *ty_ctor_dyn(void *self, Tc *tc, HirTy *t) {
         if (!br)
             br = gen_collect_req(g, genh_decl(b->def));
         if (!br)
-            return tc_err(tc, t->pos, E_505, "`%s` is not a requirement",
+            return tc_err(tc, t->pos, E_505, "`%s` is not a protocol",
                           sym_text(tc, b->def->name));
         if (req_prelude_of(g, br) != PR_SEND && req_prelude_of(g, br) != PR_SYNC)
             return tc_err(tc, t->pos, E_300,
@@ -267,7 +267,7 @@ const Type *ty_ctor_dyn(void *self, Tc *tc, HirTy *t) {
     /* The written payload argument `R(P)`, when present. */
     if (req->args.n > 1)
         return tc_err(tc, t->pos, E_300,
-                      "requirement `%s` takes one type argument", rname);
+                      "protocol `%s` takes one type argument", rname);
     for (i = 0; i < req->args.n; i++) {
         HirTy *pa = req->args.v[i];
         const Type *pt;

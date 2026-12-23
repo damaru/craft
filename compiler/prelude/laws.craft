@@ -27,16 +27,16 @@
 // "(P) -> Q" as a type, so no spelling of it reaches the parser.  The text is
 // kept, commented, so that enabling it is a change of one flag in
 // tools/laws.tab plus the front-end fix.  A satisfaction lines only the laws
-// its requirement has, so a blocked requirement law blocks its lines too.
+// its protocol has, so a blocked protocol law blocks its lines too.
 
 // ---- the requirements Eq and Ord (generics.md §4, rules.md B.3) ----
-pub requirement Eq(T: type) where PartialEq(T) {
+pub protocol Eq(T: type) where PartialEq(T) {
     theorem reflexive(a: ref(T)) -> holds(equals(a, a));
     theorem symmetric(a: ref(T), b: ref(T), h: holds(equals(a, b))) -> holds(equals(b, a));
     theorem transitive(a: ref(T), b: ref(T), c: ref(T), h1: holds(equals(a, b)), h2: holds(equals(b, c))) -> holds(equals(a, c));
 }
 
-pub requirement Ord(T: type) where PartialOrd(T), Eq(T) {
+pub protocol Ord(T: type) where PartialOrd(T), Eq(T) {
     theorem irreflexive(a: ref(T)) -> holds(!lt(a, a));
     theorem transitive(a: ref(T), b: ref(T), c: ref(T), h1: holds(lt(a, b)), h2: holds(lt(b, c))) -> holds(lt(a, c));
     theorem le_total(a: ref(T), b: ref(T)) -> eq(bool, le(a, b), !lt(b, a));
@@ -386,7 +386,7 @@ satisfy Eq(bool) {
 // equality and order for builtin types") ----
 //
 // These mirror the PartialEq/PartialOrd satisfactions of prelude/cmp.craft and use
-// the same bound functions.  A compound requirement needs the elementwise one in
+// the same bound functions.  A compound protocol needs the elementwise one in
 // its where clause, because a compound PartialOrd is
 // where PartialEq(T), PartialOrd(T).  A generic law is never by test: an
 // abstract type has no enumerable domain, so every line is by assume.

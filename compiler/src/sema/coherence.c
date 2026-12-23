@@ -4,14 +4,14 @@
 
 /* generics A17: coherence (rules.md H.2, language Q95/Q97/Q139, Requirement 8).
 
-   Two satisfactions of one requirement *overlap* when their argument tuples
+   Two satisfactions of one protocol *overlap* when their argument tuples
    unify after the parameters of each are renamed apart; `where` clauses are
    ignored and so is every lifetime (a lifetime never distinguishes two
    satisfactions). Renaming apart is free because a parameter is keyed by
    `(decl, index)`: the two satisfactions have different
    owners, so `unif_args` treats both sets as variables and nothing can be
-   captured. For a determining requirement (`Iterator`, `IntoIter`, `Deref`,
-   `DerefMut`, `AsSlice`, `AsSliceMut`, or any user requirement with `out`
+   captured. For a determining protocol (`Iterator`, `IntoIter`, `Deref`,
+   `DerefMut`, `AsSlice`, `AsSliceMut`, or any user protocol with `out`
    parameters) only the input arguments - the leading `req_nin`
    parameters - are compared, whatever the `out` arguments are: two
    satisfactions whose input tuples unify overlap even when their `out` types
@@ -31,7 +31,7 @@
    then the compiler-provided names (Requirement 10), then overlap against the
    satisfactions already in the table - the bucket of the new satisfaction's
    first argument plus the headless bucket, or, when the new first argument has
-   no head at all, every bucket of the requirement in insertion order, which is
+   no head at all, every bucket of the protocol in insertion order, which is
    the order generics loads interfaces (imports before the unit's own). */
 
 /* Which PreludeReq pair is "the range-index view satisfied twice" (Q139). */
@@ -118,7 +118,7 @@ Overlap sat_overlap_ex(GenCtx *g, const Sat *a, const Sat *b, const Type ***tupl
         return OVERLAP_NONE;
 
     if (a->req != b->req) {
-        /* The one cross-requirement rule (Q139): `AsSlice` and `AsStr` are both
+        /* The one cross-protocol rule (Q139): `AsSlice` and `AsStr` are both
            determining on their first argument, and a type that satisfies both
            has two views for range indexing. */
         PreludeReq ka = req_prelude_of(g, a->req), kb = req_prelude_of(g, b->req);
@@ -198,7 +198,7 @@ uint32_t coh_add(GenCtx *g, const Sat *s) {
         return 0;
     req = req_get(g, s->req);
     if (!req) {
-        /* An unregistered requirement cannot be placed or made coherent; generics
+        /* An unregistered protocol cannot be placed or made coherent; generics
            reports it when the unit is collected. */
         sattab_add(g, s);
         return 0;

@@ -159,7 +159,7 @@ HirDef *tc_scope_find_cap(const Tc *tc, const Type *want) {
             dt = ty_prune(d->ty);
             if (dt == want || (dt->shape && want->shape && dt->shape == want->shape))
                 return d;
-            /* Allow dyn_mut(R) in scope to satisfy dyn_ref(R) requirement. */
+            /* Allow dyn_mut(R) in scope to satisfy dyn_ref(R) protocol. */
             if (want->kind == TY_DYN && dt->kind == TY_DYN &&
                 want->aux == 0 && dt->aux == 1 && want->n == dt->n) {
                 bool same = true;
@@ -315,7 +315,7 @@ void tc_set_gen_hooks(Tc *tc, const TcGenHooks *h) {
 }
 
 /* typer.h declares this seam for generics (generics request R1). generics installs the
-   requirement-table host here with sat_host_install; sat_simple_host stays the
+   protocol-table host here with sat_host_install; sat_simple_host stays the
    level-0 answer until then. */
 void tc_set_sat_host(Tc *tc, const SatHost *h) {
     tc->sat = h;

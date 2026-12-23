@@ -12,7 +12,7 @@
 #
 # Table rows, tab separated:
 #
-#   reqdecl   open "pub requirement <sig> <body> {"
+#   reqdecl   open "pub protocol <sig> <body> {"
 #   reqlaw    "    law <name>(<sig>) -> <body>;"          (no by clause, B.3)
 #   satdecl   open "satisfy <sig> <body> {"
 #   satlaw    "    law <name> by <discharge>;"
@@ -22,8 +22,8 @@
 # canonical text: spec/grammar.md §2.9 makes a law's proposition an expression
 # (prop_expr = expr) while rules.md B.1 defines the implication "(P) -> Q" as a
 # type, so the curried implications cannot be written yet.  The satisfaction
-# lines of a blocked requirement law are blocked with it, because a satisfaction
-# may line only the laws its requirement has.
+# lines of a blocked protocol law are blocked with it, because a satisfaction
+# may line only the laws its protocol has.
 
 set -eu
 
@@ -63,7 +63,7 @@ cat <<'EOF'
 // "(P) -> Q" as a type, so no spelling of it reaches the parser.  The text is
 // kept, commented, so that enabling it is a change of one flag in
 // tools/laws.tab plus the front-end fix.  A satisfaction lines only the laws
-// its requirement has, so a blocked requirement law blocks its lines too.
+// its protocol has, so a blocked protocol law blocks its lines too.
 
 EOF
 
@@ -104,7 +104,7 @@ $1 == "reqdecl" || $1 == "satdecl" {
         print "// blocked flag in tools/laws.tab once M2g lands.";
         print "//";
     }
-    if ($1 == "reqdecl") printf "%spub requirement %s%s {\n", (blocked_open ? "// " : ""), $4, w;
+    if ($1 == "reqdecl") printf "%spub protocol %s%s {\n", (blocked_open ? "// " : ""), $4, w;
     else printf "%ssatisfy %s%s {\n", (blocked_open ? "// " : ""), $4, w;
     started = 1; open = 1; prev = "open";
     next

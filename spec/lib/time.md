@@ -55,7 +55,7 @@ pub const UNIX_EPOCH: SystemTime = SystemTime { secs: 0, nanos: 0 };
 - `DateTime`: proleptic Gregorian calendar, years -9999..9999 for formatting; field ranges `month 1..=12`, `day 1..=days_in_month`, `hour 0..=23`, `minute 0..=59`, `second 0..=59` (`60` is accepted by `parse_rfc3339` and normalised, §6.5), `offset_min -1439..=1439`. Plain struct, `Copy`, `Zeroable` (all-zero is **invalid** as a date: `validate` rejects it), `Send`, `Sync`. All fields `pub`, so `validate` is the check.
 - `SystemTimeErr`, `TimeErr`: plain, `Copy`, satisfy `Error` (§7). Not GC-carrying.
 
-## 5. Requirements
+## 5. Protocols
 
 None declared. Satisfactions provided: `PartialEq`, `Eq`, `PartialOrd`, `Ord` for `Duration`, `Instant`, `SystemTime`; `Hash` for `Duration` and `SystemTime`; `Format` (`std/fmt`) for `Duration` (shortest exact form, `1h2m3.5s`), `DateTime` (RFC-3339, nanoseconds trimmed), and `SystemTime` (RFC-3339 UTC); `Error` for `TimeErr` and `SystemTimeErr`; `ErrFrom` is not provided. Operators `+`/`-` are **not** satisfied (`Add(Duration)` would have to wrap or trap on overflow; the named `checked_*` and `sat_*` operations make the choice visible).
 

@@ -25,16 +25,16 @@ Modules whose core API is anchored in `spec/*.md` are marked as anchored in thei
 | `std/atomic` | [atomic](lib/atomic.md) | `<stdatomic.h>` | `Atomic(T)` (with `fetch_min`/`fetch_max`), `Ordering`, `fence(ord)`, `is_lock_free()` |
 | `std/cell` | [cell](lib/cell.md) | — | `Cell(T)`, `RefCell(T)`, guards `Ref(a, T)` / `RefMut(a, T)`, `BorrowErr` |
 | `std/utf8` | [utf8](lib/utf8.md) | `<wchar.h>`, `<uchar.h>` | `validate` (checked; the unchecked view is the prelude `str.from_bytes`), `is_valid`, `decode`, `encode`, `chars(s)` iterator (substitution of maximal subparts) |
-| `std/convert` | [convert](lib/convert.md) | — | `From(T, U)` and `TryFrom(T, U, out E)` value-conversion requirements; `?` falls back from `ErrFrom` to `From` |
-| `std/error` | [error](lib/error.md) | `<errno.h>` | `Error` requirement (no imports beyond the prelude), `Errno`/`errno` mapping |
+| `std/convert` | [convert](lib/convert.md) | — | `From(T, U)` and `TryFrom(T, U, out E)` value-conversion protocols; `?` falls back from `ErrFrom` to `From` |
+| `std/error` | [error](lib/error.md) | `<errno.h>` | `Error` protocol (no imports beyond the prelude), `Errno`/`errno` mapping |
 | `std/setjmp` | [setjmp](lib/setjmp.md) | `<setjmp.h>` | `JmpBuf`, `setjmp` intrinsic, `longjmp` (all `unsafe`; need the target capability `c_setjmp`, E214 at the use without it) |
 | `std/slice` | [slice](lib/slice.md) | `<stdlib.h>` (`qsort`, `bsearch`) | Generic `sort`, `sort_by`, `binary_search`, `reverse`, `find` over `[]T`/`^[]T` |
-| `std/fmt` | [fmt](lib/fmt.md) | `<stdio.h>` (`snprintf`) | Type-safe `Format` requirement, `Formatter`, formatting into any `Writer` (`std/rw`; `FmtSink` dropped), buffer formatting without `printf` format UB |
+| `std/fmt` | [fmt](lib/fmt.md) | `<stdio.h>` (`snprintf`) | Type-safe `Format` protocol, `Formatter`, formatting into any `Writer` (`std/rw`; `FmtSink` dropped), buffer formatting without `printf` format UB |
 | `std/rw` | [rw](lib/rw.md) | `<stdio.h>` (stream abstraction only) | `Reader`, `Writer`, `IoErr`/`IoErrKind` (the one error type of all I/O modules; status-code mapping `IoErr.from_status`), `SliceReader`, `SliceWriter`, `read_exact`, `write_all`, `write_str`, `copy_all` |
 | `std/time` | [time](lib/time.md) | `<time.h>` | `Duration`, `DateTime`, RFC-3339 formatting into a `Writer` and parsing, the `Duration` to `u64` milliseconds conversions used by every timeout; binding-backed: `Instant.now`, `SystemTime.now` (`sc_time_*`), `cpu_time` (`c_time`) |
 | `std/math` | [math](lib/math.md) | `<math.h>`, `<float.h>` | `sin`/`cos`/`tan`/`sqrt`/`pow`/`exp`/`log`/`floor`/`ceil`, generic `min`/`max`/`clamp`, `is_nan`/`is_inf`; transcendental functions through the math binding, default bundled CORE-MATH (`--math-binding=core-math|system`) |
 | `std/num` | [num](lib/num.md) | `<stdlib.h>` (`atoi`, `strtol`, `strtod`), `<stdint.h>` limits | the prelude integer methods (checked/saturating/wrapping arithmetic, `abs_diff`, `isqrt`, `pow`, bit counting, byte order, `min_value()`/`max_value()`, `checked_from`; `spec/language.md` §13.1), `parse_int`/`parse_int_radix`, correctly rounded locale-free `parse_f64`/`parse_f32`, `ParseErr`, `try_float_to_int`/`sat_float_to_int` |
-| `std/hash` | [hash](lib/hash.md) | — | streaming `Hash` requirement (declared here, imported by `std/map`), `StrKey`, `Hasher` with keying, `ByteLog`, FNV-1a, SipHash, SHA-256 |
+| `std/hash` | [hash](lib/hash.md) | — | streaming `Hash` protocol (declared here, imported by `std/map`), `StrKey`, `Hasher` with keying, `ByteLog`, FNV-1a, SipHash, SHA-256 |
 | `std/rand` | [rand](lib/rand.md) | `<stdlib.h>` (`rand`/`srand`) | Deterministic PRNG (SplitMix64/PCG), `EntropySource` (the OS source is `std/os` `OsEntropy`) |
 | `std/assert` | [assert](lib/assert.md) | `<assert.h>` | `assert`, `assert_msg`, `assert_eq`, `assert_ne`, `debug_assert*` (runtime traps, distinct from `law`/`requires`; `unreachable` and `trap` stay prelude) |
 | `std/encoding` | [encoding](lib/encoding.md) | — | Hex, Base64, URL percent-encoding, binary little/big-endian integer encode/decode |

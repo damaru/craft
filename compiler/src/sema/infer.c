@@ -154,7 +154,7 @@ static void report_stuck(Infer *in, const Oblig *o) {
     switch (o->k) {
     case OB_HAS_FIELD: what = "field access"; break;
     case OB_HAS_METHOD: what = "method call"; break;
-    case OB_REQ: what = "requirement"; break;
+    case OB_REQ: what = "protocol"; break;
     case OB_USER: what = "type obligation"; break;
     default: what = "type"; break;
     }

@@ -4,7 +4,7 @@
 #include "sema/dynobj.h"
 #include "sema/traits.h"
 
-/* generics C05: the vtable of one (requirement, payload type) pair
+/* generics C05: the vtable of one (protocol, payload type) pair
    (generics.md §5, Q135, Q154; Requirement 24).
 
    The vtable is the constant table a trait object of `R` built over a payload
@@ -15,16 +15,16 @@
    payload has a `Drop` satisfaction, which is the extra `drop` entry of a
    `dyn_own(R)` object (spec §5).
 
-   MC-4: a requirement answered by the compiler (`RES_BUILTIN`, the
+   MC-4: a protocol answered by the compiler (`RES_BUILTIN`, the
    operation-free markers Copy/Zeroable/Integer/Plain/Send/Sync) or assumed
    in the body's environment (`RES_ASSUMED`, an abstract payload) has no
    satisfaction record, but §5 does not exclude it from a trait object. It
    yields a vtable with no `Sat` and no bound functions; an assumed
-   requirement over an abstract payload keeps one entry per operation with
+   protocol over an abstract payload keeps one entry per operation with
    `fn == NULL`, which lower instantiates from the concrete satisfaction. NULL
    when R(T) has no satisfaction at all. */
 
-/* An assumed requirement has no satisfaction record in the table: the
+/* An assumed protocol has no satisfaction record in the table: the
    honest case is an abstract payload (a type parameter of the body's
    environment), whose concrete vtable lower builds at instantiation. */
 static bool payload_is_param(const Type *payload) {
@@ -61,10 +61,10 @@ Vtable *dyn_vtable(GenCtx *g, const Env *e, ReqId r, const Type *payload) {
     if (res.kind == RES_FOUND && res.sat) {
         /* the ordinary case: a `satisfy` item names every operation */
     } else if (res.kind == RES_BUILTIN && req->nops == 0) {
-        /* a compiler-satisfied marker requirement: nothing to bind */
+        /* a compiler-satisfied marker protocol: nothing to bind */
     } else if (res.kind == RES_ASSUMED &&
                (req->nops == 0 || payload_is_param(payload))) {
-        /* an assumed requirement in the environment: an abstract payload,
+        /* an assumed protocol in the environment: an abstract payload,
            bound functions resolved per instantiation by lower */
     } else {
         return NULL;

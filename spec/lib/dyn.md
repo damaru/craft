@@ -53,11 +53,11 @@ Variants are inspected with `tag()`, not matched: the representation is the impl
 
 `DynList` and `DynMap` keep their contents in a `RefCell` and hold its guard only for one operation (`dyn.md` §2.2): no operation returns a borrow into a container.
 
-## 4. Requirements and satisfactions
+## 4. Protocols and satisfactions
 
 ```
-pub requirement IntoDyn(T: type) { fn into_dyn(x: T) -> Dyn; }        // dyn.md §2.3
-pub requirement FromDyn(T: type) { fn from_dyn(d: Dyn) -> Result(T, DynErr); } // inverse of IntoDyn
+pub protocol IntoDyn(T: type) { fn into_dyn(x: T) -> Dyn; }        // dyn.md §2.3
+pub protocol FromDyn(T: type) { fn from_dyn(d: Dyn) -> Result(T, DynErr); } // inverse of IntoDyn
 
 satisfy IntoDyn(bool)           { const into_dyn = ...; }              // all in this unit, orphan rule place 1 (rules.md H.3)
 satisfy IntoDyn(i64)            { const into_dyn = ...; }

@@ -94,7 +94,7 @@ static void entries_and_drop(void) {
         CHECK(dyn_vtable(fx.g, NULL, r, fx_ty0(&fx, other)) == NULL);
     }
 
-    /* A requirement of the environment is not a table satisfaction: a
+    /* A protocol of the environment is not a table satisfaction: a
        concrete payload still has no vtable. */
     {
         ReqId r2 = fx_req(&fx, "Other", u, 1, (ReqId)0);
@@ -134,7 +134,7 @@ static void empty_requirement(void) {
         CHECK(vt->ents == NULL);
         CHECK(vt->sat == sat_get(fx.g, sid));
     }
-    /* Not a requirement id: NULL. */
+    /* Not a protocol id: NULL. */
     CHECK(dyn_vtable(fx.g, NULL, 0, pt_ty) == NULL);
     fx_free(&fx);
 }

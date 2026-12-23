@@ -238,7 +238,7 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
         if (rc)
             return rc;
         /* generics (MD-1): source declarations are the canonical names for the
-           requirement and satisfaction tables. An interface that is current
+           protocol and satisfaction tables. An interface that is current
            skips the rebuild in ensure_current, but its source was parsed by
            modules_load and resolving it here gives the imported unit its
            source items, so generics can collect them and `genh_canon_def` can map

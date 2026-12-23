@@ -1,9 +1,9 @@
 // expect: E505 line 22
 // q: Q95
-// ISS-681: a call of a function constrained by a user determining requirement
-// with an input type that satisfies nothing is E505, naming the requirement
+// ISS-681: a call of a function constrained by a user determining protocol
+// with an input type that satisfies nothing is E505, naming the protocol
 // with the arguments.
-requirement Peek(T: type, out Item: type) {
+protocol Peek(T: type, out Item: type) {
     fn peek(a: ref(T)) -> Item;
 }
 

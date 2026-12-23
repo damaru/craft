@@ -64,8 +64,8 @@ theorem admin_can_exec_all(op: u8)    -> eq(bool, can_exec(2, op), true) by test
 theorem guest_cannot_mutate(op: u8)   -> eq(bool, !(op >= 1 && op <= 2) || !can_exec(0, op), true) by test(all());
 theorem operator_cannot_credit(r: u8) -> eq(bool, !(r <= 1) || !can_exec(r, 1), true) by test(all());
 
-// Algebraic requirement with a law exhaustively verified over all 256 u8 values.
-requirement XorChecksum(T: type) {
+// Algebraic protocol with a law exhaustively verified over all 256 u8 values.
+protocol XorChecksum(T: type) {
     theorem self_cancel(x: u8) -> eq(u8, x ^ x, 0);
 }
 

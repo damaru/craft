@@ -16,7 +16,7 @@ Not in scope: shell completion generation, man-page generation, interactive prom
 use cli = include(std/cli.craft);
 ```
 
-In scope under `cli`: `Cmd`, `Arg`, `Matches`, `CliErr`, `CliErrKind`, `ArgParseErr`, the requirement `FromArg`, and the constructors `flag`, `option`, `positional`.
+In scope under `cli`: `Cmd`, `Arg`, `Matches`, `CliErr`, `CliErrKind`, `ArgParseErr`, the protocol `FromArg`, and the constructors `flag`, `option`, `positional`.
 
 ## 4. Types
 
@@ -41,15 +41,15 @@ pub struct ArgParseErr { pub msg: str(static) }
 - `CliErr`: an owner; `text` is the complete message ready to print (for `Help` and `Version` it is the help and version text; otherwise an `error: ...` line, a blank line and the usage line), `arg` the offending argument text (empty when none). `Send`, `Sync`, not `Copy`. `kind` is `pub` so callers can branch.
 - `ArgParseErr`: a plain struct (a static reason such as `"not an integer"`), `Copy`.
 
-## 5. Requirements
+## 5. Protocols
 
 ```
-pub requirement FromArg(T: type) {
+pub protocol FromArg(T: type) {
     fn from_arg(s: str) -> T or ArgParseErr;
 }
 ```
 
-The requirement has no laws; every satisfaction must be total (it never traps, whatever bytes `s` holds), which the unit's tests exercise. Satisfactions provided in this unit, which declares the requirement (orphan rule, `spec/rules.md` H.3):
+The protocol has no laws; every satisfaction must be total (it never traps, whatever bytes `s` holds), which the unit's tests exercise. Satisfactions provided in this unit, which declares the protocol (orphan rule, `spec/rules.md` H.3):
 
 - Integers `i8 i16 i32 i64 u8 u16 u32 u64 usize isize`: optional leading `-` (signed only) or `+`, then a decimal literal, or `0x`/`0o`/`0b` followed by digits; `_` is **not** accepted; the value must fit the type, else `Err("integer out of range")`; empty or other text `Err("not an integer")`. The digits are read by `std/num`: a decimal word is `num.parse_int(T, s)`; for a prefixed word `cli` strips the sign and the prefix and calls `num.parse_int_radix(u64, digits, 16 | 8 | 2)`, then applies the sign with `T.checked_from` (the prefix is `cli`'s, not `std/num`'s, which parses none). A `ParseErr` of kind `Overflow` or `Underflow` is `"integer out of range"`, any other `"not an integer"`.
 - `f32`, `f64`: `num.parse_f64` and `num.parse_f32`: decimal or exponent forms with an optional sign, plus `inf`, `infinity` and `nan` (any case); correctly rounded and locale-free; `Err("not a number")` for any `ParseErr`.

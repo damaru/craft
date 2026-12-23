@@ -1,14 +1,14 @@
 # std/fmt: type-safe, allocation-free formatting
 
 Tier: 1 (freestanding)
-Depends on: `std/rw` (`Writer`, `IoErr`, `SliceWriter`), `std/error` (the `Error` requirement; only `std/error`, not `std/errobj`), `std/utf8` (character counting and escapes)
+Depends on: `std/rw` (`Writer`, `IoErr`, `SliceWriter`), `std/error` (the `Error` protocol; only `std/error`, not `std/errobj`), `std/utf8` (character counting and escapes)
 Replaces: `<stdio.h>` `snprintf`, `sprintf`, `fprintf` and the `printf` family
 
 ## Purpose and scope
 
 `std/fmt` turns values into text without a format string. A type opts in by satisfying `Format(T)`; text goes to any `Writer` (`std/rw`), which is anything that accepts bytes. There is no `%` mini-language, no varargs and no run-time interpretation of a format string, so none of the C format-string faults (wrong conversion for the argument type, missing arguments, `%n`, locale dependence, buffer overflow) can occur: a mismatched value is a compile error (E505) and a full destination is a returned error, never memory corruption or silent truncation.
 
-Core operations need no allocation, no heap, no OS and no `libc`: the module writes into a caller buffer or any `W` with `Writer(W)` (`std/rw`). Growable destinations (`String`, `Vec(u8)`) satisfy `Writer` in `std/str` and `std/vec`, and console or file output is a `Writer` of `std/io` and `std/fs`; there is no separate sink requirement; see §Requirements and (both resolved).
+Core operations need no allocation, no heap, no OS and no `libc`: the module writes into a caller buffer or any `W` with `Writer(W)` (`std/rw`). Growable destinations (`String`, `Vec(u8)`) satisfy `Writer` in `std/str` and `std/vec`, and console or file output is a `Writer` of `std/io` and `std/fs`; there is no separate sink protocol; see §Protocols and (both resolved).
 
 Not here: parsing (`std/json`, `std/str`), locale and time formatting (`std/time`), `printf`-compatible output. Whole-line console output is `std/io`.
 
@@ -50,15 +50,15 @@ pub struct CountWriter { n: usize }
 
 C layout: ordinary structs; `Formatter` is `{ struct { void *data; const Writer_vtable *vt; } sink; FmtSpec spec; size_t written; }`; `FmtSpec` and the enums contain no pointers.
 
-## Requirements
+## Protocols
 
 ```
-pub requirement Format(T: type) {
+pub protocol Format(T: type) {
     fn fmt(self: &T, f: ^Formatter(_)) -> Result(void, FmtErr);
 }
 ```
 
-**Destinations.** There is no `FmtSink` requirement: a destination is any `W` with `Writer(W)` (`std/rw`). The formatter writes each piece with `rw.write_all`, so on `Ok` all of the bytes were accepted; on `Err(e)` an unspecified prefix may have been accepted and the writer may be unusable, and `fmt` returns `Err(FmtErr.Sink(e))`. `Writer` is object-safe (`Self` only as the receiver, `spec/generics.md` §5), which is what lets `Formatter` hold a `dyn_mut(a, Writer)`. `String` and `Vec(u8)` satisfy `Writer` (an allocation failure is `IoErrKind.OutOfMemory`), so formatting into memory needs no adapter; `flush` is never called by `fmt`. A blanket `FmtSink(W) where Writer(W)` was rejected: it would overlap every other `FmtSink` satisfaction (`rules.md` H.2) and make `FmtSink` an alias of `Writer`.
+**Destinations.** There is no `FmtSink` protocol: a destination is any `W` with `Writer(W)` (`std/rw`). The formatter writes each piece with `rw.write_all`, so on `Ok` all of the bytes were accepted; on `Err(e)` an unspecified prefix may have been accepted and the writer may be unusable, and `fmt` returns `Err(FmtErr.Sink(e))`. `Writer` is object-safe (`Self` only as the receiver, `spec/generics.md` §5), which is what lets `Formatter` hold a `dyn_mut(a, Writer)`. `String` and `Vec(u8)` satisfy `Writer` (an allocation failure is `IoErrKind.OutOfMemory`), so formatting into memory needs no adapter; `flush` is never called by `fmt`. A blanket `FmtSink(W) where Writer(W)` was rejected: it would overlap every other `FmtSink` satisfaction (`rules.md` H.2) and make `FmtSink` an alias of `Writer`.
 
 `Format`: `fmt` writes the textual form of `*self` to `f`, honouring `f.spec()`; it must not read or write through `f` after returning an error, and must restore any spec change it made. No laws.
 

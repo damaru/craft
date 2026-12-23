@@ -59,7 +59,7 @@ All three tools share `libcraft_syntax` (`docs/plans/syntax-lib-and-dyn-vm.md`) 
 - **CLI:** `craft doc [--out DIR] [--format html|md] [--open] [PATH|WORKSPACE]`.
 - **Output:**
   - Reads public items, signatures, `where` bounds, `requires`/`ensures`/`theorem` contracts, and `satisfy` relationships from `.crafti` / `Sema` (reusing `cmd_api.c` data structures).
-  - Emits static searchable HTML (or Markdown) with cross-linked types, requirement implementors, and runnable doc-test extraction (`craft test --doc`).
+  - Emits static searchable HTML (or Markdown) with cross-linked types, protocol implementors, and runnable doc-test extraction (`craft test --doc`).
 
 ---
 

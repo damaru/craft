@@ -2,7 +2,7 @@
 // A shared borrow coerces to dyn_ref(a, R) at a typed let, a parameter and a
 // return boundary, and an explicit `as` cast (generics.md §5).  A written
 // payload that names the source payload matches (SI-050).
-requirement Writer(T: type) {
+protocol Writer(T: type) {
     fn value(self: ref(T)) -> i32;
 }
 
@@ -18,8 +18,8 @@ fn mk_ref(a: lifetime, b: ref(a, Buf)) -> dyn_ref(a, Writer) {
     return b;
 }
 
-// MC-4 (SI-049): a compiler-satisfied marker requirement answers the vtable
-// with no operations, and a requirement assumed in the generic environment is
+// MC-4 (SI-049): a compiler-satisfied marker protocol answers the vtable
+// with no operations, and a protocol assumed in the generic environment is
 // formed over the abstract payload.
 fn marker(a: lifetime, x: ref(a, i32)) -> dyn_ref(a, Copy) {
     return x;

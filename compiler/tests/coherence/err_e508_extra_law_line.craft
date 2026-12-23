@@ -1,7 +1,7 @@
 // expect: E508 line 13
 // q: Q140
-// A satisfaction may line only the laws its requirement declares.
-requirement Sort(T: type) {
+// A satisfaction may line only the laws its protocol declares.
+protocol Sort(T: type) {
     fn lt(a: ref(T), b: ref(T)) -> bool;
     theorem refl(a: ref(T)) -> holds(lt(a, a));
 }

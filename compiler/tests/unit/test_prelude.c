@@ -176,7 +176,7 @@ static bool word_at(const char *p, const char *w) {
    the duplicate check blind to that declaration. */
 static void scan_line(Decls *d, const char *unit, const char *line) {
     static const char *const named[] = {
-        "struct", "union", "enum", "requirement", "type", "const", "var",
+        "struct", "union", "enum", "protocol", "type", "const", "var",
         "law", NULL
     };
     const char *p = skip_space(line);

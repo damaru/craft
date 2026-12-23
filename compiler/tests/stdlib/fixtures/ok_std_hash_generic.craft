@@ -1,4 +1,4 @@
-// Runtime test for generic std/hash helpers: log_of (Hash(T) requirement
+// Runtime test for generic std/hash helpers: log_of (Hash(T) protocol
 // call with an operation-owned type argument), hash_with, write_u64/write_str
 // and a Hasher-constrained generic bound function.
 use hash = include(std/hash.craft);

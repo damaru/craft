@@ -4,7 +4,7 @@
  *
  * `sig_alpha_equal` compares two elided signatures up to a renaming of their
  * lifetime parameters. It is the borrowck half of Q154: a satisfaction's bound
- * function and the requirement operation it binds must be equal after the
+ * function and the protocol operation it binds must be equal after the
  * elision of both (the non-lifetime `shape` equality and the region-kind
  * direction checks are done before this comparison), and only the names of
  * the lifetime parameters may differ.

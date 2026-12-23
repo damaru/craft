@@ -6,10 +6,10 @@
 // writing `From` for an error type lets both `?` and explicit `From.from`
 // calls convert it without a second `ErrFrom` satisfaction.
 
-pub requirement From(T: type, U: type) {
+pub protocol From(T: type, U: type) {
     fn from(v: U) -> T;
 }
 
-pub requirement TryFrom(T: type, U: type, out E: type) {
+pub protocol TryFrom(T: type, U: type, out E: type) {
     fn try_from(v: U) -> Result(T, E);
 }

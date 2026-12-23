@@ -6,7 +6,7 @@
 // ISS-210: §10.4/§11.4 make every exclusive access to gc-managed data in safe
 // code E001 -- the handle `^g`, the pointee `^*g`, a projection `^g.x` and an
 // exclusive range view `^g[..]` alike, even when the handle binding is `var`.
-// The diagnostic names the `unsafe` requirement; inside `unsafe` they are the
+// The diagnostic names the `unsafe` protocol; inside `unsafe` they are the
 // unchecked route and are accepted (ok_gc_excl_borrow_unsafe.craft).
 fn excl_handle(g: gc(i32)) -> void {
     var m: mut(i32) = ^g;

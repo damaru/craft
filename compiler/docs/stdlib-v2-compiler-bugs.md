@@ -55,9 +55,9 @@ Each entry records the symptom, root cause, affected compiler files, and whether
 ## CB-006. Qualified `Req.op(...)` and abstract `TY_PARAM` method calls lowered as indirect calls in SIR (`E399`)
 
 - **Status:** Fixed in `stdlib-v2`
-- **Symptom:** Calling a qualified requirement operation (`Error.message`, `Reader.read`, `Writer.write`, `Format.format`) or a method on an abstract `TY_PARAM` (`r.read(...)`, `v.format(...)`) failed `sir_verify` with `local _4294967295 out of range` (`E399`), affecting `std/error.craft`, `std/rw.craft`, and `std/fmt.craft`.
+- **Symptom:** Calling a qualified protocol operation (`Error.message`, `Reader.read`, `Writer.write`, `Format.format`) or a method on an abstract `TY_PARAM` (`r.read(...)`, `v.format(...)`) failed `sir_verify` with `local _4294967295 out of range` (`E399`), affecting `std/error.craft`, `std/rw.craft`, and `std/fmt.craft`.
 - **Root cause:** `src/sir/build_call.c:lower_hx_call` fell through to `CL_INDIRECT` (evaluating `callee` via `bld_operand`, yielding `place.id == SIR_NONE`) whenever `callee->kind` was `HX_MEMBER`/`HX_QUAL` with `!callee->def` (or `callee->def->kind == DK_REQ`).
-- **Fix:** In `src/sir/build_call.c:lower_hx_call`, lower abstract `HX_MEMBER`/`HX_QUAL` requirement calls as `CL_FN` (matching `lower_reqcall`) and mark `SO_MOVE` operands of `TY_MUT` type with `SOF_REBORROW`.
+- **Fix:** In `src/sir/build_call.c:lower_hx_call`, lower abstract `HX_MEMBER`/`HX_QUAL` protocol calls as `CL_FN` (matching `lower_reqcall`) and mark `SO_MOVE` operands of `TY_MUT` type with `SOF_REBORROW`.
 
 ---
 
@@ -114,8 +114,8 @@ Each entry records the symptom, root cause, affected compiler files, and whether
 - **Status:** Open (worked around in `std/io.craft`)
 - **Severity:** Medium
 - **Symptom:** Calling `self.inner.read(buf)` inside `BufReader(R).read(self: ^BufReader(R), ...)` where `self.inner` has type `R` (`where rw.Reader(R)`) fails M5 borrowck with `E002: cannot move out of a place reached through a borrow`.
-- **Root cause:** `src/sir/build_call.c:lower_hx_call` lowers the receiver of an abstract `TY_PARAM` requirement-method call using `lower_val` (`SO_MOVE`) rather than auto-borrowing (`SO_BORROW_MUT` / `SO_BORROW_REF`) according to the requirement operation's `self` parameter mode.
-- **Workaround:** Call the requirement operation explicitly with an explicit borrow: `rw.Reader.read(^(*self).inner, buf_sl)`.
+- **Root cause:** `src/sir/build_call.c:lower_hx_call` lowers the receiver of an abstract `TY_PARAM` protocol-method call using `lower_val` (`SO_MOVE`) rather than auto-borrowing (`SO_BORROW_MUT` / `SO_BORROW_REF`) according to the protocol operation's `self` parameter mode.
+- **Workaround:** Call the protocol operation explicitly with an explicit borrow: `rw.Reader.read(^(*self).inner, buf_sl)`.
 
 ### CB-014: `spawn` is a reserved keyword (`E113`), conflicting with `std/process.Command.spawn`
 - **Status:** Open (worked around in `std/process.craft`)

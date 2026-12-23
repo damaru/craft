@@ -1,6 +1,6 @@
 // q: Q106
 // M4b B24: an `Index(T, K, V)` constraint used in a generic body through the
-// requirement's `has` operation.
+// protocol's `has` operation.
 struct Ring { n: i32 }
 
 fn ring_has(self: ref(Ring), k: i32) -> bool { return k < self.n; }

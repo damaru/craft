@@ -2,7 +2,7 @@
 // q: Q122 Q83
 // Writing through an owner is safe code, not an unsafe operation: §12.3's list
 // of operations allowed in `unsafe` names raw pointers and never `own`, and
-// §4.2 gives `own(T)` no `unsafe` requirement (unlike `ptr(T)`, which "may be
+// §4.2 gives `own(T)` no `unsafe` protocol (unlike `ptr(T)`, which "may be
 // declared and passed in safe code" but must be dereferenced in `unsafe`).
 // §10.1 does require a mutable owner, because `const` on an `own(T)` binding
 // is deep, and every write here has a `var` root, a `mut` borrow or a

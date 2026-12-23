@@ -2,9 +2,9 @@
 
 /* M4a A26: coherence (coherence.c, A17, rules.md H.2, language Q95/Q97/Q139).
 
-   Two satisfactions of one requirement overlap when their argument tuples unify
+   Two satisfactions of one protocol overlap when their argument tuples unify
    after the parameters of each are renamed apart; `where` clauses are ignored
-   and so are lifetimes.  A determining requirement compares only its leading
+   and so are lifetimes.  A determining protocol compares only its leading
    determining arguments.  A wrapped form and the unwrapped form never unify.
    A satisfaction the compiler already answers for is E506; a plain
    `satisfy Send` is E506 too (only `unsafe satisfy` adds to the table). */
@@ -26,7 +26,7 @@ static void world_open(World *w) {
     w->vec = fx_adt(f, "Vec", w->user, 1);
     w->iter = fx_adt(f, "VecIter", w->user, 1);
     w->map = fx_adt(f, "Map", w->user, 2);
-    /* A user requirement lives in the unit that also declares the head types,
+    /* A user protocol lives in the unit that also declares the head types,
        so placement never interferes with what these cases check. */
     w->rshow = fx_req(f, "Show", w->user, 1, (ReqId)0);
     w->riter = fx_prelude_req(f, PR_ITERATOR, 2);
@@ -79,7 +79,7 @@ static void overlap(void) {
     args[0] = t;
     CHECK(coh_add(f->g, fx_sat_rec(f, gd, w.rshow, w.user, args, 1, NULL, 0)) == 1);
 
-    /* A different requirement does not overlap, even on the same type. */
+    /* A different protocol does not overlap, even on the same type. */
     {
         ReqId rq2 = fx_req(f, "Other", w.user, 2, (ReqId)0);
 
@@ -213,7 +213,7 @@ static void determining(void) {
                                    (const Type *[]){ fx_ty0(f, w.point), fx_prim(f, P_U8) }, 2,
                                    NULL, 0)) == 1);
 
-    /* ISS-681: a user requirement with an `out` parameter is determining on
+    /* ISS-681: a user protocol with an `out` parameter is determining on
        its input tuple: two satisfactions for one input overlap even when the
        out types differ. */
     {
@@ -236,7 +236,7 @@ static void determining(void) {
         const Type *i = fx_param(f, g1, 0), *it = fx_param(f, g1, 1);
 
         /* The forwarding satisfaction is a prelude entry (place 1: the
-           requirement's unit; `mut(a, I)` has no head). */
+           protocol's unit; `mut(a, I)` has no head). */
         CHECK(coh_add(f->g, fx_sat_rec(f, g1, w.riter, f->prelude_unit,
                                        (const Type *[]){ fx_mut(f, i), it }, 2, NULL, 0)) == 0);
         /* A first argument with a different outer constructor does not reach

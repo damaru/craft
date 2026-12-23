@@ -399,7 +399,7 @@ static bool emit_items(EmitCx *cx, const HirUnit *u) {
                 return false;
         }
         /* DK_FOREIGN_FN, bodiless DF_UNSAFE fns, aggregate/alias/enum
-           definitions and requirement items are emitted elsewhere or not at
+           definitions and protocol items are emitted elsewhere or not at
            all. */
     }
     return true;

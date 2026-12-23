@@ -95,9 +95,9 @@ Four documented exemptions, each with a reason:
 
 | form | why it survives |
 |---|---|
-| `HX_BINARY` with a comparison operator | `cmp.c` only rewrites comparisons on requirement-typed operands; primitives, `bool`/`char`/`ptr` equality stay inline |
+| `HX_BINARY` with a comparison operator | `cmp.c` only rewrites comparisons on protocol-typed operands; primitives, `bool`/`char`/`ptr` equality stay inline |
 | `HX_CALL` over `HX_MEMBER` for `E.from_int` | it is a builtin, not a method dispatch (`check_from_int` handles it in place) |
-| `HX_INDEX` | the place is reused by `borrow.c`, `assign.c` and the compound-assignment path instead of being rewritten; only the requirement paths build `HK_INDEX_BI` |
+| `HX_INDEX` | the place is reused by `borrow.c`, `assign.c` and the compound-assignment path instead of being rewritten; only the protocol paths build `HK_INDEX_BI` |
 | `HS_FOR` | see the `HS_FOR` deviation above |
 
 Verified directly against a synthetic unit (a scratch build, not committed):

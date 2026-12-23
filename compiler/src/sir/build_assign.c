@@ -247,7 +247,7 @@ static TargetPlan *plan_new(Bld *b, uint8_t kind, const HirExpr *e) {
     return p;
 }
 
-/* Clone a requirement call with pre-evaluated argument nodes. Borrow
+/* Clone a protocol call with pre-evaluated argument nodes. Borrow
    arguments are kept as written so build_call forms their loans and lists
    the two-phase ones in activate[] at the call terminator. */
 static const HirExpr *prepare_call(Bld *b, const HirExpr *call) {

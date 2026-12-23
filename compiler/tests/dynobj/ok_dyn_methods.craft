@@ -2,7 +2,7 @@
 // Operation dispatch through a trait object: `d.m()` on dyn_ref, dyn_mut and
 // dyn_own receivers, and the qualified operation call `R.op(d)` (generics.md
 // §5, rules.md H.6).
-requirement Writer(T: type) {
+protocol Writer(T: type) {
     fn value(self: ref(T)) -> i32;
     fn bump(self: mut(T)) -> i32;
     fn finish(self: own(T)) -> i32;

@@ -5,7 +5,7 @@
  * in borrowck): the builder records an opaque constant and keeps the HK_VIEW HIR
  * node in the statement origin. emit_rv_slice recognises that node and
  * emits a bounds-checked slice over an array or slice base: the two bounds
- * are checked against the source length (requirement 5), then the result's
+ * are checked against the source length (protocol 5), then the result's
  * `{ptr, len}` is built. */
 
 #include "lower/emit_int.h"

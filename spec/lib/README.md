@@ -15,7 +15,7 @@ Every module file uses these sections, in this order (a section with nothing to 
 2. **Purpose and scope**: what the module is for and what it deliberately does not do.
 3. **Import**: `use <name> = include(std/<name>.sc);` (the bare form, `language.md` §3.3), and what is in scope after it.
 4. **Types**: each type with its declaration in `spec/grammar.md` syntax and its properties: `Copy`, `Zeroable`, `Drop`, owner or not, `Send`/`Sync`, variance, GC-carrying, C layout.
-5. **Requirements**: the requirements the module declares (with laws), and the satisfactions it provides.
+5. **Protocols**: the protocols the module declares (with laws), and the satisfactions it provides.
 6. **Functions and methods**: every public operation as a Craft signature (`pub fn Type(T: type).name(self: ref(Type(T)), ...) -> R`), followed by its semantics, preconditions (`requires` where it is checkable), result, errors, traps, complexity, and whether it allocates.
 7. **Errors**: the module's error types (they satisfy `Error`, `spec/errors.md` §3) and which compile-time diagnostics (E-codes of `language.md` §15.2) its misuse raises.
 8. **Safety**: the `unsafe` surface, the invariants the safe API relies on, and any `unsafe satisfy`.
@@ -39,7 +39,7 @@ Every module file uses these sections, in this order (a section with nothing to 
 - **Capabilities.** A module declares an optional item only `when (target.HAS_X)` where the binding is selected but lacks one capability; the constants `HAS_*` and `DEBUG` are declared in `std/target` (`target.md` §3), derived from the selected OS binding (`spec/bindings.md` §3, §1.4), the target file's C-library capabilities and the build mode. The C interface of every binding (thread, OS, GC, math, platform hooks) is `spec/bindings.md`; module files cite it in section 9 and do not restate it.
 - **`std/assert` versus `std/test`.** `std/assert` (production code, trap) and `std/test` (test bodies, non-fatal recorded failures, per-test process isolation) have disjoint names (`assert*` versus `expect*`) so both can be included unqualified; see each file's section on the relationship.
 - **Receivers of views and smart pointers.** A `Copy` borrowed view (`str`, `slice`, `CStr(a)`) takes `self` by value (an iterator advances through `^self`); an owner takes `ref`, `mut` or by-value `self` by what the operation means (`CString.as_ptr` takes `ref`, `CString.into_string` by value). A type that satisfies `Deref` (the guards `Ref`, `RefMut`, `MutexGuard`, `ReadGuard`, `WriteGuard`) declares no `self` methods (E321): its operations are qualified associated functions. `Rc(T)` and `Arc(T)` do **not** satisfy `Deref`: they keep `get`, `clone` and the rest as `self` methods and every read of the shared value is the visible `r.get()` (`rc.md` §Access); no file writes `*r`, `r.field` or relies on auto-deref for a reference-counted handle.
-- **Prelude names are not redeclared.** `swap`, `replace`, `take`, `unbox`, `drop`, `free`, `box*`, `gc.*`, `Option`, `Result`, the prelude requirements, `trap`, `unreachable` and the task names (`Task`, `Cancelled`, `sleep`, `checkpoint`; `t.join()` and `t.cancel()` are methods of `Task`) belong to the prelude (`spec/stdlib.md` §1).
+- **Prelude names are not redeclared.** `swap`, `replace`, `take`, `unbox`, `drop`, `free`, `box*`, `gc.*`, `Option`, `Result`, the prelude protocols, `trap`, `unreachable` and the task names (`Task`, `Cancelled`, `sleep`, `checkpoint`; `t.join()` and `t.cancel()` are methods of `Task`) belong to the prelude (`spec/stdlib.md` §1).
 
 ## Index
 

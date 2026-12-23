@@ -2,7 +2,7 @@
 // q: Q135 Q175
 // An operation with its own type parameter (Q175) is not object safe: a
 // vtable entry cannot be monomorphised per payload (generics.md §5).
-requirement Span(T: type) {
+protocol Span(T: type) {
     fn measure(U: type, self: ref(T), u: ref(U)) -> usize;
 }
 

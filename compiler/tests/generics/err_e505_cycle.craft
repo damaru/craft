@@ -3,8 +3,8 @@
 // q: Q94
 // Prerequisite cycle: A requires B and B requires A (rules.md B.3, Q94);
 // E505 names the cycle, and the satisfaction that rests on it fails too.
-requirement A(T: type) where B(T) { }
-requirement B(T: type) where A(T) { }
+protocol A(T: type) where B(T) { }
+protocol B(T: type) where A(T) { }
 
 struct P { x: i32 }
 

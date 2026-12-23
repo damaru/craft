@@ -2,7 +2,7 @@
 // expect: E300 line 18
 // expect: E300 line 19
 // A shared borrow never coerces to dyn_mut (Q27, Q54; generics.md §5): E300.
-requirement Writer(T: type) {
+protocol Writer(T: type) {
     fn value(self: ref(T)) -> i32;
 }
 

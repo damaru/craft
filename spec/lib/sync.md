@@ -49,9 +49,9 @@ The `Send`/`Sync` facts of `Mutex`, `RwLock`, `Condvar`, `Channel` are stated wi
 
 `Cancelled` is the prelude unit-like struct of `t.join()`/`sleep`; `SendErr(T)`'s variant also named `Cancelled` is always written qualified (`SendErr.Cancelled(v)`).
 
-## 4. Requirements and satisfactions
+## 4. Protocols and satisfactions
 
-- `std/sync` declares no requirement. It satisfies `Error` for `RecvErr` and `TryRecvErr`, and `satisfy(T: type) Error(SendErr(T))` (message: `channel closed` or `cancelled`), so these work with `?` conversions through user `ErrFrom` satisfactions (`spec/errors.md` §2.2).
+- `std/sync` declares no protocol. It satisfies `Error` for `RecvErr` and `TryRecvErr`, and `satisfy(T: type) Error(SendErr(T))` (message: `channel closed` or `cancelled`), so these work with `?` conversions through user `ErrFrom` satisfactions (`spec/errors.md` §2.2).
 - Guards: `satisfy(a: lifetime, T: type) Deref(MutexGuard(a, T), T)` and `DerefMut(MutexGuard(a, T), T)`, `Deref(ReadGuard(a, T), T)`, `Deref(WriteGuard(a, T), T)` and `DerefMut(WriteGuard(a, T), T)`, each binding a qualified associated function (`const deref = MutexGuard(a, T).deref;`, as `cell.md` does for `Ref`); the guards satisfy `Drop` and declare no `self` methods (E321). `ReadGuard` has no `DerefMut`.
 - `Channel.new` requires `Send(T)`; `RwLock(T): Sync` additionally requires `Sync(T)` (§3).
 - `Mutex.new`, `RwLock.new` and `Condvar.new` are **constant constructors** known to the compiler by name, like `Atomic.new` of `std/atomic` (§6.6).

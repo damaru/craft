@@ -29,7 +29,7 @@
 
    A built-in element (`HK_INDEX_BI`) is already the place the value is
    written to, so it keeps the statement shape. A user target is rewritten
-   to the requirement form when the level-0 SatHost finds the satisfaction;
+   to the protocol form when the level-0 SatHost finds the satisfaction;
    when it cannot decide (a `TY_PARAM`, an inference variable, or a missing
    host) the node is left in place and only typed, as D06 does for reads. */
 
@@ -203,7 +203,7 @@ static void type_value(Tc *tc, HirStmt *st, const Type *elem) {
         (void)tc_coerce(tc, st->init, elem);
 }
 
-/* ---- requirement lookup ---- */
+/* ---- protocol lookup ---- */
 
 static bool query_index(Tc *tc, const void *req, const Type *T, const Type *K,
                         const Type **out_v) {

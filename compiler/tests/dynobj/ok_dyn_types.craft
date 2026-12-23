@@ -1,7 +1,7 @@
 // q: Q135 Q154
 // The three trait-object constructors as types (generics.md §5): dyn_ref(a, R),
 // dyn_mut(a, R), dyn_own(R), the bounds of dyn_own and a written payload.
-requirement Writer(T: type) {
+protocol Writer(T: type) {
     fn flush(self: ref(T)) -> i32;
 }
 

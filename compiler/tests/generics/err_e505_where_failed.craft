@@ -3,7 +3,7 @@
 // A candidate satisfaction whose `where` fails gives E505 naming the failing
 // clause: `Has(Vec(P))` matches `satisfy(T) Has(Vec(T)) where Ord(T)` but P
 // has no `Ord`.
-requirement Has(T: type) { }
+protocol Has(T: type) { }
 
 struct Vec(T: type) { item: T }
 

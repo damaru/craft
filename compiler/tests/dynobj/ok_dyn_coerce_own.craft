@@ -1,7 +1,7 @@
 // q: Q54 Q135
 // An owned value coerces to dyn_own(R); the object is consumed by a
 // `self: own` operation and can be shared-borrowed as dyn_ref (generics.md §5).
-requirement Writer(T: type) {
+protocol Writer(T: type) {
     fn value(self: ref(T)) -> i32;
     fn bump(self: mut(T)) -> i32;
     fn finish(self: own(T)) -> i32;

@@ -37,12 +37,12 @@ satisfy error.Error(EntropyErr) {
     const message = EntropyErr.message;
 }
 
-pub requirement Rng(R: type) {
+pub protocol Rng(R: type) {
     fn next_u64(self: ^R) -> u64;
     fn next_u32(self: ^R) -> u32;
 }
 
-pub requirement EntropySource(E: type) {
+pub protocol EntropySource(E: type) {
     fn fill(self: ^E, dst: ^[]u8) -> Result(void, EntropyErr);
 }
 

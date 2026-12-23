@@ -45,9 +45,9 @@ All are `pub const` float constant expressions folded at compile time with the s
 
 `NAN` is not equal to itself (`NAN != NAN`, `spec/language.md` §7.1); test with `is_nan`.
 
-## Requirements
+## Protocols
 
-None declared and none satisfied. Floats have no `Ord`, `Eq` or `Hash` (`spec/generics.md` §4), so the generic `min`, `max` and `clamp` reject them (E505) and the float functions `fmin`, `fmax`, `fclamp` are provided instead. A generic `Float(T)` requirement over `f32`/`f64` is deferred.
+None declared and none satisfied. Floats have no `Ord`, `Eq` or `Hash` (`spec/generics.md` §4), so the generic `min`, `max` and `clamp` reject them (E505) and the float functions `fmin`, `fmax`, `fclamp` are provided instead. A generic `Float(T)` protocol over `f32`/`f64` is deferred.
 
 ## Functions
 

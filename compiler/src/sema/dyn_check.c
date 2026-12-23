@@ -19,7 +19,7 @@
    bridge to the Tc in hand: it finds the session's GenCtx and the body's Env,
    maps a DynCoerceRes outcome to the spec's error code (E300 for a shared
    borrow to dyn_mut and every other mismatch, E505 for an unsatisfied or
-   object-unsafe requirement and a failed Send/Sync bound), and rewrites a
+   object-unsafe protocol and a failed Send/Sync bound), and rewrites a
    trait-object method call into an HK_REQCALL node with RQ_DYN so borrowck sees the
    operation, the receiver and the mode of the dispatch.
 
@@ -236,13 +236,13 @@ static const Type *dyn_adjust_recv(Tc *tc, HirExpr *recv, const Type *rt,
 
 /* The E505 text for an object-safety failure, matching dynobj_ctor.c's
    message (MC-5: operation-level failures name the operation, a
-   requirement-level failure names the requirement's own parameter). */
+   protocol-level failure names the protocol's own parameter). */
 static const char *obj_why_text(ObjWhy why) {
     switch (why) {
     case OBJ_MULTI_PARAM_REQ: return "it must have exactly one type parameter";
     case OBJ_REQ_CONST_PARAM: return "it has a const parameter";
     case OBJ_OWN_PARAMS: return "the operation has its own type or const parameters";
-    case OBJ_OWN_CONSTRAINT: return "the operation has a requirement constraint of its own";
+    case OBJ_OWN_CONSTRAINT: return "the operation has a protocol constraint of its own";
     case OBJ_T_NOT_RECEIVER: return "a type parameter appears other than as the receiver";
     case OBJ_OK: break;
     }
@@ -256,7 +256,7 @@ static unsigned report_not_object_safe(Tc *tc, HirExpr *e, GenCtx *g, const Type
     ObjWhy why = OBJ_OK;
 
     if (!q) {
-        e->ty = tc_err(tc, e->pos, E_505, "the trait object's requirement is not a requirement");
+        e->ty = tc_err(tc, e->pos, E_505, "the trait object's protocol is not a protocol");
         return E_505;
     }
     if (!dyn_object_safe(g, rid, &bad, &why)) {
@@ -264,7 +264,7 @@ static unsigned report_not_object_safe(Tc *tc, HirExpr *e, GenCtx *g, const Type
 
         if (why == OBJ_MULTI_PARAM_REQ || why == OBJ_REQ_CONST_PARAM) {
             e->ty = tc_err(tc, e->pos, E_505,
-                           "requirement `%s` is not object safe: %s", rname, obj_why_text(why));
+                           "protocol `%s` is not object safe: %s", rname, obj_why_text(why));
             return E_505;
         }
         {
@@ -272,12 +272,12 @@ static unsigned report_not_object_safe(Tc *tc, HirExpr *e, GenCtx *g, const Type
                                      ? sym_text(tc, q->ops[bad].name) : "?";
 
             e->ty = tc_err(tc, e->pos, E_505,
-                           "requirement `%s` is not object safe: operation `%s`: %s",
+                           "protocol `%s` is not object safe: operation `%s`: %s",
                            rname, opname, obj_why_text(why));
             return E_505;
         }
     }
-    e->ty = tc_err(tc, e->pos, E_505, "the trait object's requirement is not object safe");
+    e->ty = tc_err(tc, e->pos, E_505, "the trait object's protocol is not object safe");
     return E_505;
 }
 
@@ -310,7 +310,7 @@ static unsigned coerce_fail(Tc *tc, HirExpr *e, GenCtx *g, const Type *src,
         if (src->elem)
             ty_str_buf(tc->tctx, src->elem, ps, sizeof ps);
         e->ty = tc_err(tc, e->pos, E_505,
-                       "the payload type '%s' does not satisfy requirement `%s`",
+                       "the payload type '%s' does not satisfy protocol `%s`",
                        ps, q ? sym_text(tc, q->name) : "?");
         return E_505;
     }

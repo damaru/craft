@@ -9,7 +9,7 @@ fn mut_inv_bad(a: lifetime, b: lifetime + a)(m: mut(b, ref(b, i32))) -> mut(a, r
     return m;
 }
 
-requirement Writer(T: type) {
+protocol Writer(T: type) {
     fn write(self: ref(T)) -> i32;
 }
 

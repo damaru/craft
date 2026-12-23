@@ -23,7 +23,7 @@
       neutral term is kept as elaborated (documented limitation, no diagnostic).
 
    2. **Reading source syntax.**  For the unit being compiled sema leaves the
-      generics, `where` clauses and members of `requirement`, `satisfy` and
+      generics, `where` clauses and members of `protocol`, `satisfy` and
       `type` alias items unbuilt (`gen_hir.h` records the asymmetry); the AST
       is authoritative. `collect_ast_generics`, `collect_ast_where` and
       `collect_ast_type` read those nodes: they declare synthetic parameter
@@ -42,9 +42,9 @@
    parameter kinds). */
 typedef struct CollectPK { const HirDef *def; Decl owner; uint32_t idx; } CollectPK;
 
-/* collect_req.c: the ReqId of `req_decl`, collecting the requirement (and its
+/* collect_req.c: the ReqId of `req_decl`, collecting the protocol (and its
    prerequisites) on demand from its unit's AST, or from its HIR record when
-   it was imported. 0 when `req_decl` is not a requirement declaration. */
+   it was imported. 0 when `req_decl` is not a protocol declaration. */
 ReqId gen_collect_req(GenCtx *g, Decl req_decl);
 
 /* Rewrites the parameter keys of an elaborated type (see the note above).
@@ -76,10 +76,10 @@ void collect_ast_generics(GenCtx *g, Sema *s, HirScope *sc, Decl owner,
 void collect_outlives(GenCtx *g, const Node *const *gn, uint32_t n, GParam *gps);
 
 /* One source `NK_WHERE`: appends one `Pred` per `NK_CONSTRAINT` whose leading
-   path resolves to a requirement declaration (collected on demand with
+   path resolves to a protocol declaration (collected on demand with
    `gen_collect_req`). A constraint whose path does not resolve, or resolves
-   to something that is not a requirement, is skipped here: sema/typeck report the
-   unresolved name and 's declaration rules report the non-requirement. */
+   to something that is not a protocol, is skipped here: sema/typeck report the
+   unresolved name and 's declaration rules report the non-protocol. */
 void collect_ast_where(GenCtx *g, Sema *s, HirScope *sc, const Node *where,
                        const CollectPK *pk, uint32_t npk, Pred **preds, uint32_t *npreds);
 

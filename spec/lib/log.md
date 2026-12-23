@@ -48,10 +48,10 @@ pub enum LogErr { Syntax(usize), UnknownLevel(usize) }
 - `StderrSink`: plain, `Copy`, `Send`, `Sync`; `WriterSink(W)`: an owner that owns the writer; `Send` and `Sync` when `W: Send`, because all access goes through the `Mutex`; `NullSink`: empty, `Copy`. `LogErr`: plain `Copy` enum satisfying `Error`.
 - None is C-ABI-compatible by value.
 
-## 5. Requirements
+## 5. Protocols
 
 ```
-pub requirement Sink(T: type) {
+pub protocol Sink(T: type) {
     fn write(self: ref(T), r: ref(Record(_))) -> bool;
     fn flush(self: ref(T)) -> bool;
 }

@@ -54,7 +54,7 @@ How `as` behaves across scalar types:
 
 ## 2.3 `Zeroable` and Uninitialized Declarations
 
-In C, `struct Header h;` leaves indeterminate stack bytes, and `memset(&s, 0, sizeof s)` happily produces null function pointers or invalid references. Craft solves both problems with the compiler-checked `Zeroable` requirement (`book/examples/ch-02/zeroable.craft`):
+In C, `struct Header h;` leaves indeterminate stack bytes, and `memset(&s, 0, sizeof s)` happily produces null function pointers or invalid references. Craft solves both problems with the compiler-checked `Zeroable` protocol (`book/examples/ch-02/zeroable.craft`):
 
 ```craft
 struct Header {

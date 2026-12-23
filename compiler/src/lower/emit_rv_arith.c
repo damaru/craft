@@ -2,7 +2,7 @@
  *
  * Integers wrap through chelp_wrap / chelp_neg, division and remainder go
  * through the trapping chelp_div helper, shifts through chelp_shift
- * (requirement 4); floats use the C operator; comparisons yield `bool`;
+ * (protocol 4); floats use the C operator; comparisons yield `bool`;
  * pointer comparisons compare the C pointers. Value-position `&&`/`||` are
  * lowered by the SIR builder to switches and rarely reach here; they still
  * have a C form. */

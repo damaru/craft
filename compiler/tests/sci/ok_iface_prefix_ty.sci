@@ -15,5 +15,5 @@
   (cexport first fn "sc_U18ok_iface_prefix_tyU5craftF5first" pub)
 )
 (@laws
-  (prelude-sha256 "8e86e84c49fa953c075ae4b02a47add7882da23ce0eec0caf8d3de608695ed72")
+  (prelude-sha256 "48f4b3f46336e0260adcfa00ffc00f65d5e37bc39e1d31e9ada9a275fb1210ac")
 )

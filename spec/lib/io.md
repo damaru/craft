@@ -6,7 +6,7 @@
 
 ## 1. Purpose and scope
 
-Byte streams. `println` and `eprintln` for text, `read_file` and `write_file` for whole files, the standard streams, and buffered adapters over any `Reader` or `Writer`. The requirements themselves, `IoErr` and the in-memory reader and writer are the Tier 1 module `std/rw`. Formatting itself (`snprintf` replacement) belongs to `std/fmt`; every `Writer` is a legal destination for it (§4).
+Byte streams. `println` and `eprintln` for text, `read_file` and `write_file` for whole files, the standard streams, and buffered adapters over any `Reader` or `Writer`. The protocols themselves, `IoErr` and the in-memory reader and writer are the Tier 1 module `std/rw`. Formatting itself (`snprintf` replacement) belongs to `std/fmt`; every `Writer` is a legal destination for it (§4).
 
 Not provided: file handles, metadata, directories (`std/fs`), paths (`std/path`), sockets (`std/net`), processes (`std/process`), terminal control, `printf`-style formatting, text decoding (`std/utf8`), asynchronous I/O. Text is bytes: nothing here checks UTF-8 (`language.md` §4.4).
 
@@ -44,7 +44,7 @@ pub struct Lines(a: lifetime, R: type) { /* private: reader: mut(a, BufReader(R)
 
 ## 4. Satisfactions and formatting
 
-The requirements `Reader` and `Writer`, their contracts, `SliceReader` and `SliceWriter` are in `std/rw` (`rw.md` §Requirements). Satisfactions written by this module (the unit of the type's head, `rules.md` H.3 place 2):
+The protocols `Reader` and `Writer`, their contracts, `SliceReader` and `SliceWriter` are in `std/rw` (`rw.md` §Protocols). Satisfactions written by this module (the unit of the type's head, `rules.md` H.3 place 2):
 
 ```
 satisfy Reader(Stdin)                  { const read = Stdin.read; }

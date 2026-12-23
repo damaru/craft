@@ -155,9 +155,9 @@ Kinds use two spellings. The `hidden` record, `req-op` records and the
 generic-parameter tags use the short set (`fn`, `ctfn`, `method`,
 `foreign-fn`, `req-op`, `tparam`, `cparam`, `lparam`, …). The
 `hidden-export` record uses the long set (`fn`, `ctfn`, `method`,
-`foreign-fn`, `requirement-op`, `type-param`, `const-param`,
+`foreign-fn`, `protocol-op`, `type-param`, `const-param`,
 `lifetime-param`, …). Both sets otherwise share `prim ctor struct enum union
-alias variant field const var requirement satisfy law test module local param
+alias variant field const var protocol satisfy law test module local param
 label none`.
 
 ## 4. M2 sections
@@ -287,12 +287,12 @@ A foreign type's `cname` defaults to the item's own spelling.
 #### 4.4.7 Requirement
 
 ```
-(requirement [pub] NAME (generics ...) [(where ...)] (prereq TYPE...)
+(protocol [pub] NAME (generics ...) [(where ...)] (prereq TYPE...)
   (op NAME KIND)... (law NAME KIND)...)
 ```
 
 `prereq` is always present, empty as `(prereq)`. Each `law` names a member
-requirement and its short kind spelling. An operation is
+protocol and its short kind spelling. An operation is
 
 ```
 (op NAME req-op [(generics ...) (params ...) (ret TYPE) (flags ...)])
@@ -301,7 +301,7 @@ requirement and its short kind spelling. An operation is
 where the signature fields are written by the current writer (the older
 three-element `(op NAME req-op)` is still read, with no signature). The
 signature is rebuilt as the operation's `TY_FN` on import so a constraint on
-an imported requirement can be resolved (SI-041).
+an imported protocol can be resolved (SI-041).
 
 #### 4.4.8 Satisfy
 
@@ -311,7 +311,7 @@ an imported requirement can be resolved (SI-041).
 ```
 
 A satisfaction has no name or `pub` flag and is recorded even when private.
-`req` is `_` when the requirement is unresolved.
+`req` is `_` when the protocol is unresolved.
 
 `(may-dangle N)` is written for a `Drop` satisfaction whose `may_dangle`
 parameter bitmask `N` is non-zero (ISS-705, Q192/Q207,
@@ -323,7 +323,7 @@ parameter is used on drop, the conservative reading). The same bitmask is
 carried by the `(sat ...)` record of the `@sats` section (§6) as
 `(may-dangle N)`.
 
-#### 4.4.9 Law and requirement operator
+#### 4.4.9 Law and protocol operator
 
 ```
 (law [pub] NAME (generics ...) [(where ...)] (mode MODE))

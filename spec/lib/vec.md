@@ -6,9 +6,9 @@
 
 ## 1. Purpose and scope
 
-`Vec(T)` is the one growable, contiguous, owning array of Craft. It gives bounds-checked indexing through the `Index*` requirements of `language.md` §7.1, iteration through the `IntoIter`/`Iterator` protocol of §8.5, borrowed views as slices, and deterministic element drops (`memory.md` §2a).
+`Vec(T)` is the one growable, contiguous, owning array of Craft. It gives bounds-checked indexing through the `Index*` protocols of `language.md` §7.1, iteration through the `IntoIter`/`Iterator` protocol of §8.5, borrowed views as slices, and deterministic element drops (`memory.md` §2a).
 
-It deliberately does not provide: element-wise higher-order operations (`map`, `retain`, `sort_by`,...), which wait on a closure-passing convention and on `std/slice` (outside this specification); searching and sorting (`std/slice` works on `as_slice()`); a `Clone` requirement (the language has none; `clone_by` takes the copying function for non-`Copy` elements); a small-vector or fixed-capacity variant; a separate GC-backed vector (`memory.md` §2a: one type, storage chosen per instantiation).
+It deliberately does not provide: element-wise higher-order operations (`map`, `retain`, `sort_by`,...), which wait on a closure-passing convention and on `std/slice` (outside this specification); searching and sorting (`std/slice` works on `as_slice()`); a `Clone` protocol (the language has none; `clone_by` takes the copying function for non-`Copy` elements); a small-vector or fixed-capacity variant; a separate GC-backed vector (`memory.md` §2a: one type, storage chosen per instantiation).
 
 ## 2. Import
 
@@ -42,9 +42,9 @@ pub struct VecIterMut(a: lifetime, T: type) { /* private */ }             // yie
 
 `VecIntoIter(T)` is an owner (it owns the not-yet-yielded elements) and satisfies `Drop`: dropping it drops the remaining elements in reverse order and frees the buffer. `VecIter(a, T)` and `VecIterMut(a, T)` hold the borrow of the vector for `a` (§8.5: the iterator holds the borrow for the whole loop). `VecIter` is `Copy` (it is a shared view); `VecIterMut` is not.
 
-## 4. Requirements and satisfactions
+## 4. Protocols and satisfactions
 
-`std/vec` declares no requirement. It writes these satisfactions (all in the unit that declares `Vec`, `rules.md` H.3 place 2; the `ref(a, Vec(T))` and `mut(a, Vec(T))` rows are legal there because the head is found by peeling `ref`/`mut`). Method names are the requirement operation names of `language.md` §7.1.
+`std/vec` declares no protocol. It writes these satisfactions (all in the unit that declares `Vec`, `rules.md` H.3 place 2; the `ref(a, Vec(T))` and `mut(a, Vec(T))` rows are legal there because the head is found by peeling `ref`/`mut`). Method names are the protocol operation names of `language.md` §7.1.
 
 ```
 satisfy(T: type) Index(Vec(T), usize, T) where Copy(T)    { const has = Vec(T).has; const get = Vec(T).get; }
@@ -95,7 +95,7 @@ pub fn Vec(T: type).clone_by(self: ref(Vec(T)), f: (ref(T)) -> T) -> Vec(T); //
 - `new` returns an empty vector with capacity 0 and performs no allocation.
 - `with_capacity` allocates room for `cap` elements; it traps on allocation failure or when `cap * sizeof(T)` overflows `usize` (trap kind `capacity overflow`). `try_with_capacity` returns `Err(AllocErr)` instead.
 - `from_slice` and `clone` allocate `len` elements and copy bitwise. Both trap on allocation failure.
-- `clone_by(f)` is the escape hatch for a non-`Copy` `T`, with no prelude `Clone` requirement: it returns a new vector of `f(&e)` for every element `e` in order, so `v.clone_by(String.clone)` works for any `T` that has a copying function. It allocates `len` elements once and calls `f` once per element; it traps on allocation failure. If `f` traps, the elements built so far are dropped. O(len) calls of `f`.
+- `clone_by(f)` is the escape hatch for a non-`Copy` `T`, with no prelude `Clone` protocol: it returns a new vector of `f(&e)` for every element `e` in order, so `v.clone_by(String.clone)` works for any `T` that has a copying function. It allocates `len` elements once and calls `f` once per element; it traps on allocation failure. If `f` traps, the elements built so far are dropped. O(len) calls of `f`.
 
 ### 5.2 Size and capacity
 
@@ -148,7 +148,7 @@ pub fn Vec(T: type).get_mut(a: lifetime, self: mut(a, Vec(T)), key: usize) -> mu
 pub fn Vec(T: type).set(self: mut(Vec(T)), key: usize, value: T);              // replaces; the old element is dropped
 ```
 
-`get`, `get_ref` and `get_mut` carry the `requires` of the requirement; failing it is the bounds-check trap `index out of bounds`. `set` has no `requires` (`language.md` §7.1) and bounds-checks like the prelude array satisfaction: `key >= len` traps. `set` never grows the vector; it replaces an existing element (assignment drops the old value). Appending is `push`.
+`get`, `get_ref` and `get_mut` carry the `requires` of the protocol; failing it is the bounds-check trap `index out of bounds`. `set` has no `requires` (`language.md` §7.1) and bounds-checks like the prelude array satisfaction: `key >= len` traps. `set` never grows the vector; it replaces an existing element (assignment drops the old value). Appending is `push`.
 
 Checked, non-trapping access ():
 
@@ -198,7 +198,7 @@ For `std/str`, `std/io` and FFI. `from_raw_parts` requires that `p` came from `i
 
 ### 5.8 Equality, order and hash ()
 
-The functions bound by the `PartialEq`, `PartialOrd` and `Hash` satisfactions of §4 are qualified associated functions with the requirements' operand shapes (`ref` operands, lifetimes elided independently), not `self` methods:
+The functions bound by the `PartialEq`, `PartialOrd` and `Hash` satisfactions of §4 are qualified associated functions with the protocols' operand shapes (`ref` operands, lifetimes elided independently), not `self` methods:
 
 ```
 pub fn Vec(T: type).equals(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialEq(T);

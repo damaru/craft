@@ -179,7 +179,7 @@ static void stuck(void) {
     res = req_resolve(f->g, NULL, w.rpeq, (const Type *[]){ fx_ty(f, w.vec, v) }, 1, RM_STRICT);
     CHECK_EQ_INT(res.kind, RES_STUCK);
 
-    /* A determining requirement is decided by its first argument, so a variable
+    /* A determining protocol is decided by its first argument, so a variable
        in the rest does not make it stuck: that is the case improvement fills
        in (Requirement 22). */
     {

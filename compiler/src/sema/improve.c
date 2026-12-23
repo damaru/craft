@@ -2,11 +2,11 @@
 
 /* generics A15: functional-dependency improvement (Requirement 22, rules.md H.2).
 
-   A requirement declares output parameters with `out` (`requirement Iterator(I:
+   A protocol declares output parameters with `out` (`protocol Iterator(I:
    type, out T: type)`). Once the input (non-`out`) tuple is concrete, the
    `out` arguments are those of the unique satisfaction: `for x in it` needs no
-   annotation of the item type, and a user requirement like `Graph(G, out Node,
-   out Edge)` improves both outputs from G. Any requirement may declare `out`
+   annotation of the item type, and a user protocol like `Graph(G, out Node,
+   out Edge)` improves both outputs from G. Any protocol may declare `out`
    parameters; there is no hardcoded list of names.
 
    The recursion through the candidate's `where` clause is essential, not a

@@ -1,7 +1,7 @@
 # std/encoding: hex, Base64, percent-encoding and fixed-width integer bytes
 
 Tier: 1 (freestanding)
-Depends on: `std/error` (the `Error` requirement)
+Depends on: `std/error` (the `Error` protocol)
 Replaces: no C99 facility; the `htons`/`ntohl` family of POSIX `<arpa/inet.h>` for byte order
 
 ## Purpose and scope
@@ -50,7 +50,7 @@ pub enum PercentSet { Unreserved, Path, Query, Form }
   - `Query`: the `Path` set plus `?`;
   - `Form`: letters, digits and `*` `-` `.` `_` stay literal, a space becomes `+`, every other byte is escaped (`application/x-www-form-urlencoded`).
 
-## Requirements
+## Protocols
 
 None declared. `satisfy Error(EncodingErr)` is provided (`message` returns `"destination too small"`, `"invalid length"`, `"invalid character"`, `"invalid padding"`, `"non-canonical encoding"`, `"invalid percent escape"` as `str(static)`).
 

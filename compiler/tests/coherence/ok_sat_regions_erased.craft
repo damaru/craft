@@ -1,7 +1,7 @@
 // q: Q154
 // The bound function's signature is compared region-erased: elided lifetimes
 // on both sides match.
-requirement Lookup(T: type) {
+protocol Lookup(T: type) {
     fn find(self: ref(T), k: i32) -> ref(i32);
 }
 

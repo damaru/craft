@@ -129,7 +129,7 @@ The compiler determines when owned values are released. Release is deterministic
 
 - **FR-8.1** An owned value is released exactly once: at an explicit `free` or `drop` call if one is made, otherwise at the end of its scope, unless it was moved.
 - **FR-8.2** The point at which a drop happens is visible in the source or in the diagnostics. A drop the compiler inserts at the end of a branch, because another branch moved or freed the owner, is reported as a note, and the tool lists every drop point of a function on request (spec/borrow-checker.md §10.7). No run-time drop flag is used.
-- **FR-8.3** A type may define a destructor by satisfying the prelude requirement `Drop` (spec/language.md §9.8). The destructor runs exactly once, before the type's fields are dropped, and a type with a destructor is move-only.
+- **FR-8.3** A type may define a destructor by satisfying the prelude protocol `Drop` (spec/language.md §9.8). The destructor runs exactly once, before the type's fields are dropped, and a type with a destructor is move-only.
 - **FR-8.4** `defer` bodies run at every exit of their block in reverse order, interleaved with drops; a `defer` body is checked at each exit edge, so it borrows nothing before the block exits (spec/control-flow.md §1).
 
 Acceptance:
@@ -374,14 +374,14 @@ Acceptance:
 
 - **FR-22.1** Run-time generics are generic functions, methods, structs and enums with compile-time parameters (`T: type`, `a: lifetime`, `const n`), monomorphised per distinct tuple of concrete arguments (language §9.8, spec/generics.md §1). A compile-time function (`comptime fn name`) is a syntax macro, not a generics mechanism. There are no templates.
 - **FR-22.2** A generic function is checked at its definition. Its type parameters are abstract within the body, and every operation in the body must be allowed by the constraints declared for those parameters (E512).
-- **FR-22.3** Constraints are declared in a `where` clause, for example `fn max(T: type, a: T, b: T) -> T where Ord(T)`. A constraint may state a semantic property, such as an ordering law, purity, or idempotence, as a requirement with laws (REQ-31).
-- **FR-22.4** A requirement is a compile-time entity, and users may define new ones. Operators on constrained parameters bind through prelude requirements (`Add`, …, `PartialEq`, `PartialOrd`); `Eq` and `Ord` add only laws (`Ord` requires `Eq`, tied by `lt_equals`), the operations take borrowed operands `ref(T)`, and floats satisfy only the partial requirements (spec/generics.md §4).
+- **FR-22.3** Constraints are declared in a `where` clause, for example `fn max(T: type, a: T, b: T) -> T where Ord(T)`. A constraint may state a semantic property, such as an ordering law, purity, or idempotence, as a protocol with laws (REQ-31).
+- **FR-22.4** A protocol is a compile-time entity, and users may define new ones. Operators on constrained parameters bind through prelude protocols (`Add`, …, `PartialEq`, `PartialOrd`); `Eq` and `Ord` add only laws (`Ord` requires `Eq`, tied by `lt_equals`), the operations take borrowed operands `ref(T)`, and floats satisfy only the partial protocols (spec/generics.md §4).
 - **FR-22.5** An instantiation that does not satisfy a constraint is rejected at the call with E505, naming the constraint, the type that fails it, and the definition site.
 - **FR-22.6** Withdrawn: templates and their `quote {{... }}` lexing are removed.
 - **FR-22.7** A semantic constraint is discharged by a stated mode: proved by the checker, tested over a stated domain, assumed by the programmer with a reason, or checked by a named checker. The source must say which (rule 2). A tested, assumed, or checked constraint is recorded in the diagnostics and in the generated interface, and the report names the domain, the reason, or the checker (rules.md B.2, C.6).
 - **FR-22.8** Omitted types of private functions are inferred only as plain value types; an ownership or borrow mode is never inferred (E305; spec/type-inference.md §2).
-- **FR-22.9** Coherence: a satisfaction is written in the unit of the requirement or of its first argument's head type (orphan rule), at most one satisfaction exists for any unifying argument tuple (no overlap, no specialisation), and both rules are checked per unit and again at link time (rules.md H.2, H.3).
-- **FR-22.10** Run-time polymorphism uses fat-pointer trait objects `dyn_ref(a, R)`, `dyn_mut(a, R)` and `dyn_own(R)`. A `dyn_ref` calls only `self: ref` operations; `mut` operations need `dyn_mut`. A `dyn_own(R)` holds no borrow; a payload with borrows is `dyn_own(R + a)` and cannot outlive `a`. Only requirements whose operations mention `T` solely as the receiver may be used (spec/generics.md §5).
+- **FR-22.9** Coherence: a satisfaction is written in the unit of the protocol or of its first argument's head type (orphan rule), at most one satisfaction exists for any unifying argument tuple (no overlap, no specialisation), and both rules are checked per unit and again at link time (rules.md H.2, H.3).
+- **FR-22.10** Run-time polymorphism uses fat-pointer trait objects `dyn_ref(a, R)`, `dyn_mut(a, R)` and `dyn_own(R)`. A `dyn_ref` calls only `self: ref` operations; `mut` operations need `dyn_mut`. A `dyn_own(R)` holds no borrow; a payload with borrows is `dyn_own(R + a)` and cannot outlive `a`. Only protocols whose operations mention `T` solely as the receiver may be used (spec/generics.md §5).
 
 Acceptance:
 - **AC-22.1** `fn max(T: type, a: T, b: T) -> T where Ord(T) { if a < b { return b; } return a; }` is accepted, and the body is checked once against `Ord`; a body that uses an operation `Ord` does not provide is rejected at the definition with E512.
@@ -404,7 +404,7 @@ Arrays own their storage. Slices are non-owning views.
 - **FR-23.8** In C99 output an array lowers to a struct containing the C array, so that it can be assigned.
 - **FR-23.9** Multi-dimensional arrays `[3][4]i32` have the C meaning.
 - **FR-23.10** There are no slice literals. A slice comes from range indexing of a place, from a library container that owns its storage (for example `Vec(T)`), from an arena, or from `main`'s argument vector. A slice never owns.
-- **FR-23.11** Indexing `x[k]` is defined through the prelude requirements `Index`, `IndexRef`, `IndexMut` and `IndexSet`, selected by place context; nested place indexing and compound assignment through an index keep the place context (language §7.1).
+- **FR-23.11** Indexing `x[k]` is defined through the prelude protocols `Index`, `IndexRef`, `IndexMut` and `IndexSet`, selected by place context; nested place indexing and compound assignment through an index keep the place context (language §7.1).
 - **FR-23.12** Lengths and indices use `usize` and `isize`, which lower to `size_t` and `ptrdiff_t`.
 
 Acceptance:
@@ -422,7 +422,7 @@ Acceptance:
 - **FR-24.4** Field access and indexing auto-dereference through `own`, `ref` and `mut`; a raw `ptr(T)` never auto-dereferences: field access and method calls require an explicit `(*p)`, and raw indexing `p[i]` is allowed only inside `unsafe` and denotes `*(p + i)` (FR-11.7, FR-11.5).
 - **FR-24.5** A `mut` borrow is passed where a `ref` is expected only by an explicit `&` of the place.
 - **FR-24.6** `&&` and `||` are short-circuit on bool, with C's precedence (`&&` binds tighter).
-- **FR-24.7** Loops: `while`; `for i in a..b` (exclusive range); `for x in s` over slices and arrays; `for x in e` over any type that satisfies the prelude `Iterator` or `IntoIter` requirement (language §8.5). There is no C-style `for (init; cond; step)`. These forms are also available to macros that generate loops (REQ-18).
+- **FR-24.7** Loops: `while`; `for i in a..b` (exclusive range); `for x in s` over slices and arrays; `for x in e` over any type that satisfies the prelude `Iterator` or `IntoIter` protocol (language §8.5). There is no C-style `for (init; cond; step)`. These forms are also available to macros that generate loops (REQ-18).
 - **FR-24.8** Negative literal patterns, such as `-1 =>`, are allowed in match.
 - **FR-24.9** Bounds checks are on by default. `--f-disable-boundscheck` turns them off for the whole build, with the report noting it (FR-23.6).
 
@@ -460,7 +460,7 @@ Acceptance:
 ### REQ-27: Error handling and library memory types
 
 - **FR-27.1** Recoverable errors are values of the prelude type `Result(T, E)` (sugar `T or E`); `Option(T)` is the prelude optional type (language §4.3c). There are no exceptions and no hidden unwinding.
-- **FR-27.2** Postfix `?` returns early with the error, converting it to the function's error type through the requirement `ErrFrom(E, F)` when the types differ; a missing conversion is E505, and `?` never converts between `Option` and `Result`. `expr or fallback` supplies a value on error, and `expr or else (pat) {... }` handles it in a block. Every early exit runs drops and `defer` bodies (spec/errors.md §2).
+- **FR-27.2** Postfix `?` returns early with the error, converting it to the function's error type through the protocol `ErrFrom(E, F)` when the types differ; a missing conversion is E505, and `?` never converts between `Option` and `Result`. `expr or fallback` supplies a value on error, and `expr or else (pat) {... }` handles it in a block. Every early exit runs drops and `defer` bodies (spec/errors.md §2).
 - **FR-27.3** Unrecoverable faults (bounds, division, failed `requires`) are traps; a trap aborts the program in static code (language §14).
 - **FR-27.4** `Rc(T)` and `Arc(T)` give shared ownership with explicit `clone`; they are not `Copy`, and borrowing through them (`get`) gives only a `ref` tied to the handle (spec/memory.md §2). `Arena` gives region allocation (FR-12.2); allocating a type that needs a drop in an arena is E320.
 - **FR-27.5** `void` as a type argument means an empty payload: `Result(void, E)` has the value `Ok()`. Other uses of `void` as a value type are E319 (spec/errors.md §2).

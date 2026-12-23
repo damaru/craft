@@ -126,8 +126,8 @@ Sources:
 
 ### Draft Proposals Not Yet Implemented
 - **M4 / M5 (Type System, Generics & Borrow Soundness):**
-  - `user-defined-determining-requirements.md` — general `out` parameters in requirement solver & `.crafti`.
-  - `generic-union-definition-site-checking.md` — structural `Plain(T)` marker requirement.
+  - `user-defined-determining-requirements.md` — general `out` parameters in protocol solver & `.crafti`.
+  - `generic-union-definition-site-checking.md` — structural `Plain(T)` marker protocol.
   - `generics-implied-bounds-and-lifetime-subsumption.md` — widen Q156 implied bounds & Q154 lifetime subsumption.
   - `check-unused-private-inferred-fns.md` — check uncalled private inferred functions before M5.
   - `prelude-shadowing-for-locals.md` — allow locals to shadow prelude names cleanly.
@@ -1053,11 +1053,11 @@ notes = 2
 ##### Description
 Carries the M4b code-1 collect batch (`99de9bd`, B04–B06) recorded in its commit messages but did not fix. All are pre-existing M2/M3 gaps that B18 (or a later M4b task) must handle; filed so they are not lost when the collect code starts running for real.
 
-1. **Generic `satisfy` and alias E200 diagnostics are not emitted** — a generic satisfaction or alias that names an unknown requirement/item produces no E200 at collection time; the diagnostic phase (B18's driver or the decl-rules pass) must report it.
+1. **Generic `satisfy` and alias E200 diagnostics are not emitted** — a generic satisfaction or alias that names an unknown protocol/item produces no E200 at collection time; the diagnostic phase (B18's driver or the decl-rules pass) must report it.
 2. **Generic method body skip is not implemented** — M3 skips generic items' bodies when generics are not installed (`typer.h`'s note); with the passes wired the body must be checked once in its `Env` (that is B15's `check_body`, worth confirming against this).
 3. **`ADF_HAS_DROP` has no writer** (also noted on ISS-650 EB-6) — `traits.c` reads it, and nothing sets it; B18's collection must.
 4. **`gen_free` teardown is missing** (ISS-650 carry) — the `GenCtx` has no free path; add `gen_free`/`sattab_free`/`insts_free` when the session teardown is written.
-5. **Imported requirement operation signatures are unavailable from `.crafti`** — `ReqOp` signature is `NULL` for an imported requirement ("names only"), so a constraint on an imported requirement can be matched by name but not by shape. Whatever M2g's `@decls` carries for a requirement needs the operation signatures (or `@sats`/B11 read must reconstruct them).
+5. **Imported protocol operation signatures are unavailable from `.crafti`** — `ReqOp` signature is `NULL` for an imported protocol ("names only"), so a constraint on an imported protocol can be matched by name but not by shape. Whatever M2g's `@decls` carries for a protocol needs the operation signatures (or `@sats`/B11 read must reconstruct them).
 6. **Composite `CONST_NEUTRAL` normal forms are not rekeyed** by `collect_rekey` (documented limitation in `collect.h`) — a bridge for M3 param-decl keys→M4 owner/index keys; composite neutral consts (e.g. an unconstrained const inside a generic expression) keep the old keying.
 
 Also recorded for B18 in the umbrella ISS-274: `gen_collect_unit`, `req_collect_unit`, `sat_collect_unit` and `gen_collect_req` are the entry points, with shared helpers `CollectPK`, `collect_rekey`, `collect_ast_type`, `collect_ast_generics`, `collect_ast_where`, `collect_hir_where` in the new guarded `src/sema/collect.h`.
@@ -1065,7 +1065,7 @@ Also recorded for B18 in the umbrella ISS-274: `gen_collect_unit`, `req_collect_
 ##### Notes & Activity Log
 - Initial issue created.
 - **1797355810** (user): Additional carry from the B16/B17 merge (`ab23974`), found by that agent's own closing check:  - **Duplicate generalisation.** `m4b-solve`'s B08 `solve_req.c` (branch `5fb0049`) carries its own scheme-generalisation entry, while B16's `scheme.c` (on master) now owns `scheme_generalise`/`SchemeVar`. When `m4b-solve` merges, keep `scheme.c`'s implementation and drop the duplicate from `solve_req.c`; the solver should call `scheme_generalise`. - **`gen_param_use` fallback.** `gen_hooks.c` defines a temporary fallback (recorded on ISS-292); delete it once `op_lookup.c` (B09) lands. - `ADF_HAS_DROP` still has no writer (also item 3 above / ISS-650 EB-6).
-- **1797414258** (user): **Item 5 (imported ReqOp signatures unavailable from .sci) is fixed** — std-p1 merge `d32529a` (commit `778a698`): `requirement_rec` writes `(op NAME (generics…) (params…) (ret …) (flags…))` and `exports.c`/`collect_imported` rebuild `ReqOp.sig` re-keyed to the requirement owner; old `(op NAME)` .sci still reads. Golden `tests/sci/ok_iface_all_decls.crafti` updated. Remaining items of this carry stay open.
+- **1797414258** (user): **Item 5 (imported ReqOp signatures unavailable from .sci) is fixed** — std-p1 merge `d32529a` (commit `778a698`): `requirement_rec` writes `(op NAME (generics…) (params…) (ret …) (flags…))` and `exports.c`/`collect_imported` rebuild `ReqOp.sig` re-keyed to the protocol owner; old `(op NAME)` .sci still reads. Golden `tests/sci/ok_iface_all_decls.crafti` updated. Remaining items of this carry stay open.
 
 ---
 
@@ -1094,9 +1094,9 @@ From the merged M4c review (`docs/reviews/m4c-dyn.md`, commit `a98fad1`), none f
 - **MC-1 (medium)** — `own(T)` → `dyn_own(R)` records no `DynOutlives` obligation, so M5 has no site for the "payload lifetimes are static" rule.
 - **MC-2 (medium)** — the obligation is attributed to `g->curenv`'s owner only; outside a generic body it lands under the NULL declaration.
 - **MC-3 (medium)** — a written payload argument `R(P)` is stored in `TY_DYN` but ignored by `dyn_coerce` (see SI-050; likely `DCO_MODE` at the type level when source payload differs from the written one).
-- **MC-4 (low)** — `dyn_vtable` returns NULL for `RES_BUILTIN` and `RES_ASSUMED`, so a marker-requirement or assumed trait object can never be coerced (see SI-049).
-- **MC-5 (low)** — the object-safety E505 message loses the operation index for `OBJ_OWN_PARAMS` and uses operation wording for a requirement-level const parameter.
-- **MC-6 (low)** — receiver index assumed 0; an imported requirement with no collected operations passes vacuously.
+- **MC-4 (low)** — `dyn_vtable` returns NULL for `RES_BUILTIN` and `RES_ASSUMED`, so a marker-protocol or assumed trait object can never be coerced (see SI-049).
+- **MC-5 (low)** — the object-safety E505 message loses the operation index for `OBJ_OWN_PARAMS` and uses operation wording for a protocol-level const parameter.
+- **MC-6 (low)** — receiver index assumed 0; an imported protocol with no collected operations passes vacuously.
 - **MC-7 (low)** — bound lists accepted on all three constructors, not only `dyn_own` (decision recorded SI-048).
 - **MC-8 (low)** — `check_wf.c` no longer walks a `TY_DYN` payload; only the constructor's `wf_note` checks it.
 
@@ -1132,9 +1132,9 @@ Restored re-registration of the agent-written ISS-702 file (same content; this m
 Choices made while shipping std/error and std/encoding (parent ISS-686, P1; recorded as SI-040..SI-042 in compiler/docs/spec-issues.md):
 1. errno codes in std/error.craft: EDDOM/ERANGE/EILSEQ written as Linux/macOS/BSD private constants (33/34/84) — Q172 has no c_errno capability and the C-macro probe does not translate <errno.h>; sc_errno_get/sc_errno_set are the only shim names (SI-040).
 2. std/error.craft and std/encoding.craft are compiler-provided (std dir) yet have run-time bodies: cmd_build emits/links a toolchain std unit that has run-time definitions; interface-only units (std/meta, std/target) stay unlinked (SI-041).
-3. Imported requirement operations carry signatures: requirement_rec writes (op NAME req-op (generics...) (params...) (ret TYPE) (flags...)), exports.c reads, collect_imported rebuilds ReqOp.sig re-keyed to the requirement owner — fixes ISS-671 item 5 (SI-042 note).
+3. Imported protocol operations carry signatures: requirement_rec writes (op NAME req-op (generics...) (params...) (ret TYPE) (flags...)), exports.c reads, collect_imported rebuilds ReqOp.sig re-keyed to the protocol owner — fixes ISS-671 item 5 (SI-042 note).
 4. Writes through an exclusive slice view: dst[i] = v on ^[]u8 / slice_mut(a, u8) allowed like mut(T).
-5. Imported satisfactions are still not attached across a .sci: ensure_current writes an interface before generics collect satisfactions (@sats empty), and iface_sats.c:rebuild_arg handles only primitives and requirement parameters, not ADTs — calling message() on an imported EncodingErr or Cancelled from another unit is still E200. Needed: collect/write @sats in ensure_current and resolve ADT argument names to the importing module's type stubs.
+5. Imported satisfactions are still not attached across a .sci: ensure_current writes an interface before generics collect satisfactions (@sats empty), and iface_sats.c:rebuild_arg handles only primitives and protocol parameters, not ADTs — calling message() on an imported EncodingErr or Cancelled from another unit is still E200. Needed: collect/write @sats in ensure_current and resolve ADT argument names to the importing module's type stubs.
 6. On-demand type definitions in a multi-unit header (once-table keeps one definition in the shared header; prelude ADTs defined on first use).
 
 Items 1, 2, 4, 5, 6 remain open; item 3 is done.
@@ -1166,11 +1166,11 @@ notes = 0
 ##### Description
 Restored re-registration of the agent-written generic-lowering carry (was file-only ISS-701, accidentally overwritten when the tracker allocated a fresh 701 for a new issue — the tracker did not know the agent-written ids; assigning the next free id here):
 
-p12 (parent ISS-686, P1): the P1 std units are non-generic except the generic satisfaction `satisfy(T: type) Error(own(T)) where Error(T)` in `std/error.craft`, which is checked but not instantiated by any P1 fixture. A user `where Error(T)` function that calls `e.message()` now checks (after the imported requirement op signatures and the method.c satisfaction lookup fix) but `craft build` of a call to it fails with:
+p12 (parent ISS-686, P1): the P1 std units are non-generic except the generic satisfaction `satisfy(T: type) Error(own(T)) where Error(T)` in `std/error.craft`, which is checked but not instantiated by any P1 fixture. A user `where Error(T)` function that calls `e.message()` now checks (after the imported protocol op signatures and the method.c satisfaction lookup fix) but `craft build` of a call to it fails with:
 
     E600-slice: call to generic function 'describe' is not lowered yet
 
-The HIR of a generic body is checked once with abstract parameters: a requirement call such as `e.message()` stays an unresolved member call and its result is abstract, so lowering needs the M6 monomorphiser (re-elaborate or substitute the body per concrete instantiation and dispatch requirement operations to the satisfaction's bound function). This is the plan's Handoff item 1 ("Emitter/lowering gaps (M6 slice): no generic function/struct lowering").
+The HIR of a generic body is checked once with abstract parameters: a protocol call such as `e.message()` stays an unresolved member call and its result is abstract, so lowering needs the M6 monomorphiser (re-elaborate or substitute the body per concrete instantiation and dispatch protocol operations to the satisfaction's bound function). This is the plan's Handoff item 1 ("Emitter/lowering gaps (M6 slice): no generic function/struct lowering").
 
 Consequences in P1: `compiler/std/error.craft` ships and checks `Error(own(T))`; its generic `own_message` is skipped by the emitter; `compiler/tests/stdlib/ok_std_user_error.sh` builds and runs the concrete user-error fixture and runs `craft check` on `fixtures/ok_std_user_error_where.craft` (the `where Error(T)` form) — it does not build/run the latter. Remove the check-only split when M6 lowers generic functions.
 
@@ -1213,8 +1213,8 @@ Also see **ISS-701** (M4c carries): MC-8 accepted, MC-7 recorded SI-048, rest st
 
 ##### Notes & Activity Log
 - Initial issue created.
-- **1797487288** (user): **MD-2 done** — merged to master as `648e7a3` (branch `craft-704-md2`, commit `af0d11a`; **SI-068** closes SI-064's "not wired" and resolves MC-3/MC-4/MC-5). - Checker wiring (`src/sema/dyn_check.c/.h`, +582/+46): `dyn_*` coercion at every `tc_coerce` site and explicit `as` (`ref`→`dyn_ref`, `mut`→`dyn_mut`, `own`→`dyn_own` via `dyn_coerce`; `CO_DYN` node); shared borrow to `dyn_mut` is **E300**; unsatisfied requirement / failed Send/Sync bound **E505**; written-payload mismatch E300 (MC-3). - Dispatch: `d.m()` and `R.op(d)` on trait objects via `dyn_can_call`, receiver reborrows (`dyn_mut`/`dyn_own` + `self: ref`, `var dyn_own` + `self: mut`), `self: mut` through `dyn_ref` or non-`var` `dyn_own` is **E003**, `self: own` records the move; rewritten to `HK_REQCALL` with new `RQ_DYN` flag (M6 resolves through vtable). - Reborrow: `&d`/`^d` via `dyn_reborrow_type`; `^d` on `dyn_ref` or non-`var` `dyn_own` is E003. MC-4: builtin/assumed marker requirements yield empty table or NULL-fn entries; structural Send/Sync answer remains M5. MC-5: E505 message distinguishes requirement-level vs operation-level const param. - Also `adjust.c`/`borrow.c`/`cast.c`/`coerce.c`/`method.c` hooks, `gen_hooks.c`, `hir_core.h/tydump` (`CO_DYN`/`RQ_DYN`), `dynobj_coerce/ctor/safe/vtable` updates; 6 new err fixtures + 5 ok fixtures in `tests/dynobj/`, unit test extensions `test_dyn_coerce.c`/`test_dyn_safe.c`. - Merge verification: `build` ok, `dynobj` 16/16 pass, `generics methods types` 158/158 pass, `hdrcheck` 0, `qcheck` 0. - Still open in ISS-704: **MD-1** (map.craft vs stubs, D05/D13 — agent running), MD-4 (checked_from), MD-6 notes; M5/M6 C lowering of trait objects unchanged.
-- **1797489639** (user): **MD-1 done** — merged to master as `af6e1bb` (branch `craft-704-md1`, commit `2ac662b`; **SI-069**). `craft --check -I compiler/tests/generics/map_stubs spec/examples/map.craft` now exits 0 with no diagnostics. - Type-application receivers: `type_expr.c` elaborates call-shaped `Vec(usize)`/`Map(K,V)` as a type application; `method.c` resolves methods on the applied type, `gen_hooks.hooks_type_app_call` binds head params (`gcall_apply_head`); bound method values `const has = Map(K, V).has;` via `hooks_type_app_value` (`type_app_value`). - Stub/source identity: `modules_import` resolves the parsed source unit when the interface is current; `genh_canon_def` maps interface stub declarations to source items, used in ty_elab/req collect/item types/literals/variants/patterns, so requirements/satisfactions share one `req_by_decl` identity and `@sats` need not rebuild ADT args (ISS-702 item 5 avoided). ParamOracle normalises param keys by name/owner. - Prelude/law cleanup: removed leftover M2 `Hash` requirement from `prelude/core.craft` (Q156 puts `Hash` in `std/hash`; `WK_HASH` gone; two Q156 fixtures declare a local stand-in); Eq/Ord implication laws re-spelled with hypothesis params (`h: holds(...)`) in `tools/laws.tab`, `prelude/laws.craft` regenerated, `ok_reqs_dump.reqs` updated; D03 stub private field `len`→`n` (avoids field/method same-name conflict). - D05/D13 added: `tests/scripts/ok_map_check.sh` (map.craft vs stubs, exit 0) and `tests/generics/ok_alias_hashmap.craft`; `docs/generics-impl.md` updated (45 files total). - Merge interaction fix (in merge commit `af6e1bb`): MD-1's unconditional `check_item` in `tc_item_type` caused a demand-retry to re-type generic bodies, duplicating trait-object diagnostics (three MD-2 dynobj fixtures) and risking duplicate body checks; added `HirDef.item_body_checked` so `tc_item_type` invokes `check_item` at most once per item while `gen_check_bodies_unit` still does the authoritative pass (keeps E505 WF check). - Merge verification: build ok; `dynobj generics methods types patterns flow unsafe dropck sci` 291/291 pass; `ok_map_check.sh` exit 0; `qcheck` 0; `hdrcheck` 0. - Remaining in ISS-704: MD-4 `T.checked_from` (blocked on M2 method-name fix), MD-5 low (req_op_rec round-trip unit test). High carries MD-1/MD-2 are complete.
+- **1797487288** (user): **MD-2 done** — merged to master as `648e7a3` (branch `craft-704-md2`, commit `af0d11a`; **SI-068** closes SI-064's "not wired" and resolves MC-3/MC-4/MC-5). - Checker wiring (`src/sema/dyn_check.c/.h`, +582/+46): `dyn_*` coercion at every `tc_coerce` site and explicit `as` (`ref`→`dyn_ref`, `mut`→`dyn_mut`, `own`→`dyn_own` via `dyn_coerce`; `CO_DYN` node); shared borrow to `dyn_mut` is **E300**; unsatisfied protocol / failed Send/Sync bound **E505**; written-payload mismatch E300 (MC-3). - Dispatch: `d.m()` and `R.op(d)` on trait objects via `dyn_can_call`, receiver reborrows (`dyn_mut`/`dyn_own` + `self: ref`, `var dyn_own` + `self: mut`), `self: mut` through `dyn_ref` or non-`var` `dyn_own` is **E003**, `self: own` records the move; rewritten to `HK_REQCALL` with new `RQ_DYN` flag (M6 resolves through vtable). - Reborrow: `&d`/`^d` via `dyn_reborrow_type`; `^d` on `dyn_ref` or non-`var` `dyn_own` is E003. MC-4: builtin/assumed marker requirements yield empty table or NULL-fn entries; structural Send/Sync answer remains M5. MC-5: E505 message distinguishes protocol-level vs operation-level const param. - Also `adjust.c`/`borrow.c`/`cast.c`/`coerce.c`/`method.c` hooks, `gen_hooks.c`, `hir_core.h/tydump` (`CO_DYN`/`RQ_DYN`), `dynobj_coerce/ctor/safe/vtable` updates; 6 new err fixtures + 5 ok fixtures in `tests/dynobj/`, unit test extensions `test_dyn_coerce.c`/`test_dyn_safe.c`. - Merge verification: `build` ok, `dynobj` 16/16 pass, `generics methods types` 158/158 pass, `hdrcheck` 0, `qcheck` 0. - Still open in ISS-704: **MD-1** (map.craft vs stubs, D05/D13 — agent running), MD-4 (checked_from), MD-6 notes; M5/M6 C lowering of trait objects unchanged.
+- **1797489639** (user): **MD-1 done** — merged to master as `af6e1bb` (branch `craft-704-md1`, commit `2ac662b`; **SI-069**). `craft --check -I compiler/tests/generics/map_stubs spec/examples/map.craft` now exits 0 with no diagnostics. - Type-application receivers: `type_expr.c` elaborates call-shaped `Vec(usize)`/`Map(K,V)` as a type application; `method.c` resolves methods on the applied type, `gen_hooks.hooks_type_app_call` binds head params (`gcall_apply_head`); bound method values `const has = Map(K, V).has;` via `hooks_type_app_value` (`type_app_value`). - Stub/source identity: `modules_import` resolves the parsed source unit when the interface is current; `genh_canon_def` maps interface stub declarations to source items, used in ty_elab/req collect/item types/literals/variants/patterns, so requirements/satisfactions share one `req_by_decl` identity and `@sats` need not rebuild ADT args (ISS-702 item 5 avoided). ParamOracle normalises param keys by name/owner. - Prelude/law cleanup: removed leftover M2 `Hash` protocol from `prelude/core.craft` (Q156 puts `Hash` in `std/hash`; `WK_HASH` gone; two Q156 fixtures declare a local stand-in); Eq/Ord implication laws re-spelled with hypothesis params (`h: holds(...)`) in `tools/laws.tab`, `prelude/laws.craft` regenerated, `ok_reqs_dump.reqs` updated; D03 stub private field `len`→`n` (avoids field/method same-name conflict). - D05/D13 added: `tests/scripts/ok_map_check.sh` (map.craft vs stubs, exit 0) and `tests/generics/ok_alias_hashmap.craft`; `docs/generics-impl.md` updated (45 files total). - Merge interaction fix (in merge commit `af6e1bb`): MD-1's unconditional `check_item` in `tc_item_type` caused a demand-retry to re-type generic bodies, duplicating trait-object diagnostics (three MD-2 dynobj fixtures) and risking duplicate body checks; added `HirDef.item_body_checked` so `tc_item_type` invokes `check_item` at most once per item while `gen_check_bodies_unit` still does the authoritative pass (keeps E505 WF check). - Merge verification: build ok; `dynobj generics methods types patterns flow unsafe dropck sci` 291/291 pass; `ok_map_check.sh` exit 0; `qcheck` 0; `hdrcheck` 0. - Remaining in ISS-704: MD-4 `T.checked_from` (blocked on M2 method-name fix), MD-5 low (req_op_rec round-trip unit test). High carries MD-1/MD-2 are complete.
 
 ---
 
@@ -2457,7 +2457,7 @@ Acceptance: resolve the spec conflict in `spec/lib/rand.md`/`spec/language.md` (
 
 ---
 
-### ISS-743: CB-013: requirement-method call on TY_PARAM field receiver lowers as SO_MOVE instead of auto-borrowing (E002)
+### ISS-743: CB-013: protocol-method call on TY_PARAM field receiver lowers as SO_MOVE instead of auto-borrowing (E002)
 
 +++
 assignee = ""
@@ -2466,7 +2466,7 @@ id = "ISS-743"
 labels = ["stdlib", "std-prototype", "defect", "sir", "lower", "m5"]
 priority = "medium"
 state = "open"
-title = "CB-013: requirement-method call on TY_PARAM field receiver lowers as SO_MOVE instead of auto-borrowing (E002)"
+title = "CB-013: protocol-method call on TY_PARAM field receiver lowers as SO_MOVE instead of auto-borrowing (E002)"
 updated_at = 1797660495
 
 [stats]
@@ -2474,18 +2474,18 @@ days_open = 0
 notes = 0
 +++
 
-#### [ISS-743] CB-013: requirement-method call on TY_PARAM field receiver lowers as SO_MOVE instead of auto-borrowing (E002)
+#### [ISS-743] CB-013: protocol-method call on TY_PARAM field receiver lowers as SO_MOVE instead of auto-borrowing (E002)
 
 ##### Description
 Source: `compiler/docs/stdlib-v2-compiler-bugs.md` CB-013 (open, medium).
 
 Symptom: `self.inner.read(buf)` inside `BufReader(R).read(self: ^BufReader(R), ...)` where `self.inner` has type `R` (`where rw.Reader(R)`) fails M5 borrowck with `E002: cannot move out of a place reached through a borrow`.
 
-Root cause: `src/sir/build_call.c:lower_hx_call` lowers the receiver of an abstract `TY_PARAM` requirement-method call using `lower_val` (`SO_MOVE`) rather than auto-borrowing (`SO_BORROW_MUT` / `SO_BORROW_REF`) according to the requirement operation's `self` parameter mode.
+Root cause: `src/sir/build_call.c:lower_hx_call` lowers the receiver of an abstract `TY_PARAM` protocol-method call using `lower_val` (`SO_MOVE`) rather than auto-borrowing (`SO_BORROW_MUT` / `SO_BORROW_REF`) according to the protocol operation's `self` parameter mode.
 
 Workaround (`std/io.craft`): `rw.Reader.read(^(*self).inner, buf_sl)` — explicit borrow.
 
-Acceptance: lower abstract requirement-method receiver auto-borrow according to `self` mode; add regression fixture and remove the explicit-borrow workaround in `std/io.craft` if applicable.
+Acceptance: lower abstract protocol-method receiver auto-borrow according to `self` mode; add regression fixture and remove the explicit-borrow workaround in `std/io.craft` if applicable.
 
 ##### Notes & Activity Log
 - Initial issue created.

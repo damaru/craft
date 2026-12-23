@@ -20,7 +20,7 @@ binding-backed module is `craft check`-only.
 - `std/fmt.craft:332-333` — `E002: write of moved value self`.
   `const res: Result(void, FmtErr) = v.format(self);` moves `self`, then
   `self.cur_spec = saved;` uses it again. Fix the call/reborrow or the
-  borrow-checker handling of `^Formatter` passed to a requirement operation.
+  borrow-checker handling of `^Formatter` passed to a protocol operation.
 
 ### 2. `std/poll.craft` fails `craft check`
 
@@ -338,8 +338,8 @@ are not all fixed by the P0/P1 passes above.
 | # | Area | Issue | Status / relation to this list |
 |---|---|---|---|
 | E1 | `std/fmt.craft` lowering | `examples/print` and `examples/print-types` pass `craft check` but fail `craft build` with `E600-slice: call to generic function 'format' is not lowered yet`. Only the safe `String.format`/`io.println` path is blocked; no safe way to print a computed integer exists without an `unsafe` foreign declaration. The located gap is `lower/emit_expr.c` `ex_call`: unlike `emit_call_direct` in `lower/emit_call.c`, it has no monomorphization handling and bails when `lv_fn_needs_mono()` is true (fmt/Formatter lifetime-parameterized generic method / `String.format`). | Open compiler-lowering work. Related to the P0.1 `fmt.craft` borrow fix (check-only) and the `E600-slice` blocker listed above. Repro direction from BUGS.md: start from passing repro C/D and morph toward `Formatter(a: lifetime)` / `String.format`. |
-| E2 | `std/io.craft`, `std/fs.craft` | `examples/cat` checks clean but `build` fails inside stdlib with `E300: cannot unify 'mut(_, File)' with 'mut(_, W)'` at `fs.craft:385` and `E300: cannot unify 'mut(_, Stdout)' with 'mut(_, W)'` at `io.craft:262,263,268,269,274,279` (calls to `rw.write_str`/`write_all`/`copy_all`). Also exposes a check/build inconsistency: `check` does not catch what lowering surfaces. | **Fixed in wave 2 (2026-12-20):** function-owned `T: type` parameters are now indexed in the M4 `Generics` layout in both `ty_param_index` and `m3_param_index` (only single-parameter functions had worked by index-0 accident), method C names include their receiver type even for interface stubs, requirement-operation calls on `T` bind the designator as a type argument and resolve own generic params from the call, and bound generic functions infer their type params from value arguments. `std/io`/`std/fs` now build cleanly once the sibling-owned `fmt.craft`/dyn lowering lands; see the wave-2 status section below. |
-| E3 | `std/hash.craft` | `examples/map` fails with `E508: 'consistent' is not a law of requirement 'Hash'`. `std/hash.craft` declares `pub requirement Hash(T) where Eq(T)` with no laws (`// TODO(M7-RULES): Attach Hash consistency law in M7`), although `spec/lib/hash.md` and the example use `law consistent`. | Open stdlib/M7 gap. Add the Hash consistency law to `std/hash.craft` (or reconcile with the spec). |
+| E2 | `std/io.craft`, `std/fs.craft` | `examples/cat` checks clean but `build` fails inside stdlib with `E300: cannot unify 'mut(_, File)' with 'mut(_, W)'` at `fs.craft:385` and `E300: cannot unify 'mut(_, Stdout)' with 'mut(_, W)'` at `io.craft:262,263,268,269,274,279` (calls to `rw.write_str`/`write_all`/`copy_all`). Also exposes a check/build inconsistency: `check` does not catch what lowering surfaces. | **Fixed in wave 2 (2026-12-20):** function-owned `T: type` parameters are now indexed in the M4 `Generics` layout in both `ty_param_index` and `m3_param_index` (only single-parameter functions had worked by index-0 accident), method C names include their receiver type even for interface stubs, protocol-operation calls on `T` bind the designator as a type argument and resolve own generic params from the call, and bound generic functions infer their type params from value arguments. `std/io`/`std/fs` now build cleanly once the sibling-owned `fmt.craft`/dyn lowering lands; see the wave-2 status section below. |
+| E3 | `std/hash.craft` | `examples/map` fails with `E508: 'consistent' is not a law of protocol 'Hash'`. `std/hash.craft` declares `pub protocol Hash(T) where Eq(T)` with no laws (`// TODO(M7-RULES): Attach Hash consistency law in M7`), although `spec/lib/hash.md` and the example use `law consistent`. | Open stdlib/M7 gap. Add the Hash consistency law to `std/hash.craft` (or reconcile with the spec). |
 | E4 | const generics | `examples/tensor` is a deliberate spec stress test (`❌ expected`): 10 errors covering const type params as values (`for k in 0..R` → `E308`), const-type-param values/arguments (`E511`/`E308`), const-param arithmetic width (`u64` vs `usize`), and `Ok(())` / zero-element tuple handling (`E399`, `E319` `void` payload). | **Fixed (wave 2, Q205, SI-105):** all listed compiler gaps are closed; `examples/tensor` now reports only its own missing `Index.has` binding (`E508`, rules.md B.5). See “Status after wave2 const-generic fixes” below. |
 | E5 | `examples/json_rpc` | `craft check` reports 8 errors: missing local module `http_client.craft` (`E200`, described as example-local but never shipped) and unresolved `Dyn`/`String`/`Vec`/`http` names once it resolves. Also needs a decision on whether `pragma(dynamic)` auto-imports `Dyn` or the example must import it explicitly. | Open example/tooling gap: ship a minimal `http_client.craft` over `std/net.craft` and clarify `Dyn` scoping for `pragma(dynamic)`. |
 
@@ -560,7 +560,7 @@ underlying lowering/linkage issues are fixed.
 Supporting compiler/runtime fixes landed with this slice (all SIR/out-dir):
 - `emit_rv_slice.c`: `TY_STR` range views (use `str` byte slices).
 - `emit_sir_stmt.c`/`sir/build_call.c`: f32 literal emission from binary64
-  bits; function designator opaque values; requirement-op resolution through
+  bits; function designator opaque values; protocol-op resolution through
   the GenCtx (`req_by_decl`/`gen_collect_req`); no receiver injection for
   `T.op(...)`; indirect calls through function-pointer struct fields.
 - `emit_unit.c`/`emit_place.c`/`emit_operand.c`: public constant external
@@ -579,7 +579,7 @@ out-dir fixtures above, `make -C compiler test-rt-json`/`test-rt-dyn`,
 `tests/stdlib-check/check_all.sh`, and `tests/run.sh -j 4 stdlib`.
 Also fixed on rebase integration: plain-enum `E.from_int` builtin calls stay
 on the pre-existing template path in `sir/build_call.c` rather than being
-misrouted as indirect calls by the requirement-call restriction (which had
+misrouted as indirect calls by the protocol-call restriction (which had
 broken `emit/ok_enum_repr` with an invalid switch discriminator).
 
 Remaining blockers after rebase: other module probes may still hit independent
@@ -621,7 +621,7 @@ functions (use `--out-dir`).
 The remaining `examples/repros/r04_index_access` failure (`v[i]` breaks the
 program while other Vec methods work) had two root causes:
 
-- **Receiver component missing from the first naming of a requirement-bound
+- **Receiver component missing from the first naming of a protocol-bound
   method.**  `Index.get` dispatches to Vec's satisfaction-bound `Vec.get`, but
   that imported method's `self_ty` (receiver type `Vec`) is attached only when
   its generic body is first checked.  `mono_reqcall` named the instance before
@@ -665,13 +665,13 @@ exit 2.  `compiler/tests/cli/build.sh` covers this regression.
 E4's compiler-side gaps are fixed (details in `compiler/docs/spec-issues.md`
 SI-105).  `craft check examples/tensor/tensor.craft` now reports only the
 example's own incomplete `Index` satisfaction (`E508`: operation `has` not
-bound), which is a spec requirement (rules.md B.5), not a compiler gap.
+bound), which is a spec protocol (rules.md B.5), not a compiler gap.
 
 - **Const parameters as values and const arguments.** `fn offset_of(R: u64)`
   is accepted as the legacy spelling of `const R: u64`; `for k in 0..R`,
   `k == axis` and `axis < R` type an integer const parameter as an integer
   constant at the context type (or `usize` by default).  Const-expression
-  argument evaluation is typed and function/struct/requirement-op call sites
+  argument evaluation is typed and function/struct/protocol-op call sites
   now accept `R`, `R - 1`, `2 + 2` and mixed const-parameter expressions
   (no E511/E308, no internal E399 on untyped literal children).
 - **Const-parameter arithmetic in type arguments and monomorphisation.** A
@@ -706,11 +706,11 @@ E1 (`std/fmt.craft` and `examples/print`) is fixed on the normal SIR build path.
 
 - **Trait-object vtables and dispatch (`lower/vtable.c`, `lower/ctype.c`)** —
   `dyn_ref`/`dyn_mut`/`dyn_own` now lower as the two-word `{data, vt}` structs
-  (per-requirement vtable struct and per-access-mode object typedefs).  For
-  each concrete `(requirement, payload)` the emitter builds the vtable
-  constant and one static call thunk per requirement operation, resolving the
+  (per-protocol vtable struct and per-access-mode object typedefs).  For
+  each concrete `(protocol, payload)` the emitter builds the vtable
+  constant and one static call thunk per protocol operation, resolving the
   bound function through the satisfaction (instantiating generic bound
-  functions when needed) and dispatching `d.<op>(...)`/qualified requirement
+  functions when needed) and dispatching `d.<op>(...)`/qualified protocol
   calls through the vtable slot.  Imported bound functions are type-elaborated
   before prototype emission; thunk definitions are queued until the enclosing
   function body closes so they never interleave inside a body.
@@ -809,9 +809,9 @@ Root causes fixed:
   mangled name across units (`sc_U3vec...T3VecM3get...`).  The interface golden
   for `Point.origin` was updated to its receiver-qualified cexport name.
 - **Requirement-operation lowering:** qualified `Req.op(...)` calls resolve the
-  operation through the canonical requirement table; calls on a type-parameter
+  operation through the canonical protocol table; calls on a type-parameter
   designator (`T.from_arg(...)`, `T.conv(...)`) pass the designator's type as
-  the requirement type argument; abstract `x.op(...)` calls resolve the op
+  the protocol type argument; abstract `x.op(...)` calls resolve the op
   from the body's `where` environment; bound generic functions infer their
   own type parameters from the call's value arguments (e.g. `Hash.hash` bound
   to `string_hash(H)`).
@@ -883,7 +883,7 @@ preserving all wave-2 behavior:
 - `sema/ty_elab.c` and `sema/check_call.c`: unified M3/M4 generic parameter
   indexing over head generics plus function-owned `T`/`const`/lifetime
   params with duplicate suppression.
-- `sir/build_call.c`: combined requirement-op lookup / type-designator
+- `sir/build_call.c`: combined protocol-op lookup / type-designator
   handling / abstract `req_op_by_param` with the data fix keeping builtin
   enum `E.from_int` on its legacy fallback path.
 - `lower/emit_unit.c`: function-designator edge marking passes the merged
@@ -932,7 +932,7 @@ Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
   `lower/emit_sir_stmt.c` copied `snprintf`'s would-be length out of a
   fixed 128-byte stack buffer; it now uses arena formatting.  The default
   aggregate literal branch uses the same safe helper.
-- **Still open:** `std/hash.log_of` generic `Hash.hash` requirement call still
+- **Still open:** `std/hash.log_of` generic `Hash.hash` protocol call still
   fails SIR lowering (`hash_with` and `write_u64` now build); element drop
   loops; dynamic method/index/operator *lowering* for receivers that are not
   static `Dyn` methods; `std/poll` cancellation wake-up (M9); `std/io`
@@ -941,13 +941,13 @@ Verification after rebase/integration: `make -C compiler`, `hdrcheck`,
 
 ---
 
-## Status after generic requirement-call and dynamic-literal fixes (2026-12-20)
+## Status after generic protocol-call and dynamic-literal fixes (2026-12-20)
 
 - **Requirement-operation type arguments (`std/hash.log_of`).** SIR call
   lowering now recognises a qualified type name used as an operation type
   argument (`Hash.hash(ByteLog, ...)`) and records it in the call's type
   arguments instead of passing it as a fake value.  `reqcall` now infers the
-  requirement tuple from the operation's parameter patterns after
+  protocol tuple from the operation's parameter patterns after
   substituting the operation's own type parameters, with call type arguments
   (designators such as `T.from_arg`) and finally the first-argument heuristic
   as fallbacks.  `std/hash.log_of`, `hash_with`, `write_u64`, `write_str` and

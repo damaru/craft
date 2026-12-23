@@ -27,7 +27,7 @@ typedef enum { LM_PROOF, LM_TEST, LM_ASSUME, LM_CHECK } LawMode;
 
 typedef struct ReqOp {
     Sym name; Decl def; Generics gen;         /* gen.owner = def; own params and own where; elided lifetimes stay RG_ELIDED (borrowck elides) */
-    const Type *sig;                          /* TY_FN over the requirement's and the operation's own params */
+    const Type *sig;                          /* TY_FN over the protocol's and the operation's own params */
     SelfMode self; bool has_requires;
     const void *contracts;                    /* opaque HIR/AST of requires/ensures (NK_CONTRACT), unchecked */
     Pos at;
@@ -36,7 +36,7 @@ typedef struct ReqLaw { Sym name; Decl def; uint32_t nparams; const void *hir; P
 
 enum {
     /* (bit 1 retired: - determining is no longer a prelude-name flag
-       but the `out` parameter shape of the requirement's signature.) */
+       but the `out` parameter shape of the protocol's signature.) */
     RQ_COMPILER_ONLY = 2,                     /* Copy Zeroable Integer Plain; plain-enum PartialEq/Eq via req_builtin */
     RQ_UNIT_ONLY     = 4,                     /* Drop Deref DerefMut Send Sync: type's own unit, declared type as first argument */
     RQ_PRELUDE       = 8,
@@ -116,7 +116,7 @@ Place orphan_place(const GenCtx *g, const Sat *s);          /* H.3 places 1 and 
 
 /* The PreludeReq that `req_bind_known` bound to `r`, or PR__COUNT when `r` is
    not a prelude name (coherence's compiler-only rule, dispatch's builtin
-   answers, the host's requirement mapping all need it). */
+   answers, the host's protocol mapping all need it). */
 PreludeReq req_prelude_of(const GenCtx *g, ReqId r);
 
 /* Table. */
@@ -135,7 +135,7 @@ typedef enum { OVERLAP_NONE, OVERLAP_YES, OVERLAP_POSSIBLE } Overlap;
 bool sat_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type ***tuple);   /* tuple: unified args, arena; true for OVERLAP_YES only */
 Overlap sat_overlap_ex(GenCtx *g, const Sat *a, const Sat *b, const Type ***tuple);
 uint32_t coh_add(GenCtx *g, const Sat *s);                  /* E507/E506 checks, then sattab_add; returns errors, 0 = added */
-uint32_t coh_check_all(GenCtx *g);                          /* every pair per requirement; used at link (H.3 link check) */
+uint32_t coh_check_all(GenCtx *g);                          /* every pair per protocol; used at link (H.3 link check) */
 
 /* Dispatch (H.4). */
 typedef enum { RES_FOUND, RES_ASSUMED, RES_BUILTIN, RES_NONE, RES_WHERE_FAILED, RES_CYCLE, RES_STUCK } ResKind;
@@ -151,12 +151,12 @@ Resolution req_resolve(GenCtx *g, const Env *e, ReqId r, const Type *const *args
 bool req_holds(GenCtx *g, const Env *e, ReqId r, const Type *const *args, uint32_t n);
 uint32_t diag_unsat(GenCtx *g, Pos at, const Resolution *res, ReqId r, const Type *const *args, uint32_t n, const char *why);  /* E505 + notes */
 
-/* Functional dependencies (rules.md H.2): a requirement's `out`
+/* Functional dependencies (rules.md H.2): a protocol's `out`
    parameters are determined by its input (non-`out`) tuple. `req_nin` is the
    number of leading input parameters (all parameters when nothing is `out`);
-   `req_nout` the number of `out` parameters (0 when the requirement is not
+   `req_nout` the number of `out` parameters (0 when the protocol is not
    determining). `out` parameters are trailing: the parser, the prelude and
-   the `.crafti` reader all keep that order, and a requirement with an `out`
+   the `.crafti` reader all keep that order, and a protocol with an `out`
    parameter anywhere but the tail is treated as having none. */
 uint32_t req_nin(const Req *r);
 uint32_t req_nout(const Req *r);
@@ -188,7 +188,7 @@ void sat_host_forget(GenCtx *g);                            /* gen_free: drop th
 
 /* ---- diagnostics owned by diag_req.c (A14) ---- */
 
-/* E506 for two satisfactions of one requirement that overlap on `tuple`
+/* E506 for two satisfactions of one protocol that overlap on `tuple`
    (`n` entries; NULL and 0 when the caller has no unified tuple). Adds one
    note per satisfaction and returns 1. */
 uint32_t diag_overlap(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple, uint32_t n);
@@ -204,7 +204,7 @@ uint32_t diag_provided(GenCtx *g, const Sat *s, const char *why);
 /* E506 for both `AsSlice(T, _)` and `AsStr(T, _)`: language Q139's
    "range-index view satisfied twice". */
 uint32_t diag_view_twice(GenCtx *g, const Sat *a, const Sat *b, const Type *const *tuple, uint32_t n);
-/* E507 naming the two legal places: the unit that declares the requirement
+/* E507 naming the two legal places: the unit that declares the protocol
    and the unit that declares the head type of the first argument. */
 uint32_t diag_placement(GenCtx *g, const Sat *s);
 

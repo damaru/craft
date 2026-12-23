@@ -5,18 +5,18 @@
 #include "base/codes.h"
 #include "strbuf.h"
 
-/* generics A14: the diagnostics of the requirement tables.
+/* generics A14: the diagnostics of the protocol tables.
 
    E505 has three shapes (rules.md H.4 step 3, H.7): no satisfaction, a
    candidate whose `where` clause failed (naming the failing clause and the
    candidate), and a cycle (naming the chain). Every form names the
-   requirement and its type arguments, and the caller's `why` becomes a note so
+   protocol and its type arguments, and the caller's `why` becomes a note so
    generics can say "required by the where clause of max" and "in the call at...".
 
    E506 names both satisfactions and the unified argument tuple; E507 names the
    two legal places. GenHost.unit_name spells a unit ("std/vec", "user.craft");
    when it is absent the place is described by the declaration that defines it
-   ("the unit that declares the requirement `Ord`"), which is what a reader
+   ("the unit that declares the protocol `Ord`"), which is what a reader
    needs and what GenHost can always supply. */
 
 /* " in unit `std/vec`", or "" when the host has no name for it. */
@@ -74,7 +74,7 @@ static const char *fmt_req(GenCtx *g, ReqId id, const Type *const *args, uint32_
 
     sb_init(&b);
     if (!r)
-        sb_printf(&b, "<unbound requirement #%u>", id);
+        sb_printf(&b, "<unbound protocol #%u>", id);
     else
         sb_printf(&b, "%s(%s)", name, fmt_args(g, args, n));
     {
@@ -255,7 +255,7 @@ uint32_t diag_placement(GenCtx *g, const Sat *s) {
     }
 
     id = diag_add(g->dg, SEV_ERROR, E_507, s->at,
-                  "a satisfaction of %s belongs in the unit that declares the requirement "
+                  "a satisfaction of %s belongs in the unit that declares the protocol "
                   "`%s` or the unit that declares the head type of its first argument",
                   what, reqname);
     if (req)
@@ -279,7 +279,7 @@ uint32_t diag_placement(GenCtx *g, const Sat *s) {
         else
             diag_note(g->dg, id, s->at,
                       "`%s` has no head type after peeling transparent wrappers, so only the "
-                      "requirement's unit is legal", fmt_args(g, s->args, s->nargs ? 1 : 0));
+                      "protocol's unit is legal", fmt_args(g, s->args, s->nargs ? 1 : 0));
     }
     return 1;
 }

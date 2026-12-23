@@ -40,14 +40,14 @@ static void record_call_targs(Tc *tc, HirExpr *e, const GenCtx *g,
                  scheme variables. A call of a declared generic function
                  needs 's gcall_open/gcall_close: until check_call.c lands
                  the branch reports the type checker's internal E399.
-     param_use op_lookup.c: the operation a requirement of the body's
+     param_use op_lookup.c: the operation a protocol of the body's
                  Env provides for a TY_PARAM operand. See the fallback
                  definition at the bottom of this file.
      ctor_dyn dynobj_ctor.c (D08, generics): NULL until that file lands, so a
                  dyn_* constructor keeps ty_ctor.c's internal E399.
 
    When the hooks go in. the generics stage's SatHost (sat_host.c) answers `satisfy` from the
-   requirement tables, which are empty until the generics stage collects the
+   protocol tables, which are empty until the generics stage collects the
    unit. Installing the host before that turns every `satisfy` of the existing
    suite into an E505 (the typeck-era `sat_simple` host answers from the HIR
    directly). `gen_install` (gen_stage.c) calls this at session init, before
@@ -743,7 +743,7 @@ static const Type *hooks_type_app_value(void *self, Tc *tc, HirExpr *e,
     return e->ty = inst ? inst : ty_err(tc->tctx);
 }
 
-/* ---- generics D05: qualified requirement operation call `R.op(args...)` ---- */
+/* ---- generics D05: qualified protocol operation call `R.op(args...)` ---- */
 
 /* A fresh variable for an inferred type parameter of the operation (the type checker's
    check_call.c has the same helper for generic functions). */
@@ -755,7 +755,7 @@ static const Type *rop_fresh_var(GenCtx *g, Pos at) {
     return g->tc ? ty_var(g->tc, VK_GENERAL, at, false) : NULL;
 }
 
-/* The requirement-operation call form of spec/examples/map.craft:
+/* The protocol-operation call form of spec/examples/map.craft:
    `Hash.hash(SipHash13, &k, ^h)` and `Hash.hash(H, &x.id, h)`. the type checker's
    check_qual_op routes `R.op(...)` here only when the first argument is an
    abstract parameter (the body's constraints answer it); a call whose first
@@ -765,13 +765,13 @@ static const Type *rop_fresh_var(GenCtx *g, Pos at) {
      - the operation's own type/const parameters are the leading explicit
        arguments (all or none, Q109); with none they are fresh variables the
        value arguments bind through unification;
-     - the requirement's parameters are matched from the operation's declared
+     - the protocol's parameters are matched from the operation's declared
        value parameter types against the actual argument types (the receiver
        expression gives `T`);
-     - the requirement `R(args)` is resolved by dispatch: to a satisfaction the
+     - the protocol `R(args)` is resolved by dispatch: to a satisfaction the
        body imports, or to an environment assumption (generics.md §4, H.4).
        Its `where` clause is checked by req_resolve; a failure is E505 at the
-       call naming the requirement and arguments;
+       call naming the protocol and arguments;
      - the operation's own `where` (Q175), substituted, is checked the same
        way (`Hasher(H)`).
    The result is the substituted operation result type. Contracts
@@ -794,8 +794,8 @@ static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
     if (!g || !tc || !e || !e->a)
         return NULL;
     callee = e->a;
-    /* `Hash.hash(...)` reaches here as a member of the requirement declaration
-       (HX_MEMBER with a DK_REQ base) or as a resolved requirement operation
+    /* `Hash.hash(...)` reaches here as a member of the protocol declaration
+       (HX_MEMBER with a DK_REQ base) or as a resolved protocol operation
        (HX_QUAL whose definition is the DK_REQ_OP). */
     if (callee->kind == HX_QUAL && callee->def && callee->def->kind == DK_REQ_OP) {
         base = callee->def->parent;
@@ -806,7 +806,7 @@ static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
     }
     if (!base || base->kind != DK_REQ)
         return NULL;
-    /* The requirement may come from an included unit, in which case the
+    /* The protocol may come from an included unit, in which case the
        declaration here is the.sci stub and gen_collect_req collects it from
        the interface's record on demand (the same path a `where` predicate
        takes). */
@@ -918,7 +918,7 @@ static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
     inst = ty_apply(g->tc, ft, &sb);
     if (!inst || inst->kind != TY_FN)
         return NULL;
-    /* The actual argument types, then the requirement's parameters from the
+    /* The actual argument types, then the protocol's parameters from the
        operation's declared parameter types (one-way match, H.4's rule). */
     for (i = 0; i < nval; i++) {
         const Type *t = vals[i] ? check_expr(tc, vals[i], NULL) : NULL;
@@ -991,7 +991,7 @@ static const Type *req_op_call(void *self, Tc *tc, HirExpr *e) {
                 continue;
             if (g->dg)
                 (void)diag_unsat(g, at, &res, p->req, pa, p->nargs,
-                                 "requirement operation");
+                                 "protocol operation");
             ok = false;
         }
     }
@@ -1062,7 +1062,7 @@ bool gen_hooks_install(GenCtx *g) {
     h->call = hooks_call;
     h->ctor_dyn = ty_ctor_dyn;        /* dynobj_ctor.c (C08, generics) */
     h->param_use = gen_param_use;     /* op_lookup.c; see the fallback below */
-    h->req_op = req_op_call;          /* generics D05: qualified requirement operation call */
+    h->req_op = req_op_call;          /* generics D05: qualified protocol operation call */
     h->type_app_call = hooks_type_app_call;    /* MD-1: Type(args).method(...) */
     h->type_app_value = hooks_type_app_value;  /* MD-1: Type(args).method as a value */
     tc_set_gen_hooks(tc, h);

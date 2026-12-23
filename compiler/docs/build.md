@@ -163,7 +163,7 @@ milestones fill the stub rows.
 |---|---|---|---|---|---|
 | 1 | `cnames` | 2 | No two units emit an external definition of the same C name, read from each unit's `@cexports` section. | E406 naming the C name and both units (or a repeated name within one unit). | Implemented (`src/driver/lchk_cnames.c`). |
 | 2 | `prelude` | 4 | Every unit was compiled against the same `prelude/laws.craft` SHA-256, read from `@laws`/`@config` records. | E406 naming the units and the differing hashes; a unit with no recorded hash disagrees with one that records it. | Implemented (`src/driver/lchk_prelude.c`). |
-| 3 | `coherence` | 1 | Satisfaction coherence across units: uniqueness/non-overlap for each requirement and argument tuple, including functional-dependency `out` parameters. | E406. | Stub returning pass (`src/driver/lchk_coh.c`), filled by the coherence milestone. |
+| 3 | `coherence` | 1 | Satisfaction coherence across units: uniqueness/non-overlap for each protocol and argument tuple, including functional-dependency `out` parameters. | E406. | Stub returning pass (`src/driver/lchk_coh.c`), filled by the coherence milestone. |
 | 4 | `proofdeps` | 3 | For every law whose proof unfolds a `pub` function of another unit, the recorded body hash matches that unit's current interface. | E406. | Stub returning pass (`src/driver/lchk_proofdeps.c`). |
 | 5 | `gate` | 5 | Law/proof obligation statuses recorded in the interfaces meet the requested gate level. | E406. | Stub returning pass (`src/driver/lchk_gate.c`). |
 

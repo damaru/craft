@@ -48,7 +48,7 @@ static const void *req_of(Tc *tc, bool into) {
     return d;
 }
 
-/* Query one requirement with the operand as the first argument and a fresh
+/* Query one protocol with the operand as the first argument and a fresh
    variable for the second; the host reads the item type back through
    out_args. `yield` receives that second concrete argument when matched. */
 static SatResult query_one(Tc *tc, const void *req, const Type *arg,

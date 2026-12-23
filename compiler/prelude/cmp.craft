@@ -3,7 +3,7 @@
 //
 // These satisfactions are headless: their first argument is a builtin view or
 // a prelude enum, so there is no declared type to host them, and they are
-// placed in the requirement's unit (rules.md H.3 place 1; all prelude units
+// placed in the protocol's unit (rules.md H.3 place 1; all prelude units
 // count as one unit, decision R3-3).  They are also why a user
 // `satisfy PartialEq([]Point)` is E506: it overlaps these.
 //
@@ -22,7 +22,7 @@
 // prelude/laws.craft and bind the same functions declared here (rules.md B.9).
 //
 // Every bound function takes its operands as shared borrows with the lifetimes
-// elided independently, which is the requirement operation after elision on
+// elided independently, which is the protocol operation after elision on
 // both sides (rules.md B.3, B.5, Q154).
 //
 // The generic satisfactions (slice, array, tuple, Option, Result) carry their

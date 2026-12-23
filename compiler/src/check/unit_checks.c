@@ -477,7 +477,7 @@ static int uc_check_sat_sigs(CheckCx *cx, const HirUnit *u) {
             if (uc_sig_subtype(fsig, osig))
                 continue;
             (void)diag_add(cx->diags, SEV_ERROR, E_300, p->at,
-                "bound function `%s` is not a lifetime subtype of operation `%s` of requirement `%s`",
+                "bound function `%s` is not a lifetime subtype of operation `%s` of protocol `%s`",
                 uc_sym_text(cx, fdef->name), uc_sym_text(cx, rop->name),
                 uc_sym_text(cx, req->name));
             errs++;

@@ -80,7 +80,7 @@ typedef struct HbTy {
     bool has_drop_sat;                  /* TyView.has_drop_sat */
     bool gc_carrying;                   /* TyView.gc_carrying */
     bool interior_mut;                  /* TyView.interior_mut */
-    uint32_t sat;                       /* bit (1u << SirReq) set: requirement satisfied */
+    uint32_t sat;                       /* bit (1u << SirReq) set: protocol satisfied */
     const SirSlot *slots;               /* canonical region slots */
     uint32_t nslots;
     const uint8_t *drop_mask;           /* 1 = drop-live slot */

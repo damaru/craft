@@ -123,5 +123,5 @@ equality, E300 on overflow).
 | `DS_TYPE_RESOLVING` on demand; duplicate-`HirDef` identity at the M2 predeclare site | M2 (small fixes) |
 | `TY_FN -> TY_FN` cast row (E016) | M3a `traits.c` (small fix) |
 | `HS_FOR` desugaring, `defer (e)` binder, capture set in the dump | M5, M1 builder, M3 dump |
-| `spec/examples/print.craft` (requirement 40 / E08) | M2e |
+| `spec/examples/print.craft` (protocol 40 / E08) | M2e |
 | `std/dyn` GC-carrying check | M2's std tree |

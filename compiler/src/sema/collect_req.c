@@ -6,9 +6,9 @@
 #include "sema/resolve.h"
 #include "syntax/ast.h"
 
-/* `Req` from requirement items.
+/* `Req` from protocol items.
 
-   A requirement item of the unit being compiled has only its AST
+   A protocol item of the unit being compiled has only its AST
    (`NK_REQUIREMENT`: `a` = `NK_GENERICS`, `b` = `NK_WHERE`, `list` = the
    `NK_FN` operations and `NK_LAW` laws); sema never builds `as.req.gen/ops/laws`
    for source (gen_hir.h records the asymmetry). So the record is read from
@@ -16,16 +16,16 @@
 
      - parameters: `collect_ast_generics` synthesizes the parameter `HirDef`s
        in a fresh scope (so `T` in `where Ord(T)` and in an operation signature
-       resolves), and the `CollectPK` maps them to `(requirement decl, index)`;
-     - prerequisites: the requirement's `where`, each `R(args)` a `Pred` whose
+       resolves), and the `CollectPK` maps them to `(protocol decl, index)`;
+     - prerequisites: the protocol's `where`, each `R(args)` a `Pred` whose
        `req` is collected on demand through `gen_collect_req` (a prelude
-       requirement is collected from its own unit's AST the first time any
+       protocol is collected from its own unit's AST the first time any
        item names it);
      - operations: one `ReqOp` per `NK_FN`. Its own parameters are the
        `NK_GPARAM`s and the `a: lifetime` parameters of its parameter list
        (parser parses the latter as an `NK_PARAM` whose type node is the path
        `lifetime`); they get their own `Generics` owned by a synthesized
-       `DK_REQ_OP` declaration (the requirement's AST has no `HirDef` for an
+       `DK_REQ_OP` declaration (the protocol's AST has no `HirDef` for an
        operation). The signature is a `TY_FN` over the value parameters and
        the result; an elided lifetime in it stays `RG_ELIDED` (the type checker's
        `ty_ctor`), which is what the borrow checker's elision expects. `self` mode is the
@@ -40,14 +40,14 @@
        returns its declaration (`RQ_*` flags and `req_known`).
 
    Requirement 35: an operation signature's `HT_TYPEOF` is resolved here,
-   once, with the requirement's `Env` installed by `tc_set_genv` (and
+   once, with the protocol's `Env` installed by `tc_set_genv` (and
    `gen_set_env` for the type checker's ParamOracle), through the type checker's `ty_elab`, which routes
-   `HT_TYPEOF` to `tc_resolve_typeof`. An operand over the requirement's
+   `HT_TYPEOF` to `tc_resolve_typeof`. An operand over the protocol's
    abstract parameters needs the generics stage's `param_use` hook, so until those
    land such an operand answers with the type checker's default E399 -- the resolution still
    happens at the one place Requirement 35 names.
 
-   An imported requirement (no AST, read from a `.crafti`) carries its parameters,
+   An imported protocol (no AST, read from a `.crafti`) carries its parameters,
    prerequisites and member names in `as.req`; its operations have no
    signatures there (the resolver's `requirement_rec` writes only their names), so an
    imported operation keeps `sig == NULL`. */
@@ -64,7 +64,7 @@ static void tc_pop(Tc *tc, HirUnit *u0, HirDef *f0) {
     tc->fn = f0;
 }
 
-/* ---- imported requirement (a.sci record, no AST) ---- */
+/* ---- imported protocol (a.sci record, no AST) ---- */
 
 static Pred *imported_prereqs(GenCtx *g, const HirDef *d, const CollectPK *pk, uint32_t npk,
                               uint32_t *nout) {
@@ -80,8 +80,8 @@ static Pred *imported_prereqs(GenCtx *g, const HirDef *d, const CollectPK *pk, u
         HirTy *ht = pre->v[i];
         Pred p;
 
-        /* Each prereq is a requirement application `R(A1..An)` (an HT_NAME
-           whose def is the requirement declaration). */
+        /* Each prereq is a protocol application `R(A1..An)` (an HT_NAME
+           whose def is the protocol declaration). */
         if (!ht || ht->kind != HT_NAME || !ht->def || ht->def->kind != DK_REQ)
             continue;
         memset(&p, 0, sizeof p);
@@ -183,7 +183,7 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
             ov[i].gen.owner = genh_decl(od);
             ov[i].at = od->pos;
             /* An operation signature carried by the interface: elaborate its
-               parameter and result types in the requirement's scope
+               parameter and result types in the protocol's scope
                (item 5). A result the interface leaves unwritten
                (`ret _`) is the operation's `void`; an operation with no
                written result type is a valid declaration. */
@@ -202,9 +202,9 @@ static ReqId collect_imported(GenCtx *g, const HirDef *d, HirUnit *hu) {
                 uint32_t nbind = 0, bi;
 
                 /* ty_elab keys an HT_NAME parameter by its declaration def;
-                   the requirement's substitution in `ty_apply` keys it by
-                   the requirement declaration and its parameter index. Bind
-                   each requirement parameter def to the owner-keyed form. */
+                   the protocol's substitution in `ty_apply` keys it by
+                   the protocol declaration and its parameter index. Bind
+                   each protocol parameter def to the owner-keyed form. */
                 subst_init(&sb, g->ar);
                 av = d->as.req.gen.params.n
                          ? arena_alloc(g->ar, d->as.req.gen.params.n * sizeof *av)
@@ -556,7 +556,7 @@ static void build_op(GenCtx *g, Sema *s, Tc *tc, HirUnit *hu, const HirDef *reqd
     out->at = node_pos(fn);
 }
 
-/* ---- one source requirement ---- */
+/* ---- one source protocol ---- */
 
 static ReqId collect_source(GenCtx *g, const HirDef *d, HirUnit *hu) {
     Sema *s = collect_sema(g);
@@ -589,7 +589,7 @@ static ReqId collect_source(GenCtx *g, const HirDef *d, HirUnit *hu) {
     r.gen.params = gps;
     r.gen.nparams = ngp;
     /* Add before the prerequisites are resolved: a prerequisite chain that
-       names this requirement again finds the id and terminates (reports
+       names this protocol again finds the id and terminates (reports
        the cycle). */
     id = req_add(g, &r);
     rr = (Req *)req_get(g, id);
@@ -597,7 +597,7 @@ static ReqId collect_source(GenCtx *g, const HirDef *d, HirUnit *hu) {
     rr->gen.where = preds;
     rr->gen.nwhere = npreds;
 
-    /* Requirement 35: the requirement's Env around every operation signature. */
+    /* Requirement 35: the protocol's Env around every operation signature. */
     env = env_new(g, &rr->gen);
     genv0 = tc_genv(tc);
     curenv0 = gen_env(g);
@@ -662,7 +662,7 @@ ReqId gen_collect_req(GenCtx *g, Decl req_decl) {
     if (!g || !d || d->kind != DK_REQ)
         return 0;
     /* An interface import resolves to a stub declaration; the source
-       declaration is the canonical identity of the requirement (RS-1). */
+       declaration is the canonical identity of the protocol (RS-1). */
     d = genh_canon_def(d);
     req_decl = genh_decl(d);
     id = req_by_decl(g, req_decl);

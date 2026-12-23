@@ -234,16 +234,16 @@ static bool from_int_call(Tc *tc, const HirExpr *callee) {
     return n && strcmp(n, "from_int") == 0;
 }
 
-/* a qualified requirement operation `R.op(...)` (generics.md §4,
+/* a qualified protocol operation `R.op(...)` (generics.md §4,
    Q93). sema leaves `PartialEq.equals(&a, &b)` as HX_MEMBER whose base is the
-   requirement declaration path, and `T.equals(&a, &b)` as the same shape on a
+   protocol declaration path, and `T.equals(&a, &b)` as the same shape on a
    type parameter path; neither base is a value, so the ordinary member-call
    path typed it as a path expression and reported E308 ('PartialEq' is a type
    and cannot be used as a value). Route the call through the generic
    param_use hook with the abstract parameter it operates on -- the type
    parameter of a `T.op` base, or the parameter of the first argument for
    `R.op` -- so op_lookup's qualified_op resolves it through the requirements
-   in the body's Env (and reports E512 when the requirement is not in scope).
+   in the body's Env (and reports E512 when the protocol is not in scope).
    A concrete receiver falls through to the ordinary path unchanged. */
 static const Type *check_qual_op(Tc *tc, HirExpr *e, const Expect *ex) {
     HirExpr *callee = e ? e->a : NULL;
@@ -266,7 +266,7 @@ static const Type *check_qual_op(Tc *tc, HirExpr *e, const Expect *ex) {
         /* MD-1: an operation with its own type/const parameters writes them
            as leading explicit arguments (`Hash.hash(SipHash13, &k, ^h)`,
            `Hash.hash(H,...)`). A type argument is not a receiver: leave
-           the call to the generic requirement-operation hook. */
+           the call to the generic protocol-operation hook. */
         if (tc_is_type_expr(e->list.v[0]))
             return NULL;
         at = check_expr(tc, e->list.v[0], NULL);
@@ -367,9 +367,9 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
             return qt;
     }
 
-    /* generics D05: a qualified requirement operation call `R.op(args)` whose
+    /* generics D05: a qualified protocol operation call `R.op(args)` whose
        receiver is not an abstract parameter (`Hash.hash(SipHash13, &k, ^h)`,
-       spec/examples/map.craft). generics resolves the requirement through the
+       spec/examples/map.craft). generics resolves the protocol through the
        satisfaction table; NULL falls through to the type checker's ordinary rules. */
     if (e->a->kind == HX_MEMBER && e->a->a && e->a->a->def &&
         e->a->a->def->kind == DK_REQ && tc->gen && tc->gen->req_op) {

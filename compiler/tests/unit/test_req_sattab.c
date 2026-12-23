@@ -72,14 +72,14 @@ static void buckets(void) {
     l = sattab_candidates(fx.g, r, fx_prim(&fx, P_U8));
     CHECK_EQ_INT(l.n, 2);                       /* the two headless ones */
 
-    /* `sattab_of_req` is every satisfaction of the requirement, in insert
+    /* `sattab_of_req` is every satisfaction of the protocol, in insert
      * order (coherence uses it when the new first argument has no head). */
     l = sattab_of_req(fx.g, r);
     CHECK_EQ_INT(l.n, 6);
     CHECK(l.ids[0] == ids[0]);
     CHECK(l.ids[5] == ids[5]);
 
-    /* Another requirement has its own buckets. */
+    /* Another protocol has its own buckets. */
     {
         ReqId r2 = fx_req(&fx, "S", u, 1, (ReqId)0);
 

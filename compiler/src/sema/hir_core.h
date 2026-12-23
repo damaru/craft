@@ -10,7 +10,7 @@
    They live in HirExpr.kind; the payload is an HirCore in HirExpr.ext. */
 enum {
     HK_COERCE = HK_M3_BASE + 1,      /* co_kind, operand */
-    HK_REQCALL,                      /* requirement operation; RQ_* */
+    HK_REQCALL,                      /* protocol operation; RQ_* */
     HK_BORROW_CORE,                  /* shared/exclusive borrow of a place */
     HK_DEREF_BI,                     /* built-in deref of ref/mut/own/gc/ptr */
     HK_INDEX_BI,                     /* built-in array/slice/str index */
@@ -60,7 +60,7 @@ enum { RQ_SWAP = 1, RQ_NEGATE = 2, RQ_ORDER_AB = 4, RQ_USER_WRITTEN = 8,
        RQ_DYN = 16 /* dispatch through a trait object's vtable (generics.md §5) */ };
 
 typedef struct HirCoreReqCall {
-    const void *req;                 /* requirement declaration */
+    const void *req;                 /* protocol declaration */
     Sym op;                          /* operation name */
     HirTys tyargs;
     HirExprs args;

@@ -39,9 +39,9 @@ pub struct Arena { /* private: chunk list, bump pointer, used, capacity */ }
 
 `Arena` cannot be the pointee of a `gc` handle, an arena element or a union field: it needs a drop (E013, E320, `generics.md` §3).
 
-## Requirements
+## Protocols
 
-The module declares no requirement. It provides `Drop(Arena)`, written in this unit (`spec/rules.md` H.3). Its `drop` body uses `unsafe`; it frees all chunks as described below and is never called by name. It also declares `unsafe satisfy Send(Arena)` (see Safety) and never `Sync`.
+The module declares no protocol. It provides `Drop(Arena)`, written in this unit (`spec/rules.md` H.3). Its `drop` body uses `unsafe`; it frees all chunks as described below and is never called by name. It also declares `unsafe satisfy Send(Arena)` (see Safety) and never `Sync`.
 
 ## Functions and methods
 
@@ -60,7 +60,7 @@ pub fn Arena.reset(self: ^Arena);
 - `alloc_slice(T, n)`: allocates `n` elements, every byte zero, as `slice_mut(a, T)`. `n == 0` returns an empty slice and consumes no arena space. Cost O(n) for the zeroing, since a reused arena (after `reset`) is not pre-zeroed. Requires `Zeroable(T)` (`language.md` §6.1).
 - `reset()`: reclaims every allocation in O(1) without running element drops. It takes `^Arena`, so the borrow checker rejects it while any arena borrow is live (E001, `borrow-checker.md` §10.4, §10.10). Chunks may be retained for reuse or released; which is unspecified.
 - **Element restrictions, checked at the call.** `alloc` and `alloc_slice` reject:
- - a `T` that needs a drop (`own(T)` or a `Drop` type at any depth) with **E320**. This is the §9.8 *needs a drop* predicate; no `NoDrop` requirement exists. Note that `Zeroable(T)` does not exclude it: `Option(own(U))` is `Zeroable` and needs a drop. In a generic body an abstract `T` counts as needing a drop, so a generic caller needs `where Copy(T)` for `alloc` and `where Copy(T), Zeroable(T)` for `alloc_slice`;
+ - a `T` that needs a drop (`own(T)` or a `Drop` type at any depth) with **E320**. This is the §9.8 *needs a drop* predicate; no `NoDrop` protocol exists. Note that `Zeroable(T)` does not exclude it: `Option(own(U))` is `Zeroable` and needs a drop. In a generic body an abstract `T` counts as needing a drop, so a generic caller needs `where Copy(T)` for `alloc` and `where Copy(T), Zeroable(T)` for `alloc_slice`;
   - a `T` that contains `gc(U)` (including `Dyn`) with **E013**: the arena buffer is not traced by the collector (`language.md` §11.4).
 - **Alignment.** Each allocation is aligned for `T`; the bump pointer is rounded up using `alignof(T)` and the allocation size is `sizeof(T)` (language forms, `language.md` §7.1; in the generic body of `alloc` they are run-time uses, lowered per instantiation to C `sizeof` and to the libcraft macro `SC_ALIGNOF(T)`, which is the C99 idiom `offsetof(struct { char c; T t; }, t)` since C99 has no `alignof`). A `T` whose alignment exceeds the chunk alignment (the largest standard alignment, `memory.md` §3) is rejected at compile time.
 - **Drop of `Arena`.** Dropping an `Arena` at scope exit frees all chunks; it requires that no arena borrow is live. A borrow used after the arena is destroyed is E011 (`language.md` §11.3); where the arena is dropped or moved while a borrow still has a later use, the checker may equivalently report E017.

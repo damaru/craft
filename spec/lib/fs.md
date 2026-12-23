@@ -41,9 +41,9 @@ pub struct TempDir { path: PathBuf }           // private field; owner
 - `ReadDir`, `TempDir`: owners with `Drop` (`ReadDir` closes the directory stream; `TempDir` removes the directory tree, ignoring errors, §6.6). Both `Send`, not `Sync`.
 - None is GC-carrying; none is C-ABI-compatible by value.
 
-## 5. Requirements
+## 5. Protocols
 
-`File` provides the satisfactions of `std/rw` (operation shapes of `rw.md` §Requirements: `read(self: mut(R), buf: ^[]u8) -> Result(usize, IoErr)`, `write(self: mut(W), buf: []u8) -> Result(usize, IoErr)`, `flush(self: mut(W)) -> Result(void, IoErr)`):
+`File` provides the satisfactions of `std/rw` (operation shapes of `rw.md` §Protocols: `read(self: mut(R), buf: ^[]u8) -> Result(usize, IoErr)`, `write(self: mut(W), buf: []u8) -> Result(usize, IoErr)`, `flush(self: mut(W)) -> Result(void, IoErr)`):
 
 ```
 satisfy Reader(File) { const read = File.read; }

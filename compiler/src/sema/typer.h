@@ -45,10 +45,10 @@ typedef struct TcGenHooks {
     /* generics request R1: an operator, method call, field access, index, `for` or deref whose operand type
        is TY_PARAM (or a borrow of one) is routed here; generics decides E512 vs E505 and returns the type. */
     const Type *(*param_use)(void *self, struct Tc *tc, struct HirExpr *e, ParamUse use, const Type *recv);
-    /* generics D05: a call of a requirement operation written `R.op(args...)` whose receiver is not
+    /* generics D05: a call of a protocol operation written `R.op(args...)` whose receiver is not
        an abstract parameter (check_qual_op's param route did not take it), e.g.
        `Hash.hash(SipHash13, &k, ^h)` (spec/examples/map.craft). generics resolves the operation's own
-       type parameters and checks the requirement through the satisfaction table. NULL: the type checker's
+       type parameters and checks the protocol through the satisfaction table. NULL: the type checker's
        ordinary error path. */
     const Type *(*req_op)(void *self, struct Tc *tc, struct HirExpr *call);
     /* MD-1: a method call `Type(args).m(vargs...)` through a type

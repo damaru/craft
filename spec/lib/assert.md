@@ -52,9 +52,9 @@ pub const DEBUG_ASSERTIONS: bool = target.DEBUG;   // target = include(std/targe
 
 `true` in a debug build and `false` in a release build. A `bool` constant: `Copy`, `Send`, `Sync`.
 
-## Requirements
+## Protocols
 
-None declared. `assert_eq` and `assert_ne` use the built-in `==` and `!=` of the operand type (`spec/language.md` §7.1), which on a type parameter resolves through the prelude requirement `PartialEq(T)` (`spec/generics.md` §4), and the requirement `Format(T)` of `std/fmt` for the failure report; no satisfaction is provided beyond that.
+None declared. `assert_eq` and `assert_ne` use the built-in `==` and `!=` of the operand type (`spec/language.md` §7.1), which on a type parameter resolves through the prelude protocol `PartialEq(T)` (`spec/generics.md` §4), and the protocol `Format(T)` of `std/fmt` for the failure report; no satisfaction is provided beyond that.
 
 ## Why macros, and how they behave
 
@@ -99,7 +99,7 @@ pub comptime fn debug_assert_ne(left: expr, right: expr) -> stmt
   pub fn fail_eq(T: type, a: ref(T), b: ref(T), text: str(static), at: Location) diverges where Format(T);
   pub fn fail_ne(T: type, a: ref(T), b: ref(T), text: str(static), at: Location) diverges where Format(T);
   ```
- They are cold paths and must not be inlined (a library requirement, not a language rule); each is `diverges` (`spec/language.md` §6.3), so the generated C prototype may carry `SC_NORETURN`. The body declares `var buf: [256]u8`, formats `assertion failed: {text}\n left: {a}\n right: {b}` into it through a `SliceWriter` (`std/rw`) over `^buf[..]`, stops quietly when the writer reports a full buffer (`IoErrKind.WriteZero`, carried as `FmtErr.Sink`; the message is truncated, never lost), and calls `trap` with the bytes written (a `str(a)` over the buffer, valid until the trap routine has read it, `spec/language.md` §14.4). `at` is the call-site position, which the report carries because a `trap` inside the helper would otherwise name the library line; the helper writes it as the first line of the message, `{file}:{line}:{col}`. The buffer size 256 is a library constant of `std/assert`, not a language rule. Library bounds failures use the same helper pattern.
+ They are cold paths and must not be inlined (a library protocol, not a language rule); each is `diverges` (`spec/language.md` §6.3), so the generated C prototype may carry `SC_NORETURN`. The body declares `var buf: [256]u8`, formats `assertion failed: {text}\n left: {a}\n right: {b}` into it through a `SliceWriter` (`std/rw`) over `^buf[..]`, stops quietly when the writer reports a full buffer (`IoErrKind.WriteZero`, carried as `FmtErr.Sink`; the message is truncated, never lost), and calls `trap` with the bytes written (a `str(a)` over the buffer, valid until the trap routine has read it, `spec/language.md` §14.4). `at` is the call-site position, which the report carries because a `trap` inside the helper would otherwise name the library line; the helper writes it as the first line of the message, `{file}:{line}:{col}`. The buffer size 256 is a library constant of `std/assert`, not a language rule. Library bounds failures use the same helper pattern.
 - **`debug_assert*`**: the same checks, guarded by the constant:
   ```
   if DEBUG_ASSERTIONS { <the expansion of the matching assert> }

@@ -3,8 +3,8 @@
 #include "sema/tyops.h"
 
 /* generics A06: substitution over a type. A parameter is keyed by (decl, index),
-   unlike the type checker's ty_subst, which keys by index alone: a requirement operation's
-   signature mentions the requirement's parameters and the operation's own, and
+   unlike the type checker's ty_subst, which keys by index alone: a protocol operation's
+   signature mentions the protocol's parameters and the operation's own, and
    only the owner tells them apart. Simultaneous: a
    replacement is never walked again. Named lifetimes are keyed by their
    interned Region; RG_STATIC, RG_ELIDED and RG_INFER are identity. */

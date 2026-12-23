@@ -25,7 +25,7 @@ static const char *def_kind_name(DefKind k) {
     case DK_FOREIGN_TYPE: return "foreign-type";
     case DK_CONST: return "const";
     case DK_VAR: return "var";
-    case DK_REQ: return "requirement";
+    case DK_REQ: return "protocol";
     case DK_REQ_OP: return "req-op";
     case DK_SATISFY: return "satisfy";
     case DK_LAW: return "law";

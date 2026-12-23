@@ -23,7 +23,7 @@ examples/httpd/
   config.craft               # CLI + JSON config (Dyn)
   server.craft               # accept loop, worker pool, metrics, shutdown
   server_tls.craft           # TLS accept/worker loop + ALPN h2 dispatch
-  transport.craft            # safe Transport requirement + TcpStream impl
+  transport.craft            # safe Transport protocol + TcpStream impl
   router.craft               # Handler trait object, Router, SharedRouter (RwLock)
   dispatch.craft             # request dispatch with per-request timeout
   metrics.craft              # atomic counters + JSON rendering
@@ -143,7 +143,7 @@ Each adapter exposes safe `Result`-returning APIs and owns its C resources:
   setup and documented Send/Sync for sharing across workers); `TlsStream`
   owns `SSL` + the `TcpStream` (shutdown/free/take-drop in Drop). ALPN
   selection is a `pub extern "C" fn` thunk choosing `h2` or `http/1.1`;
-  `TlsStream` satisfies the safe `Transport` requirement. Handshake/read/write
+  `TlsStream` satisfies the safe `Transport` protocol. Handshake/read/write
   map OpenSSL and `errno` failures to typed errors; timeouts map to
   `IoErrKind.TimedOut`.
 * `h2_nghttp2.craft`: `H2Conn` owns the nghttp2 session + callback table (freed

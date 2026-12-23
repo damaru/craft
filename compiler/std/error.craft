@@ -1,6 +1,6 @@
-// std/error: the `Error` requirement and `errno` (spec/lib/error.md).
+// std/error: the `Error` protocol and `errno` (spec/lib/error.md).
 //
-// `Error` is a library requirement, not a prelude one: no language mechanism
+// `Error` is a library protocol, not a prelude one: no language mechanism
 // uses it (`?` uses the prelude `ErrFrom`).  `Errno` is the typed form of the
 // calling thread's C `errno`; `errno()` and `set_errno` are the safe wrappers
 // over the libcraft shim `sc_errno_get`/`sc_errno_set` (spec/language.md
@@ -13,7 +13,7 @@
 // `Errno.message` returns the four static strings of the spec and never calls
 // `strerror` or allocates.
 
-pub requirement Error(T: type) {
+pub protocol Error(T: type) {
     fn message(a: lifetime, self: ref(a, T)) -> str(a);
 }
 

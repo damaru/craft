@@ -1,4 +1,4 @@
-# Q rows due at M2 (plan requirement 35).  Every row the requirement names is
+# Q rows due at M2 (plan protocol 35).  Every row the protocol names is
 # declared here; a row that an earlier milestone already declared (M1's Q110
 # and Q113, M3's Q128 and Q146) keeps that earlier due date, because qcheck
 # uses the earliest declaration.

@@ -45,7 +45,7 @@ and in expressions is E106, matching "non-associative".
 
 **§2.2 `?`.** Identity is decided before any lookup (Q169): `ok_try_identity`
 shows a `Result(i32, bool)` `?` inside a `Result(i32, bool)` function emitting
-no requirement call. A differing error type converts through `ErrFrom` (Q126) —
+no protocol call. A differing error type converts through `ErrFrom` (Q126) —
 `ok_try_errfrom` satisfies `ErrFrom(AppErr, u8)` and the Err arm re-wraps
 through `from_err`; a missing satisfaction is E505 naming
 `ErrFrom('<target>', '<source>')` at the `?`. `?` never converts between
@@ -79,7 +79,7 @@ not silently skipped.
    a `void` payload. `ty_elab`'s ADT path now elaborates an enum's payloads on
    use, in the **declaring** unit (elaborating them in the using unit picked the
    wrong parameter index and turned `Err`'s `bool` payload into `T`).
-2. **The prelude requirement was misnamed.** The spec says `ErrFrom(E, F)`
+2. **The prelude protocol was misnamed.** The spec says `ErrFrom(E, F)`
    throughout; the prelude said `ErrorFrom(T, E)`. Renamed, argument order kept.
 3. **`IntoIterator` was misnamed.** Q85 and the whole `spec/lib` tree say
    `IntoIter(C, I)`. Renamed in the prelude and in the checker.

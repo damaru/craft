@@ -1,4 +1,4 @@
-# Q rows due at M5 (plan requirement 27 and requirement 34).
+# Q rows due at M5 (plan protocol 27 and protocol 34).
 #
 # Every row named in the M5 plan's Requirement 27 is declared due at M5.  A
 # row an earlier milestone already declared keeps that earlier due date (qcheck

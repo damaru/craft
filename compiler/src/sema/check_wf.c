@@ -50,7 +50,7 @@ struct WfQueue {
     /* SW-2: the unit whose function bodies were walked, and the bodies
        already walked, so a body typed after wf_check_unit is walked once
        when its check_body drain runs (a generic body whose unit collected
-       no requirement yet has its hooks installed only in gen_check_unit). */
+       no protocol yet has its hooks installed only in gen_check_unit). */
     const HirUnit *unit;
     const HirDef **walked; uint32_t nwalked, capwalked;
 };

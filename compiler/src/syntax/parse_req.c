@@ -68,7 +68,7 @@ const Node *p_requirement(Parser *p, bool pub) {
         } else if (p_at_word(p, w->theorem)) {
             (void)law_member(p, NK_LAW, &members, true);
         } else {
-            p_unexpected(p, "a requirement member");
+            p_unexpected(p, "a protocol member");
         }
     }
     p_expect(p, P_RBRACE);

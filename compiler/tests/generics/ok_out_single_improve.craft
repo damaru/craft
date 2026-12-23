@@ -1,9 +1,9 @@
 // q: Q95
-// ISS-681: a user-defined requirement with an `out` parameter is determining
-// on its input tuple.  `requirement Peek(T: type, out Item: type)` lets the
+// ISS-681: a user-defined protocol with an `out` parameter is determining
+// on its input tuple.  `protocol Peek(T: type, out Item: type)` lets the
 // call `get1(b, 0)` infer both T (from `b`) and Item (from Peek's unique
 // satisfaction), with no type arguments written.
-requirement Peek(T: type, out Item: type) {
+protocol Peek(T: type, out Item: type) {
     fn peek(a: ref(T)) -> Item;
 }
 

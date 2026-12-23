@@ -18,7 +18,7 @@ typedef struct Oblig {
     ObKind k; Pos at;
     const Type *a, *b;                /* HAS_FIELD/METHOD: receiver, expected result; INT_RANGE: literal type, - */
     Sym name;                         /* field or method name */
-    const void *req;                  /* OB_REQ: requirement decl */
+    const void *req;                  /* OB_REQ: protocol decl */
     uint64_t mag; bool neg;           /* OB_INT_RANGE */
     const TargetCfg *cfg;             /* OB_INT_RANGE: target widths for usize/c_* */
     void *node;                       /* HirExpr* to patch on solve */

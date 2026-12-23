@@ -493,7 +493,7 @@ static const OptRow opt_table[] = {
     { "--dump-sci", false, opt_dump_sci, "print the unit's interface to stdout" },
     { "--dump-craft-c", false, opt_dump_craft_c, "print the emitted C sections (includes, foreign prototypes)" },
     { "--dump-cinclude", false, opt_dump_cinclude, "print the unit's cinclude records to stdout" },
-    { "--dump-reqs", false, opt_dump_reqs, "print the requirement table of the generics stage to stdout" },
+    { "--dump-reqs", false, opt_dump_reqs, "print the protocol table of the generics stage to stdout" },
     { "--dump-insts", false, opt_dump_insts, "print the instantiation table of the generics stage to stdout" },
     { "--dump-sir", false, opt_dump_sir, "print the SIR of each function to stdout" },
     { "--explain-drops", false, opt_explain_drops, "list every drop point of every function" },

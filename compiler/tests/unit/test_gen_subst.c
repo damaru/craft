@@ -2,8 +2,8 @@
 
 /* M4a A21: substitution over a type (tyops_subst.c, A06).
 
-   A parameter is keyed by (decl, index), so a requirement operation's
-   signature - which mentions the requirement's parameters and its own - can be
+   A parameter is keyed by (decl, index), so a protocol operation's
+   signature - which mentions the protocol's parameters and its own - can be
    substituted for one owner only (Key decision 2).  A replacement is never
    walked again, so `T0 := T1, T1 := i32` maps T0 to T1 and stops.  Lifetimes
    are bound by their interned Region; `shape` erases them, which is why
@@ -71,7 +71,7 @@ static void two_owners(void) {
     {
         TyArg v = { TA_TYPE, fx_prim(&fx, P_I32), NULL, NULL };
 
-        subst_bind(&sb, req, 0, v);            /* the requirement's T */
+        subst_bind(&sb, req, 0, v);            /* the protocol's T */
     }
     got = ty_apply(fx.tf.tc, tuple, &sb);
     want = fx_tuple(&fx, fx_prim(&fx, P_I32), ot0, NULL);
@@ -206,7 +206,7 @@ static void const_terms(void) {
     fx_free(&fx);
 }
 
-/* Nested arguments, and the `where` predicate of a requirement substituted
+/* Nested arguments, and the `where` predicate of a protocol substituted
    with the satisfaction's arguments (what dispatch does). */
 static void nested(void) {
     Fx fx;

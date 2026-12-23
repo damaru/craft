@@ -152,7 +152,7 @@ pub struct Formatter(a: lifetime) {
     count: usize,
 }
 
-pub requirement Format(T: type) {
+pub protocol Format(T: type) {
     fn fmt(a: lifetime, self: &T, f: ^Formatter(a)) -> Result(void, FmtErr);
 }
 

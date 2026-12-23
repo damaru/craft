@@ -3,7 +3,7 @@
 /* M4a A30: determining improvement (improve.c, A15, Requirement 22, rules.md
    H.2, language Q185).
 
-   For a requirement whose first argument determines the rest, once the first
+   For a protocol whose first argument determines the rest, once the first
    argument is concrete the other arguments are those of the unique
    satisfaction, so the item type of a `for` needs no annotation.  When the
    unique candidate binds an argument only through its `where` clause - the
@@ -187,7 +187,7 @@ static void two_candidates(void) {
     world_close(&w);
 }
 
-/* A requirement that does not determine its first argument is never improved
+/* A protocol that does not determine its first argument is never improved
    (`Peq`: no `out` parameter, H.2). */
 static void non_determining(void) {
     World w;
@@ -208,8 +208,8 @@ static void non_determining(void) {
     world_close(&w);
 }
 
-/* ISS-681: a user requirement with an `out` parameter is determining too.
-   `requirement Peek(T: type, out Item: type)` improves `Item` from `T` once
+/* ISS-681: a user protocol with an `out` parameter is determining too.
+   `protocol Peek(T: type, out Item: type)` improves `Item` from `T` once
    the input tuple is concrete, through the same unique satisfaction. */
 static void user_out(void) {
     World w;

@@ -1,8 +1,8 @@
 // expect: E506 line 16
 // q: Q97
-// Two satisfactions of one requirement for the same argument tuple are an
-// error: at most one satisfaction may exist for a requirement and a tuple.
-requirement Show(T: type) {
+// Two satisfactions of one protocol for the same argument tuple are an
+// error: at most one satisfaction may exist for a protocol and a tuple.
+protocol Show(T: type) {
     fn show(x: ref(T)) -> i32;
 }
 

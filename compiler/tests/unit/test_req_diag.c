@@ -5,12 +5,12 @@
 
 #include "gfix.h"
 
-/* M4a A32: the golden text of the requirement-table diagnostics (diag_req.c,
+/* M4a A32: the golden text of the protocol-table diagnostics (diag_req.c,
    A14, rules.md H.4 step 3, H.7, Requirement 31).
 
    E505 has three shapes: no satisfaction, a candidate whose `where` clause
    failed (naming the clause and the candidate) and a cycle (naming the chain).
-   E506 names the requirement, the unified argument tuple and both satisfactions
+   E506 names the protocol, the unified argument tuple and both satisfactions
    with their units; E507 names the two legal places.  A unit is spelled by
    GenHost.unit_name; the fallback describes the place by the declaration that
    defines it.  Every message carries the code from base/codes.h and a note
@@ -134,7 +134,7 @@ static void e505_cycle(void) {
     fx_free(&fx);
 }
 
-/* Two satisfactions of one requirement that overlap. */
+/* Two satisfactions of one protocol that overlap. */
 static void e506(void) {
     Fx fx;
     FxUnit *u, *v;
@@ -194,7 +194,7 @@ static void e507(void) {
     s = render(fx.tf.diags);
     CHECK_EQ_STR(s,
                  "t.craft:1:1: error: E507: a satisfaction of Show(Vec(Point)) belongs in the "
-                 "unit that declares the requirement `Show` or the unit that declares the "
+                 "unit that declares the protocol `Show` or the unit that declares the "
                  "head type of its first argument\n"
                  "  t.craft:1:1: note: `Show` is declared in unit `user.craft`\n"
                  "  t.craft:1:1: note: the head type of `Vec(Point)` is `Vec`, declared in unit "

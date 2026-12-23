@@ -1,7 +1,7 @@
 #ifndef SC_TEST_GFIX_H
 #define SC_TEST_GFIX_H
 
-/* M4a A04: the fixture the requirement-core unit tests build on.
+/* M4a A04: the fixture the protocol-core unit tests build on.
 
    It wraps M3's `TyFix` (tests/unit/tyfix.h: a TyCtx with a fake TyHost, a
    stub WellKnown and the common types) and adds what M4 needs beyond the type
@@ -49,7 +49,7 @@ typedef struct FxDecl {
     uint32_t nparams;
 } FxDecl;
 
-/* One `where` entry of a satisfaction or requirement, in fixture terms. */
+/* One `where` entry of a satisfaction or protocol, in fixture terms. */
 typedef struct FxWhere { ReqId req; const Type *const *args; uint32_t n; } FxWhere;
 
 typedef struct Fx {
@@ -371,7 +371,7 @@ static inline Decl fx_wk_decl(Fx *f, PreludeReq k) {
 
 /* ---- requirements ---- */
 
-/* Adds an operation to a registered requirement (the requirement itself is
+/* Adds an operation to a registered protocol (the protocol itself is
    immutable once req_add copied it, so the copy in the registry grows). */
 static inline void fx_req_add_op(Fx *f, ReqId id, const char *name, const Type *sig) {
     Req *r = (Req *)req_get(f->g, id);
@@ -434,8 +434,8 @@ static inline ReqId fx_req_decl(Fx *f, Decl decl, FxUnit *u, uint32_t nparams,
     return req_add(f->g, &r);
 }
 
-/* A fresh requirement declaration named `name`; the trailing arguments are the
-   prerequisite ReqIds (terminated by 0), each over this requirement's leading
+/* A fresh protocol declaration named `name`; the trailing arguments are the
+   prerequisite ReqIds (terminated by 0), each over this protocol's leading
    parameters. */
 static inline ReqId fx_req(Fx *f, const char *name, FxUnit *u, uint32_t nparams, ...) {
     Decl decl = fx_decl(f, name, u, DC_REQ, nparams);
@@ -470,9 +470,9 @@ static inline bool fx_bind(Fx *f, ReqId r) {
     return req_bind_known(f->g, r);
 }
 
-/* Mark parameter `idx` of the registered requirement `id` as an `out`
+/* Mark parameter `idx` of the registered protocol `id` as an `out`
    (determining) parameter - the fixture counterpart of an `out` prefix in the
-   source declaration (ISS-681).  The requirement record is immutable once
+   source declaration (ISS-681).  The protocol record is immutable once
    req_add copied it, so the registry's copy grows a fresh GParam vector. */
 static inline void fx_req_out(Fx *f, ReqId id, uint32_t idx) {
     Req *r = (Req *)req_get(f->g, id);
@@ -487,7 +487,7 @@ static inline void fx_req_out(Fx *f, ReqId id, uint32_t idx) {
     r->gen.params = gp;
 }
 
-/* Registers the prelude requirement `k` and binds it through fx_wk, so
+/* Registers the prelude protocol `k` and binds it through fx_wk, so
    req_known(k) answers and the RQ_* flags are set by the real
    req_bind_known path.  Returns 0 when the fixture knows no such name.  The
    prelude's six determining requirements declare their second parameter `out`
@@ -617,7 +617,7 @@ static inline Sat *fx_sat_mut(Fx *f, SatId id) {
     return (Sat *)sat_get(f->g, id);
 }
 
-/* Binds operation `op` of the satisfaction's requirement to the function
+/* Binds operation `op` of the satisfaction's protocol to the function
    `fn` (`const equals = vec_equals;` in the source). */
 static inline void fx_sat_bind(Fx *f, SatId id, uint32_t op, Decl fn) {
     Sat *s = fx_sat_mut(f, id);

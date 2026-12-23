@@ -26,9 +26,9 @@ A proof def is not a runtime function: its name may be shared with its law only,
 
 None. The module declares no type. Motives have the function type `(T) -> prop` of `language.md` §4.6 with `prop` as result (`rules.md` §B.1, §G.3). A motive is a compile-time value: a function literal `(x) => P(x)` inside a proof, or a `comptime fn` that returns `prop`. It is checked, never run, and never lowered (`rules.md` §C.1).
 
-## 4. Requirements
+## 4. Protocols
 
-None declared and none satisfied. The unit relies on the prelude requirements only through the types it mentions (`Option`, `Result`).
+None declared and none satisfied. The unit relies on the prelude protocols only through the types it mentions (`Option`, `Result`).
 
 ## 5. Functions and methods
 
@@ -66,7 +66,7 @@ pub theorem and_elim_r(a: bool, b: bool, h: holds(a && b)) -> holds(b) by proof;
 
 ### 5.2 Induction over unsigned integers
 
-One principle per unsigned width: `induct_u8`, `induct_u16`, `induct_u32`, `induct_u64`, `induct_usize`. (A single `T`-generic form would need a requirement for "unsigned integer type" that the prelude does not declare; `usize` has the target width, `language.md`.) Shown for `u32`:
+One principle per unsigned width: `induct_u8`, `induct_u16`, `induct_u32`, `induct_u64`, `induct_usize`. (A single `T`-generic form would need a protocol for "unsigned integer type" that the prelude does not declare; `usize` has the target width, `language.md`.) Shown for `u32`:
 
 ```
 pub theorem induct_u32(motive: (u32) -> prop, n: u32,

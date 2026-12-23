@@ -1,6 +1,6 @@
 // q: Q99
 // Binary operators on abstract type parameters lower through their
-// requirement operations, so generic str equality, user PartialEq and
+// protocol operations, so generic str equality, user PartialEq and
 // arithmetic dispatch through the concrete satisfaction after monomorphisation.
 struct P { x: i32 }
 

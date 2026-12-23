@@ -68,7 +68,7 @@ static bool same_args(const Type *const *a, uint32_t na, const Type *const *b, u
 }
 
 /* Is one of the first `ndet` arguments unknown? `ndet` 0 means every argument
-   (a requirement that does not determine its first argument cannot answer while
+   (a protocol that does not determine its first argument cannot answer while
    any of them is open).
 
    `bare` asks whether the deciding argument itself is an unsolved variable. A
@@ -318,14 +318,14 @@ static void resolve_body(DState *st, ReqId r, const Type *const *args, uint32_t 
     subst_init(&match, g->ar);
 
     /* An unsolved inference variable in a position that decides the answer
-       means nothing is decided yet (Requirement 20). A determining requirement
+       means nothing is decided yet (Requirement 20). A determining protocol
        decides its answer from the first argument alone, so a variable in the
        rest does not stop it: that is exactly the case improvement fills in
        (Requirement 22, `for x in it` with no annotation of the item type). */
     {
         const Req *req = req_get(g, r);
 
-        /* a requirement with `out` parameters decides its answer from
+        /* a protocol with `out` parameters decides its answer from
            the input tuple alone, so a variable in an `out` position does not
            stop it: that is exactly the case improvement fills in (Requirement
            22). `ndet` is the number of leading input parameters; 0 means

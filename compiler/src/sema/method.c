@@ -29,7 +29,7 @@
 
    Lookup order: the receiver's own methods through the Q155 auto-deref chain
    (built-in wrappers and at most one user `Deref` step), then methods bound by
-   a `satisfy` item of a requirement (queried through `tc_sat_query`), then the
+   a `satisfy` item of a protocol (queried through `tc_sat_query`), then the
    built-in `str` associated functions. vec/mask receivers use the table
    (`vec_method_lookup`) and have no HirDef, so they are typed directly here.
    A field with the same name wins (Q128); §6.7 already forbids such a name at
@@ -278,7 +278,7 @@ static HirDef *satisfy_on(Tc *tc, const Type *t, Sym name) {
                generics host answers with a `Sat *` and binds the operation there.
                `hit != s` was treated as "another satisfaction matched", so as
                soon as the generics stage's host was installed (any generic item, or a
-               requirement operation with a lifetime parameter) every method
+               protocol operation with a lifetime parameter) every method
                bound by a `satisfy` was E200. */
             op = (HirDef *)tc_sat_op(tc, hit, name);
             if (!op && hit == (const void *)s)
@@ -714,7 +714,7 @@ const Type *check_method_call(Tc *tc, HirExpr *e, const Expect *ex) {
     }
 
     /* generics MD-2: a method call on a trait-object receiver is an operation of
-       its requirement, dispatched through the vtable (generics.md §5). */
+       its protocol, dispatched through the vtable (generics.md §5). */
     {
         const Type *dt = ty_prune(rt);
 

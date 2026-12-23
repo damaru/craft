@@ -17,7 +17,7 @@
  *     `place_overlaps` can keep `a[K1]` and `a[K2]` disjoint. A run-time key
  *     is held in a local (`key`), evaluated after the base in source order
  *     (spec/language.md §7.5); `place_overlaps` treats it as `[*]`.
- *   - a leftover user `HX_INDEX` (typeck leaves the requirement-index node in the
+ *   - a leftover user `HX_INDEX` (typeck leaves the protocol-index node in the
  *     HIR; see docs/lowering.md) is lowered by access context: shared place
  *     uses `IndexRef.get_ref(&x, k)` (or the `Index.get` copy fallback),
  *     exclusive place `IndexMut.get_mut(^x, k)`, value `Index.get(&x, k)`.
@@ -44,10 +44,10 @@
  *     `p[k]` is lowered as a temporary `p + k` pointer (a `RV_BINARY` add)
  *     followed by `PJ_DEREF`, so the loan/unsafe rules are those of `*p`
  *     (spec/borrow-checker.md §10.4) and the emitted C keeps the offset.
- *   - the type checker's `HX_INDEX` node does not record which requirement operation the
+ *   - the type checker's `HX_INDEX` node does not record which protocol operation the
  *     place context selected; where a read was typed in shared-place context
  *     with `IndexRef` the node's type is the resulting `ref`, and the builder
- *     resolves `IndexRef` through the generics stage's requirement table again. A user index
+ *     resolves `IndexRef` through the generics stage's protocol table again. A user index
  *     whose element type is itself a borrow can make that inferred result
  *     ambiguous; rewriting user indexing to `HK_REQCALL` in typeck would remove
  *     the ambiguity. The synthetic call shares the source position and AST
@@ -457,7 +457,7 @@ static HirTy *tyarg_node(Sema *s, SirTy t, Pos at) {
 }
 
 /* Build `get(&x, k)`, `get_ref(&x, k)` or `get_mut(^x, k)` for a left-over
- * typeck `HX_INDEX` of a type with a requirement satisfaction, execute it into a
+ * typeck `HX_INDEX` of a type with a protocol satisfaction, execute it into a
  * temp local and return that temp's place (typed by E->TY, the view the
  * context asked for). */
 static SirPlace place_index_user(Bld *b, const HirExpr *e, const HirExpr *key,
@@ -516,7 +516,7 @@ static SirPlace place_index_user(Bld *b, const HirExpr *e, const HirExpr *key,
     excl = false;
     if (ek == STK_REF && b && b->tv && b->tv->arg) {
         /* The index result is ref(_, V): sema selected IndexRef (for a
-           shared place or a rewritten `&x[k]`), so the requirement argument
+           shared place or a rewritten `&x[k]`), so the protocol argument
            is V, not the reference type. */
         which = PR_INDEX_REF;
         opname = "get_ref";
@@ -548,7 +548,7 @@ static SirPlace place_index_user(Bld *b, const HirExpr *e, const HirExpr *key,
     if (!rq || !rq->def || !vt)
         return place_absent(b);
 
-    /* The borrow of the base in the requirement call: `&x` or `^x`, origin
+    /* The borrow of the base in the protocol call: `&x` or `^x`, origin
      * BO_INDEX so build_borrow maps it to LV_INDEX and the two-phase rule
      * of Q81. */
     br = hir_mk_borrow(s, at, excl, (HirExpr *)base, !is_index_place(base),

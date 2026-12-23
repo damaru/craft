@@ -181,7 +181,7 @@ static bool arg_spell(const GenCtx *g, const Type *t, char *buf, size_t n) {
     return true;
 }
 
-/* One `sat` record for `sat`, or NULL when its requirement or argument tuple
+/* One `sat` record for `sat`, or NULL when its protocol or argument tuple
    cannot be printed. */
 static SexpNode *sat_rec(const GenCtx *g, Sema *s, Arena *a, const Sat *sat, const HirUnit *u) {
     const Req *req;
@@ -470,7 +470,7 @@ static ReqId req_lookup(GenCtx *g, Sema *s, const char *name) {
 }
 
 /* Rebuild one argument type from its written spelling. Only what the record
-   carries unambiguously is rebuilt: a requirement parameter and a primitive.
+   carries unambiguously is rebuilt: a protocol parameter and a primitive.
    TODO: resolve a named ADT through the module's exports (the collect
    pass that knows the declaration class), and compound spellings with it. */
 static const Type *rebuild_arg(GenCtx *g, Sema *s, const Req *req, const char *sp) {
@@ -518,7 +518,7 @@ uint32_t iface_sats_attach(Sema *s, Module *m) {
         if (r->done)
             continue;                            /* idempotent across repeated attach */
         if (!r->req || (id = req_lookup(g, s, r->req)) == 0)
-            continue;                            /* requirement not collected yet */
+            continue;                            /* protocol not collected yet */
         req = req_get(g, id);
         if (r->narg) {
             if (!g->tc || !g->ar)

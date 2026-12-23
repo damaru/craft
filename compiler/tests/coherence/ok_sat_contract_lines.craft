@@ -1,6 +1,6 @@
-// A `requires by` line is legal for the requirement's one operation that
+// A `requires by` line is legal for the protocol's one operation that
 // carries a `requires` clause.
-requirement Checked(T: type) {
+protocol Checked(T: type) {
     fn has(self: ref(T), k: i32) -> bool;
     fn get(self: ref(T), k: i32) -> i32 requires(has(self, k));
 }

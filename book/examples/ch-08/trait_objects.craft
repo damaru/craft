@@ -1,4 +1,4 @@
-pub requirement Shape(T: type) {
+pub protocol Shape(T: type) {
     fn area(self: ref(T)) -> f64;
 }
 

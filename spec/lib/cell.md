@@ -51,7 +51,7 @@ pub enum BorrowErr { SharedLive, ExclusiveLive }
 - A place of a cell type is interior-mutable: it may not be read in a `requires`/`ensures` expression (**E513**, `rules.md` B.4), in a C.3a fact term, or in a proof (**E503**, `rules.md` C.5). Both cells are on the closed interior-mutability list (`language.md` §7.2): a place of a cell type is never emitted as a C `const`-defined object and a pointer to it is never `restrict`-qualified.
 - A cell may be the target of a `gc` handle (`gc(RefCell(Node))`, `language.md` §11.4): the checked way to mutate GC-managed data in safe code. A `RefCell` or `Cell` of a GC-carrying `T` is GC-carrying and thus neither `Send` nor `Sync` (`concurrency.md` §3).
 
-## Requirements
+## Protocols
 
 None declared. Satisfactions provided:
 

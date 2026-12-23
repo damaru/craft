@@ -1,5 +1,5 @@
 // q: Q93 Q140
-// M4b ISS-674: a qualified requirement operation `R.op(...)` resolves through
+// M4b ISS-674: a qualified protocol operation `R.op(...)` resolves through
 // the requirements in the body's Env, and the result coerces to the declared
 // return type.
 fn eqv(T: type, a: T, b: T) -> bool where PartialEq(T) {

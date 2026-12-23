@@ -94,7 +94,7 @@ static void build_call_args(Sema *s, HirScope *sc, uint32_t seq, const HirExpr *
     }
 }
 
-/* CB-5: an unqualified requirement operation resolved by resolve_path's
+/* CB-5: an unqualified protocol operation resolved by resolve_path's
    fallback carries the type parameter it belongs to as rp.base. Build the
    `T.op` call shape that check_qual_op routes through op_lookup's param_use
    hook (Q93, generics.md §4). */

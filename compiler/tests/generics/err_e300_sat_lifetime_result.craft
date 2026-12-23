@@ -3,7 +3,7 @@
 // The subsumption direction is enforced (ISS-683): a bound function that
 // returns `str(a)` (borrowed from its parameter) is NOT a subtype of an
 // operation whose result is `str(static)`: nothing outlives `static`.
-requirement Name(T: type) {
+protocol Name(T: type) {
     fn name(a: lifetime, x: ref(a, T)) -> str(static);
 }
 

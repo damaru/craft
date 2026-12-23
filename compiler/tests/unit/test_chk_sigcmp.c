@@ -1,6 +1,6 @@
 /* M5c c15 unit checks: signature alpha equality
  * (src/check/sigcmp.c).  A satisfaction bound function must equal the
- * elided requirement signature up to a renaming of lifetime parameters;
+ * elided protocol signature up to a renaming of lifetime parameters;
  * subsumption (static for a named lifetime, extra/missing bounds, a changed
  * slot pattern) is rejected. */
 

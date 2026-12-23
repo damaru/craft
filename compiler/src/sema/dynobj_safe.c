@@ -1,25 +1,25 @@
 #include "sema/dynobj.h"
 
-/* generics C02: object safety of a requirement used in a trait object
+/* generics C02: object safety of a protocol used in a trait object
    (generics.md §5, Q135, Q154; Requirement 24).
 
-   A requirement `R(T)` is object safe iff, in every operation:
+   A protocol `R(T)` is object safe iff, in every operation:
 
-     - the requirement has exactly one type parameter T (a second type
+     - the protocol has exactly one type parameter T (a second type
        parameter, or none at all, cannot be the single erased payload);
      - the operation has no type or const parameters of its own
-       (`OBJ_OWN_PARAMS`) and no requirement constraint of its own
+       (`OBJ_OWN_PARAMS`) and no protocol constraint of its own
        (`OBJ_OWN_CONSTRAINT`); lifetime parameters, and where clauses that
        relate only lifetimes, are allowed because lifetimes are erased (Q154);
      - T appears only as the receiver (`self: ref(T)`, `self: mut(T)` or
        `self: own(T)`): the first value parameter is that receiver, no other
        parameter and no result mentions T (`OBJ_T_NOT_RECEIVER`).
 
-   The requirement's own lifetime and const parameters are not T's: lifetime
+   The protocol's own lifetime and const parameters are not T's: lifetime
    parameters are exempt, and a const parameter is rejected as an own
-   parameter of the requirement (a trait object cannot carry a const
+   parameter of the protocol (a trait object cannot carry a const
    argument). `bad_op` is the index of the first failing operation (0 for a
-   failure of the requirement as a whole). The caller reports E505; this
+   failure of the protocol as a whole). The caller reports E505; this
    function only classifies. */
 
 static bool mentions_param(const Type *t, Decl owner, uint32_t idx, int depth) {
@@ -98,9 +98,9 @@ bool dyn_object_safe(GenCtx *g, ReqId r, uint32_t *bad_op, ObjWhy *why) {
         return false;
     }
     if (nconst) {
-        /* A const parameter of the requirement is an own `const` parameter
+        /* A const parameter of the protocol is an own `const` parameter
            the erased object cannot supply. It is a failure of the
-           requirement itself, not of an operation (MC-5 names it so). */
+           protocol itself, not of an operation (MC-5 names it so). */
         if (why)
             *why = OBJ_REQ_CONST_PARAM;
         return false;

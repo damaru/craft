@@ -3,7 +3,7 @@
 // both outputs from the input tuple.  The call `degree(g, vtx)` omits every
 // type argument: G from `g`, Node from `vtx`, and Edge from Graph's unique
 // satisfaction.
-requirement Graph(G: type, out Node: type, out Edge: type) {
+protocol Graph(G: type, out Node: type, out Edge: type) {
     fn degree(a: ref(G), n: Node) -> Edge;
 }
 

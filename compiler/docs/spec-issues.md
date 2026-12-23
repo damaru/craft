@@ -440,7 +440,7 @@ Spec: `spec/modules-and-tooling.md` §2.1 says contracts are part of
 signatures; propositions are M7 (`spec/rules.md`).
 
 Reading implemented: contracts are kept on the AST (`NK_FN`'s `list2`) and
-requirement operations keep them as opaque HIR (`src/sema/reqs.h`); the M2
+protocol operations keep them as opaque HIR (`src/sema/reqs.h`); the M2
 `.crafti` records signatures (params and result) only and do not yet write a
 `(contracts …)` field.
 
@@ -597,13 +597,13 @@ errno values (33, 34, 84) as private constants and uses no `strerror` or
 allocation; a target with different values needs a `c_errno` target field or
 shim accessors.
 
-## SI-041. Toolchain std units with runtime definitions, and imported requirement signatures
+## SI-041. Toolchain std units with runtime definitions, and imported protocol signatures
 
 Status: decided 2026-12-16 (ISS-692, ISS-702)
 
 Spec: `spec/modules-and-tooling.md` §5 describes the toolchain std directory
 and interfaces, but P0 kept every std unit compiler-provided (no run-time
-emission), and `interface-format.md` §4.4.7 wrote requirement operations as
+emission), and `interface-format.md` §4.4.7 wrote protocol operations as
 `(op NAME KIND)` with no signature.
 
 Reading implemented:
@@ -611,11 +611,11 @@ Reading implemented:
   `cmd_build` emits and links one that has run-time definitions; the prelude
   and interface-only units stay unlinked; its foreign declarations emit their
   prototypes;
-- a requirement operation record carries `(generics ...) (params ...)
+- a protocol operation record carries `(generics ...) (params ...)
   (ret TYPE) (flags ...)` after the leading `(op NAME req-op)`; the reader
   accepts the old three-element form with a NULL signature, and
-  `collect_imported` rebuilds the operation's `TY_FN` with the requirement's
-  parameters keyed to the requirement declaration;
+  `collect_imported` rebuilds the operation's `TY_FN` with the protocol's
+  parameters keyed to the protocol declaration;
 - on-demand type definitions (generic instantiations, slice/array/tuple
   definitions, prelude non-generic ADTs) are deduplicated across a multi-unit
   build's shared header by one shared once-table.
@@ -704,12 +704,12 @@ is materialised as a static aggregate (the H1/M5 gap recorded in
 ## SI-046. `Plain(T)` placement and flags (ISS-682)
 
 `spec/proposals/generic-union-definition-site-checking.md` asks for the
-`Plain(T)` prelude requirement to be declared "alongside `Copy`/`Zeroable`/
+`Plain(T)` prelude protocol to be declared "alongside `Copy`/`Zeroable`/
 `Send`/`Sync`" in `prelude/reqs.craft`/`laws.craft`.  In the current tree the
 operation-free marker requirements (`Copy`, `Zeroable`, `Integer`, `Send`,
 `Sync`, `AtomicValue`) are declared in `compiler/prelude/core.craft`; `reqs.craft`
 holds only the requirements with operations.  `Plain` is therefore declared
-in `prelude/core.craft` as `pub requirement Plain(T: type) where Copy(T) { }`
+in `prelude/core.craft` as `pub protocol Plain(T: type) where Copy(T) { }`
 with `RQ_COMPILER_ONLY` (compiler-owned domain: user `satisfy Plain` is
 E506, unlike `Send`/`Sync`, which admit `unsafe satisfy`), and answered by
 `req_builtin`/`req_builtin_domain` through `wf_union_field_violation` (the
@@ -766,13 +766,13 @@ Carries for M5:
 
 `spec/generics.md` §5 writes the trait-object forms `dyn_ref(a, R)`,
 `dyn_mut(a, R)`, `dyn_own(R)` / `dyn_own(R + a)` / `dyn_own(R + Send + Sync +
-a)`.  The parser already admits a *requirement application* as a type
+a)`.  The parser already admits a *protocol application* as a type
 argument (`R(P)`, grammar `path [ "(" type_arg_list ")" ]`), and M3's
 `TY_DYN` carries type arguments and `test_ty_print.c` prints `Req(i32)`; the
 spec does not say whether a written payload `P` is accepted in a trait-object
 type.  M4c's `ty_ctor_dyn` accepts it: `dyn_ref(a, R)` keeps `TY_DYN`'s type
 arguments empty and `dyn_ref(a, R(P))` stores `[P]` from the written
-requirement application, checks `P` as a written type with
+protocol application, checks `P` as a written type with
 `wf_note(..., WF_DYN)` (Requirement 15, Q156), and the type is still erased
 for dispatch (coercion and `dyn_vtable` use the payload from the coercion
 source).  `tests/generics/err_e505_wf_dyn_payload_wf.craft` writes the payload
@@ -782,8 +782,8 @@ observable.
 Also unspecified, and chosen by M4c: the three constructors are registered as
 contextual `dyn_ref`/`dyn_mut`/`dyn_own` type constructors in the prelude
 scope (like `vec`/`mask`); a `+ X` bound must be the prelude `Send` or `Sync`
-requirement (any other requirement is E300), while `+ static` is the static
-lifetime bound; a requirement-level `const` parameter or a second lifetime
+protocol (any other protocol is E300), while `+ static` is the static
+lifetime bound; a protocol-level `const` parameter or a second lifetime
 bound is rejected (E505 / E300); `dyn_own(R)` without a lifetime bound has the
 `static` region in `TY_DYN.rg`; and a bound list (`+ Send`, `+ a`) is accepted
 on all three constructors, not only `dyn_own` (the `DB_SEND`/`DB_SYNC` bits and
@@ -793,14 +793,14 @@ the region live in `TY_DYN` for all kinds).
 
 Two points `spec/generics.md` §5 leaves open:
 
-- `dyn_object_safe` accepts any requirement with one type parameter and
+- `dyn_object_safe` accepts any protocol with one type parameter and
   receiver-only operations, including the operation-free prelude markers
   (`dyn_ref(a, Copy)` is accepted at type formation), but `dyn_vtable` builds
   a `Vtable` only from a satisfaction record (`RES_FOUND`).  A compiler-
-  satisfied requirement (`RES_BUILTIN`) and an abstract payload whose `R(T)`
+  satisfied protocol (`RES_BUILTIN`) and an abstract payload whose `R(T)`
   is only an environment assumption (`RES_ASSUMED`) therefore have no vtable
   and `dyn_coerce` answers `DCO_NO_SAT`.  The spec does not say whether a
-  trait object over a marker or assumed requirement may be formed.
+  trait object over a marker or assumed protocol may be formed.
 - `own(T)` -> `dyn_own(R)` requires every lifetime in `T` static (§5), but the
   `DynOutlives` record M4 keeps for M5 (`reqs.h`/`generics.h`,
   `gen_dyn_obligations`) is described only for `dyn_own(R + a)`: `dyn_coerce`
@@ -814,7 +814,7 @@ Two points `spec/generics.md` §5 leaves open:
 If a trait object is written with a payload (`dyn_ref(a, R(P))`, SI-048),
 `spec/generics.md` §5 does not say what happens when the coercion source's
 payload type `Q` differs from `P`.  M4c's `dyn_coerce` currently compares only
-the requirement and the access mode (it uses `Q` from the source), so a
+the protocol and the access mode (it uses `Q` from the source), so a
 mismatch is accepted; recorded as MC-3 in `docs/reviews/m4c-dyn.md` for the
 decision of M4d's checker (the likely outcome is `DCO_MODE` at the type
 level).
@@ -864,8 +864,8 @@ type `V` is filled from the matched satisfaction's argument tuple.
 B.5 discharges "at once" when the bound function's `requires` equals the
 operation's after substitution, but `Map.get`'s `requires(self.has(key))` and
 `Index.get`'s `requires(has(self, key))` differ syntactically (a method call
-versus a requirement operation).  M4 stores both and checks nothing; M7 must
-decide whether to normalise requirement operations to the satisfaction's bound
+versus a protocol operation).  M4 stores both and checks nothing; M7 must
+decide whether to normalise protocol operations to the satisfaction's bound
 functions.
 
 ## SI-056. `spec/examples/map.craft` was corrected (ISS-323, M4d D16; R3-1)
@@ -879,8 +879,8 @@ prerequisite.
 ## SI-057. Trait objects over requirements with several parameters (ISS-323, M4d D16)
 
 `dyn_bound = path {+ path}` has no argument list, and object safety speaks of
-one `T`.  Reading: only a single-type-parameter requirement is allowed in
-`dyn_*`; any other is E505 "multi-parameter requirement".
+one `T`.  Reading: only a single-type-parameter protocol is allowed in
+`dyn_*`; any other is E505 "multi-parameter protocol".
 
 ## SI-058. Tuple arity of prelude satisfactions (ISS-323, M4d D16)
 
@@ -888,7 +888,7 @@ generics.md §4 says "tuples per arity" with no bound.  Reading: arities 2–8 i
 `prelude/cmp.craft` and `laws.craft`; a larger tuple has no satisfaction.  (M4d's
 unblocked `cmp.craft` provides PartialEq/PartialOrd for 2..8.)
 
-## SI-059. Unqualified requirement operations from two constraints (ISS-323, M4d D16)
+## SI-059. Unqualified protocol operations from two constraints (ISS-323, M4d D16)
 
 generics.md §4 allows the unqualified name only "when no other name in scope
 has that spelling"; two constraints that both declare, say, `write`, are not
@@ -897,7 +897,7 @@ covered.  Reading: ambiguity asks for the qualified form (E512 with that hint).
 ## SI-060. No requirements for unary and bitwise operators (ISS-323, M4d D16)
 
 generics.md §4 binds `+ - * / %`, `== != < <= > >=` only.  In a generic body
-`-x`, `!x`, `~x`, `&`, `|`, `^`, `<<`, `>>` have no requirement and are E512
+`-x`, `!x`, `~x`, `&`, `|`, `^`, `<<`, `>>` have no protocol and are E512
 (language §9.8 says only constrained operators are allowed).  Library code that
 needs them (`Wrapping`-style) is blocked; likely a future C-row.
 
@@ -924,9 +924,9 @@ and the satisfaction binds it; its body belongs to the library plan.
 
 ## SI-064. Trait objects and the checker: what M4d could and could not wire (ISS-334, ISS-335)
 
-`ty_ctor_dyn` reports E505 for a non-object-safe requirement (including
+`ty_ctor_dyn` reports E505 for a non-object-safe protocol (including
 `PartialEq`, an operation with own type/const parameters, and a multi-parameter
-requirement) at type formation, and the three constructors and their bounds
+protocol) at type formation, and the three constructors and their bounds
 elaborate.  Coercing `&x`/`^x`/`own(x)` into a `dyn_*` target, resolving a
 method or qualified operation call on a `dyn_*` value through `dyn_vtable`,
 and reborrowing `&d`/`^d` are NOT wired into M3's `coerce.c`/`method.c`/`call.c`
@@ -1047,7 +1047,7 @@ implementation, and what M4 does now versus what M5 must do:
   rejected; `Vec(ref(a, T))` with `may_dangle(T)` is accepted).  (4) Complete
   the imported-satisfaction path for `Drop`: `iface_sats_attach` still skips
   imported satisfactions whose argument tuple names an ADT (`TODO(B18)` in
-  `iface_sats.c` rebuilds only primitives and requirement parameters), and
+  `iface_sats.c` rebuilds only primitives and protocol parameters), and
   the `@sats` section is filled only when a unit has been through
   `gen_prepare_unit`; until that is wired into the interface writer, a
   cross-unit `Drop` satisfaction's mask lives in `@decls` and is not in the
@@ -1077,15 +1077,15 @@ the resolution of carries MC-3, MC-4 and MC-5 of `docs/reviews/m4c-dyn.md`.
   exclusive type.  The coercion is recorded as a `CO_DYN` coercion node (like `RQ_DYN`, a
   type-checker record only; C lowering of trait objects is M6's).  All
   other cases are E300 (including a non-borrow source); an unsatisfied
-  requirement or a failed `Send`/`Sync` bound is E505.
+  protocol or a failed `Send`/`Sync` bound is E505.
 - **Written payload (MC-3, SI-048/SI-050).** A written payload `R(P)` names the
   payload: coercing a source whose payload is `Q` is E300 unless `P` and `Q`
   are the same type (regions ignored, the `shape` equality used everywhere in
   M3/M4).  This is the outcome SI-050 recommended.
 - **Dispatch.** `d.m()` on a `dyn_ref`/`dyn_mut`/`dyn_own` receiver resolves
-  `m` as an operation of the object's requirement; `R.op(d, ...)` with a
+  `m` as an operation of the object's protocol; `R.op(d, ...)` with a
   trait-object receiver of `R` is the same dispatch, while `R.op(x)` with a
-  non-trait-object first argument stays M4's ordinary requirement-operation
+  non-trait-object first argument stays M4's ordinary protocol-operation
   call.  The operation is checked against the object's mode with
   `dyn_can_call`: a `self: mut` operation through `dyn_ref` or a non-`var`
   `dyn_own` binding is E003; a `self: own` operation through a non-owning mode
@@ -1100,18 +1100,18 @@ the resolution of carries MC-3, MC-4 and MC-5 of `docs/reviews/m4c-dyn.md`.
   `dyn_ref(b, R)` and `^d` on a `dyn_mut` place or a `var dyn_own` place yields
   `dyn_mut(b, R)`, via `dyn_reborrow_type`; `^d` on a `dyn_ref` place and on a
   non-`var` `dyn_own` place is E003.
-- **Marker and assumed requirements (MC-4, SI-049).** A requirement answered by
+- **Marker and assumed requirements (MC-4, SI-049).** A protocol answered by
   the compiler (`RES_BUILTIN`) or assumed by the body's environment
   (`RES_ASSUMED`) has no satisfaction record, but §5 does not exclude it from
   a trait object: `dyn_vtable` yields an empty table for an operation-free
-  marker requirement (Copy, Zeroable, Integer, Plain, Send, Sync) and, for an
-  assumed requirement over an abstract payload, one entry per operation with
+  marker protocol (Copy, Zeroable, Integer, Plain, Send, Sync) and, for an
+  assumed protocol over an abstract payload, one entry per operation with
   `fn == NULL`, which M6 instantiates from the concrete satisfaction.  The
   structural `Send`/`Sync` answer remains M5's hook; until that table is
   installed coercion to `R + Send`/`R + Sync` follows the permissive default
   exactly as a `where Send` predicate does.
-- **Object-safety message (MC-5).** A requirement-level `const` parameter is
-  reported as the requirement's own failure (`OBJ_REQ_CONST_PARAM`, "it has a
+- **Object-safety message (MC-5).** A protocol-level `const` parameter is
+  reported as the protocol's own failure (`OBJ_REQ_CONST_PARAM`, "it has a
   const parameter"); an operation's own type/const parameters name that
   operation.  The code remains E505.
 - **Obligation attribution (MC-2).** A `dyn_own(R + a)` coercion inside a
@@ -1149,7 +1149,7 @@ Reading implemented:
   rebuilt by `ensure_current` is left alone), so the source declarations M4
   collects are present.  `genh_canon_def` maps the interface stub declarations
   (`exports_from_sci`) onto the source item with the same name and kind, and
-  `ty_elab`, the requirement collector, the item-type entry points, struct
+  `ty_elab`, the protocol collector, the item-type entry points, struct
   literals, variants and patterns use the canonical declaration.  Requirements
   and satisfactions are therefore keyed by one source declaration identity on
   both sides of the import (RS-1 `req_by_decl`), and `@sats` still does not
@@ -1160,7 +1160,7 @@ Reading implemented:
 - **`Hash` is not a prelude name.**  `spec/language.md` Q156 puts `Hash` in
   `std/hash`; the leftover M2 skeleton declaration in `prelude/core.craft` was
   removed (and `WK_HASH` with it), and the two Q156 fixtures that named `Hash`
-  without an import declare a local stand-in requirement.  `SipHash13`'s
+  without an import declare a local stand-in protocol.  `SipHash13`'s
   `keyed`/`write`/`finish` are `pub` in the D04 stub, as `spec/lib/hash.md`
   writes them.
 - **Eq/Ord law names.**  `spec/generics.md` §4 declares `Eq` with `reflexive`,
@@ -1562,24 +1562,24 @@ Status: open (M5c/M5d-M4 integration)
 Spec: `spec/borrow-checker.md` §10.6, Q154, SI-047; plan c13/c42.
 
 Reading implemented: `sig_elide` handles `DK_REQ_OP` through `src_from_op`:
-when a `GenCtx` requirement table is available it looks up the `Req` and
+when a `GenCtx` protocol table is available it looks up the `Req` and
 `ReqOp` by declaration, takes `rop->sig` as the `TY_FN`, `rop->self` as
-the receiver mode, and the requirement's and operation's declared
+the receiver mode, and the protocol's and operation's declared
 `GParam` lifetimes/bounds (`fill_op_lifetimes`); otherwise it falls back to
 the operation's own `TY_FN` and the receiver encoded in its first
 parameter.
 
 Unit coverage: `test_chk_elide.c::test_requirement_op_elision` builds a
 `HirDef` with `kind = DK_REQ_OP` and a bare `TY_FN` while
-`CheckCx.gen` points at a zeroed `GenCtx` (empty requirement table), so it
+`CheckCx.gen` points at a zeroed `GenCtx` (empty protocol table), so it
 exercises only the fallback path (one elided lifetime, `SG_LIFE`/`SG_TPARAM`
 slots, result ambiguity E010). The primary path through real M4 `Req`/
-`ReqOp` records — requirement-level lifetime parameters, `rop->self`,
+`ReqOp` records — protocol-level lifetime parameters, `rop->self`,
 declared bounds, `ast_self_index` — has no unit or conformance test yet.
-e22/e60 (or a real requirement-operation fixture) should add one before
+e22/e60 (or a real protocol-operation fixture) should add one before
 relying on Q154 E300 in `unit_checks`. e60 update: the conformance fixtures
 `tests/borrow/ok_requirement_lifetime_sig.craft` and
-`err_requirement_lifetime_sig.craft` now exercise the real M4 requirement
+`err_requirement_lifetime_sig.craft` now exercise the real M4 protocol
 operation path, and the unit fallback remains as recorded (SI-100).
 
 ## SI-083. Drop-Check profile: fixed-point cap and coverage (ISS-430; §10.4, Q192/Q207, SI-067)
@@ -2292,7 +2292,7 @@ their open items remain as recorded there and are summarised here:
   and frozen-header builder workarounds), SI-096/SI-098 (GC/arena stand-ins;
   unresolved `goto` labels; `longjmp` position), SI-099 (GC binding Send/Sync
   override and nested task capture flattening).
-- SI-082's requirement-operation elision primary path is now exercised end
+- SI-082's protocol-operation elision primary path is now exercised end
   to end by `tests/borrow/ok_requirement_lifetime_sig.craft` and
   `tests/borrow/err_requirement_lifetime_sig.craft` (E300 at the binding), in
   addition to the hand-built fallback unit test.
@@ -2381,7 +2381,7 @@ Reading implemented: unchanged from SI-087. An e60 probe of
 `for x in it` over a user `struct It` with an `Iterator(It, i32)` satisfaction
 still produces no loop blocks, no `next` call and no body in `main`'s SIR
 (`--check --dump-sir` exits 0). M3 types the form (the `generics` area's
-`ok_for_iterator_next` fixture exercises the requirement operation and fails
+`ok_for_iterator_next` fixture exercises the protocol operation and fails
 only at SIR verification E399); lowering the protocol loop belongs with the
 protocol lowering follow-up (M4/M5e or a later SIR task), not e60. The M5
 tests for built-in ranges/arrays/slices/str are unaffected.
@@ -2557,8 +2557,8 @@ first and falls back to a visible `From(E, F)` satisfaction, emitting a call
 to `From.from(f)`; when both are satisfied `ErrFrom` wins. The identity case
 still bypasses both. Requirement operation lookup for constraints was
 extended so an operation parameter matching any input of a multi-input
-requirement (`TryFrom`'s source type `U`) is found, and lowering infers the
-requirement tuple from the operation result when an input appears only there.
+protocol (`TryFrom`'s source type `U`) is found, and lowering infers the
+protocol tuple from the operation result when an input appears only there.
 
 `derive.Error` emits both `error.Error(T)` and the unique single-payload
 `ErrFrom(T, P)` conversions; `derive.ErrFrom` emits only the latter. Payload

@@ -7,7 +7,7 @@ use resp = include(./http/response.craft);
 use u = include(./http/util.craft);
 use sync = include(std/sync.craft);
 
-pub requirement Handler(T: type) {
+pub protocol Handler(T: type) {
     fn handle(self: ref(T), req: &reqm.Request, params: &Params) -> resp.Response;
 }
 

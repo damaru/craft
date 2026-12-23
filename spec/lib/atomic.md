@@ -38,10 +38,10 @@ pub enum Ordering { Relaxed, Acquire, Release, AcqRel, SeqCst }
 
 `Atomic(T)` is on the closed interior-mutability list (`language.md` §7.2): its place is written through `self: ref`, so a place of this type is never a C `const`-defined object, and a top-level `const` of this type needs `Sync` (`language.md` §6.4), which it provides.
 
-## 4. Requirements and satisfactions
+## 4. Protocols and satisfactions
 
-- `std/atomic` declares no requirement.
-- `Atomic(T)` is allowed only for `T` with a satisfaction of the prelude requirement `AtomicValue(T)`, which only libcraft satisfies: `bool`, `i8`..`i64`, `u8`..`u64`, `usize`, `isize` and the integer `c_*` types (`concurrency.md` §5.3). Any other `T` is E505.
+- `std/atomic` declares no protocol.
+- `Atomic(T)` is allowed only for `T` with a satisfaction of the prelude protocol `AtomicValue(T)`, which only libcraft satisfies: `bool`, `i8`..`i64`, `u8`..`u64`, `usize`, `isize` and the integer `c_*` types (`concurrency.md` §5.3). Any other `T` is E505.
 - `unsafe satisfy(T: type) Send(Atomic(T)) where AtomicValue(T) { }` and the same for `Sync` (`concurrency.md` §3 "Who may satisfy them").
 - `Atomic.new` is a **constant constructor** known to the compiler by name, with this unit as its home (`concurrency.md` §5.6): `Atomic.new(c)` is a compile-time constant expression when `c` is one, so it can initialise a top-level `const`.
 

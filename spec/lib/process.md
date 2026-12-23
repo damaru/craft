@@ -41,7 +41,7 @@ struct EnvOp { key: String, val: Option(String) }          // private
 - `ExitStatus`: `Copy`, `Zeroable` (all-zero is "exited with 0"), `Send`, `Sync`, `PartialEq`/`Eq`. `raw` is the exit code, or the terminating signal number when `signaled`.
 - `Output`: an owner (two `Vec(u8)`), not `Copy`, `Send`, `Sync`, `Drop` through its fields.
 
-## 5. Requirements
+## 5. Protocols
 
 ```
 satisfy Writer(ChildStdin)  { const write = ChildStdin.write; const flush = ChildStdin.flush; }
@@ -49,7 +49,7 @@ satisfy Reader(ChildStdout) { const read = ChildStdout.read; }
 satisfy Reader(ChildStderr) { const read = ChildStderr.read; }
 ```
 
-Operation shapes are those of `std/rw` (`rw.md` §Requirements; see `std/fs` §5). No other requirement is declared; `ExitStatus` gets `PartialEq` and `Eq` for the two fields.
+Operation shapes are those of `std/rw` (`rw.md` §Protocols; see `std/fs` §5). No other protocol is declared; `ExitStatus` gets `PartialEq` and `Eq` for the two fields.
 
 ## 6. Functions and methods
 

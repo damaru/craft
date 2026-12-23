@@ -9,7 +9,7 @@
 /* generics A20: the SatHost the type checker's typer queries (typer.h, Requirement 20).
 
    typeck owns the desugaring of `==`, `<`, indexing, `for` and `Deref` and asks
-   whether a requirement holds; generics answers from this table. The four SatResult
+   whether a protocol holds; generics answers from this table. The four SatResult
    values are the type checker's, not ours:
 
      SAT_MATCH found (or assumed, or a compiler answer) - and
@@ -23,19 +23,19 @@
      SAT_STUCK an argument still holds an inference variable.
 
    `op` returns the function a satisfaction binds to an operation of the
-   requirement (Requirement 26: the vtable and the lowering stage's monomorphisation read the
+   protocol (Requirement 26: the vtable and the lowering stage's monomorphisation read the
    same list). `self` is NULL: the GenCtx is recovered from the TyCtx the
    caller passes, so a context can be installed without a shared mutable host
    record (see sat_host_install). Every recovery is NULL-checked: a TyCtx
    that was never installed (or was forgotten when its GenCtx was freed)
    answers "nothing" instead of dereferencing a null GenCtx.
 
-   A satisfaction that claims to satisfy a requirement but does not bind one
+   A satisfaction that claims to satisfy a protocol but does not bind one
    of its declared operations is a *declaration* error: B.5 makes the bindings
    complete, and the generics stage's check_sat rejects the missing one with
    E508. generics has no declaration checker yet, so until generics lands, `op` returns
    NULL for such an operation - the same answer as for an operation the
-   requirement does not declare - and typeck reports the missing implementation at
+   protocol does not declare - and typeck reports the missing implementation at
    the call site. */
 
 static Map *host_map;                   /* TyCtx* -> GenCtx*, grown by sat_host_install */
@@ -78,7 +78,7 @@ static SatResult host_query(void *self, TyCtx *tc, const void *req, const Type *
         if (out_sat)
             *out_sat = res.sat;
         if (out_args) {
-            /* Requirement 22: a determining requirement improves the rest of
+            /* Requirement 22: a determining protocol improves the rest of
                the tuple from the unique satisfaction, so `for x in it` needs no
                annotation of the item type. Otherwise Requirement 20's
                `out_args` is the matched satisfaction's argument tuple after
@@ -132,7 +132,7 @@ static const void *host_op(void *self, TyCtx *tc, const void *sat, Sym op_name) 
     g = host_ctx(tc);
     /* A TyCtx the host was never installed for (the state of the compiler
        today, EB-4), one installed for another TyCtx, or one whose GenCtx has
-       been freed: there is no requirement table to read, so no operation. */
+       been freed: there is no protocol table to read, so no operation. */
     if (!g)
         return NULL;
     r = req_get(g, s->req);

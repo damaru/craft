@@ -7,7 +7,7 @@
 /* The level-0 host answers the compiler-provided requirements Copy, Zeroable and Integer from
    the type alone; it owns no satisfaction table and keeps `self` NULL. The type context arrives
    as the `tc` parameter (decision recorded in typer.h), so a static host needs no caller
-   convention. The requirement is recognised by its declared name through TyHost.name. */
+   convention. The protocol is recognised by its declared name through TyHost.name. */
 
 static const char *req_name(TyCtx *tc, const void *req) {
     const TyHost *h = tyctx_host(tc);

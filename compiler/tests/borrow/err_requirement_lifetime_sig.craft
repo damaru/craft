@@ -4,7 +4,7 @@
 // the operation. An operation returning `ref(static, T)` accepts only a
 // function that can produce a static borrow; `tag_get` returns the input
 // lifetime `a`, so it is less general and E300 is reported at the binding.
-requirement Peek(T: type) {
+protocol Peek(T: type) {
     fn peek(x: ref(T)) -> ref(static, T);
 }
 

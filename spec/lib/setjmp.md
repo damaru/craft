@@ -31,7 +31,7 @@ pub struct JmpBuf; // intrinsic type declaration: the compiler gives the represe
 - It is not C-ABI-compatible by value: it is not an opaque foreign type (`language.md` §13.3) because it has storage; foreign code receives it only through `ptr(JmpBuf)`.
 - Size and alignment are those of the target's `jmp_buf` (§14.3); they are not part of the language. The "Copy only structurally" rule (`language.md` §9.8) would make a struct of a `Copy` C array `Copy`, so `JmpBuf` is a compiler-known type declared with the intrinsic type form `pub struct JmpBuf;` (no field list), legal only in a compiler-provided unit (E116 elsewhere); the compiler gives it `Zeroable` and no `Copy`, `Send`, `Sync` or `Drop`, and it can be used as a type argument (`Atomic(T)`, `Task(s, R)`,...) like any struct.
 
-## Requirements
+## Protocols
 
 None declared and none satisfied beyond the structural prelude facts above. In particular there is no `Drop` satisfaction (the buffer owns nothing) and no `unsafe satisfy Send/Sync`: `JmpBuf` is neither.
 
@@ -76,7 +76,7 @@ pub unsafe fn longjmp(buf: &JmpBuf, val: c_int) diverges; // lowers to longjmp(b
 ## C lowering and platform
 
 - `JmpBuf` lowers to `struct { jmp_buf b; }` with a C99 `<setjmp.h>` include (the §6.8 name of the struct is mangled). `setjmp(^jb)` lowers to `setjmp(jb.b)` / `setjmp(buf->b)` inline in the calling function so the call stays in the frame that is jumped back to; `longjmp(&jb, v)` lowers to `longjmp(jb.b, v)`. Locals assigned after the `setjmp` call are emitted `volatile`.
-- Requires the target capability `c_setjmp`. C99 7.13 is not among the headers a freestanding implementation must provide (C99 4p6), so the capability is a field of the target file: true by default on hosted presets and on newlib and picolibc, false where the toolchain has no `<setjmp.h>`. `<setjmp.h>` is included only in the C output of units that use `JmpBuf`, `setjmp` or `longjmp`; the capability has no `none` stub (there is nothing to link). A use of any item in a build whose configuration has `c_setjmp` false is E214 at the use, and a function that calls such an item carries the requirement in its interface summary, so the error is reported at the first use in the user's code and not at the import.
+- Requires the target capability `c_setjmp`. C99 7.13 is not among the headers a freestanding implementation must provide (C99 4p6), so the capability is a field of the target file: true by default on hosted presets and on newlib and picolibc, false where the toolchain has no `<setjmp.h>`. `<setjmp.h>` is included only in the C output of units that use `JmpBuf`, `setjmp` or `longjmp`; the capability has no `none` stub (there is nothing to link). A use of any item in a build whose configuration has `c_setjmp` false is E214 at the use, and a function that calls such an item carries the protocol in its interface summary, so the error is reported at the first use in the user's code and not at the import.
 
 ## Examples
 

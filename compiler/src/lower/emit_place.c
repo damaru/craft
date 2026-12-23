@@ -1,7 +1,7 @@
 /* SIR places to C lvalues.
  *
  * A place is a root (local or global) followed by projections. The C
- * spelling follows the layout contract of requirement 6 / D5:
+ * spelling follows the layout contract of protocol 6 / D5:
  *   - struct and union fields by name (escaped through names.c);
  *   - tuple members `_0`, `_1`;
  *   - an auto-dereference chain fused to `p->f` when a PJ_DEREF is followed
@@ -9,7 +9,7 @@
  *   - `[N]T` is a struct with the C array in member `a`;
  *   - slice/str are `{ ptr, len }` structs, an element is `s.ptr[i]`;
  *   - a payload enum downcast is `e.payload.variant`;
- *   - a run-time index is checked through chelp_index (requirement 5),
+ *   - a run-time index is checked through chelp_index (protocol 5),
  *     unless --f-disable-boundscheck is in effect.
  *
  * Reading a place is the same C lvalue; SIR has already linearised all

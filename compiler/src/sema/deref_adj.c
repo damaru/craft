@@ -17,8 +17,8 @@
    the argument is the built-in borrow of the place with the `BO_DEREF_CALL`
    origin, and the result is `ref(_, U)` or `mut(_, U)`. `*g` is the built-in
    deref of that call, which is the place of type `U` the spec describes. The
-   requirement and the target `U` come from the `SatHost.query` seam when one
-   is installed; the requirement definition falls back to the prelude's
+   protocol and the target `U` come from the `SatHost.query` seam when one
+   is installed; the protocol definition falls back to the prelude's
    `Deref`/`DerefMut` declarations when the `WellKnown` table is not filled. */
 
 static const Region *elided(Tc *tc) {
@@ -84,7 +84,7 @@ static HirTys tyargs_of(Tc *tc, const Type *t, const Type *u, Pos at) {
     return ts;
 }
 
-/* The requirement call itself: `deref(&place)` / `deref_mut(^place)`. */
+/* The protocol call itself: `deref(&place)` / `deref_mut(^place)`. */
 static HirExpr *mk_call(Tc *tc, HirExpr *place, bool excl, Pos at) {
     const Type *t, *u;
     const void *req;
@@ -183,7 +183,7 @@ static const Type *unbuilt(Tc *tc, HirExpr *e, const HirExpr *operand,
 }
 
 /* The TC_SLOT_DEREF_ADJUST row: rewrite a sugar borrow or deref of a `Deref`
-   type into its requirement call and return the resulting type. */
+   type into its protocol call and return the resulting type. */
 const Type *deref_adjust(Tc *tc, HirExpr *e, const Expect *ex) {
     HirExpr *operand, *built;
     bool excl = false, place_expr = false;

@@ -12,10 +12,10 @@
    tc_set_sat_host; nothing here is generic, so an item argument that still
    carries a type parameter is simply not matched.
 
-   A query carries the requirement declaration and the argument tuple: for
+   A query carries the protocol declaration and the argument tuple: for
    `Deref` the first argument is the receiver and the rest are the output
    types the caller wants read back (autoderef passes a fresh variable). A
-   satisfy item matches when its requirement is the same declaration and its
+   satisfy item matches when its protocol is the same declaration and its
    argument list has the same length with every given argument equal to the
    item's argument; a given variable matches anything and is reported through
    out_args, which therefore carries the item's concrete argument types. */

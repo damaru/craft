@@ -6,7 +6,7 @@
    language §9.8, Q156).
 
    A generic body may use an operation of an abstract type only when the
-   requirement that declares it is in the environment. The environment is the
+   protocol that declares it is in the environment. The environment is the
    definition's own `where` predicates, their prerequisite closure
    (`Hash(K)` implies `Eq(K)` implies `PartialEq(K)`), and - added by the
    caller, because only the caller knows which definition this is - the implied

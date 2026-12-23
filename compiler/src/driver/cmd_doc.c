@@ -70,7 +70,7 @@ static const char *kind_name(DefKind k) {
     case DK_ALIAS: return "type";
     case DK_CONST: return "const";
     case DK_VAR: return "var";
-    case DK_REQ: return "requirement";
+    case DK_REQ: return "protocol";
     case DK_LAW: return "law";
     default: return NULL;
     }

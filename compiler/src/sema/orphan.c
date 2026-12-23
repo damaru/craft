@@ -2,7 +2,7 @@
 
 /* generics A11: where a satisfaction may be written (rules.md H.3, Q95, Q138).
 
-   Place 1 is the unit that declares the requirement, place 2 the unit that
+   Place 1 is the unit that declares the protocol, place 2 the unit that
    declares the head type of the first argument. The head is found by peeling
    the transparent wrappers of Q138 from the outside, one at a time, and taking
    the first declared `struct` or `enum` reached (rules.md H.3): reaching a
@@ -102,7 +102,7 @@ Place orphan_place(const GenCtx *g, const Sat *s) {
             && unit_same(g, s->unit, g->host.decl_unit(g->host.ud, head.decl)))
             return PLACE_OK;
     }
-    /* A prelude requirement is satisfied for a primitive only in the prelude
+    /* A prelude protocol is satisfied for a primitive only in the prelude
        (G.4.0); a primitive has no head, so place 2 already failed above. */
     return PLACE_BAD;
 }

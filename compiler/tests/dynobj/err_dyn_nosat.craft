@@ -1,8 +1,8 @@
 // q: Q54 Q135
 // expect: E505 line 16
-// Coercion to a trait object needs the payload to satisfy the requirement
+// Coercion to a trait object needs the payload to satisfy the protocol
 // (generics.md §5); `NoSat` has no Writer satisfaction, so E505 (H.4).
-requirement Writer(T: type) {
+protocol Writer(T: type) {
     fn value(self: ref(T)) -> i32;
 }
 

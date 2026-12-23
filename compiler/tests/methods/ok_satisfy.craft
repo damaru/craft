@@ -3,7 +3,7 @@
 // called through the dot form.
 struct Rect { w: f32, h: f32 }
 
-pub requirement Shape(T: type) {
+pub protocol Shape(T: type) {
     fn area(self: ref(T)) -> f32;
 }
 

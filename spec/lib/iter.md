@@ -1,7 +1,7 @@
 # `std/iter` — Iterator Adapters and Consumers
 
 `std/iter` provides lazy adapters and eager consumers over the prelude
-requirements `Iterator(I, T)` and `IntoIter(C, I)`. Import with:
+protocols `Iterator(I, T)` and `IntoIter(C, I)`. Import with:
 
 ```craft
 use iter = include(std/iter.craft);

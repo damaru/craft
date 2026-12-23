@@ -355,7 +355,7 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
         if (n->c) {
             const Node *pth = n->c;
 
-            /* a single-segment requirement name is often a prelude item
+            /* a single-segment protocol name is often a prelude item
                (Hash, Send,...); resolve those without a failed resolve_path
                diagnostic, which imported units would otherwise emit */
             if (pth->kind == NK_PATH && pth->name && !pth->list.n) {

@@ -103,9 +103,9 @@ static DefKind kind_from(const char *s) {
     if (strcmp(s, "foreign-type") == 0) return DK_FOREIGN_TYPE;
     if (strcmp(s, "const") == 0) return DK_CONST;
     if (strcmp(s, "var") == 0) return DK_VAR;
-    if (strcmp(s, "requirement") == 0) return DK_REQ;
+    if (strcmp(s, "protocol") == 0) return DK_REQ;
     if (strcmp(s, "req-op") == 0) return DK_REQ_OP;
-    if (strcmp(s, "requirement-op") == 0) return DK_REQ_OP;
+    if (strcmp(s, "protocol-op") == 0) return DK_REQ_OP;
     if (strcmp(s, "satisfy") == 0) return DK_SATISFY;
     if (strcmp(s, "law") == 0) return DK_LAW;
     if (strcmp(s, "test") == 0) return DK_TEST;
@@ -665,9 +665,9 @@ static void fill_req(ExpCtx *e, HirDef *d, const SexpNode *rec) {
     uint32_t nops = 0, nlaws = 0;
 
     read_generics(e, &d->as.req.gen, rec);
-    /* each parameter definition's owner is the requirement, so an
+    /* each parameter definition's owner is the protocol, so an
        operation signature elaborated from the record re-keys (parameter ->
-       (requirement, index)) the same way the source requirement's does. */
+       (protocol, index)) the same way the source protocol's does. */
     for (uint32_t gi = 0; gi < d->as.req.gen.params.n; gi++)
         if (d->as.req.gen.params.v[gi])
             d->as.req.gen.params.v[gi]->parent = d;
@@ -726,7 +726,7 @@ static void fill_req(ExpCtx *e, HirDef *d, const SexpNode *rec) {
                 uint32_t gi;
 
                 /* sci_ty's resolver reads cx->params directly, not through
-                   parents, so the requirement's parameters are visible in
+                   parents, so the protocol's parameters are visible in
                    the operation's scope too. */
                 for (gi = 0; gi < d->as.req.gen.params.n; gi++)
                     if (d->as.req.gen.params.v[gi])
@@ -947,7 +947,7 @@ static void fill_def(ExpCtx *e, HirDef *d, const SexpNode *rec, const char *tag)
             fill_fn(e, d, rec);
     } else if (strcmp(tag, "const") == 0 || strcmp(tag, "var") == 0)
         fill_const(e, d, rec);
-    else if (strcmp(tag, "requirement") == 0)
+    else if (strcmp(tag, "protocol") == 0)
         fill_req(e, d, rec);
     else if (strcmp(tag, "law") == 0)
         fill_law(e, d, rec);

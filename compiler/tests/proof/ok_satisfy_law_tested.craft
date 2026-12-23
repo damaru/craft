@@ -1,7 +1,7 @@
 // mode: proof
 // flags: --require=tested
 // q: Q91
-requirement Reflexive(T: type) {
+protocol Reflexive(T: type) {
     theorem refl(x: u8) -> x == x;
 }
 

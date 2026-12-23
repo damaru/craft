@@ -4,7 +4,7 @@
 /* M4c C12: dyn_coerce (dynobj_coerce.c; generics.md §5, Q135, Q154;
    Requirements 25).
 
-   Every DynCoerceRes outcome: the requirement must be satisfied and object
+   Every DynCoerceRes outcome: the protocol must be satisfied and object
    safe, a shared borrow never becomes dyn_mut, a borrow payload never becomes
    dyn_own, the bounds written in the object type must hold of the source
    (through GenHooks.send_sync), and a `dyn_own(R + a)` coercion records one
@@ -145,8 +145,8 @@ static void outcomes(void) {
                             &out, NULL, f->tf.at),
                  DCO_BORROW_IN_OWN);
 
-    /* DCO_NOT_OBJECT_SAFE: the requirement is object-unsafe, or the decl is
-       not a requirement at all. */
+    /* DCO_NOT_OBJECT_SAFE: the protocol is object-unsafe, or the decl is
+       not a protocol at all. */
     src = fx_ref(f, w.pt_ty);
     CHECK_EQ_INT(dyn_coerce(f->g, NULL, src, makes(&w, DYN_REF, ((const Req *)req_get(f->g, w.unsafe))->def, a, 0),
                             &out, NULL, f->tf.at),

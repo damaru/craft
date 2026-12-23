@@ -1,6 +1,6 @@
 // dump: hir
 // q: Q140
-// A comparison on a satisfying type is the borrowed-operand requirement call
+// A comparison on a satisfying type is the borrowed-operand protocol call
 // `PartialEq.equals` / `PartialOrd.lt`. A non-place operand is first held in
 // a statement-scope temporary (`temp stmt ...`).
 struct Point { x: i32, y: i32 }

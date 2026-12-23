@@ -15,18 +15,18 @@
    handed it to `coh_add`. This pass reads the collected record back through
    the satisfaction table and checks each satisfaction where it is written:
 
-     1. arity: the argument tuple must have one entry per requirement
+     1. arity: the argument tuple must have one entry per protocol
         parameter (E300, the same code ty_elab uses for a type's argument
         count);
-     2. prerequisites: each `R`'s `where` predicate, with the requirement's
+     2. prerequisites: each `R`'s `where` predicate, with the protocol's
         parameters substituted by the satisfaction's arguments, resolved in
         the satisfaction's environment (`req_resolve`, E505 at the
         satisfaction). The environment is the satisfaction's own `where`
         (with its prerequisite closure) plus - Q156 - the implied bounds of
         the type whose application is the first argument, exactly what
         `env_add_implied` gives a type's own methods;
-     3. bindings: every operation of the requirement is bound by exactly one
-        `const` line, and no `const` line names an operation the requirement
+     3. bindings: every operation of the protocol is bound by exactly one
+        `const` line, and no `const` line names an operation the protocol
         does not declare (E508);
      4. each bound function against the operation signature, substituted
         with the satisfaction's arguments. A bound function with parameters
@@ -51,11 +51,11 @@
         substitution (4) found, must be implied by the satisfaction's
         environment plus the operation's own `where` (Q175), E505 at the
         `const` line;
-     6. every law of the requirement needs exactly one law line; a missing
-        line, a second line for one law, or a line for a law the requirement
+     6. every law of the protocol needs exactly one law line; a missing
+        line, a second line for one law, or a line for a law the protocol
         does not declare is E508 (decision for the missing line);
      7. a `requires by/ensures by` contract line is legal only for a clause
-        the requirement's operation has; `SatClause.op == UINT32_MAX` (from
+        the protocol's operation has; `SatClause.op == UINT32_MAX` (from
         collect_sat: no operation or more than one carries that clause) is
         E508;
      8. `unsafe satisfy` is allowed only for `Send`/`Sync` (E508 elsewhere);
@@ -65,7 +65,7 @@
         `tc_check_fn_body` is idempotent, so this pass only adds the generic
         bound functions typeck skipped.
 
-   `unsafe satisfy` on a non-`Send`/`Sync` requirement and every other check
+   `unsafe satisfy` on a non-`Send`/`Sync` protocol and every other check
    use only existing diagnostic codes (E300, E505, E508). */
 
 struct SatPairTable {
@@ -95,7 +95,7 @@ static void ty_spell(GenCtx *g, const Type *t, char *buf, size_t n) {
     ty_str_buf(g->tc, t, buf, n);
 }
 
-/* "R(A1, A2)" for the requirement of `s` applied to the given arguments. */
+/* "R(A1, A2)" for the protocol of `s` applied to the given arguments. */
 static const char *fmt_call(GenCtx *g, ReqId r, const Type *const *args, uint32_t n) {
     const Req *rq = req_get(g, r);
     Sb b;
@@ -176,7 +176,7 @@ static Env *sat_env(GenCtx *g, const Sat *s) {
     return e;
 }
 
-/* Requirement parameters (owner = the requirement declaration, index = its
+/* Requirement parameters (owner = the protocol declaration, index = its
    position in `Req.gen.params`) to the satisfaction's arguments. A
    value/const argument is not representable in `Sat.args`: collect_sat
    elaborates every argument as a type (`collect_ast_type`), so a constant or
@@ -209,13 +209,13 @@ static uint32_t check_arity(GenCtx *g, const Sat *s, const Req *req) {
         return 0;
     if (g->dg) {
         DiagId id = diag_add(g->dg, SEV_ERROR, E_300, s->at,
-            "`satisfy %s` gives %u argument%s, but requirement `%s` takes %u",
+            "`satisfy %s` gives %u argument%s, but protocol `%s` takes %u",
             req->name ? tyctx_sym_str(g->tc, req->name) : "?",
             s->nargs, s->nargs == 1 ? "" : "s",
             req->name ? tyctx_sym_str(g->tc, req->name) : "?", want);
 
         diag_note(g->dg, id, req->at,
-                  "a satisfaction supplies one argument for each parameter of its requirement");
+                  "a satisfaction supplies one argument for each parameter of its protocol");
     }
     return 1;
 }
@@ -736,11 +736,11 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
 
             if (g->dg) {
                 DiagId id = diag_add(g->dg, SEV_ERROR, E_508, b->at,
-                    "`%s` is not an operation of requirement `%s`",
+                    "`%s` is not an operation of protocol `%s`",
                     sym_text(g, nm), req->name ? tyctx_sym_str(g->tc, req->name) : "?");
 
                 diag_note(g->dg, id, b->at,
-                          "a satisfaction binds only the operations its requirement declares");
+                          "a satisfaction binds only the operations its protocol declares");
             }
             errs++;
             continue;
@@ -753,7 +753,7 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
                     fmt_sat(g, s));
 
                 diag_note(g->dg, id, b->at,
-                          "each operation of the requirement is bound by exactly one `const` line (rules.md B.5)");
+                          "each operation of the protocol is bound by exactly one `const` line (rules.md B.5)");
             }
             errs++;
             continue;
@@ -770,7 +770,7 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
                 req->ops[i].name ? tyctx_sym_str(g->tc, req->ops[i].name) : "?");
 
             diag_note(g->dg, id, req->ops[i].at,
-                      "operation `%s` of the requirement must be bound by a `const` line (rules.md B.5)",
+                      "operation `%s` of the protocol must be bound by a `const` line (rules.md B.5)",
                       req->ops[i].name ? tyctx_sym_str(g->tc, req->ops[i].name) : "?");
         }
         errs++;
@@ -787,7 +787,7 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
                 continue;
             op = &req->ops[b->op];
             if (!op->sig)
-                continue;              /* an imported requirement operation has no signature */
+                continue;              /* an imported protocol operation has no signature */
             op_sig = ty_apply(g->tc, op->sig, &sb);
             if (ty_bad(op_sig))
                 continue;
@@ -797,7 +797,7 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
     if (npairs)
         pairs_put(g, s->id, pairs, npairs);
 
-    /* 6. law lines: exactly one per requirement law, none for an unknown law */
+    /* 6. law lines: exactly one per protocol law, none for an unknown law */
     for (i = 0; i < req->nlaws; i++) {
         uint32_t hits = 0;
         Pos second = s->at;
@@ -815,7 +815,7 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
                     req->laws[i].name ? tyctx_sym_str(g->tc, req->laws[i].name) : "?");
 
                 diag_note(g->dg, id, req->laws[i].at,
-                          "every law of the requirement needs a `theorem name by mode;` line "
+                          "every law of the protocol needs a `theorem name by mode;` line "
                           "(rules.md B.5; provisional code, decision R3-2)");
             }
             errs++;
@@ -826,7 +826,7 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
                     req->laws[i].name ? tyctx_sym_str(g->tc, req->laws[i].name) : "?");
 
                 diag_note(g->dg, id, s->at,
-                          "a law of the requirement is given exactly one law line (rules.md B.5)");
+                          "a law of the protocol is given exactly one law line (rules.md B.5)");
             }
             errs++;
         }
@@ -837,16 +837,16 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
         if (g->dg) {
             Sym nm = member_name(g, s, NK_SAT_LAW, s->laws[j].at, j);
             DiagId id = diag_add(g->dg, SEV_ERROR, E_508, s->laws[j].at,
-                "`%s` is not a law of requirement `%s`", sym_text(g, nm),
+                "`%s` is not a law of protocol `%s`", sym_text(g, nm),
                 req->name ? tyctx_sym_str(g->tc, req->name) : "?");
 
             diag_note(g->dg, id, s->laws[j].at,
-                      "a satisfaction lines only the laws its requirement declares (rules.md B.5)");
+                      "a satisfaction lines only the laws its protocol declares (rules.md B.5)");
         }
         errs++;
     }
 
-    /* 7. contract lines: only for a clause an operation of the requirement has */
+    /* 7. contract lines: only for a clause an operation of the protocol has */
     for (j = 0; j < s->nclauses; j++) {
         const SatClause *c = &s->clauses[j];
         const char *word = c->ensures ? "ensures" : "requires";
@@ -861,8 +861,8 @@ static uint32_t sat_check_one(GenCtx *g, const Sat *s) {
 
             diag_note(g->dg, id, c->at,
                 nops == 0
-                    ? "the requirement's operations have no contract clause of that kind (rules.md B.5, G.4.1)"
-                    : "more than one operation of the requirement carries that clause, so the line names none of them");
+                    ? "the protocol's operations have no contract clause of that kind (rules.md B.5, G.4.1)"
+                    : "more than one operation of the protocol carries that clause, so the line names none of them");
         }
         errs++;
     }

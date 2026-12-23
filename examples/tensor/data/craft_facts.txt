@@ -52,8 +52,8 @@ A: Generic parameters use parentheses, as in struct Pair(A: type, B: type).
 Q: What is a where clause in Craft?
 A: A where clause constrains generic parameters with requirements.
 <|endoftext|>
-Q: How do you implement a requirement in Craft?
-A: Use satisfy to implement a requirement for a type.
+Q: How do you implement a protocol in Craft?
+A: Use satisfy to implement a protocol for a type.
 <|endoftext|>
 Q: What is a comptime fn in Craft?
 A: comptime fn defines a compile-time function that is used as a macro.

@@ -6,7 +6,7 @@ Replaces: the byte-stream part of `<stdio.h>` (`fread`/`fwrite` as an abstractio
 
 ## Purpose and scope
 
-The vocabulary of byte streams, with no operating system and no allocator: the `Reader` and `Writer` requirements, the one I/O error type `IoErr` with its kinds, in-memory readers and writers over caller buffers, and the generic helpers that need no allocation. Everything that moves bytes (`std/io`, `std/fs`, `std/net`, `std/process`, `std/fmt`, `String`, `Vec(u8)`) satisfies or uses these names, so a freestanding program can format into a buffer, parse from a buffer, and propagate I/O errors with `?` without importing any hosted module.
+The vocabulary of byte streams, with no operating system and no allocator: the `Reader` and `Writer` protocols, the one I/O error type `IoErr` with its kinds, in-memory readers and writers over caller buffers, and the generic helpers that need no allocation. Everything that moves bytes (`std/io`, `std/fs`, `std/net`, `std/process`, `std/fmt`, `String`, `Vec(u8)`) satisfies or uses these names, so a freestanding program can format into a buffer, parse from a buffer, and propagate I/O errors with `?` without importing any hosted module.
 
 Not here: standard streams, whole-file helpers and buffering (`std/io`, Tier 2: `BufReader`/`BufWriter` own a `Vec(u8)`), files (`std/fs`), sockets (`std/net`), formatting (`std/fmt`, which formats into any `Writer`).
 
@@ -17,7 +17,7 @@ use rw = include(std/rw.craft);        // rw.Reader, rw.Writer, rw.IoErr, ...
 include(std/rw.craft);                  // Reader, Writer, IoErr, SliceReader, SliceWriter, ...
 ```
 
-After import: the types and requirements of §Types and §Requirements, the functions of §Functions and methods, and the satisfactions below. `std/io` does not re-export these names; a unit that uses `IoErr` and `Reader`/`Writer` with `std/io` includes both.
+After import: the types and protocols of §Types and §Protocols, the functions of §Functions and methods, and the satisfactions below. `std/io` does not re-export these names; a unit that uses `IoErr` and `Reader`/`Writer` with `std/io` includes both.
 
 ## Types
 
@@ -39,13 +39,13 @@ pub struct SliceWriter(a: lifetime) { /* private: buf: slice_mut(a, u8), len: us
 - `SliceReader(a)`: reads from a caller buffer. `Copy`, not `Zeroable` (it holds a slice), `Send`/`Sync` as `slice`, covariant in `a`, not an owner, no drop.
 - `SliceWriter(a)`: writes into a caller buffer: `buf` is the destination, `len` the bytes written so far (`len <= buf.len`). Not `Copy` (an exclusive view), not `Zeroable`, `Send` and `Sync` as an exclusive view of `u8`, covariant in `a`, not an owner, no drop. A full buffer is an `IoErrKind` (`WriteZero`), never silent truncation.
 
-## Requirements
+## Protocols
 
 ```
-pub requirement Reader(R: type) {
+pub protocol Reader(R: type) {
     fn read(self: mut(R), buf: ^[]u8) -> Result(usize, IoErr);
 }
-pub requirement Writer(W: type) {
+pub protocol Writer(W: type) {
     fn write(self: mut(W), buf: []u8) -> Result(usize, IoErr);
     fn flush(self: mut(W)) -> Result(void, IoErr);
 }
@@ -55,9 +55,9 @@ pub requirement Writer(W: type) {
 
 **`Writer.write` contract**: it writes a prefix of `buf` and returns its length `n` (`0 <= n <= buf.len`; `Ok(0)` for a non-empty `buf` is reported by `write_all` as `WriteZero`). `flush` pushes buffered bytes toward the destination and returns when they are accepted; it is a no-op for an unbuffered writer. Both may block.
 
-Both requirements are object-safe (`Self` only as the receiver, `spec/generics.md` §5): `std/fmt` holds a `dyn_mut(a, Writer)`.
+Both protocols are object-safe (`Self` only as the receiver, `spec/generics.md` §5): `std/fmt` holds a `dyn_mut(a, Writer)`.
 
-Satisfactions written by this module (the unit of the requirement, or of the type's head, `rules.md` H.3):
+Satisfactions written by this module (the unit of the protocol, or of the type's head, `rules.md` H.3):
 
 ```
 satisfy(a: lifetime) Reader(SliceReader(a)) { const read = SliceReader(a).read; }

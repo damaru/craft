@@ -142,4 +142,4 @@ Key facilities in `std/meta` (`spec/lib/meta.md`):
 4. Use `meta.fields_of(Header)` in `std_meta.craft` to write a `comptime fn has_field(T: type, name: str) -> bool` helper and test it with `meta.static_assert`.
 
 ---
-[← Chapter 8. Generics, Requirements, and Trait Objects](ch08-generics-and-traits.md) | [Index](index.md) | [Next: Chapter 10. Laws, Contracts, and Proofs →](ch10-laws-and-proofs.md)
+[← Chapter 8. Generics, Protocols, and Trait Objects](ch08-generics-and-traits.md) | [Index](index.md) | [Next: Chapter 10. Laws, Contracts, and Proofs →](ch10-laws-and-proofs.md)

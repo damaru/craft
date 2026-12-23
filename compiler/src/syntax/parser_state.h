@@ -130,7 +130,7 @@ const Node *p_file(Parser *p);
 const Node *p_item(Parser *p);                     /* { item_pragma } item_body */
 const Node *p_item_body(Parser *p, bool pub);
 const Node *p_generics(Parser *p);                 /* `( generic_param,...)` */
-const Node *p_req_generics(Parser *p);             /* requirement params: may prefix `out` on a type param */
+const Node *p_req_generics(Parser *p);             /* protocol params: may prefix `out` on a type param */
 const Node *p_gparam(Parser *p);
 const Node *p_where(Parser *p);                    /* NULL if no `where` */
 const Node *p_type_head(Parser *p);

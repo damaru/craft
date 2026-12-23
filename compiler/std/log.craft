@@ -430,9 +430,9 @@ pub fn Filter.parse(spec: str) -> Result(Filter, LogErr) {
     return Ok(f);
 }
 
-// ---- Sink requirement and built-in sinks ----
+// ---- Sink protocol and built-in sinks ----
 
-pub requirement Sink(T: type) {
+pub protocol Sink(T: type) {
     fn write(self: ref(T), r: ref(Record(_))) -> bool;
     fn flush(self: ref(T)) -> bool;
 }

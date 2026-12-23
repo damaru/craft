@@ -46,7 +46,7 @@ pub struct Failure { pub at: Location, pub msg: str }                           
 | `Send`, `Sync` | structural (`str`, integers, capture-free function values are `Send`/`Sync`) |
 | C layout | plain C structs, mangled names (`language.md` §6.8) |
 
-## 5. Requirements
+## 5. Protocols
 
 `std/test` declares none. Assertions that print values require the value type to satisfy `Format` of `std/fmt` and equality through `PartialEq` of the prelude (`generics.md` §4).
 

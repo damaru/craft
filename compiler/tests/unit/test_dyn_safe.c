@@ -4,9 +4,9 @@
 /* M4c C09: object safety of requirements (dynobj_safe.c; generics.md §5,
    Q135, Q154; Requirement 24).
 
-   `dyn_object_safe` accepts a requirement `R(T)` whose every operation is
+   `dyn_object_safe` accepts a protocol `R(T)` whose every operation is
    receiver-only in T, with lifetime parameters allowed and no own type/const
-   parameters or requirement constraints; `PartialEq`-shaped operations,
+   parameters or protocol constraints; `PartialEq`-shaped operations,
    operations with their own type parameter or constraint, and requirements
    that are not single-type-parameter are refused with the ObjWhy code.
    `dyn_consumes` is true exactly for a `self: own` call through `dyn_own`. */
@@ -22,7 +22,7 @@ static ReqOp *add_op(Fx *f, ReqId id, const char *name, SelfMode self, const Typ
 }
 
 /* Give operation `idx` of `id` its own generics: `nparams` parameters of
-   `kind`, and `nwhere` requirement constraints. */
+   `kind`, and `nwhere` protocol constraints. */
 static void op_gen(Fx *f, ReqId id, uint32_t idx, uint32_t nparams, GParamKind kind,
                    uint32_t nwhere) {
     Req *r = (Req *)req_get(f->g, id);
@@ -45,7 +45,7 @@ static void op_gen(Fx *f, ReqId id, uint32_t idx, uint32_t nparams, GParamKind k
 
         memset(ps, 0, nwhere * sizeof *ps);
         for (uint32_t i = 0; i < nwhere; i++) {
-            ps[i].req = id;               /* any requirement; safety only counts it */
+            ps[i].req = id;               /* any protocol; safety only counts it */
             ps[i].at = f->tf.at;
         }
         gen->where = ps;
@@ -67,7 +67,7 @@ static void receiver_only_is_safe(void) {
     u = fx_unit(&fx, "user.craft");
     i32 = fx_prim(&fx, P_I32);
     b = fx_prim(&fx, P_BOOL);
-    /* A Writer-shaped requirement: `write(self: mut(T), n: i32) -> i32` and
+    /* A Writer-shaped protocol: `write(self: mut(T), n: i32) -> i32` and
        `flush(self: ref(T)) -> bool`. */
     r = fx_req(&fx, "Writer", u, 1, (ReqId)0);
     t = fx_param(&fx, ((const Req *)req_get(fx.g, r))->def, 0);
@@ -161,7 +161,7 @@ static void own_params_and_constraints(void) {
     CHECK(!dyn_object_safe(fx.g, r, &bad, &why));
     CHECK_EQ_INT(why, OBJ_OWN_PARAMS);
 
-    /* Own requirement constraint on the operation (second operation is the
+    /* Own protocol constraint on the operation (second operation is the
        offending one, so bad_op names it). */
     op_gen(&fx, r, 0, 0, GP_TYPE, 0);
     (void)add_op(&fx, r, "g", SELF_REF, ty_fn(fx.tf.tc, ref_t, 1, i32, 0));
@@ -170,7 +170,7 @@ static void own_params_and_constraints(void) {
     CHECK_EQ_INT(why, OBJ_OWN_CONSTRAINT);
     CHECK_EQ_INT(bad, 1);
 
-    /* A requirement-level `const` parameter is the requirement's own failure,
+    /* A protocol-level `const` parameter is the protocol's own failure,
        not an operation's (MC-5): OBJ_REQ_CONST_PARAM names it. */
     r = fx_req(&fx, "Fixed", u, 1, (ReqId)0);
     {
@@ -207,7 +207,7 @@ static void two_param_req_and_receiver_shape(void) {
     fx_new(&fx);
     u = fx_unit(&fx, "user.craft");
     i32 = fx_prim(&fx, P_I32);
-    /* `Two(T: type, U: type)`: not a single type-parameter requirement. */
+    /* `Two(T: type, U: type)`: not a single type-parameter protocol. */
     r = fx_req(&fx, "Two", u, 2, (ReqId)0);
     t0 = fx_param(&fx, ((const Req *)req_get(fx.g, r))->def, 0);
     t1 = fx_param(&fx, ((const Req *)req_get(fx.g, r))->def, 1);
@@ -239,7 +239,7 @@ static void two_param_req_and_receiver_shape(void) {
         CHECK_EQ_INT(bad, 1);
         q->ops[1].sig = ty_fn(fx.tf.tc, (const Type *[]){ fx_ref(&fx, t0) }, 1, i32, 0);
         CHECK(dyn_object_safe(fx.g, r, &bad, &why));
-        CHECK(!dyn_object_safe(fx.g, 0, &bad, &why));   /* 0 is not a requirement */
+        CHECK(!dyn_object_safe(fx.g, 0, &bad, &why));   /* 0 is not a protocol */
     }
     fx_free(&fx);
 }

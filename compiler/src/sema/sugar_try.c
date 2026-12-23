@@ -26,8 +26,8 @@
  *
  * and the analogous `Some(v) => v, None => return None` for Option. The
  * result type of the function is compared with the operand first (Q169): the
- * identity case builds no requirement call at all. Otherwise the error is
- * converted through the prelude `ErrFrom` requirement (spelled `ErrFrom` in
+ * identity case builds no protocol call at all. Otherwise the error is
+ * converted through the prelude `ErrFrom` protocol (spelled `ErrFrom` in
  * the specification), and a missing satisfaction is E505 at the `?`.
  *
  * A `?` inside a defer body is rejected by stmt.c's scan_expr with E300
@@ -281,7 +281,7 @@ static HirTy *tyarg_of(Tc *tc, const Type *t, Pos at) {
     return h;
 }
 
-/* Check a satisfaction for an error-conversion requirement R(E, F). The
+/* Check a satisfaction for an error-conversion protocol R(E, F). The
    host answers first; the local scan keeps the level-0 (pre-generics) path
    working. */
 static bool req_sat(Tc *tc, const void *req, const Type *e, const Type *f,
@@ -334,7 +334,7 @@ static bool req_sat(Tc *tc, const void *req, const Type *e, const Type *f,
     return false;
 }
 
-/* The `From` requirement visible to this unit (declared locally or pub in an
+/* The `From` protocol visible to this unit (declared locally or pub in an
    imported module, under any alias). `?` consults it after ErrFrom misses;
    no blanket satisfaction is written because it would overlap every concrete
    ErrFrom satisfaction (rules.md H.2). */

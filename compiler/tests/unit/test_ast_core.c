@@ -34,8 +34,8 @@ int main(void) {
     CHECK_EQ_STR(aux_name(NK_UNARY, UN_DEREF), "deref");
     CHECK(aux_name(NK_BINARY, 0) == NULL);
     CHECK(aux_name(NK_INT, 1) == NULL);
-    CHECK(ast_words(f.ast)->requirement != 0);
-    CHECK_EQ_STR(intern_str(ast_interner(f.ast), ast_words(f.ast)->requirement, NULL), "requirement");
+    CHECK(ast_words(f.ast)->protocol != 0);
+    CHECK_EQ_STR(intern_str(ast_interner(f.ast), ast_words(f.ast)->protocol, NULL), "protocol");
     fix_close(&f);
 
     TEST_MAIN_END()

@@ -37,7 +37,7 @@ Craft diagnostic codes follow the pattern `E` plus three digits, partitioned int
 | **E110** | C preprocessor directive (`#include`, `#define`, `#if`) | Use `include`, `const`, `when`, or `macro` |
 | **E111** | Empty tuple `()` or 1-element tuple `(T,)` | Use `void` or plain `T` |
 | **E112** | Misplaced `comptime`/`macro`/`theorem` head or wrong return domain | Use `theorem` for `prop` results, `macro`/`comptime fn` at item start |
-| **E113** | Reserved or foreign keyword (`let`, `impl`, `trait`, `case`, `do`) | Use the Craft spelling (`const`/`var`, `satisfy`, `requirement`, `match`) |
+| **E113** | Reserved or foreign keyword (`let`, `impl`, `trait`, `case`, `do`) | Use the Craft spelling (`const`/`var`, `satisfy`, `protocol`, `match`) |
 | **E114** | General grammar error | Check syntax against the expected construct |
 | **E115** | Unterminated raw string `r#"..."#` | Match the closing `"` with the same number of `#` |
 | **E116** | Body-less intrinsic declaration or `macro` outside compiler-provided unit | Supply a body (or write `comptime fn` in a compiler-provided unit) |
@@ -100,7 +100,7 @@ Craft diagnostic codes follow the pattern `E` plus three digits, partitioned int
 | **E500**–**E502** | Proof rejected / term has no normal form / neutral type mismatch | Mirror the function's `match`/`if`, add facts, or use `rewrite` |
 | **E503** / **E513** | Proof or contract uses impure/unsafe/mutating operations | Extract a pure helper function and prove/specify the helper |
 | **E504** | Recursive proof fails structural termination check | Recurse on `n - 1` under `n != 0`, `s[1..]`, or add `decreases(e)` |
-| **E505**–**E508** | Missing, duplicate/overlapping, orphan, or invalid `satisfy` | Satisfy the requirement in the requirement's or type's unit |
+| **E505**–**E508** | Missing, duplicate/overlapping, orphan, or invalid `satisfy` | Satisfy the protocol in the protocol's or type's unit |
 | **E509** | Independent `judge` rejected a certificate accepted by the compiler | Report as a compiler bug |
 | **E510** | `old(x)` used outside `ensures` or on non-`mut` parameter | Only use `old(x)` inside `ensures` for `Copy` `mut` parameters |
 | **E512** | Generic body uses an operation not granted by `where` | Add the required bound (e.g. `where Copy(T)`) |

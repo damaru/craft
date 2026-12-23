@@ -37,9 +37,9 @@ X(NK_TYPE_ALIAS, "type-alias",  "generics","type","","","", "","",  AUX_NONE) \
 X(NK_GENERICS,   "generics",    "","","","","", "params","",        AUX_NONE) \
 X(NK_GPARAM,     "gparam",      "type","","","","", "bounds","",    AUX_GPARAM) /* name; type for `const N: T`; bounds: lifetimes of `a: lifetime + b` */ \
 X(NK_WHERE,      "where",       "","","","","", "constraints","",   AUX_NONE) \
-X(NK_CONSTRAINT, "constraint",  "req","","","","", "args","",       AUX_NONE) /* requirement R(args) */ \
+X(NK_CONSTRAINT, "constraint",  "req","","","","", "args","",       AUX_NONE) /* protocol R(args) */ \
 X(NK_FN,         "fn",          "head","result","body","where","abi", "params","contracts", AUX_NONE) \
-        /* name; head = NK_TYPE_HEAD for methods; body NULL for foreign/intrinsic/requirement ops; \
+        /* name; head = NK_TYPE_HEAD for methods; body NULL for foreign/intrinsic/protocol ops; \
            abi = NK_STRING for `pub extern "C" fn`; NF_PUB NF_UNSAFE NF_CT NF_DIVERGES NF_VARIADIC \
            NF_FOREIGN NF_EXPORT NF_INTRINSIC NF_REQ_OP; params: NK_PARAM and NK_GPARAM */ \
 X(NK_TYPE_HEAD,  "type-head",   "generics","","","","", "params","", AUX_NONE) /* name */ \
@@ -49,8 +49,8 @@ X(NK_DISCHARGE,  "discharge",   "arg","","","","", "","",           AUX_DISCHARG
 X(NK_DOMAIN,     "domain",      "lo","hi","","","", "","",          AUX_DOMAIN) /* test domain; NF_INCL for..= */ \
 X(NK_EXTERN,     "extern",      "","","","","", "members","",       AUX_NONE) /* name = "C" */ \
 X(NK_FOREIGN_TYPE,"foreign-type","","","","","", "","",             AUX_NONE) /* name */ \
-X(NK_REQUIREMENT,"requirement", "generics","where","","","", "members","", AUX_NONE) /* name; members: NK_FN (NF_REQ_OP), NK_LAW */ \
-X(NK_LAW,        "law",         "prop","discharge","","","", "params","", AUX_NONE) /* name; discharge NULL inside a requirement */ \
+X(NK_REQUIREMENT,"protocol", "generics","where","","","", "members","", AUX_NONE) /* name; members: NK_FN (NF_REQ_OP), NK_LAW */ \
+X(NK_LAW,        "law",         "prop","discharge","","","", "params","", AUX_NONE) /* name; discharge NULL inside a protocol */ \
 X(NK_SATISFY,    "satisfy",     "generics","where","req","","", "args","members", AUX_NONE) /* NF_UNSAFE; req = NK_PATH; args = types; members: NK_CONST, NK_SAT_LAW, NK_SAT_CONTRACT */ \
 X(NK_SAT_LAW,    "sat-law",     "prop","discharge","","","", "params","", AUX_NONE) /* name */ \
 X(NK_SAT_CONTRACT,"sat-contract","discharge","","","","", "","",    AUX_CONTRACT) /* requires | ensures */ \
@@ -181,7 +181,7 @@ enum {
     NF_HAS_CAPTURES = 1u << 18, NF_FILE_PRAGMA = 1u << 19, NF_SUGAR = 1u << 20,
     NF_BARE = 1u << 21,     NF_OVERFLOW = 1u << 22,  NF_RAW = 1u << 23,
     NF_TAIL = 1u << 24,     NF_DYNAMIC = 1u << 25,   NF_REST_SPLICE = 1u << 26, /* reserved for sema */
-    NF_OUT = 1u << 27, /* NK_GPARAM: `out` output type parameter of a requirement */
+    NF_OUT = 1u << 27, /* NK_GPARAM: `out` output type parameter of a protocol */
     NF_USING = 1u << 28, /* NK_PARAM / NK_LET: scoped capability parameter or `provide` binding */
     NF_MACRO_CALL = 1u << 29 /* NK_CALL written with the `callee!(...)` macro-bang sugar */
 };
@@ -202,7 +202,7 @@ struct Node {
 
 typedef struct Origin { Span quote; Span call; OriginId parent; Sym macro; } Origin;
 typedef struct Words {             /* pre-interned contextual words */
-    Sym requirement, satisfy, theorem, comptime, macro, requires, ensures, by, old, decreases,
+    Sym protocol, satisfy, theorem, comptime, macro, requires, ensures, by, old, decreases,
         where, timeout, pragma, lifetime, exists, forall, diverges, select, cancelled,
         proof, assume, check, all, sample, dynamic;
 } Words;

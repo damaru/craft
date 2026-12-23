@@ -1,4 +1,4 @@
-# std/convert: value-conversion requirements (`From`, `TryFrom`)
+# std/convert: value-conversion protocols (`From`, `TryFrom`)
 
 Tier: 1 (no allocator)
 Depends on: none beyond the prelude (`Result`)
@@ -6,10 +6,10 @@ Replaces: ad-hoc `from_*`/`to_*` conversion naming
 
 ## Purpose and scope
 
-`std/convert` declares the two standard value-conversion requirements used by
+`std/convert` declares the two standard value-conversion protocols used by
 library and application code. It does not provide blanket conversions between
 primitive types; a type satisfies them explicitly in its own unit (or in the
-requirement's unit for primitives). `?` consults `From(E, F)` after the
+protocol's unit for primitives). `?` consults `From(E, F)` after the
 prelude `ErrFrom(E, F)` misses (`spec/errors.md` §2.2).
 
 ## Import
@@ -24,14 +24,14 @@ After the import: `convert.From`, `convert.TryFrom`.
 
 None.
 
-## Requirements
+## Protocols
 
 ```
-pub requirement From(T: type, U: type) {
+pub protocol From(T: type, U: type) {
     fn from(v: U) -> T;
 }
 
-pub requirement TryFrom(T: type, U: type, out E: type) {
+pub protocol TryFrom(T: type, U: type, out E: type) {
     fn try_from(v: U) -> Result(T, E);
 }
 ```
@@ -44,7 +44,7 @@ pub requirement TryFrom(T: type, U: type, out E: type) {
   conversion. The inputs are `T` and `U`; `E` is the unique output determined
   by them (`spec/generics.md` §1, `rules.md` §H.2). `E` is inferred at calls
   and from the unique satisfaction once `T` and `U` are known.
-- `From` and `ErrFrom` are independent requirements. `?` uses `ErrFrom` when
+- `From` and `ErrFrom` are independent protocols. `?` uses `ErrFrom` when
   present and otherwise falls back to `From`; no blanket satisfaction bridges
   them because it would overlap every concrete `ErrFrom` satisfaction under
   coherence.
@@ -58,7 +58,7 @@ types in ordinary code dispatch through the constraint in scope.
 ## Errors
 
 No error type. Misuse diagnostics are E505 when a required satisfaction is
-absent (including a missing `where` constraint for a requirement operation)
+absent (including a missing `where` constraint for a protocol operation)
 and E507 when a satisfaction is written outside the allowed unit.
 
 ## Safety
@@ -67,7 +67,7 @@ None; conversions are ordinary safe functions.
 
 ## C lowering and platform
 
-Requirements and their operations lower to static calls to the bound function
+Protocols and their operations lower to static calls to the bound function
 of the unique satisfaction (no vtable). `TryFrom` returns the prelude
 `Result(T, E)`, which lowers as an ordinary tagged union. Available on all
 targets, including freestanding.

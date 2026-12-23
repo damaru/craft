@@ -1,6 +1,6 @@
 // q: Q140
-// A satisfaction that lines every law of its requirement is accepted.
-requirement Sort(T: type) {
+// A satisfaction that lines every law of its protocol is accepted.
+protocol Sort(T: type) {
     fn lt(a: ref(T), b: ref(T)) -> bool;
     theorem refl(a: ref(T)) -> holds(lt(a, a));
 }

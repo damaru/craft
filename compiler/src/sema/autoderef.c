@@ -24,7 +24,7 @@
   index.c.
 
   The recorded steps distinguish them: an array-to-slice view is ADJ_VIEW, a
-  built-in wrapper deref is ADJ_DEREF, and the requirement call is
+  built-in wrapper deref is ADJ_DEREF, and the protocol call is
   ADJ_USER_DEREF. `user` still records that the one permitted Deref step was
   used. */
 

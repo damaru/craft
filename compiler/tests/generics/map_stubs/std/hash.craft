@@ -1,6 +1,6 @@
 // std/hash stub for tests/generics/map_check.sh (D04).
 //
-// The hashing requirement and its Hasher from spec/lib/hash.md §Requirements,
+// The hashing protocol and its Hasher from spec/lib/hash.md §Requirements,
 // cut down to what spec/examples/map.craft and the Vec stub name.  This is not
 // the library: every body is `unreachable();`.  The requirements and
 // satisfactions are the spec's, verbatim except for the `Hash.consistent` law
@@ -8,13 +8,13 @@
 // in this front end's law grammar (tools/laws.tab marks that form blocked);
 // the law keeps its name and parameter list so a satisfaction lines it.
 
-pub requirement Hasher(H: type) {
+pub protocol Hasher(H: type) {
     fn keyed(k0: u64, k1: u64) -> H;
     fn write(self: mut(H), bytes: []u8);
     fn finish(self: ref(H)) -> u64;
 }
 
-pub requirement Hash(T: type) where Eq(T) {
+pub protocol Hash(T: type) where Eq(T) {
     fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H);
     theorem consistent(a: ref(T), b: ref(T)) -> holds(equals(a, b));
 }

@@ -2,7 +2,7 @@
 // ISS-683 (proposal §4): a bound function may be more general in its lifetimes
 // than the operation: `str(static)` outlives every `a`, and the elided
 // receiver lifetime accepts `ref(a, Tag)`.  No forwarding wrapper is needed.
-requirement Label(T: type) {
+protocol Label(T: type) {
     fn label(a: lifetime, self: ref(a, T)) -> str(a);
 }
 
@@ -16,7 +16,7 @@ satisfy Label(Tag) {
 
 // The same subsumption with a free bound function, which check_sat compares
 // directly (a method binding is carried unresolved, see check_sat.c item 4).
-requirement Name(T: type) {
+protocol Name(T: type) {
     fn name(a: lifetime, x: ref(a, T)) -> str(a);
 }
 

@@ -4,7 +4,7 @@
 // `^d` on a dyn_ref place is E003 (a shared trait object), and `^d` on a
 // non-`var` dyn_own place is an exclusive borrow of an immutable place, E003
 // (generics.md §5, language.md §7.2).
-requirement Writer(T: type) {
+protocol Writer(T: type) {
     fn value(self: ref(T)) -> i32;
     fn bump(self: mut(T)) -> i32;
 }

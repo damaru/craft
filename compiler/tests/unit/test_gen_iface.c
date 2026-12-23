@@ -50,7 +50,7 @@ static HirUnit *fake_unit(Sema *s, const char *rel) {
     return u;
 }
 
-/* Registers requirement `name` with the given operation and law names (both
+/* Registers protocol `name` with the given operation and law names (both
    NULL-terminated) so the writer can spell bindings and law lines, and the
    reader's `req_lookup` finds it by name. */
 static ReqId reg_req(Sema *s, HirUnit *u, const char *name,

@@ -1,9 +1,9 @@
 // dump: reqs
 // q: Q140
-// Dump coverage for the requirement/satisfaction tables: one source
-// requirement with an operation, its satisfaction and bound function, plus
-// the parameter names in requirement predicates (B18/ISS-672).
-requirement Talk(T: type) {
+// Dump coverage for the protocol/satisfaction tables: one source
+// protocol with an operation, its satisfaction and bound function, plus
+// the parameter names in protocol predicates (B18/ISS-672).
+protocol Talk(T: type) {
     fn speak(self: ref(T)) -> i32;
 }
 

@@ -199,10 +199,10 @@ int main(void) {
         sema_free(s);
     }
 
-    /* A requirement operation rest parameter is E117 exactly once. */
+    /* A protocol operation rest parameter is E117 exactly once. */
     {
         Sema *s = sema_new(NULL);
-        HirUnit *u = load(s, "requirement R { fn op(xs: ...token); }\n");
+        HirUnit *u = load(s, "protocol R { fn op(xs: ...token); }\n");
         char *text;
 
         ct_install(s);

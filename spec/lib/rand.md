@@ -1,7 +1,7 @@
 # std/rand: deterministic pseudo-random generators and entropy seeding
 
 Tier: 1 (generators, distributions and the entropy interface); the OS entropy source is `std/os`'s `OsEntropy`, a binding-backed item of a Tier 2 module
-Depends on: `std/hash` (`mix64`, `fnv1a64`), `std/slice` (`swap_at`), `std/error` (the `Error` requirement)
+Depends on: `std/hash` (`mix64`, `fnv1a64`), `std/slice` (`swap_at`), `std/error` (the `Error` protocol)
 Replaces: `<stdlib.h>` `rand`, `srand`, `RAND_MAX`
 
 ## Purpose and scope
@@ -31,20 +31,20 @@ pub enum   EntropyErr { Unavailable, Failed }
 - **`SplitMix64`** and **`Pcg32`**: private fields; created by `new`/`from_entropy`. Both are declared `pragma(no_copy)` (`language.md` §3.1, §9.8): **not `Copy`**, so a generator is move-only and `var b = a;` moves the stream instead of duplicating it. They are not owners and have no `Drop` (the pragma implies none), are `Send` and `Sync` (a generator is used through `^g`, so there is no shared mutation), not GC-carrying, and plain C structs (`uint64_t` fields). `split` is the fork: it derives an independent generator from the stream; there is no way to replay a stream from a copy, so a test that wants a replay creates the generator again from the same seed (`new(seed)`, `for_name`). Zero state is a valid state for `SplitMix64`; for `Pcg32` `new` stores the `stream` and every step computes the odd increment `(stream << 1) | 1`, so every state, including a zeroed one, is valid.
 - **`EntropyErr`**: `Unavailable` (no source on this system or the interface is not yet ready) and `Failed` (the source reported an error). A plain enum: `Copy`, `Zeroable` (zero is `Unavailable`), `Send`, `Sync`; satisfies `Error` (`message` returns `"entropy source unavailable"` or `"entropy source failed"`, `str(static)`).
 
-## Requirements
+## Protocols
 
 ```
-pub requirement Rng(R: type) {
+pub protocol Rng(R: type) {
     fn next_u32(self: mut(R)) -> u32;
     fn next_u64(self: mut(R)) -> u64;
 }
 
-pub requirement EntropySource(E: type) {
+pub protocol EntropySource(E: type) {
     fn fill(self: mut(E), buf: ^[]u8) -> Result(void, EntropyErr);
 }
 ```
 
-- **`Rng(R)`**: `next_u32` and `next_u64` advance the generator and return the next 32 or 64 uniformly distributed bits. Their relationship is fixed by the generator, not by the requirement. Object-safe (`R` only as receiver), so `dyn_mut(a, Rng)` can be passed where code must not be generic over the generator. No laws: randomness quality is not a proposition of the proof language (and floats and tests of distributions are outside `by proof`, `spec/rules.md` C.5).
+- **`Rng(R)`**: `next_u32` and `next_u64` advance the generator and return the next 32 or 64 uniformly distributed bits. Their relationship is fixed by the generator, not by the protocol. Object-safe (`R` only as receiver), so `dyn_mut(a, Rng)` can be passed where code must not be generic over the generator. No laws: randomness quality is not a proposition of the proof language (and floats and tests of distributions are outside `by proof`, `spec/rules.md` C.5).
 - **`EntropySource(E)`**: `fill` overwrites **every** byte of `buf` with fresh unpredictable bytes or returns an error, in which case the content of `buf` is unspecified. It may block (a hosted source may wait for the pool); a blocking source documents that it is a cancellation point (`spec/concurrency.md` §4).
 
 Satisfactions provided here: `Rng(SplitMix64)` and `Rng(Pcg32)`. `std/os` provides `EntropySource(OsEntropy)`.

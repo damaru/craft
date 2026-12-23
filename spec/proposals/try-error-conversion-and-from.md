@@ -4,7 +4,7 @@ Status: **Adopted and implemented**: `std/convert.craft` (`From`, `TryFrom`), th
 `?` fallback through `From`, `derive.Error`/`derive.ErrFrom` in `std/derive`,
 `Result.map_err`, `errobj.with_context`, and `meta.satisfies`.
 Amends/relates: `spec/errors.md` §2.2–§2.3, `spec/lib/error.md`, `spec/lib/errobj.md`, `compiler/prelude/core.craft`, `compiler/src/sema/sugar_try.c`, `spec/proposals/item-and-derive-macros.md`.
-Motivation: Craft already has the prelude `ErrFrom(E, F)` requirement used by `?` (`sugar_try.c`) and `own(ErrObj)` in `std/errobj`. However, writing typed application error enums still requires repetitive manual `satisfy ErrFrom(AppErr, LibErr)` blocks, and Craft lacks general value-conversion requirements (`From`/`TryFrom`) and lightweight error context attachment.
+Motivation: Craft already has the prelude `ErrFrom(E, F)` protocol used by `?` (`sugar_try.c`) and `own(ErrObj)` in `std/errobj`. However, writing typed application error enums still requires repetitive manual `satisfy ErrFrom(AppErr, LibErr)` blocks, and Craft lacks general value-conversion requirements (`From`/`TryFrom`) and lightweight error context attachment.
 
 ---
 
@@ -23,7 +23,7 @@ In real Craft applications combining multiple modules (`std/rw`, `std/json`, `st
    satisfy ErrFrom(AppErr, json.JsonErr) { const from_err = (e: json.JsonErr) -> AppErr => AppErr.Json(e); }
    satisfy ErrFrom(AppErr, net.NetErr)   { const from_err = (e: net.NetErr) -> AppErr => AppErr.Net(e); }
    ```
-2. **No standard `From` / `TryFrom` value conversions:** Converting between domain types (`SocketAddr`, `Path`, `String`, `c_int`, custom wrappers) has no canonical requirement, leading to inconsistent `from_*` / `to_*` method names.
+2. **No standard `From` / `TryFrom` value conversions:** Converting between domain types (`SocketAddr`, `Path`, `String`, `c_int`, custom wrappers) has no canonical protocol, leading to inconsistent `from_*` / `to_*` method names.
 3. **Error context attachment is verbose:** Adding a static or formatted context message before `?` requires manual `or else (e) { return Err(...); }` or `.map_err(...)`.
 
 ---
@@ -33,20 +33,20 @@ In real Craft applications combining multiple modules (`std/rw`, `std/json`, `st
 ### 2.1 Standard `From` and `TryFrom` Requirements (`std/convert.craft` or Prelude)
 
 ```craft
-pub requirement From(T: type, U: type) {
+pub protocol From(T: type, U: type) {
     fn from(v: U) -> T;
 }
 
-pub requirement TryFrom(T: type, U: type, out E: type) {
+pub protocol TryFrom(T: type, U: type, out E: type) {
     fn try_from(v: U) -> Result(T, E);
 }
 ```
 
 **Relationship to `ErrFrom`:**
-- `ErrFrom(E, F)` remains the requirement `?` tries first (`sugar_try.c`),
+- `ErrFrom(E, F)` remains the protocol `?` tries first (`sugar_try.c`),
   preserving coherence and the orphan rule (`spec/rules.md` H.3).
 - When no `ErrFrom(E, F)` satisfaction exists, `?` falls back to the
-  `From(E, F)` requirement declared in `std/convert.craft` and calls
+  `From(E, F)` protocol declared in `std/convert.craft` and calls
   `From.from(f)`. A blanket `satisfy(E, F) ErrFrom(E, F) where From(E, F)`
   was rejected: by H.2 it would overlap every concrete `ErrFrom`
   satisfaction. The fallback keeps the two requirements independent, and

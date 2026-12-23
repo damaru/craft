@@ -3,7 +3,7 @@
 use net = include(std/net.craft);
 use rw = include(std/rw.craft);
 
-pub requirement Transport(T: type) {
+pub protocol Transport(T: type) {
     fn tr_read(self: mut(T), buf: ^[]u8) -> Result(usize, rw.IoErr);
     fn tr_write(self: mut(T), data: []u8) -> Result(usize, rw.IoErr);
     fn tr_write_str(self: mut(T), s: str) -> Result(void, rw.IoErr);

@@ -1,7 +1,7 @@
 #ifndef SC_SEMA_GENERICS_H
 #define SC_SEMA_GENERICS_H
 
-/* generics A01: the requirement core's context, parameters, environment and
+/* generics A01: the protocol core's context, parameters, environment and
    instantiation table. generics does not include HIR headers: everything it needs
    from sema arrives through GenHost (six callbacks), and unit tests fake it with
    tests/unit/gfix.h.
@@ -40,7 +40,7 @@ typedef struct GParam {
     Sym name; GParamKind kind;                /* GParamKind: syntax/ast.h */
     const Type *cty;                          /* GP_CONST: integer, bool or char type */
     const uint32_t *outlives; uint32_t nout;  /* GP_LIFETIME: indices of the lifetimes it must outlive */
-    bool is_out;                              /* requirement `out` parameter: determined by the input tuple (rules.md H.2) */
+    bool is_out;                              /* protocol `out` parameter: determined by the input tuple (rules.md H.2) */
 } GParam;
 typedef struct Pred { ReqId req; const Type **args; uint32_t nargs; Pos at; } Pred;
 typedef struct Generics {
@@ -133,7 +133,7 @@ char *gen_fmt_pred(GenCtx *g, const Pred *p);                                /* 
    calls it from gen_install and then sat_host_install. Returns false without
    touching anything when the GenCtx has no Tc (a plugin installed too early)
    or when nothing has been collected yet (req_count/sattab_count/inst_count
-   all 0): the generics stage's SatHost answers from the requirement tables, so installing it
+   all 0): the generics stage's SatHost answers from the protocol tables, so installing it
    before collection turns every `satisfy` of the unit into an E505. 's
    driver calls it again after it has collected the unit's tables. Idempotent. */
 bool gen_hooks_install(GenCtx *g);
@@ -158,7 +158,7 @@ Generics *scheme_generalise(GenCtx *g, Decl fn, SchemeVar *vars, uint32_t nvars,
 bool scheme_recursive(GenCtx *g, Decl fn);
 /* The generalised scheme of the private function `fn`: on first use it
    generalises the function (its still-free scheme variables become leading
-   `T: type` parameters, the requirement calls of its typed body that mention
+   `T: type` parameters, the protocol calls of its typed body that mention
    one become the inferred `where`) and records the result with gen_def.
    Returns NULL when there is nothing to generalise (not an inferred private
    function, recursive, or no free scheme variable left). Never reports. */
@@ -253,7 +253,7 @@ const Type *alias_expand(GenCtx *g, const Env *e, Decl alias, const TyArg *args,
 
 /* Definition-time checks and the stage entry. */
 /* collect_gen.c: the `Generics` of every item of the unit (and gen_def);
-   collect_req.c: the `Req` of every requirement item, bound to the
+   collect_req.c: the `Req` of every protocol item, bound to the
    prelude names through GenHost.wk; collect_sat.c: the `Sat` records of
    the unit and their coherence check (coh_add, after all are collected).
    's gen_check_unit calls them in this order. */
@@ -261,10 +261,10 @@ void gen_collect_unit(GenCtx *g, Unit u);
 void gen_resolve_typeof_unit(GenCtx *g, Unit u);
 uint32_t req_collect_unit(GenCtx *g, Unit u);
 uint32_t sat_collect_unit(GenCtx *g, Unit u);
-/* The ReqId of one requirement declaration, collected on demand (a
-   prerequisite or a `where` constraint of another item names a requirement
+/* The ReqId of one protocol declaration, collected on demand (a
+   prerequisite or a `where` constraint of another item names a protocol
    that may live in a prelude unit that was never passed to
-   req_collect_unit). 0 when `req_decl` is not a requirement. */
+   req_collect_unit). 0 when `req_decl` is not a protocol. */
 ReqId gen_collect_req(GenCtx *g, Decl req_decl);
 /* generics (check_sat.c): the satisfaction checks (Requirement 11). `sat_check`
    checks one collected satisfaction by id; `sat_check_unit` checks every
@@ -300,7 +300,7 @@ uint32_t wf_check_unit(GenCtx *g, Unit u);
 const char *wf_union_field_violation(GenCtx *g, const Type *t);
 
 /* generics (decl_rules.c): the definition-time declaration rules (Requirement
-   2, B.3 prerequisite cycles, requirement parameter kinds, B.5 parameter
+   2, B.3 prerequisite cycles, protocol parameter kinds, B.5 parameter
    occurrence, E321). 's driver calls `decl_rules_unit` after collection
    and satisfaction coherence, before satisfaction checks and wf. */
 uint32_t decl_rules_item(GenCtx *g, Decl d);
@@ -330,7 +330,7 @@ uint32_t gen_check_bodies_unit(GenCtx *g, Unit u);
 /* ---- generics solve_req.c (the OB_REQ obligation handler) ---- */
 
 /* Install the OB_REQ handler on `in` for a generic call or body checked under
-   `e`. The handler answers a requirement predicate once its arguments are
+   `e`. The handler answers a protocol predicate once its arguments are
    concrete (req_resolve), improves the rest of a determining tuple through
    req_improve while a variable remains, returns OBR_STUCK while any argument
    is still a variable, and reports E505 through diag_unsat on failure. */
@@ -360,8 +360,8 @@ void solve_req_defer(Infer *in, GenCtx *g, Pos at, const Pred *p, const char *wh
 /* The param_use hook: `self` is the GenCtx. Resolves an operator, method
    call, field access, index, `for` or deref on an abstract operand from the
    constraints in the body's Env (where + prerequisite closure): an operation
-   of a requirement applied to the operand's parameter, unqualified when
-   unambiguous, qualified `R.op`, or the operator's requirement of
+   of a protocol applied to the operand's parameter, unqualified when
+   unambiguous, qualified `R.op`, or the operator's protocol of
    generics.md §4; anything else is E512 (gen_e512) and TY_ERR. */
 const Type *gen_param_use(void *self, struct Tc *tc, struct HirExpr *e, ParamUse use,
                           const Type *recv);

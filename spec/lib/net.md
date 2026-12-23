@@ -43,7 +43,7 @@ pub const LOCALHOST_V6: IpAddr = IpAddr.V6(Ipv6Addr { octets: [0,0,0,0,0,0,0,0,0
 - `TcpStream.rd_ms`/`wr_ms`/`set`: the configured timeouts, `Atomic(u64)` (`spec/concurrency.md` §5.3), plus an `Atomic(u32)` bit set saying which of the two are present (bit 0 read, bit 1 write), so `set_*_timeout(&self)` works from any task. No value of `rd_ms` or `wr_ms` means "no timeout": absence is the cleared bit, never `0` or `u64::MAX`. They are the only reason the struct is larger than a handle; layout: `struct { ptrdiff_t h; sc_atomic64_t rd_ms, wr_ms; sc_atomic32_t set; }`.
 - `ReadHalf(a)`/`WriteHalf(a)`: the two directions of one `TcpStream`, each holding a shared borrow `ref(a, TcpStream)`, `Send` (the stream is `Sync`), not `Copy`, not owners (dropping does nothing). They exist so that one task can read while another writes.
 
-## 5. Requirements
+## 5. Protocols
 
 ```
 satisfy Reader(TcpStream)  { const read = TcpStream.read; }
@@ -52,7 +52,7 @@ satisfy(a: lifetime) Reader(ReadHalf(a))  { const read = ReadHalf.read; }
 satisfy(a: lifetime) Writer(WriteHalf(a)) { const write = WriteHalf.write; const flush = WriteHalf.flush; }
 ```
 
-Operation shapes come from `std/rw` (`rw.md` §Requirements; see `std/fs` §5). `UdpSocket` is not a stream and satisfies neither. `Error` is satisfied for `NetErr`.
+Operation shapes come from `std/rw` (`rw.md` §Protocols; see `std/fs` §5). `UdpSocket` is not a stream and satisfies neither. `Error` is satisfied for `NetErr`.
 
 ## 6. Functions and methods
 

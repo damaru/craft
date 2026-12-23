@@ -9,7 +9,7 @@
 
 /* `Sat` from `satisfy` items, and coherence.
 
-   sema reads a source `satisfy` as far as its own parameters, its requirement
+   sema reads a source `satisfy` as far as its own parameters, its protocol
    declaration and its argument list (`as.sat.gen`, `as.sat.req`,
    `as.sat.args`; the argument list is built with the parameters in scope so
    `satisfy(T: type) Has(Vec(T))` resolves `T`). `as.sat.ops` is filled by
@@ -19,7 +19,7 @@
 
      a NK_GENERICS the satisfaction's own parameters;
      b NK_WHERE its `where` clauses;
-     c NK_PATH the requirement (resolved by sema into as.sat.req);
+     c NK_PATH the protocol (resolved by sema into as.sat.req);
      list types the argument tuple;
      list2 members NK_CONST (a binding `const op = expr;`),
                             NK_SAT_LAW (a law line with its `by MODE`),
@@ -31,15 +31,15 @@
    key. A binding's `fn` is the declaration its right-hand side names
    (`resolve_path`/`resolve_member`); an anonymous or computed right-hand side
    keeps `fn == NULL` and the original node stays in `SatBind.expr` for (which reports what it cannot check). `SatBind.op` is the operation's index
-   in the requirement (`req_op_index`), `UINT32_MAX` when no operation has that
-   name ('s E508). A law line's `law` index is its requirement law's index
+   in the protocol (`req_op_index`), `UINT32_MAX` when no operation has that
+   name ('s E508). A law line's `law` index is its protocol law's index
    in `Req.laws` (`UINT32_MAX` for an extra line); its mode is the `by` word of
    its discharge, mapped like `genh_law_mode_of` (undischarged = `LM_TEST`).
 
    A contract line `requires by MODE;` / `ensures by MODE;` names no operation
-   in the grammar; `SatClause.op` takes the index of the requirement's unique
+   in the grammar; `SatClause.op` takes the index of the protocol's unique
    operation that carries that clause (the normal shape: `Index.get` has
-   `requires`), and `UINT32_MAX` when the requirement has none or several, so
+   `requires`), and `UINT32_MAX` when the protocol has none or several, so
    's contract-line rule (E508) sees the line and decides.
 
    Finally `coh_add` runs for every satisfaction of the unit, after all are
@@ -137,7 +137,7 @@ static Decl resolve_bound(Sema *s, HirScope *sc, const Node *e) {
     return NULL;
 }
 
-/* The index of the requirement's unique operation that carries the
+/* The index of the protocol's unique operation that carries the
    `requires` (or `ensures`) clause, or UINT32_MAX. */
 static uint32_t contract_op_index(const HirDef *reqdecl, bool ensures) {
     const Node *ast = reqdecl ? reqdecl->ast : NULL;
@@ -331,7 +331,7 @@ uint32_t sat_collect_unit(GenCtx *g, Unit u) {
     tc->unit = u0;
     tc->fn = f0;
     /* Coherence runs after every satisfaction of the unit is collected, in
-       source order, so two satisfactions of one requirement see each other. */
+       source order, so two satisfactions of one protocol see each other. */
     for (i = 0; i < n; i++)
         errs += coh_add(g, sats[i]);
     return errs;

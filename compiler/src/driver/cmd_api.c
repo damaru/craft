@@ -29,7 +29,7 @@ static const char *item_kind_str(uint32_t k) {
     case DK_ALIAS:   return "type";
     case DK_CONST:   return "const";
     case DK_VAR:     return "var";
-    case DK_REQ:     return "requirement";
+    case DK_REQ:     return "protocol";
     case DK_LAW:     return "law";
     default:         return NULL;
     }

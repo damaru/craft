@@ -4,8 +4,8 @@
 /* M4c C11: dyn_parse_bounds (dynobj_bounds.c; generics.md §5, Q135, Q154).
 
    `R + Send + Sync + a` is parsed into M3's DB_SEND / DB_SYNC bits and the
-   lifetime bound `a` (`outlives`).  The principal requirement R is not in the
-   bound list; an unrelated requirement contributes no bit; no lifetime bound
+   lifetime bound `a` (`outlives`).  The principal protocol R is not in the
+   bound list; an unrelated protocol contributes no bit; no lifetime bound
    leaves `outlives` NULL. */
 
 static void bits_and_lifetime(void) {
@@ -54,7 +54,7 @@ static void bits_and_lifetime(void) {
     CHECK_EQ_INT(b.bits, DB_SEND | DB_SYNC);
     CHECK(b.outlives == a);
 
-    /* A requirement that is not Send/Sync contributes no bit; the lifetime
+    /* A protocol that is not Send/Sync contributes no bit; the lifetime
        bound still comes through. */
     ids[0] = other;
     b = dyn_parse_bounds(fx.g, ids, 1, a);

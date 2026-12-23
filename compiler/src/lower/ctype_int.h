@@ -34,10 +34,10 @@ void cty_layout_checks(Cw *w, const Type *t, const char *cname);
 bool cty_order_ensure(Cw *w, const Type *t);
 bool cty_order_roots(Cw *w, const Type *const *roots, size_t n);
 
-/* Trait objects (generics.md §5): one C object typedef per (requirement,
-   access mode) and one vtable struct typedef per requirement. The vtable
+/* Trait objects (generics.md §5): one C object typedef per (protocol,
+   access mode) and one vtable struct typedef per protocol. The vtable
    struct is forward-declared before the object typedefs, and defined by
-   lower/vtable.c once the requirement's operations are known. */
+   lower/vtable.c once the protocol's operations are known. */
 const char *cty_dyn_name(Cw *w, const Type *t);
 const char *cty_vtable_name(Cw *w, const Type *t);
 const char *cty_dyn_vtable_var(Cw *w, const Type *t, const Type *payload);

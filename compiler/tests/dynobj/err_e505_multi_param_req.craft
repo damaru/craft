@@ -1,9 +1,9 @@
 // expect: E505 line 14
 // q: Q135
-// A trait object is built from a single-type-parameter requirement: a
-// two-parameter requirement is E505 "multi-parameter requirement" (Open
+// A trait object is built from a single-type-parameter protocol: a
+// two-parameter protocol is E505 "multi-parameter protocol" (Open
 // question 8 reading of generics.md §5 `dyn_bound`).
-requirement Pair(T: type, U: type) {
+protocol Pair(T: type, U: type) {
     fn first(self: ref(T)) -> i32;
 }
 

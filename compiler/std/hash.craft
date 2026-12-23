@@ -39,7 +39,7 @@ pub struct ByteLog {
     len: usize,
 }
 
-pub requirement Hasher(H: type) {
+pub protocol Hasher(H: type) {
     fn keyed(k0: u64, k1: u64) -> H;
     fn write(self: ^H, data: []u8) -> void;
     fn finish(self: &H) -> u64;
@@ -47,13 +47,13 @@ pub requirement Hasher(H: type) {
 
 // The Hash consistency law (spec/lib/hash.md §Requirements, Q175):
 // equal values write equal ByteLogs.
-pub requirement Hash(T: type) where Eq(T) {
+pub protocol Hash(T: type) where Eq(T) {
     fn hash(H: type, self: &T, h: ^H) -> void where Hasher(H);
     theorem consistent(a: ref(T), b: ref(T), h: holds(equals(a, b))) -> eq(ByteLog, log_of(a), log_of(b));
 }
 
 // TODO(M7-RULES): Revisit in M7 to attach StrKey consistency law
-pub requirement StrKey(K: type) where AsStr(K), Hash(K) {
+pub protocol StrKey(K: type) where AsStr(K), Hash(K) {
 }
 
 const MIX_C1: u64 = 0xbf58476d1ce4e5b9;

@@ -12,7 +12,7 @@
    The checks here are the ones that are syntactic or local to one
    declaration and have no satisfaction or body to attach to:
 
-     - `where` on a `struct`, `enum` or `union` admits requirement
+     - `where` on a `struct`, `enum` or `union` admits protocol
        constraints only (a proposition constraint or a lifetime-outlives
        constraint is E505, provisional by decision);
      - a generic `union` takes no lifetime parameter, and every type
@@ -22,9 +22,9 @@
        parameter is `Plain` only under the declaration's own `Plain(T)`
        constraint, so a definition-site violation is E505 here instead of
        at each instantiation);
-     - requirements' prerequisites (`where` of a requirement) may not form a
+     - requirements' prerequisites (`where` of a protocol) may not form a
        cycle (E505);
-     - a requirement's parameter kinds are `type` or `const` (a lifetime
+     - a protocol's parameter kinds are `type` or `const` (a lifetime
        parameter is E505), and a `const` parameter's type is an integer,
        `bool` or `char` type (Requirement 1);
      - every compile-time parameter of a satisfaction occurs in its argument
@@ -70,7 +70,7 @@ static const char *kind_word(DefKind k) {
     case DK_ENUM: return "enum";
     case DK_UNION: return "union";
     case DK_ALIAS: return "type alias";
-    case DK_REQ: return "requirement";
+    case DK_REQ: return "protocol";
     case DK_SATISFY: return "satisfaction";
     default: return "declaration";
     }
@@ -181,7 +181,7 @@ static bool ast_node_mentions(const Node *root, Sym name) {
     return c.found;
 }
 
-/* ---- where clause on struct/enum/union: requirement constraints only ---- */
+/* ---- where clause on struct/enum/union: protocol constraints only ---- */
 
 static uint32_t check_type_where(GenCtx *g, const HirDef *d, const Node *ast) {
     uint32_t errs = 0;
@@ -201,11 +201,11 @@ static uint32_t check_type_where(GenCtx *g, const HirDef *d, const Node *ast) {
             if (head->kind != DK_REQ) {
                 if (g->dg) {
                     DiagId id = diag_add(g->dg, SEV_ERROR, E_505, node_pos(c),
-                        "a `where` clause on `%s` admits requirement constraints only: `%s` is "
-                        "not a requirement", kind_word(d->kind),
+                        "a `where` clause on `%s` admits protocol constraints only: `%s` is "
+                        "not a protocol", kind_word(d->kind),
                         decl_name(g, head));
                     diag_note(g->dg, id, d->pos,
-                              "a `where` clause on a type declaration admits requirement "
+                              "a `where` clause on a type declaration admits protocol "
                               "constraints only (generics.md §1, Q156)");
                 }
                 errs++;
@@ -223,10 +223,10 @@ static uint32_t check_type_where(GenCtx *g, const HirDef *d, const Node *ast) {
             if (req && req->kind != DK_REQ) {
                 if (g->dg) {
                     DiagId id = diag_add(g->dg, SEV_ERROR, E_505, wh[i].pos,
-                        "a `where` clause on `%s` admits requirement constraints only: `%s` is "
-                        "not a requirement", kind_word(d->kind), decl_name(g, req));
+                        "a `where` clause on `%s` admits protocol constraints only: `%s` is "
+                        "not a protocol", kind_word(d->kind), decl_name(g, req));
                     diag_note(g->dg, id, d->pos,
-                              "a `where` clause on a type declaration admits requirement "
+                              "a `where` clause on a type declaration admits protocol "
                               "constraints only (generics.md §1, Q156)");
                 }
                 errs++;
@@ -360,7 +360,7 @@ static uint32_t check_union_decl(GenCtx *g, const HirDef *d, const Node *ast) {
     return errs;
 }
 
-/* ---- requirement parameter kinds and const parameter types ---- */
+/* ---- protocol parameter kinds and const parameter types ---- */
 
 static bool type_is_int_bool_char(const Type *t) {
     if (!t || t->kind != TY_PRIM)
@@ -440,10 +440,10 @@ static uint32_t check_generic_params(GenCtx *g, const HirDef *d, const Node *ast
             if (is_req && gp->aux == GP_LIFETIME) {
                 if (g->dg) {
                     DiagId id = diag_add(g->dg, SEV_ERROR, E_505, node_pos(gp),
-                        "a requirement parameter must be a type or a `const` parameter: `%s` "
+                        "a protocol parameter must be a type or a `const` parameter: `%s` "
                         "is a lifetime", sym_text(g, gp->name));
                     diag_note(g->dg, id, d->pos,
-                              "requirement parameters are compile-time type and `const` "
+                              "protocol parameters are compile-time type and `const` "
                               "parameters (rules.md B.3)");
                 }
                 errs++;
@@ -452,7 +452,7 @@ static uint32_t check_generic_params(GenCtx *g, const HirDef *d, const Node *ast
             if (is_req && gp->aux != GP_TYPE && gp->aux != GP_CONST) {
                 if (g->dg) {
                     DiagId id = diag_add(g->dg, SEV_ERROR, E_505, node_pos(gp),
-                        "a requirement parameter must be written `T: type` or `const n: T`: "
+                        "a protocol parameter must be written `T: type` or `const n: T`: "
                         "`%s`", sym_text(g, gp->name));
                     diag_note(g->dg, id, d->pos, "rules.md B.3");
                 }
@@ -653,7 +653,7 @@ static uint32_t rg_dfs(RGraph *gr, uint32_t u, RStack *st, uint32_t depth) {
                 }
             if (gr->g->dg) {
                 DiagId id = diag_add(gr->g->dg, SEV_ERROR, E_505,
-                    gr->v[u].d->pos, "the prerequisites of requirement `%s` form a cycle",
+                    gr->v[u].d->pos, "the prerequisites of protocol `%s` form a cycle",
                     decl_name(gr->g, gr->v[u].d));
 
                 for (k = start; k + 1 <= depth; k++)

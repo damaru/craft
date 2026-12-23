@@ -2,7 +2,7 @@
 // q: Q94
 // A satisfaction's `where` prerequisite is unsatisfied:
 // `satisfy Has(P) where Ord(P)` with no `Ord(P)` for P.
-requirement Has(T: type) {
+protocol Has(T: type) {
     fn get(self: ref(T)) -> i32;
 }
 

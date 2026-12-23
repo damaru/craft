@@ -385,9 +385,9 @@ static ReqId tv_req_id(GenCtx *g, PreludeReq k) {
     return r;
 }
 
-/* Does `ty` satisfy the given requirement? Copy and Zeroable are the
+/* Does `ty` satisfy the given protocol? Copy and Zeroable are the
  * compiler-provided answers; Drop, Deref, DerefMut and Send/Sync come from
- * the requirement tables and the body's environment (generics answers only explicit
+ * the protocol tables and the body's environment (generics answers only explicit
  * Send/Sync satisfactions; the structural Send/Sync table belongs to the
  * checker). */
 static bool tv_sat_req(TvReal *r, const Type *ty, SirReq which) {

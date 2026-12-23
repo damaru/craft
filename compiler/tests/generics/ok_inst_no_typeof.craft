@@ -2,14 +2,14 @@
 // dump: insts
 // A dumped instance shows no `typeof`: the generic `twice` is constrained by
 // `Inc(T)`, whose operation declares its result as `typeof(x)` (Q199 applied
-// to a requirement's signature over its own parameter, as in
+// to a protocol's signature over its own parameter, as in
 // ok_typeof_req_op.craft).  Instantiating the generic at `i32` and at `f64`
 // records the concrete type arguments in the instance table; the dumped lines
 // name `i32` and `f64` and carry no `typeof` text.  (The plan's generic
 // spelling `fn add(T: type, a: T, b: T) -> typeof(a + b) where Add(T)` is
 // E399 today; see err_typeof_generic_add_i32.craft and
 // err_typeof_generic_add_f64.craft.)
-requirement Inc(T: type) {
+protocol Inc(T: type) {
     fn step(x: T) -> typeof(x);
 }
 

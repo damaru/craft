@@ -91,13 +91,13 @@ pub fn IoErr.from_status(status: c_int, raw: c_int) -> IoErr {
 
 // TODO(M7-RULES): Revisit in M7 to attach contract:
 //   Reader.read: ensures(Ok(n) => n <= buf.len)
-pub requirement Reader(R: type) {
+pub protocol Reader(R: type) {
     fn read(self: mut(R), buf: ^[]u8) -> Result(usize, IoErr);
 }
 
 // TODO(M7-RULES): Revisit in M7 to attach contract:
 //   Writer.write: ensures(Ok(n) => n <= buf.len)
-pub requirement Writer(W: type) {
+pub protocol Writer(W: type) {
     fn write(self: mut(W), buf: []u8) -> Result(usize, IoErr);
     fn flush(self: mut(W)) -> Result(void, IoErr);
 }

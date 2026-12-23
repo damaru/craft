@@ -48,11 +48,11 @@ typed HIR (M2-M4) --sir_build_fn--> SirBody (raw: unconditional drops)
 After all bodies of a unit are checked, `unit_checks` runs the unit-level
 obligations: every non-foreign top-level `const` must have a `Sync` type
 (E304), and every satisfaction's bound function is compared with the
-elided requirement-operation signature (E300, Q154) through M4's
+elided protocol-operation signature (E300, Q154) through M4's
 `sat_pairs`.
 
 The driver's `borrowck` Stage row runs after M4's `generics` row, so the
-requirement tables, generics context and Send/Sync hook are installed. One
+protocol tables, generics context and Send/Sync hook are installed. One
 function body is one `check_fn` call. Closure bodies are children of their
 parent body and are checked recursively, with the parent's loans visible
 through the upvar types. Ownership errors do not stop the borrow pass (a
@@ -80,7 +80,7 @@ headers. `SirTy` is an opaque type handle. The `TyView` answers kind
 (`SirTyKind`; `STK_HELD` is `Held(a, T)`, handled as `mut(a, T)` for slots,
 variance and loans), argument/field/variant counts and types, `Copy`,
 `needs_drop`, direct `Drop` satisfaction, `gc_carrying`, `interior_mut`,
-requirement satisfaction (`SirReq`), canonical region slots (`slots`),
+protocol satisfaction (`SirReq`), canonical region slots (`slots`),
 drop-live slots (`drop_slots`) and printing.
 
 Every body has a vector of locals `_0 .. _n-1`:
@@ -548,7 +548,7 @@ Send/Sync (concurrency §3):
   `unsafe satisfy Send`/`Sync` of library types.
 - At every `IN_TASK_START` call every moved value and every captured borrow
   and the task result are checked; a violation is E304 naming the value,
-  its type and the missing requirement. A top-level `const` must be `Sync`
+  its type and the missing protocol. A top-level `const` must be `Sync`
   (E304, checked by `unit_checks`).
 - `FEV_MUT_LOAN` is emitted for every Mut loan, including closure captures
   and `IN_TASK_START` captures (C.3a rule 2).

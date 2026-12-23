@@ -63,7 +63,7 @@ static void def_header(const Sema *s, const HirUnit *u, const HirDef *d,
 
 /* The C99 table's declarations are what a whitelisted header exposes. One
    whose C type cannot be spelled is not emitted into the language; the omission is
-   recorded in the generated C rather than failing the build (requirement 5d,
+   recorded in the generated C rather than failing the build (protocol 5d,
    "skipped with a note recorded in the emitted C"). */
 static void note_omissions(EmitCx *cx, const char *header) {
     Module *c99 = NULL;

@@ -247,7 +247,7 @@ static int lsp_symkind(const char *k) {
     if (strcmp(k, "var") == 0) return 13;
     if (strcmp(k, "field") == 0) return 8;
     if (strcmp(k, "variant") == 0) return 22;
-    if (strcmp(k, "requirement") == 0) return 11;
+    if (strcmp(k, "protocol") == 0) return 11;
     return 13;
 }
 
@@ -437,13 +437,13 @@ static void index_doc(Doc *d) {
                        (t->n == 4 && memcmp(t->p, "enum", 4) == 0) ||
                        (t->n == 5 && memcmp(t->p, "union", 5) == 0) ||
                        (t->n == 4 && memcmp(t->p, "type", 4) == 0) ||
-                       (t->n == 11 && memcmp(t->p, "requirement", 11) == 0)) {
+                       (t->n == 8 && memcmp(t->p, "protocol", 8) == 0)) {
                 kw = "type";
                 if (t->n == 6) kind = "struct";
                 else if (t->n == 4 && t->p[0] == 'e') kind = "enum";
                 else if (t->n == 5) kind = "union";
                 else if (t->n == 4) kind = "type";
-                else kind = "requirement";
+                else kind = "protocol";
                 if (i + 1 < ts.n && ts.v[i + 1].k == LT_IDENT)
                     name_i = (int)i + 1;
             } else if ((t->n == 5 && memcmp(t->p, "const", 5) == 0) ||
@@ -1124,7 +1124,7 @@ static void handle_completion(Lsp *L, const JVal *id, const JVal *params) {
     static const char *kw[] = {
         "fn", "pub", "struct", "enum", "union", "type", "use", "include",
         "const", "var", "return", "if", "else", "while", "for", "match",
-        "requirement", "satisfy", "theorem", "where", "unsafe",
+        "protocol", "satisfy", "theorem", "where", "unsafe",
         "ref", "mut", "own", "gc", "ptr", "i32", "i64", "u32", "u64",
         "usize", "bool", "str", "void", "Result", "Option", NULL
     };

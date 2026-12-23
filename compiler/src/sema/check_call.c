@@ -481,7 +481,7 @@ static bool env_holds(GenCtx *g, const Env *e, ReqId req, const Type *const *arg
 }
 
 /* E505 for one failed `where` predicate of a call: the diagnostic names the
-   requirement and its arguments at the call site, and the notes name the
+   protocol and its arguments at the call site, and the notes name the
    generic's definition and the clause (Requirement 16, rules.md H.4/H.7).
    `res` is the concrete resolution, or NULL for an abstract argument that the
    definition's environment does not hold. */
@@ -604,7 +604,7 @@ uint32_t gcall_close(GenCtx *g, const Env *e, GCall *c, Pos call_at) {
                             }
                             if (!infer_unify(in, ap[j], improved[j],
                                              (InferOrigin){ call_at,
-                                                            "requirement argument" }))
+                                                            "protocol argument" }))
                                 break;
                         }
                     }

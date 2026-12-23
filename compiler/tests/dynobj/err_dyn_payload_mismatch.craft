@@ -2,7 +2,7 @@
 // expect: E300 line 16
 // A written payload `R(P)` names the payload (SI-048, SI-050): coercing a
 // Buf where `Writer(Other)` is written is E300.
-requirement Writer(T: type) {
+protocol Writer(T: type) {
     fn value(self: ref(T)) -> i32;
 }
 

@@ -391,7 +391,7 @@ static const Type *arith_bin(Tc *tc, HirExpr *e, const Type *l, const Type *r) {
         return e->ty;
     if (!numeric_like(res) || (e->op == BIN_REM && !int_like(res))) {
         /* A free scheme variable of a private inferred function has no
-           numeric type yet: the operator becomes the requirement call
+           numeric type yet: the operator becomes the protocol call
            `Add.add(&a, &b)` (or Sub..Rem) so scheme.c infers `Add(T)` as a
            `where` constraint (type-inference.md §5 #5). A concrete
            operand that is not numeric is still E300. */

@@ -14,7 +14,7 @@ Standard-library imports always use the bare form with `.craft`: `use io = inclu
 
 - **Types:** `Option(T)` (`Some`/`None`), `Result(T, E)` (`Ok`/`Err`), `Task(s, R)`, `Cancelled`.
 - **Ownership & allocation builtins:** `box`, `box_zeroed`, `try_box`, `try_box_zeroed`, `unbox`, `free`, `drop`, `swap`, `replace`, `take`, `raw_ptr`, `gc.new`, `gc.zeroed`, `gc.try_new`, `gc.from_box`.
-- **Core requirements:** `Copy`, `Zeroable`, `Drop`, `Send`, `Sync`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Add`/`Sub`/`Mul`/`Div`/`Rem`, `Index`/`IndexRef`/`IndexMut`/`IndexSet`, `AsSlice`/`AsSliceMut`/`AsStr`, `Deref`/`DerefMut`, `ErrFrom`.
+- **Core protocols:** `Copy`, `Zeroable`, `Drop`, `Send`, `Sync`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Add`/`Sub`/`Mul`/`Div`/`Rem`, `Index`/`IndexRef`/`IndexMut`/`IndexSet`, `AsSlice`/`AsSliceMut`/`AsStr`, `Deref`/`DerefMut`, `ErrFrom`.
 - **Integer methods & `str` view:** `checked_*`, `saturating_*`, `wrapping_*`, `min_value()`, `max_value()`, `checked_from`, `str.from_bytes`.
 - **Control, concurrency & diagnostics:** `trap(msg)`, `unreachable()`, `error(msg)` (compile-time), `file()`, `line()`, `sleep(ms)`, `checkpoint()`.
 
@@ -26,11 +26,11 @@ Standard-library imports always use the bare form with `.craft`: `use io = inclu
 | `std/atomic` | `<stdatomic.h>` | `Atomic(T)`, `Ordering`, `fence(ord)`, `is_lock_free()` |
 | `std/cell` | — | `Cell(T)`, `RefCell(T)`, guards `Ref(a, T)`/`RefMut(a, T)`, `BorrowErr` |
 | `std/utf8` | `<uchar.h>` | `validate`, `is_valid`, `decode`, `encode`, `chars(s)` |
-| `std/error` | `<errno.h>` | `Error` requirement, `Errno`, `errno()`, `set_errno(v)` |
+| `std/error` | `<errno.h>` | `Error` protocol, `Errno`, `errno()`, `set_errno(v)` |
 | `std/setjmp` | `<setjmp.h>` | `unsafe` `JmpBuf`, `setjmp` intrinsic, `longjmp` (needs `c_setjmp`) |
 | `std/slice` | `qsort`/`bsearch` | Generic `sort`, `sort_by`, `binary_search`, `reverse`, `find` |
 | `std/rw` | stream I/O | `Reader`, `Writer`, `IoErr`/`IoErrKind`, `SliceReader`, `SliceWriter`, `read_exact`, `write_all`, `write_str`, `copy_all` |
-| `std/fmt` | `snprintf` | Type-safe `Format` requirement, `Formatter` writing into any `Writer` |
+| `std/fmt` | `snprintf` | Type-safe `Format` protocol, `Formatter` writing into any `Writer` |
 | `std/time` | `<time.h>` | `Duration`, `DateTime`, RFC-3339; binding-backed: `Instant.now`, `SystemTime.now`, `cpu_time` |
 | `std/math` | `<math.h>` | `sin`/`cos`/`sqrt`/`pow`/`exp`/`log`/`floor`/`ceil`, `min`/`max`/`clamp` (`--math-binding`) |
 | `std/num` | `strtol`/`strtod` | `parse_int`, `parse_int_radix`, `parse_f64`/`parse_f32`, `ParseErr`, `try_float_to_int`/`sat_float_to_int` |

@@ -14,7 +14,7 @@ Errors are values (`errors.md` §1). Low-level code uses plain `enum` codes as `
 
 `ErrObj` is not in `std/error` because it owns a `String`: putting it there made `std/error` import `std/str`, which imports `std/error` (an E202 cycle, `language.md` §2.1) and made a Tier 1 module need the allocator. With the split the import graph is acyclic: `error` <- `fmt` <- `str`, `vec`, `utf8` <- `errobj`. Each module satisfies `Error` for its own error types in its own unit (`rules.md` H.3, place 2), importing only `std/error`.
 
-Not in scope: the `Error` requirement and `Errno`/`errno` (`std/error`); exceptions or unwinding (none, `errors.md` §1); the error types of other modules; the `?`, `or`, `or else` syntax and the prelude requirement `ErrFrom` (`errors.md` §2, prelude, not redeclared); traps (`language.md` §14.4, not catchable).
+Not in scope: the `Error` protocol and `Errno`/`errno` (`std/error`); exceptions or unwinding (none, `errors.md` §1); the error types of other modules; the `?`, `or`, `or else` syntax and the prelude protocol `ErrFrom` (`errors.md` §2, prelude, not redeclared); traps (`language.md` §14.4, not catchable).
 
 ## Import
 
@@ -40,9 +40,9 @@ pub struct ErrObj {
   - `Send` and `Sync` structurally: `i64`, `String`, `Location` (`str(static)` and two `u32`), `Option(own(ErrObj))` are all `Send`/`Sync` (`concurrency.md` §3). Not GC-carrying.
   - It is recursive only through `own(ErrObj)` (a pointer), so its size is fixed.
 
-## Requirements
+## Protocols
 
-The module declares no requirement. Satisfactions, all legal under `rules.md` H.3:
+The module declares no protocol. Satisfactions, all legal under `rules.md` H.3:
 
 - `Error(ErrObj)` (anchor; place 2, the head type is declared here): `message` returns `self.msg.as_str()`, a `str(a)` with the receiver's lifetime.
 - `satisfy(F: type) ErrFrom(own(ErrObj), F) where Error(F)`: legal here because peeling `own` reaches the head type `ErrObj`, declared in this unit (place 2). Its `from_err` stores `ErrObj.from_error(&f)`. A user `ErrFrom(own(ErrObj), X)` is E507 in a user unit (neither `ErrFrom`'s nor `ErrObj`'s).

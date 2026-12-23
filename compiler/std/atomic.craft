@@ -128,7 +128,7 @@ fn check_atomic_size(sz: usize) -> void {
     }
 }
 
-requirement AtomicBool(T: type) { }
+protocol AtomicBool(T: type) { }
 satisfy AtomicBool(bool) { }
 
 pragma(no_copy)

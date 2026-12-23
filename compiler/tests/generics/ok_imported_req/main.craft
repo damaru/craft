@@ -1,6 +1,6 @@
 // q: Q156
 // `Q` and `R` live in lib.craft; `W` and its two satisfactions live here, the
-// head type's unit (the orphan rule).  Before SW-1 the requirement crossed the
+// head type's unit (the orphan rule).  Before SW-1 the protocol crossed the
 // unit boundary with no `tparam`, no `where`, no `prereq` and no `op`, so the
 // satisfactions were E300 (0 parameters) and E508 (unknown operation).
 include("lib.craft");

@@ -52,7 +52,7 @@ pub struct Lines(a: lifetime) { /* private: str(a) rest */ }                    
 - `CStr(a)` is laid out as a pointer and a length (`memory.md` §4a), is `Copy`, and may not outlive the buffer it views.
 - C layout: `String` lowers to `{ uint8_t *ptr; size_t len; size_t cap; }` (the layout of `Vec(u8)`, not guaranteed); `CStr` to `{ const char *p; size_t len; }`.
 
-## Requirements
+## Protocols
 
 None declared. Satisfactions provided:
 
@@ -124,7 +124,7 @@ satisfy Writer(String) { const write = String.write_bytes; const flush = String.
 - `from_vec`, `into_bytes`: move the buffer between `String` and `Vec(u8)` with no copy and no allocation (the anchor builds `String` on `Vec(u8)`). O(1).
 - `into_cstring`: consumes the string; appends the NUL in place (may reallocate); `Err(NulErr)` on an interior 0 (the `String` is then dropped; use `to_cstring` to keep it). O(n).
 - `try_reserve`, `try_push_str`, `try_from_str`: the non-trapping forms of `reserve`, `push_str`, `from_str`; on `Err(AllocErr)` the string is unchanged (`try_push_str`) or not created. `AllocErr` is `std/mem`'s (resolved); they are `Vec(u8).try_reserve` plus the copy.
-- `format(v)`: runs `fmt.format_len` then `fmt.write` into a `String` of exactly that capacity (no regrowth), returning the text; `try_format` returns `Err(FmtErr.Sink(e))` with `e.kind == OutOfMemory` instead of trapping when the allocation fails. `Writer(String)` (`std/rw`'s requirement, written here by `rules.md` H.3 place 2) appends `b` and returns `b.len`; an allocation failure is `Err(IoErr { kind: OutOfMemory })` rather than a trap; `flush` is a no-op. So `fmt.write(^s, &x)` and `rw.write_all` append to an existing string. These are the helpers asked of this module; `Format(String)` (above) prints a `String` as its `as_str()`.
+- `format(v)`: runs `fmt.format_len` then `fmt.write` into a `String` of exactly that capacity (no regrowth), returning the text; `try_format` returns `Err(FmtErr.Sink(e))` with `e.kind == OutOfMemory` instead of trapping when the allocation fails. `Writer(String)` (`std/rw`'s protocol, written here by `rules.md` H.3 place 2) appends `b` and returns `b.len`; an allocation failure is `Err(IoErr { kind: OutOfMemory })` rather than a trap; `flush` is a no-op. So `fmt.write(^s, &x)` and `rw.write_all` append to an existing string. These are the helpers asked of this module; `Format(String)` (above) prints a `String` as its `as_str()`.
 
 ### CString (anchor)
 

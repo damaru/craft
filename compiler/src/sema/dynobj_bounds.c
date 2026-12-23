@@ -3,8 +3,8 @@
 /* generics C04: the bounds of a trait object type (`R + Send + Sync + a`,
    generics.md §5, Q135, Q154; Requirement 24).
 
-   `bound_reqs` are the requirements written after the principal requirement
-   in the source (Send, Sync; the principal requirement R is not in the list);
+   `bound_reqs` are the requirements written after the principal protocol
+   in the source (Send, Sync; the principal protocol R is not in the list);
    `rg` is the lifetime bound written as `+ a` (NULL when none). The answer
    sets the type checker's DB_SEND / DB_SYNC bits (types.h: TY_DYN's aux bits above the
    DynKind; dynobj.h defines no bit of its own) and carries `rg` in `outlives`.
@@ -26,7 +26,7 @@ static bool is_prelude(GenCtx *g, ReqId r, PreludeReq k) {
     want = req_known(g, k);
     if (want && want == r)
         return true;
-    /* A Send/Sync requirement collected before it was bound to its prelude
+    /* A Send/Sync protocol collected before it was bound to its prelude
        name still matches by declaration. */
     pk = req_prelude_of(g, r);
     return pk == k;

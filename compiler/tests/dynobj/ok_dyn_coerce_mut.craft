@@ -1,7 +1,7 @@
 // q: Q54 Q135
 // An exclusive borrow coerces to dyn_mut(a, R) and the mode allows the
 // `self: ref` and `self: mut` operations (generics.md §5, Q54).
-requirement Writer(T: type) {
+protocol Writer(T: type) {
     fn value(self: ref(T)) -> i32;
     fn bump(self: mut(T)) -> i32;
 }

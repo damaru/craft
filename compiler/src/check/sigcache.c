@@ -296,11 +296,11 @@ static void slots_emit(const SigSlots *sl, const CallInst *ci, RVar *out,
     *pos = w;
 }
 
-/* A requirement operation lowered as a direct call carries the AST NodeId of
- * its operation declaration; source units keep requirement operations in the
+/* A protocol operation lowered as a direct call carries the AST NodeId of
+ * its operation declaration; source units keep protocol operations in the
  * generics Req table (HirDef.as.req.ops is filled only for imported interfaces), so
  * that NodeId is not found by the unit-scope lookup `sig_of` performs. Find
- * the operation's HIR definition through the requirement table instead. */
+ * the operation's HIR definition through the protocol table instead. */
 static const struct HirDef *req_op_def_of_decl(CheckCx *cx, HirId decl) {
     GenCtx *g = cx ? cx->gen : NULL;
     uint32_t n, i, j;

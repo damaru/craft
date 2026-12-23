@@ -12,7 +12,7 @@ Not in this module:
 - `copy`, `fill`, `zero` and other bulk byte or element moves are `std/mem` (`spec/stdlib.md` §2).
 - Growable containers (`Vec(T)`) and their `as_slice` / `as_slice_mut` views are `std/vec`.
 - Text-specific helpers (`split`, `trim_ascii`, `find` on `str`) are `std/str`.
-- Iterator adapters (`map`, `filter`, ...) are not provided; Craft has only the `Iterator` requirement (`spec/language.md` §8.5).
+- Iterator adapters (`map`, `filter`, ...) are not provided; Craft has only the `Iterator` protocol (`spec/language.md` §8.5).
 - A function with the name of a prelude builtin is never declared here: element exchange is `swap_at`, not `swap`.
 
 ## Import
@@ -37,9 +37,9 @@ pub struct Windows(a: lifetime, T: type) { rest: slice(a, T), size: usize }
 
 There is no `Ordering` type: comparisons are expressed by the boolean `lt`/`le` of `PartialOrd`/`Ord` or by a boolean comparator.
 
-## Requirements
+## Protocols
 
-None declared. The module is generic over the prelude requirements `PartialEq(T)`, `PartialOrd(T)`, `Ord(T)` and over closures (`spec/generics.md` §4).
+None declared. The module is generic over the prelude protocols `PartialEq(T)`, `PartialOrd(T)`, `Ord(T)` and over closures (`spec/generics.md` §4).
 
 Satisfactions provided:
 

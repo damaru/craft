@@ -12,7 +12,7 @@ Craft integer arithmetic wraps (`language.md` §4.1) and `as` between integer ty
 - **number parsing** (6.2, 6.3): `parse_int`, `parse_int_radix`, `parse_f64`, `parse_f32` and `ParseErr`, the shared home of what `atoi`/`strtol`/`strtod` do in C and of what `std/cli`'s argument parser needs;
 - **float-to-integer conversion** that does not trap (6.4): `try_float_to_int`, `sat_float_to_int` (moved here from `std/math`).
 
-Not here: number *formatting* (`std/fmt`); arbitrary-precision integers, rational and complex numbers (not in v1); a numeric requirement that lets generic code do arithmetic (`CheckedArith(T)`, outside this specification, because a generic body may call only requirement operations, `spec/rules.md` H.5); locale-dependent parsing (none); hexadecimal float literals and `0x`/`0o`/`0b` prefixes in text (v1 parses plain decimal and an explicit radix, 6.2); whitespace trimming and `_` separators (the caller trims, `std/str` `trim_ascii`).
+Not here: number *formatting* (`std/fmt`); arbitrary-precision integers, rational and complex numbers (not in v1); a numeric protocol that lets generic code do arithmetic (`CheckedArith(T)`, outside this specification, because a generic body may call only protocol operations, `spec/rules.md` H.5); locale-dependent parsing (none); hexadecimal float literals and `0x`/`0o`/`0b` prefixes in text (v1 parses plain decimal and an explicit radix, 6.2); whitespace trimming and `_` separators (the caller trims, `std/str` `trim_ascii`).
 
 ## 2. Import
 
@@ -34,9 +34,9 @@ pub struct ParseErr { pub kind: ParseErrKind, pub at: usize }
 - `ParseErr` is a plain value type: `Copy`, `Zeroable` (zero is `Empty` at offset 0), `Send`, `Sync`, no `Drop`, not an owner, not GC-carrying; C layout is a struct of an `int`-sized tag and a `size_t`. `at` is a byte offset into the text: for `Empty` it is the length of the text; for `InvalidDigit` the offset of the first offending byte; for `Overflow` and `Underflow` the offset of the digit at which the value first left the range of the type.
 - The floats and the integers themselves are primitives of the prelude.
 
-## 4. Requirements
+## 4. Protocols
 
-`Error(ParseErr)` is satisfied in this unit (`rules.md` H.3, place 2: the head type's unit); `message` returns a fixed `str(static)` per kind (`"empty number"`, `"invalid digit"`, `"number too large"`, `"number too small"`), accepted as `str(a)` (`spec/errors.md` §3). The module declares no requirement of its own; it uses the prelude `Integer(T)` (`generics.md` §4) to constrain the type arguments of `parse_int` and the float conversions.
+`Error(ParseErr)` is satisfied in this unit (`rules.md` H.3, place 2: the head type's unit); `message` returns a fixed `str(static)` per kind (`"empty number"`, `"invalid digit"`, `"number too large"`, `"number too small"`), accepted as `str(a)` (`spec/errors.md` §3). The module declares no protocol of its own; it uses the prelude `Integer(T)` (`generics.md` §4) to constrain the type arguments of `parse_int` and the float conversions.
 
 ## 5. Constants
 

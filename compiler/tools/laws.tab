@@ -14,7 +14,7 @@
 # Columns, tab separated.  A "-" means the column does not apply.
 #
 #   kind      reqdecl | reqlaw | satdecl | satlaw | freelaw
-#   owner     the requirement (reqdecl, reqlaw); the requirement a satisfaction
+#   owner     the protocol (reqdecl, reqlaw); the protocol a satisfaction
 #             is of (satdecl); the satisfaction key Req(args) (satlaw); "free"
 #             (freelaw)
 #   name      the law name (reqlaw, satlaw, freelaw)
@@ -24,7 +24,7 @@
 #   body      reqdecl, satdecl: the where clause or "-"; reqlaw, freelaw: the
 #             proposition
 #   discharge satlaw, freelaw: the whole text after "by", e.g. "test(all())" or
-#             "assume(\"§4.1: ...\")"; reqlaw: "-", because a requirement law has
+#             "assume(\"§4.1: ...\")"; reqlaw: "-", because a protocol law has
 #             no by clause and each satisfaction gives the mode (rules.md B.3)
 #   flags     "blocked" when the canonical line cannot be parsed: the M4p
 #             front end has no expression spelling for a curried proposition
@@ -32,7 +32,7 @@
 #             while rules.md B.1 defines the implication as a type).  A blocked
 #             line is generated commented out, with its canonical text, and its
 #             satisfaction lines are blocked with it (a satisfaction may line
-#             only the laws its requirement has).
+#             only the laws its protocol has).
 #
 # Modes (rules.md B.9, B.2): an entry whose domain is at most 2^20 values uses
 # by test(all()) instead of by assume, and B.2 makes all() an ERROR above that,
@@ -331,7 +331,7 @@ satlaw	Eq(bool)	transitive	-	-	assume("§7.1: == on bool is transitive")
 # equality and order for builtin types") ----
 #
 # These mirror the PartialEq/PartialOrd satisfactions of prelude/cmp.craft and use
-# the same bound functions.  A compound requirement needs the elementwise one in
+# the same bound functions.  A compound protocol needs the elementwise one in
 # its where clause, because a compound PartialOrd is
 # where PartialEq(T), PartialOrd(T).  A generic law is never by test: an
 # abstract type has no enumerable domain, so every line is by assume.

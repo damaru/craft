@@ -84,7 +84,7 @@ static void put_ty(Dump *d, const Type *t) {
 static void put_etype(Dump *d, const HirExpr *e) {
     sb_puts(d->sb, " : ");
     put_ty(d, e ? e->ty : NULL);
-    /* borrowck owns the unsafe requirement, but the marker has to be observable at
+    /* borrowck owns the unsafe protocol, but the marker has to be observable at
        typeck or the unchecked builtins look identical to the checked ones. */
     if (e && (e->flags2 & F2_NEEDS_UNSAFE))
         sb_puts(d->sb, " +unsafe");

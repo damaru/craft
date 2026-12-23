@@ -1,7 +1,7 @@
 /* Program check 1 (spec/rules.md §H.2/H.3, spec/modules-and-tooling.md §5):
-   cross-unit requirement satisfaction coherence check. Inspects every unit's
+   cross-unit protocol satisfaction coherence check. Inspects every unit's
    .sci interface for `(satisfy...)` records and reports E406 naming both
-   units when two distinct units satisfy the same (requirement, head) pair. */
+   units when two distinct units satisfy the same (protocol, head) pair. */
 
 #include "link.h"
 

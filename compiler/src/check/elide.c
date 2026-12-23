@@ -2,7 +2,7 @@
  * §10.6, Q76, Q154).
  *
  * `sig_elide` builds the `SirSig` of a function, method, foreign function or
- * requirement operation:
+ * protocol operation:
  *
  *   - the declared lifetime parameters of the signature, in declaration
  *     order (a method's type-head parameters first, then its own), followed
@@ -23,7 +23,7 @@
  *   - the receiver kind and the `diverges`/`unsafe` flags.
  *
  * Requirement operations use the same rules (Q154): their `ReqOp`
- * record from the generics requirement table provides the signature, the receiver
+ * record from the generics protocol table provides the signature, the receiver
  * mode, and the operation's declared lifetime parameters. `sig_elide` is
  * the only elision pass in borrowck; E010 is reported here.
  *
@@ -613,7 +613,7 @@ static void src_from_fn(const CheckCx *cx, const HirDef *fn, FnSigSrc *src) {
     }
 }
 
-/* AST value-parameter position of `self` in a requirement operation, or
+/* AST value-parameter position of `self` in a protocol operation, or
  * UINT32_MAX. */
 static uint32_t ast_self_index(const CheckCx *cx, const Node *fn) {
     uint32_t i, vi = 0;
@@ -787,8 +787,8 @@ static void fill_fn_lifetimes(LifeTab *lt, const HirDef *fn, BoundVec *bv) {
         bounds_from_def(lt, fn->as.fn.params.v[i], bv);
 }
 
-/* Lifetimes and declared bounds of a requirement operation: the
- * requirement's own lifetime parameters first, then the operation's. */
+/* Lifetimes and declared bounds of a protocol operation: the
+ * protocol's own lifetime parameters first, then the operation's. */
 static uint32_t fill_op_lifetimes(LifeTab *lt, const Req *r, const ReqOp *rop,
                                   BoundVec *bv) {
     uint32_t base = 0, nreq = 0, nop = 0, i;

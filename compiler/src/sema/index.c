@@ -46,7 +46,7 @@ static bool int_like(const Type *t) {
 
 /* An abstract key type: `Integer(K)` must hold as a constraint of the body
    (language §7.1, §4.3: an array takes a key of any integer type, generics.md
-   §4: `Integer` is a requirement, so a generic key carries it in `where`).
+   §4: `Integer` is a protocol, so a generic key carries it in `where`).
    The satisfaction host answers from the body's environment. */
 static bool key_integer(Tc *tc, const Type *k) {
     const void *req = tc && tc->wk ? tc->wk->req_integer : NULL;

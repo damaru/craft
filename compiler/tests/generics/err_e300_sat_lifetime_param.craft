@@ -3,7 +3,7 @@
 // The subsumption direction is enforced (ISS-683): a bound function whose
 // parameter is `ref(static, Tag)` accepts only `static` borrows, so it is NOT
 // a subtype of an operation that passes `ref(a, Tag)` for an arbitrary `a`.
-requirement Poke(T: type) {
+protocol Poke(T: type) {
     fn poke(a: lifetime, x: ref(a, T)) -> i32;
 }
 

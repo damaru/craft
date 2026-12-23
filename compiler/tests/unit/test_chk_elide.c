@@ -1,7 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 /* M5c c13 unit checks: lifetime elision (src/check/elide.c).
  * Spec examples: SliceIter with two fresh lifetimes, the single borrow
- * parameter and self rules, ambiguous E010, requirement-operation elision,
+ * parameter and self rules, ambiguous E010, protocol-operation elision,
  * and own/ptr/gc/value results that carry no argument lifetime. */
 
 #include <stdio.h>
@@ -363,7 +363,7 @@ static void test_requirement_op_elision(void) {
 
     ef_init(&e);
     memset(&g, 0, sizeof g);
-    e.cx.gen = &g;                    /* a zeroed GenCtx has no requirement table */
+    e.cx.gen = &g;                    /* a zeroed GenCtx has no protocol table */
     re = rg_new(e.a, RG_ELIDED, 0, 0);
     T = ty_param_mk(e.a, 0);
     refT = ty_ref_mk(e.a, re, T);
@@ -380,7 +380,7 @@ static void test_requirement_op_elision(void) {
         expect_slot(&sig->rslots, 0, SG_LIFE, 0, "req op result");
         expect_slot(&sig->rslots, 1, SG_TPARAM, 0, "req op result");
     }
-    /* The same result-ambiguity rule applies to requirement operations. */
+    /* The same result-ambiguity rule applies to protocol operations. */
     {
         const Type *params[2];
         HirDef *bad = mk_def(&e, DK_REQ_OP, NULL);

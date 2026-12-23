@@ -164,12 +164,12 @@ const Type *check_range_index(Tc *tc, HirExpr *e, const Expect *ex);
 const Type *check_compare(Tc *tc, HirExpr *e, const Expect *ex);
 /* `a + b`, `a - b`,... on an operand that is still a scheme variable of a
    private inferred function: the Q140 rewrite to `Add.add(&a, &b)` etc., so
-   scheme.c infers the `Add(T)` predicate from the requirement call
+   scheme.c infers the `Add(T)` predicate from the protocol call
    (type-inference.md §5 #5). Returns NULL when the operator is not
-   one of `+ - * / %` or the prelude requirement is missing. */
+   one of `+ - * / %` or the prelude protocol is missing. */
 const Type *req_binop_call(Tc *tc, HirExpr *e, const Type *t);
 /* Rewrite a binary operator on an abstract type parameter into its
-   requirement operation call (`PartialEq.equals`, `PartialOrd.lt`,
+   protocol operation call (`PartialEq.equals`, `PartialOrd.lt`,
    `Add.add`,...) so lowering dispatches through the concrete satisfaction
    after monomorphisation instead of emitting a raw C operator. `flags`
    carries RQ_SWAP/RQ_ORDER_AB; NEGATE adds RQ_NEGATE. */

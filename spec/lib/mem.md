@@ -31,9 +31,9 @@ pub struct AllocErr { pub size: usize }          // failed allocation of `size` 
 
 **Convention for fallible allocation.** Operations that have a value to give back return `Result(_, T)` with that value (`Vec.try_push`, `Map.try_insert`, `Arena.try_alloc`, `Rc.try_new`, `Arc.try_new`, `try_box`, `gc.try_new`); type-form operations with no value return `Option` (`Arena.try_alloc_slice`, `try_box_zeroed`); operations with neither use `AllocErr` (`Vec.try_reserve`, `Map.try_with_capacity`, `String.try_push_str`, `String.try_from_str`).
 
-## Requirements
+## Protocols
 
-The module declares no requirement. It provides one satisfaction, written in the unit that declares the type (`spec/rules.md` H.3, place 2):
+The module declares no protocol. It provides one satisfaction, written in the unit that declares the type (`spec/rules.md` H.3, place 2):
 
 - `Error(AllocErr)`: `message` returns `"out of memory"`, a `str(static)`. This module imports only `std/error` (Tier 1, `error.md`).
 

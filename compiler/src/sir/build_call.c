@@ -14,7 +14,7 @@
  *
  * Callee forms:
  *   - direct: sema/typeck HX_DEF/HX_QUAL naming a function, method, foreign
- *     function or requirement operation -> CL_FN. A compiler-provided (or
+ *     function or protocol operation -> CL_FN. A compiler-provided (or
  *     DF_INTRINSIC) declaration whose qualified prelude/std spelling is a
  *     row of intrin.def becomes CL_INTRINSIC through intrin_by_name; the
  *     IF_UNSAFE/IF_DIVERGES flags come from intrin_flags.
@@ -28,7 +28,7 @@
  *     vec_ops.c method table (splat, select, load, store, load_unchecked,
  *     store_unchecked, shuffle, to_array, reduce_add, reduce_add_ordered,
  *     fma, abs, min, max, all, any); typeck does not expose a numeric id.
- *   - HK_REQCALL is a CL_FN to the requirement operation's HirDef. Its
+ *   - HK_REQCALL is a CL_FN to the protocol operation's HirDef. Its
  *     tyargs are copied to targs, and RQ_NEGATE is applied as a single
  *     unary `!` to the destination after the call (the type checker's `!=` desugaring).
  *     A call carrying RQ_USER_WRITTEN forms no two-phase activation for
@@ -770,8 +770,8 @@ static void lower_vec_call(CallState *cs, const HirExpr *call, const HirExpr *ca
     finish_call(cs, cal, dest, call, false);
 }
 
-/* The AST of requirement operation OP in REQ, when the requirement carries
- * its source AST (sema leaves as.req.ops empty for a source requirement; the generics stage's
+/* The AST of protocol operation OP in REQ, when the protocol carries
+ * its source AST (sema leaves as.req.ops empty for a source protocol; the generics stage's
  * collected operation declarations are not visible here). The operation's
  * own NodeId is the callee `decl` the dump records. */
 static const Node *req_op_ast(const HirDef *req, Sym op) {
@@ -788,8 +788,8 @@ static const Node *req_op_ast(const HirDef *req, Sym op) {
     return NULL;
 }
 
-/* The operation declaration `op` of requirement `req`, from the source
-   requirement's own operation list or from the collected requirement table
+/* The operation declaration `op` of protocol `req`, from the source
+   protocol's own operation list or from the collected protocol table
    (interface stubs and source requirements share names through the canonical
    definition). */
 static const HirDef *req_op_lookup(CallState *cs, const HirDef *req, Sym op) {
@@ -963,7 +963,7 @@ static void infer_call_targs(CallState *cs, const HirDef *def) {
 }
 
 /* Resolve an abstract method call `x.m(...)` where x has type parameter
-   type: the operation comes from a requirement fact in the enclosing body's
+   type: the operation comes from a protocol fact in the enclosing body's
    environment (`where R(T)`), whose first argument is that parameter. */
 static const HirDef *req_op_by_param(CallState *cs, const Type *recvty, Sym name) {
     Bld *b = cs ? cs->b : NULL;
@@ -1071,7 +1071,7 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
                     break;
                 }
             }
-            /* A prelude or interface requirement stub has no parsed
+            /* A prelude or interface protocol stub has no parsed
                operation list on its HirDef; the collected Req is the
                authority and names the operation declaration for lowering. */
             if (!def && b && b->cx && b->cx->gen) {
@@ -1126,7 +1126,7 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
         if (callee->kind == HX_MEMBER && def->kind == DK_REQ_OP &&
             callee->a && is_type_designator(callee->a)) {
             /* `T.op(...)` on a type parameter: the designator supplies the
-               requirement's type argument, not a value receiver. */
+               protocol's type argument, not a value receiver. */
             if (cs->targs.n == 0)
                 add_targ(cs, designator_type(b, callee->a));
         } else if (callee->kind == HX_MEMBER && def->kind == DK_REQ_OP &&
@@ -1194,7 +1194,7 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
         return;
     }
 
-    /* Abstract requirement-op call: either `Req.op(args...)` (HX_QUAL/HX_MEMBER
+    /* Abstract protocol-op call: either `Req.op(args...)` (HX_QUAL/HX_MEMBER
      * whose def was not attached or is DK_REQ) or `x.op(args...)` on a TY_PARAM
      * receiver (HX_MEMBER with !callee->def). Lower as CL_FN (same as
      * lower_reqcall) instead of falling through to CL_INDIRECT with SIR_NONE. */
@@ -1218,8 +1218,8 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
             else if (rt && rt->kind == TY_PARAM)
                 req_like = true;
         }
-        /* Only a requirement operation reached through a type parameter or
-           requirement name is this abstract form; a method/value call such as
+        /* Only a protocol operation reached through a type parameter or
+           protocol name is this abstract form; a method/value call such as
            `(*p).callback(args)` on a struct field with no attached def is an
            ordinary indirect call of the member value. */
         if (!direct && !callee->def && req_like &&

@@ -25,7 +25,7 @@ unsigned tc_dyn_coerce_into(struct Tc *tc, struct HirExpr *e, const Type *have,
                             const Type *want);
 
 /* `d.m(...)` on a trait-object receiver: resolve the operation through the
-   requirement of the object's type, check the object's mode with
+   protocol of the object's type, check the object's mode with
    dyn_can_call, apply the receiver adjustment, coerce the arguments and
    rewrite the call into an HK_REQCALL node (RQ_DYN). */
 const Type *tc_dyn_method_call(struct Tc *tc, struct HirExpr *call, const Type *recv,

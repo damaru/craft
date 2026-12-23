@@ -6,7 +6,7 @@
  * ownership bookkeeping, not a C difference), SO_CONST is the literal
  * spelling. Float constants arrive as an IEEE-754 binary64 bit pattern in a
  * CV_INT (see sir/build_operand.c); non-finite values spell the SC_INF_/
- * SC_NAN_ macros of craft_base.h and never need <math.h> (requirement 9). */
+ * SC_NAN_ macros of craft_base.h and never need <math.h> (protocol 9). */
 
 #include "lower/emit_int.h"
 #include "lower/mono.h"

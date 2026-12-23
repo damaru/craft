@@ -31,13 +31,13 @@ extern bool tc_is_place(const HirExpr *e);
    operand's parameter when `args[0]` is that parameter (region-erased);
    among those facts an operation of `R` whose name matches is the answer.
    Unqualified names must be unambiguous; two constraints that both declare
-   the spelling is E512 that asks for the qualified form `R.op`. A qualified call `R.op(...)` names its requirement. The operators
+   the spelling is E512 that asks for the qualified form `R.op`. A qualified call `R.op(...)` names its protocol. The operators
    bind only to the requirements of generics.md §4: `+ - * / %` to
    Add..Rem, `== !=` to PartialEq, `< <= > >=` to PartialOrd; unary and
-   bitwise operators have no requirement (decision 11) and are E512.
+   bitwise operators have no protocol (decision 11) and are E512.
 
    The result type is the operation's signature substituted with the fact's
-   arguments (the requirement's parameters are keyed by (req->def, index), as
+   arguments (the protocol's parameters are keyed by (req->def, index), as
    the generics stage's ty_apply expects). Without a collected signature (has not run in
    a unit-test fixture) the known families fall back to their declared shape:
    Add..Rem -> the parameter; PartialEq/PartialOrd -> bool; Index* -> the
@@ -179,7 +179,7 @@ static bool fact_on(GenCtx *g, const Env *e, const Pred *f, const Type *param) {
 }
 
 /* An operation's value-parameter type matching `param` when the fact's first
-   argument does not: a requirement such as TryFrom(T, U, out E) has the
+   argument does not: a protocol such as TryFrom(T, U, out E) has the
    operation take U, the second input, so `TryFrom.try_from(v)` on an
    abstract U must find its constraint by that parameter. */
 static bool fact_op_on(GenCtx *g, const Env *e, const Pred *f, const Req *r,
@@ -248,7 +248,7 @@ void gen_e512(GenCtx *g, Pos at, const Env *e, const Type *recv, const char *wha
     }
     diag_note(g->dg, id, at,
               "add a `where` constraint that provides the operation, or write a "
-              "qualified requirement operation (language §9.8)");
+              "qualified protocol operation (language §9.8)");
 }
 
 /* Ambiguity between two requirements that declare the same operation name:
@@ -295,7 +295,7 @@ typedef struct OpHit {
     uint32_t opi;
 } OpHit;
 
-/* Substitute the requirement's parameters in `op->sig` with the fact's
+/* Substitute the protocol's parameters in `op->sig` with the fact's
    arguments and return the result type, or NULL when the operation carries
    no collected signature. */
 static const Type *op_result(GenCtx *g, const OpHit *h) {
@@ -439,7 +439,7 @@ static const Type *hit_result(GenCtx *g, const Env *e, const OpHit *h,
 
 /* Collect every constraint on `param` that declares an operation called
    `name`, restricted to `want_req` when nonzero. A zero `name` matches any
-   operation of the requirement (the fact itself is the witness: a `for`
+   operation of the protocol (the fact itself is the witness: a `for`
    loop, an index expression or a dereference names no operation), and the
    hit then carries no operation so `hit_result` answers from the fact's
    declared shape. Refusing a zero name here made every no-name lookup
@@ -507,12 +507,12 @@ static bool hit_in_req(GenCtx *g, const Env *e, const Type *param, ReqId want_re
     return got == 1;
 }
 
-/* ---- qualified requirement operation `R.op(...)` ---- */
+/* ---- qualified protocol operation `R.op(...)` ---- */
 
 /* Recognises the call shape sema leaves for `R.op(args)`: HX_CALL whose callee
-   is a member of a requirement declaration (`HX_MEMBER` with a `DK_REQ`
-   base), or an `HX_QUAL` whose definition is a requirement operation. the resolver's
-   resolver does not yet resolve requirement members, so the base stays a
+   is a member of a protocol declaration (`HX_MEMBER` with a `DK_REQ`
+   base), or an `HX_QUAL` whose definition is a protocol operation. the resolver's
+   resolver does not yet resolve protocol members, so the base stays a
    declaration reference. */
 static bool qualified_op(GenCtx *g, HirExpr *e, ReqId *rid, Sym *opname) {
     HirExpr *callee = e && e->kind == HX_CALL ? e->a : e;
@@ -538,7 +538,7 @@ static bool qualified_op(GenCtx *g, HirExpr *e, ReqId *rid, Sym *opname) {
 
 /* ---- per-kind entries ---- */
 
-/* Determine the receiver passing mode of a matched requirement operation.
+/* Determine the receiver passing mode of a matched protocol operation.
    Prefer the elaborated operation signature when present so imported
    requirements and `self: ^T`/`&T` forms agree with source `self: mut(T)`. */
 static SelfMode op_self_mode(const OpHit *h) {
@@ -565,7 +565,7 @@ static SelfMode op_self_mode(const OpHit *h) {
 }
 
 /* Auto-borrow a TY_PARAM method receiver (`x.m(...)`) when the matched
-   requirement operation takes `self: ref(T)` or `self: mut(T)`. */
+   protocol operation takes `self: ref(T)` or `self: mut(T)`. */
 static void autoborrow_param_recv(GenCtx *g, Tc *tc, HirExpr *e, const OpHit *h) {
     HirExpr *recv_e, *br;
     const Type *rt;
@@ -734,7 +734,7 @@ static const Type *index_use(GenCtx *g, HirExpr *e, const Env *env, const Type *
                 return r;
         }
     }
-    /* A requirement that carries an operation suitable for indexing but is
+    /* A protocol that carries an operation suitable for indexing but is
        not one of the four known spellings (prelude not bound yet). */
     for (uint32_t i = 0; env && i < env->nfacts; i++) {
         const Pred *f = &env->facts[i];

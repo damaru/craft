@@ -5,7 +5,7 @@
  * zero-initialised, so -Wmaybe-uninitialized never fires, and a local that is
  * never read gets a `(void)x;` cast so -Wunused-variable, -Wunused-parameter
  * and -Wunused-but-set-variable stay quiet. A function that calls setjmp
- * makes every local volatile (requirement 39, Q172).
+ * makes every local volatile (protocol 39, Q172).
  *
  * Q201: restrict_param decides the `restrict`/`const` qualifiers of a
  * parameter, and RSQ_HOIST keeps a slice parameter's struct while a prologue

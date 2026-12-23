@@ -12,7 +12,7 @@
 // Object-like macros (EOF, CHAR_BIT, SEEK_*, EXIT_*, INT8_MIN..UINT64_MAX, ...)
 // are deliberately not entries of this table: Q73 excludes a name that C99
 // allows to be only a macro, and the slice admits them by probing the C
-// preprocessor instead (plan requirement 5c).  <stdint.h>, <stdbool.h>,
+// preprocessor instead (plan protocol 5c).  <stdint.h>, <stdbool.h>,
 // <stddef.h> and <limits.h> declare no functions; their types are primitives
 // and their macro constants are handled by that same probe.
 

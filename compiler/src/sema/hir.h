@@ -36,7 +36,7 @@ enum {  /* HirDef.flags */
     DF_PUB = 1, DF_UNSAFE = 2, DF_DIVERGES = 4, DF_INTRINSIC = 8, DF_PRELUDE = 16,
     DF_FOREIGN = 32, DF_CINCLUDE = 64, DF_HYGIENIC = 128, DF_GENERATED = 256,
     DF_MUTABLE = 512, DF_COMPTIME_ONLY = 1024, DF_REST = 2048, DF_EXPORT_C = 4096, DF_HIDDEN = 8192,
-    DF_OUT = 16384, /* DK_TPARAM of a requirement: `out` output parameter */
+    DF_OUT = 16384, /* DK_TPARAM of a protocol: `out` output parameter */
     DF_USING = 32768 /* DK_PARAM / DK_LOCAL: scoped capability (`using` / `provide`) */
 };
 enum { PR_PACKED = 1, PR_ALIGN = 2, PR_NON_EXHAUSTIVE = 4, PR_NO_COPY = 8, PR_COMPTIME_TYPE_ARGS = 16, PR_DYNAMIC = 32, PR_MUST_CONSUME = 64 };
@@ -77,7 +77,7 @@ struct HirDef {
         struct { HirTy *ty; HirExpr *init; const CtVal *cval; } cnst;            /* CONST, VAR */
         struct { Module *mod; struct Exports *exp; } mod;
         struct { HirTy *ty; } local;
-        struct { HirGenerics gen; HirDef *req; HirTys args; HirDefs ops; HirDefs laws; uint32_t may_dangle; } sat;     /* DK_SATISFY: requirement, argument tuple, bound ops, law lines; may_dangle: explicit pragma bitmask */
+        struct { HirGenerics gen; HirDef *req; HirTys args; HirDefs ops; HirDefs laws; uint32_t may_dangle; } sat;     /* DK_SATISFY: protocol, argument tuple, bound ops, law lines; may_dangle: explicit pragma bitmask */
         struct { HirGenerics gen; HirTys prereqs; HirDefs ops; HirDefs laws; } req;               /* DK_REQ; ops are DK_REQ_OP defs */
         struct { HirGenerics gen; const Node *prop; Sym mode; } law;                               /* DK_LAW: proposition kept as AST for proof */
     } as;
@@ -195,12 +195,12 @@ const char *hir_field_name(Sema *, Sym);
 
 
 /* The canonical declaration of an imported name. `exports_from_sci` builds
-   stub declarations in a separate stub unit; the generics stage's requirement, satisfaction
+   stub declarations in a separate stub unit; the generics stage's protocol, satisfaction
    and type tables are keyed by the source declarations of the imported unit
    (RS-1 `req_by_decl` identity), and the source unit is resolved whenever its
    interface is imported (modules_import). This maps a stub declaration to
    the source item with the same name and kind when the source unit has one,
-   so a type or requirement resolved through the interface and one collected
+   so a type or protocol resolved through the interface and one collected
    from source are the same `Decl`. */
 /* True when two unit handles denote the same source module: a stub unit
    built by `exports_from_sci` and the module's source unit both carry the

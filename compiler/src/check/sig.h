@@ -16,10 +16,10 @@
  * of that argument. `SigBound` is `longer: shorter` over lifetime indices.
  *
  * `sig_elide` is the only elision pass in borrowck and reports E010 itself;
- * requirement operations elide through the same function (Q154). `sig_of`
+ * protocol operations elide through the same function (Q154). `sig_of`
  * caches `sig_elide` per declaration in `CheckCx.sigs`.
  * `sig_alpha_equal` compares a satisfaction bound against a
- * requirement operation for E300 in `unit_checks` (e22). */
+ * protocol operation for E300 in `unit_checks` (e22). */
 
 #include "base.h"
 #include "diag.h"
@@ -41,8 +41,8 @@ typedef struct SirSig {
     SirTy ret; SigSlots rslots;
     uint8_t recv; bool diverges, is_unsafe;                    /* recv: 0 none, 1 value, 2 ref, 3 mut, 4 own */
 } SirSig;
-SirSig *sig_elide(CheckCx*, const struct HirDef *fn_or_op, Diags*);   /* E010 here; requirement ops use the same function (Q154); borrowck is the only elision */
+SirSig *sig_elide(CheckCx*, const struct HirDef *fn_or_op, Diags*);   /* E010 here; protocol ops use the same function (Q154); borrowck is the only elision */
 const SirSig *sig_of(CheckCx*, HirId decl);                    /* cached */
-bool sig_alpha_equal(const SirSig*, const SirSig*);            /* satisfaction bound vs requirement op, E300 caller (e22 over generics sat_pairs) */
+bool sig_alpha_equal(const SirSig*, const SirSig*);            /* satisfaction bound vs protocol op, E300 caller (e22 over generics sat_pairs) */
 
 #endif

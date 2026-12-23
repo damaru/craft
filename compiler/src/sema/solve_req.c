@@ -7,7 +7,7 @@
 /* the OB_REQ inference obligation handler and the scheme
    generalisation entry (Requirement 16, Requirement 22, Requirement 17).
 
-   A `where` predicate of a generic call is a requirement obligation: it can
+   A `where` predicate of a generic call is a protocol obligation: it can
    be answered only once every type argument is concrete (or an abstract
    parameter of the enclosing body, which is not a variable). the type checker's Infer
    defers obligations and retries them at the fixed point (`infer_solve`,
@@ -15,16 +15,16 @@
    `infer_set_handler(in, OB_REQ,...)`.
 
    What the handler carries. the type checker's Oblig has two type slots and a `node` slot
-   ("HirExpr* to patch on solve"), which is not enough for a requirement tuple
+   ("HirExpr* to patch on solve"), which is not enough for a protocol tuple
    of any arity. The handler therefore defines its own payload, ReqOb, kept
    in the GenCtx arena and reachable through `o->node`; `o->req` also carries
-   the requirement declaration so an obligation is inspectable without the
+   the protocol declaration so an obligation is inspectable without the
    payload. Callers never build an Oblig themselves: `solve_req_defer` is the
    one entry point, so the convention cannot drift.
 
-   Resolution follows rules.md H.4. A requirement with `out` parameters
+   Resolution follows rules.md H.4. A protocol with `out` parameters
    (the prelude's Iterator, IntoIter, Deref, DerefMut, AsSlice,
-   AsSliceMut and any user requirement) improves the `out` argument positions
+   AsSliceMut and any user protocol) improves the `out` argument positions
    through `req_improve` while one of them is still a variable, and the bound variables are unified with the
    improved tuple so other obligations see the concrete answer. While anything
    is still a variable the handler returns OBR_STUCK (the fixed point retries
@@ -95,7 +95,7 @@ static ObResult req_ob(Infer *in, Oblig *o, void *user) {
                 if (!ro->args[i] || ro->args[i] == out[i] || !out[i] || is_unknown(out[i]))
                     continue;
                 if (!infer_unify(in, ro->args[i], out[i],
-                                 (InferOrigin){ o->at, "requirement argument" }))
+                                 (InferOrigin){ o->at, "protocol argument" }))
                     return OBR_FAILED;
             }
         }

@@ -10,11 +10,11 @@ use error = include(./error.craft);
 
 // ---- requirements and primitive helpers -----------------------------------
 
-pub requirement Clone(T: type) {
+pub protocol Clone(T: type) {
     fn clone(self: ref(T)) -> T;
 }
 
-pub requirement Default(T: type) {
+pub protocol Default(T: type) {
     fn init(dummy: ref(T)) -> T;
 }
 

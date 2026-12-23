@@ -112,7 +112,7 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
     HirScope *fn_scope = scope_new(s, sc, 2);
     uint32_t nparams = n->list.n;
 
-    fn_scope->fn_ast = n;   /* Q93: the body can name a requirement operation unqualified */
+    fn_scope->fn_ast = n;   /* Q93: the body can name a protocol operation unqualified */
 
     d->ast = n;
     hdef_hyg(s, d, n);   /* Q152: a fn introduced by a splice */

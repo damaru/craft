@@ -15,10 +15,10 @@
 #include "lower/chelp.h"
 #include "syntax/ast.h"
 
-/* requirement dispatch at monomorphisation (D14, Requirement 37).
+/* protocol dispatch at monomorphisation (D14, Requirement 37).
 
-   mono_reqcall returns the C call expression for a requirement-operation
-   call, or NULL when the call is not a requirement operation. An empty
+   mono_reqcall returns the C call expression for a protocol-operation
+   call, or NULL when the call is not a protocol operation. An empty
    string means the lowering emitted its statement itself (Drop glue). */
 
 static const char *fmt_arena(Emit *e, const char *fmt, ...) {
@@ -323,7 +323,7 @@ static bool type_uses_pd(const Type *t, const HirDef *pd) {
 }
 
 /* Infer the bound function's own type arguments from the call's value
-   arguments (a requirement operation with its own `H: type`, such as
+   arguments (a protocol operation with its own `H: type`, such as
    `Hash.hash(H, &T, ^H)`, binds a generic bound function `string_hash(H)`). */
 static uint32_t infer_bound_fn_targs(Emit *e, Mono *m, const SirCall *c,
                                      const HirDef *fn, const Type **out,
@@ -402,7 +402,7 @@ static const char *build_direct_call_targs(Emit *e, Mono *m, const SirCall *c,
         return NULL;
     ensure_bound_typed(e, fn);
     /* A bound function imported from another unit needs its prototype in
-       this translation unit before the direct call the requirement lowers
+       this translation unit before the direct call the protocol lowers
        to (the ordinary call path emits the same public-import prototype). */
     if (e)
         (void)emit_pub_import_proto(e, fn);
@@ -501,10 +501,10 @@ static uint32_t sat_mono_targs(const Resolution *res, const Type **out,
     return n;
 }
 
-/* Infer the requirement's own type arguments from the value arguments of a
-   requirement-operation call. The explicit leading type arguments of
+/* Infer the protocol's own type arguments from the value arguments of a
+   protocol-operation call. The explicit leading type arguments of
    `R.op(T,...)` bind the operation's own generic parameters, not `R`'s; the
-   requirement tuple is matched from the operation's parameter patterns with
+   protocol tuple is matched from the operation's parameter patterns with
    the operation's own parameters substituted first (rules.md H.4). */
 static uint32_t infer_req_targs(Emit *e, Mono *m, const SirCall *c,
                                 const Req *req, const ReqOp *op,
@@ -624,14 +624,14 @@ const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c) {
     g = e->gen ? e->gen : (e->o ? e->o->gen : NULL);
     if (!g) {
         cw_printf(e->cw, CW_FUNCS,
-                  "/* E600-slice: requirement call without a GenCtx */\n");
+                  "/* E600-slice: protocol call without a GenCtx */\n");
         return "";
     }
     rid = req_of_op(g, opdef, &opi);
     req = req_get(g, rid);
     if (!rid || !req) {
         cw_printf(e->cw, CW_FUNCS,
-                  "/* E600-slice: requirement operation '%s' has no collected requirement */\n",
+                  "/* E600-slice: protocol operation '%s' has no collected protocol */\n",
                   req_sym_text(e, opdef->name));
         e->failed = true;
         return "";
@@ -677,10 +677,10 @@ const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c) {
         }
     }
     if (nra == 0 && req->gen.nparams) {
-        /* fall back to the requirement parameters' pattern? Without type
+        /* fall back to the protocol parameters' pattern? Without type
            arguments the call cannot be resolved; leave a comment. */
         cw_printf(e->cw, CW_FUNCS,
-                  "/* E600-slice: requirement call '%s' has no type arguments */\n",
+                  "/* E600-slice: protocol call '%s' has no type arguments */\n",
                   req_sym_text(e, opdef->name));
         e->failed = true;
         return "";
@@ -705,7 +705,7 @@ const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c) {
                 return ex;
         }
         cw_printf(e->cw, CW_FUNCS,
-                  "/* E600-slice: built-in requirement '%s.%s' not lowered */\n",
+                  "/* E600-slice: built-in protocol '%s.%s' not lowered */\n",
                   req_sym_text(e, req->name), opname);
         e->failed = true;
         return "";
@@ -747,8 +747,8 @@ const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c) {
                 return ex;
         }
         /* A built-in satisfaction may be recorded with no bound function
-           (for an operation-free requirement or an environment answer); try
-           the operator by requirement/op name as the last built-in step. */
+           (for an operation-free protocol or an environment answer); try
+           the operator by protocol/op name as the last built-in step. */
         if (binop_of(pr, opname, &bo)) {
             const char *ex = build_binop(e, c, bo);
 
@@ -756,7 +756,7 @@ const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c) {
                 return ex;
         }
         cw_printf(e->cw, CW_FUNCS,
-                  "/* E600-slice: requirement '%s.%s' resolved without a bound function */\n",
+                  "/* E600-slice: protocol '%s.%s' resolved without a bound function */\n",
                   req_sym_text(e, req->name), opname);
         e->failed = true;
         return "";
@@ -764,7 +764,7 @@ const char *mono_reqcall(Mono *m, Emit *e, const SirCall *c) {
     /* RES_ASSUMED / RES_NONE / RES_WHERE_FAILED: an internal error at this
        point (generics already checked the generic body). */
     cw_printf(e->cw, CW_FUNCS,
-              "/* E600-slice: requirement resolution failed for '%s.%s' (kind %d) */\n",
+              "/* E600-slice: protocol resolution failed for '%s.%s' (kind %d) */\n",
               req_sym_text(e, req->name), opname, (int)res.kind);
     e->failed = true;
     return "";

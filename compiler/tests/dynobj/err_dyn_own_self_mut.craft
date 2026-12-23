@@ -2,7 +2,7 @@
 // expect: E003 line 16
 // Through dyn_own a `self: mut(T)` operation needs a `var` binding; on a
 // non-var binding it is E003 (generics.md §5).
-requirement Writer(T: type) {
+protocol Writer(T: type) {
     fn value(self: ref(T)) -> i32;
     fn bump(self: mut(T)) -> i32;
 }

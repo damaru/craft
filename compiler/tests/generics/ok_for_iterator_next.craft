@@ -1,6 +1,6 @@
 // q: Q85
 // M4b B23: a generic body uses `where Iterator(I, i32)` by calling the
-// requirement's `next` operation on its parameter (spec/generics.md §4).
+// protocol's `next` operation on its parameter (spec/generics.md §4).
 struct It { i: i32, n: i32 }
 
 fn It.next(self: mut(It)) -> Option(i32) {

@@ -63,7 +63,7 @@ Key details:
 
 ## 7.2 Error Conversion (`ErrFrom`) and Rollback with `defer (e)`
 
-Real functions combine multiple error sources (I/O, parsing, validation). When `?` is applied to `Result(T, F)` inside a function returning `Result(U, E)`, Craft converts `F` to `E` using the prelude requirement `ErrFrom(E, F)` (`book/examples/ch-07/err_from_defer.craft`):
+Real functions combine multiple error sources (I/O, parsing, validation). When `?` is applied to `Result(T, F)` inside a function returning `Result(U, E)`, Craft converts `F` to `E` using the prelude protocol `ErrFrom(E, F)` (`book/examples/ch-07/err_from_defer.craft`):
 
 ```craft
 use io = include(std/io.craft);
@@ -109,9 +109,9 @@ Notice three patterns working together here:
 
 Flat error enums are ideal for libraries and hot paths (zero allocation, exhaustive `match`). Application code often prefers a single rich error type with messages, source locations, and cause chains:
 
-- **`std/error` (Tier 1, no allocator):** defines the library requirement:
+- **`std/error` (Tier 1, no allocator):** defines the library protocol:
   ```craft
-  requirement Error(T: type) {
+  protocol Error(T: type) {
       fn message(a: lifetime, self: ref(a, T)) -> str(a);
   }
   ```
@@ -135,4 +135,4 @@ Flat error enums are ideal for libraries and hot paths (zero allocation, exhaust
 4. When should a library function return `Option(T)` vs `Result(T, MyErr)` vs `Result(T, own(ErrObj))`?
 
 ---
-[← Chapter 6. Structs, Enums, Unions, and Memory](ch06-structures-and-memory.md) | [Index](index.md) | [Next: Chapter 8. Generics, Requirements, and Trait Objects →](ch08-generics-and-traits.md)
+[← Chapter 6. Structs, Enums, Unions, and Memory](ch06-structures-and-memory.md) | [Index](index.md) | [Next: Chapter 8. Generics, Protocols, and Trait Objects →](ch08-generics-and-traits.md)

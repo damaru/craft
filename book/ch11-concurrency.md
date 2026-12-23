@@ -51,7 +51,7 @@ Both `start` and `spawn` launch a task bounded by the enclosing `scope`. They di
 
 ## 11.2 `Send`, `Sync`, and Shared Globals
 
-Data-race freedom is enforced through two structural prelude requirements:
+Data-race freedom is enforced through two structural prelude protocols:
 
 - **`Send(T)`:** safe to transfer ownership of `T` to another task (and to capture `mut(s, T)` across a task boundary).
 - **`Sync(T)`:** safe to share `ref(s, T)` concurrently across multiple tasks.

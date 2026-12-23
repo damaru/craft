@@ -36,7 +36,7 @@ pub struct RawPrev { disp: ptr void, sig: Signal }
 - `Signals`: a **watch** on a set of signals (§6.5). An owner: satisfies `Drop`, not `Copy`, not `Zeroable`. `Send` (it may be moved to the task that waits) and `Sync` (`pending`/`take` use atomics). Not GC-carrying. Not C-ABI-compatible; the field `id` indexes a binding-owned table.
 - `RawPrev`: the previous disposition returned by the `unsafe` raw installer (§6.6). `Copy`, neither `Send` nor `Sync` (it contains a `ptr`).
 
-## 5. Requirements
+## 5. Protocols
 
 None declared. `Signal` and `SignalSet` use the prelude `Eq`; `Args` and `EnvVars` satisfy the prelude `Iterator` (`spec/language.md` §8.5):
 
@@ -147,7 +147,7 @@ pub unsafe fn raw_restore(prev: RawPrev) -> void or IoErr;
 
 ### 6.7 Operating-system entropy
 
-`std/rand` (Tier 1) declares the requirement `EntropySource(E)` and `EntropyErr` and, by design, never calls the OS (`rand.md` §Seeding). The source that reads the OS is here:
+`std/rand` (Tier 1) declares the protocol `EntropySource(E)` and `EntropyErr` and, by design, never calls the OS (`rand.md` §Seeding). The source that reads the OS is here:
 
 ```
 pub struct OsEntropy { }                                                          // zero-state; every value is the same source

@@ -3,7 +3,7 @@
  * SAG_STRUCT emits designated initialisers in declared field order, skipping
  * a Held field because it has no C member (Q205), and skipping an omitted
  * (zero) field so C's zero-fill covers it. SAG_TUPLE and SAG_ARRAY are
- * positional; an array wrapper is the struct `{ T a[N]; }` (requirement 6),
+ * positional; an array wrapper is the struct `{ T a[N]; }` (protocol 6),
  * and a trailing `..` leaves the rest zero (Q164). SAG_VARIANT writes the
  * discriminant into `.tag` with the enum's tag type and the payload into the
  * matching union member (Q200). Enum-with-`: T` and plain enums cast the

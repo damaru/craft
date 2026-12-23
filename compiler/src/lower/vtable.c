@@ -12,7 +12,7 @@
 
 /* Trait-object vtables and dispatch (spec/generics.md §5, Q135, Q154).
 
-   A toolchain requirement R(P) is emitted as a C vtable struct with one
+   A toolchain protocol R(P) is emitted as a C vtable struct with one
    function-pointer slot per operation, in operation order, plus a drop slot
    for dyn_own. Each slot points at a thunk `static Ret t(void *self,...)`
    that casts self back to the payload type and calls the satisfaction's
@@ -161,7 +161,7 @@ static const char *op_param_ctype(Emit *e, const ReqOp *op, uint32_t k) {
     return em_type_name(e, t);
 }
 
-/* Struct definition of the requirement's vtable (once per C file). */
+/* Struct definition of the protocol's vtable (once per C file). */
 static bool ensure_vtable_type(Emit *e, const Type *dyn, const Req *req) {
     const char *vt = cty_vtable_name(e->cw, dyn);
     char *key;
@@ -183,7 +183,7 @@ static bool ensure_vtable_type(Emit *e, const Type *dyn, const Req *req) {
 
             if (!rt) {
                 sb_free(&b);
-                return vfail(e, "E600-slice: cannot spell result of requirement operation");
+                return vfail(e, "E600-slice: cannot spell result of protocol operation");
             }
             sb_printf(&b, "    %s (*o%u)(%s", rt, (unsigned)i,
                       self_param_ty(op->self));
@@ -193,7 +193,7 @@ static bool ensure_vtable_type(Emit *e, const Type *dyn, const Req *req) {
 
                 if (!pt) {
                     sb_free(&b);
-                    return vfail(e, "E600-slice: cannot spell parameter of requirement operation");
+                    return vfail(e, "E600-slice: cannot spell parameter of protocol operation");
                 }
                 sb_printf(&b, ", %s", pt);
             }
@@ -326,7 +326,7 @@ static bool emit_thunk(Emit *e, const Type *dyn, const Type *payload,
     Sb proto, body;
 
     if (!op || !op->sig || op->sig->kind != TY_FN)
-        return vfail(e, "E600-slice: requirement operation has no signature");
+        return vfail(e, "E600-slice: protocol operation has no signature");
     tname = cty_dyn_thunk_name(e->cw, dyn, payload, opi);
     if (!tname)
         return vfail(e, "E600-slice: cannot name trait-object thunk");
@@ -405,7 +405,7 @@ static bool ensure_vtable(Emit *e, const Type *dyn, const Type *payload,
         return vfail(e, "E600-slice: trait-object payload is not concrete at lowering");
     rid = req_for_dyn(e, dyn, &req);
     if (!rid || !req)
-        return vfail(e, "E600-slice: trait-object requirement is not collected");
+        return vfail(e, "E600-slice: trait-object protocol is not collected");
     if (req->nops > 0 && !resolve_payload(e, g, rid, payload, &res, &sat))
         return vfail(e, "E600-slice: no satisfaction for trait-object payload");
     if (!ensure_vtable_type(e, dyn, req))
@@ -489,7 +489,7 @@ static int dyn_op_index(const Req *req, const HirDef *opdef) {
     return -1;
 }
 
-/* The C call expression for a requirement operation dispatched through a
+/* The C call expression for a protocol operation dispatched through a
    trait object (RQ_DYN): read the object's vtable pointer and call the
    operation's slot with the erased data pointer plus the explicit args. */
 const char *emit_dyn_op_call(struct Mono *m, Emit *e, const SirCall *c,
@@ -513,7 +513,7 @@ const char *emit_dyn_op_call(struct Mono *m, Emit *e, const SirCall *c,
         return NULL;
     rid = req_for_dyn(e, dyn, &req);
     if (!rid || !req)
-        return (vfail(e, "E600-slice: trait-object call requirement is not collected"), (const char *)NULL);
+        return (vfail(e, "E600-slice: trait-object call protocol is not collected"), (const char *)NULL);
     oi = dyn_op_index(req, opdef);
     if (oi < 0 || (uint32_t)oi >= req->nops)
         return (vfail(e, "E600-slice: trait-object call has no matching operation"), (const char *)NULL);

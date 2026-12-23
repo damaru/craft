@@ -1,7 +1,7 @@
 // dump: ast
-// theorem inside requirement and satisfy desugars to the canonical law
+// theorem inside protocol and satisfy desugars to the canonical law
 // member and satisfaction law line (ISS-219).
-requirement Ord(T: type) {
+protocol Ord(T: type) {
     theorem irreflexive(a: ref(T)) -> holds(!lt(a, a));
 }
 

@@ -1,7 +1,7 @@
 #ifndef SC_SEMA_TYOPS_H
 #define SC_SEMA_TYOPS_H
 
-/* generics A01: the type-level operations of the requirement tables. Nothing here
+/* generics A01: the type-level operations of the protocol tables. Nothing here
    reads HIR or the checker state: a declaration is an opaque `const void *`
    (the resolver's HirItem *, as in Type.decl) and a unit likewise (the resolver's HirUnit *), so
    the whole file set is testable with the fakes of tests/unit/gfix.h. */

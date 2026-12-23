@@ -47,9 +47,9 @@
        satisfaction exists (Q99: the body is checked once at its definition; a
        call checks only those predicates).
 
-   What becomes an inferred `where`. The requirement calls of the typed body
+   What becomes an inferred `where`. The protocol calls of the typed body
    (`HK_REQCALL`, which typeck builds for `==`/`<`, indexing, `?`, `Deref` and the
-   method calls a requirement provides) whose type arguments still mention a
+   method calls a protocol provides) whose type arguments still mention a
    scheme variable: after the body check these are exactly the `Req`
    obligations on unconstrained variables that Q99 speaks of. The `OB_REQ`
    obligations typeck may defer instead are 's solver (solve_req.c), whose
@@ -266,9 +266,9 @@ static void pred_add(SScan *s, ReqId req, const Type *const *args, uint32_t narg
     s->npreds++;
 }
 
-/* A requirement call of the typed body whose requirement arguments still
+/* A protocol call of the typed body whose protocol arguments still
    mention a scheme variable: `R(T)` becomes an inferred predicate. The tuple
-   is the call's type arguments (`tyargs`), which is the requirement's
+   is the call's type arguments (`tyargs`), which is the protocol's
    parameter list, not the operation's own value arguments. */
 static void scan_reqcall(SScan *s, HirExpr *e, const HirCore *c) {
     GenCtx *g = s->g;

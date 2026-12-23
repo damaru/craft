@@ -1,6 +1,6 @@
 file
   items:
-    - requirement "Ord"
+    - protocol "Ord"
       generics: generics
         params:
           - gparam "T" type

@@ -1,6 +1,6 @@
-# Chapter 8. Generics, Requirements, and Trait Objects
+# Chapter 8. Generics, Protocols, and Trait Objects
 
-Craft uses one uniform parameter syntax — `T: type`, `a: lifetime`, and `const n: T` inside ordinary parentheses — across structs, enums, functions, methods, and requirements (`spec/generics.md`). There are no `<T>` angle brackets, no turbofish syntax, no `impl` blocks, and no unsized types.
+Craft uses one uniform parameter syntax — `T: type`, `a: lifetime`, and `const n: T` inside ordinary parentheses — across structs, enums, functions, methods, and protocols (`spec/generics.md`). There are no `<T>` angle brackets, no turbofish syntax, no `impl` blocks, and no unsized types.
 
 ## 8.1 Generic Structs, Functions, and Methods
 
@@ -49,16 +49,16 @@ How Craft checks and compiles generics:
 - **Monomorphisation:** each distinct concrete type/const argument tuple (`Stack(i32)`, `Stack(u64)`) emits a specialized, zero-overhead C99 struct and function set.
 - **Argument inference (E309):** at function calls, compile-time arguments (`T: type`, `const n: usize`) may be omitted when uniquely inferred from the value arguments. You must pass either **all** compile-time arguments or **none** (partial compile-time argument lists are **E309**). Passing a value where a type is expected (or vice versa) is **E308**.
 
-## 8.2 Requirements, Satisfactions, and Coherence
+## 8.2 Protocols, Satisfactions, and Coherence
 
-A **`requirement`** declares a contract over one or more types: the operations a type must supply, plus optional semantic theorems (`theorem f(...) -> P;` with no mode — Chapter 10). A **`satisfy`** block binds concrete functions to those operations and discharges every inherited theorem with `theorem f by mode;` (e.g., `theorem irreflexive by test(all());`).
+A **`protocol`** declares a contract over one or more types: the operations a type must supply, plus optional semantic theorems (`theorem f(...) -> P;` with no mode — Chapter 10). A **`satisfy`** block binds concrete functions to those operations and discharges every inherited theorem with `theorem f by mode;` (e.g., `theorem irreflexive by test(all());`).
 
 ### Coherence and the Orphan Rule
 
 Craft enforces global coherence so `Map(K, V)` can never hash a key one way in module A and another way in module B:
 
-- **Uniqueness (E506):** at most one satisfaction may exist for a given requirement and argument tuple across the entire program. Overlapping generic satisfactions (e.g., `satisfy(T: type) Eq(Vec(T)) where Eq(T)` conflicting with another `Eq(Vec(...))`) are rejected at link/program check time (**E506**). A type also may not satisfy both `AsSlice` and `AsStr` (**E506**).
-- **Orphan rule (E507):** a `satisfy` block must live either in the unit that declares the requirement or in the unit that declares the head type of its first type argument. For `Drop`, `unsafe satisfy` (`Send`/`Sync`), and methods, it must live in the type's own unit (**E507**).
+- **Uniqueness (E506):** at most one satisfaction may exist for a given protocol and argument tuple across the entire program. Overlapping generic satisfactions (e.g., `satisfy(T: type) Eq(Vec(T)) where Eq(T)` conflicting with another `Eq(Vec(...))`) are rejected at link/program check time (**E506**). A type also may not satisfy both `AsSlice` and `AsStr` (**E506**).
+- **Orphan rule (E507):** a `satisfy` block must live either in the unit that declares the protocol or in the unit that declares the head type of its first type argument. For `Drop`, `unsafe satisfy` (`Send`/`Sync`), and methods, it must live in the type's own unit (**E507**).
 - **Missing satisfaction (E505):** calling a generic function whose `where` bound is not satisfied for the concrete type argument is **E505**.
 
 ### Deriving Routine Satisfactions (`std/derive`)
@@ -75,7 +75,7 @@ Because Craft has no attributes or `#[derive(...)]` syntax, routine satisfaction
 
 ### Operators, Indexing, and `Deref`
 
-Built-in syntax desugars directly to prelude requirements:
+Built-in syntax desugars directly to prelude protocols:
 
 - **Arithmetic:** `+`, `-`, `*`, `/`, `%` resolve through `Add`, `Sub`, `Mul`, `Div`, `Rem`.
 - **Equality & ordering:** `==`/`!=` resolve through `PartialEq`/`Eq`; `<`/`<=`/`>`/`>=` resolve through `PartialOrd`/`Ord` (their operations take `ref` operands).
@@ -116,7 +116,7 @@ fn main() -> i32 {
 When you need a heterogeneous collection (for example, a slice mixing `Rect` and `Circle`) without monomorphisation, Craft provides three **sized** two-pointer trait-object types (`{ data_ptr, vtable_ptr }`) — avoiding unsized types (`?Sized`) entirely (`book/examples/ch-08/trait_objects.craft`):
 
 ```craft
-pub requirement Shape(T: type) {
+pub protocol Shape(T: type) {
     fn area(self: ref(T)) -> f64;
 }
 
@@ -160,7 +160,7 @@ fn main() -> i32 {
 | `dyn_mut(a, R)` | Move-only, exclusive borrow | `self: ref(T)`, `self: mut(T)` | Formed via `^x as dyn_mut(_, R)` |
 | `dyn_own(R)` | Owned heap value | `ref`, `mut`, `own` | Vtable carries `drop`; defaults to `static` payload |
 
-- **Object safety:** a requirement `R(T: type)` is object-safe when `T` appears only in the receiver position of its operations and no operation takes extra compile-time parameters.
+- **Object safety:** a protocol `R(T: type)` is object-safe when `T` appears only in the receiver position of its operations and no operation takes extra compile-time parameters.
 - **Lifetime and thread bounds on `dyn_own`:** write `dyn_own(R + a)` when the boxed concrete value borrows data of lifetime `a`, and `dyn_own(R + Send + a)` when moving it across threads (Chapter 11).
 
 ## 8.5 Exercises

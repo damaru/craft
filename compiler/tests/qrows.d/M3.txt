@@ -1,4 +1,4 @@
-# Annex A rows with a typer-observable effect (M3 plan requirement 39),
+# Annex A rows with a typer-observable effect (M3 plan protocol 39),
 # declared due at M3.  Coverage comes from the `// q:` headers of the M3
 # conformance areas (types, ops, aggregates, flow, infer, patterns, exhaust,
 # compare, desugar, index, methods, sugar, demand, resolve).

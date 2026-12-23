@@ -134,11 +134,11 @@ fn bytes_as_str(p: ptr const u8, n: usize) -> str(static) {
 
 // ---- Conversion requirements (spec/lib/dyn.md §4) ----
 
-pub requirement IntoDyn(T: type) {
+pub protocol IntoDyn(T: type) {
     fn into_dyn(x: T) -> Dyn;
 }
 
-pub requirement FromDyn(T: type) {
+pub protocol FromDyn(T: type) {
     fn from_dyn(d: Dyn) -> Result(T, DynErr);
 }
 

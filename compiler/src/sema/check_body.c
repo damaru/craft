@@ -50,7 +50,7 @@
 
 /* The `Sat` of a satisfaction declaration, found through the table: the Sat
    table has no by-declaration index (a satisfaction is inserted by coh_add
-   after collection, in its requirement's bucket). */
+   after collection, in its protocol's bucket). */
 static const Sat *sat_for_decl(GenCtx *g, Decl d) {
     uint32_t r, i;
 

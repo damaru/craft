@@ -55,7 +55,7 @@ The proof checker, `judge`, and `spec/rules.md` see only that canonical pair. Th
 
 - **A body implies `by proof` (E515):** combining a body with any other mode (`theorem f(...) -> P by test(all()) { ... }`) is error **E515**.
 - **No body, with mode:** `theorem f(...) -> P by test(all());` or `by assume("...");` states the claim and its non-proof discharge mode.
-- **No body, no mode = `open`:** `theorem f(...) -> P;` (outside a `requirement`) is reported `open` and fails every build gate until you supply a body or a mode. (`pub` on a `theorem` exports the obligation; the proof def stays unit-local.)
+- **No body, no mode = `open`:** `theorem f(...) -> P;` (outside a `protocol`) is reported `open` and fails every build gate until you supply a body or a mode. (`pub` on a `theorem` exports the obligation; the proof def stays unit-local.)
 
 Here is an inductive proof over `u32` (`book/examples/ch-10/induction.craft`):
 
@@ -118,12 +118,12 @@ fn main() -> i32 {
 
 In the `if xs.len <= 1` branch, `is_sorted(xs)` unfolds to `true` and `refl()` closes `holds(true)`. In the `else` branch, `(xs.len <= 1, false)` turns `h: holds(xs.len <= 1)` into `eq(bool, false, true)`, so `absurd(h)` closes the impossible branch.
 
-## 10.4 Assumptions, Gate Levels, Requirements, and `judge`
+## 10.4 Assumptions, Gate Levels, Protocols, and `judge`
 
 - **Honest assumption sets (§C.6):** the proof core has **no built-in arithmetic axioms** — identities like `x + 0 == x` live in the single auditable file `prelude/laws.craft`. Any theorem that transitively cites a prelude axiom, a `tested` lemma, an `assumed` lemma, or an unverified loop is reported `proved assuming: ...`, never plain `proved`.
 - **Deterministic testing:** `by test(all())` (exhaustive up to 2^20 inputs), `by test(lo..hi)`, and `by test(sample(n))` (fixed-seed SplitMix64 testing boundary inputs `0`, `1`, `MAX` first).
 - **Build gate (`--require=LEVEL`, E514):** orders tiers as `proved` > `tested`/`runtime` > `assumed`. The default gate is `--require=tested` (accepts `proved`, `tested`, `runtime`; rejects `assumed`, `open`, `failed` with **E514**). Use `--require=proved` for zero-assumption verified builds.
-- **Requirements and satisfactions:** inside a `requirement`, theorems carry no mode (`theorem irreflexive(a: ref(T)) -> holds(!lt(a, a));`). Inside a `satisfy`, every inherited theorem must be explicitly discharged (`theorem irreflexive by test(all());` or `by proof` — never silently met).
+- **Protocols and satisfactions:** inside a `protocol`, theorems carry no mode (`theorem irreflexive(a: ref(T)) -> holds(!lt(a, a));`). Inside a `satisfy`, every inherited theorem must be explicitly discharged (`theorem irreflexive by test(all());` or `by proof` — never silently met).
 - **Independent verification (`craft --judge`, E509):** emits a plain-text core file and runs `judge` — an independent, under-2000-line C99 checker sharing zero code with the compiler — to re-verify every proof term, termination argument, and assumption set. Any disagreement is **E509**.
 
 ## 10.5 Exercises

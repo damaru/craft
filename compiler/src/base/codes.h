@@ -33,7 +33,7 @@ enum {
     E_114 = 114,   /* Any other syntax error: the input does not match grammar.md */
     E_115 = 115,   /* Unterminated raw string literal: no closing `"` followed by the same number of `#` before the end of the file */
     E_116 = 116,   /* Intrinsic declaration (an `fn` or `comptime fn` with `;` in place of a body, a body-less `macro` naming this rule and the canonical form, a `struct` with `;` in place of its field list (Q157), or a `const` without an initializer) outside a compiler-provided unit */
-    E_117 = 117,   /* Rest parameter (`name:...C`) that is not the last parameter, or in anything other than a `comptime fn` or `macro` (a run-time function, a requirement operation, a closure) */
+    E_117 = 117,   /* Rest parameter (`name:...C`) that is not the last parameter, or in anything other than a `comptime fn` or `macro` (a run-time function, a protocol operation, a closure) */
     E_200 = 200,   /* Unresolved name */
     E_201 = 201,   /* Name declared twice in a block, or a name that shadows a name of an enclosing block */
     E_202 = 202,   /* Import cycle; the diagnostic names the cycle */
@@ -99,9 +99,9 @@ enum {
     E_503 = 503,   /* Proof depends on unsafe, foreign, allocation, mut writes or var globals */
     E_504 = 504,   /* Recursive proof definition fails the structural termination check */
     E_505 = 505,   /* Requirement has no satisfaction for the given type arguments */
-    E_506 = 506,   /* Two satisfactions of one requirement for the same type arguments, or two overlapping generic satisfactions, or a type that satisfies both `AsSlice` and `AsStr` ("range-index view satisfied twice") */
-    E_507 = 507,   /* Satisfaction written outside the unit that declares the requirement or the head type of its first argument after peeling transparent wrappers (and, for `Drop`, `unsafe satisfy` and methods, outside the type's unit, with the declared type itself as first argument) */
-    E_508 = 508,   /* Satisfaction clause beyond what the requirement allows */
+    E_506 = 506,   /* Two satisfactions of one protocol for the same type arguments, or two overlapping generic satisfactions, or a type that satisfies both `AsSlice` and `AsStr` ("range-index view satisfied twice") */
+    E_507 = 507,   /* Satisfaction written outside the unit that declares the protocol or the head type of its first argument after peeling transparent wrappers (and, for `Drop`, `unsafe satisfy` and methods, outside the type's unit, with the declared type itself as first argument) */
+    E_508 = 508,   /* Satisfaction clause beyond what the protocol allows */
     E_509 = 509,   /* judge rejects a law, a borrow certificate or a `requires` discharge certificate that the main checker accepted */
     E_510 = 510,   /* old(x) used outside ensures, or on a parameter that is not mut */
     E_511 = 511,   /* eval(e) of an expression with no compile-time value, or a `static_assert` condition that is not a `bool` (legacy number; compile-time group) */

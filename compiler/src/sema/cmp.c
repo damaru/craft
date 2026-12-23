@@ -22,7 +22,7 @@
    friends are E505 even though the Q140 rewrite would otherwise build a
    `PartialOrd` call, because no `PartialOrd(bool)` exists.
 
-   Everything else is the borrowed-operand requirement call of Q140:
+   Everything else is the borrowed-operand protocol call of Q140:
    `a == b` is `PartialEq.equals(&a, &b)`, `!=` negates it, `a < b` is
    `PartialOrd.lt(&a, &b)`, `<=` is `le`, and `>`/`>=` swap the argument
    order and set RQ_SWAP. Both operands are evaluated first, left to right,
@@ -243,7 +243,7 @@ static HirTys one_tyarg(Tc *tc, const Type *t, Pos at) {
     return ts;
 }
 
-/* The prelude requirement decl; the prelude is always loaded when a body is
+/* The prelude protocol decl; the prelude is always loaded when a body is
    checked, so a NULL result is an internal gap rather than user error. */
 static const void *req_for(Tc *tc, bool eq) {
     const void *r = NULL;
@@ -330,7 +330,7 @@ static const Type *req_compare(Tc *tc, HirExpr *e, const Type *t) {
 
     if (!req)
         return e->ty = tc_err(tc, e->pos, E_399,
-                              "internal error: missing prelude requirement '%s'",
+                              "internal error: missing prelude protocol '%s'",
                               reqname);
     if (sat_missing(tc, req, t))
         return bad_missing(tc, e, reqname, t);
@@ -434,7 +434,7 @@ const Type *check_compare(Tc *tc, HirExpr *e, const Expect *ex) {
     return req_compare(tc, e, u);
 }
 
-/* The prelude requirement declaration of one arithmetic operator requirement
+/* The prelude protocol declaration of one arithmetic operator protocol
    (Add, Sub, Mul, Div, Rem). WellKnown covers comparisons, indexing, Deref
    and the iterators; the arithmetic ones are looked up by name, the same
    table genh_prelude_decl reads. */

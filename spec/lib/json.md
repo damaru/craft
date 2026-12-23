@@ -38,7 +38,7 @@ pub struct ParseOpts { max_depth: u32, int_overflow: IntOverflow }            //
 
 `JsonErr` is the error type of `std/json`. `offset` is the byte offset of the offending byte in the input (0-based); `line` and `col` are 1-based, `col` counted in bytes. For print errors `offset`, `line` and `col` are 0. `ParseOpts.max_depth` is the maximum nesting of arrays and objects (default 128, §6.1). `ParseOpts.int_overflow` says what an integer literal outside `i64` becomes: `Float` (the default; nearest `f64`, precision may be lost, as in JavaScript) or `Error` (`BadNumber`). `IntOverflow` is `Copy`, `Zeroable` (zero is `Float`), `Send`, `Sync`.
 
-## 4. Requirements
+## 4. Protocols
 
 `JsonErr` satisfies `Error` (`spec/errors.md` §3):
 
@@ -47,7 +47,7 @@ satisfy Error(JsonErr) { const message = JsonErr.message; }
 pub fn JsonErr.message(a: lifetime, self: ref(a, JsonErr)) -> str(a);     // a str(static) naming the kind, e.g. "unexpected end of input"
 ```
 
-Users convert it with `satisfy ErrFrom(AppErr, JsonErr) { ... }` (`errors.md` §2.2) to use `?` (`spec/errors.md` §2.3 example). `std/json` declares no other requirement.
+Users convert it with `satisfy ErrFrom(AppErr, JsonErr) { ... }` (`errors.md` §2.2) to use `?` (`spec/errors.md` §2.3 example). `std/json` declares no other protocol.
 
 ## 5. Mapping between JSON and `Dyn`
 

@@ -12,7 +12,7 @@
  *     materialised in a temporary so its copy/move and drop are visible;
  *   - unary/binary/operators, casts, aggregates, sizeof/alignof and the
  *     `box`/`box_zeroed` builtins go to `bld_agg`;
- *   - calls and requirement calls go to `bld_call`, except the two builtins
+ *   - calls and protocol calls go to `bld_call`, except the two builtins
  *     that are not ordinary calls: `trap`/`unreachable` lower as `TM_TRAP`
  *     in `bld_ctrl`, and `box`/`box_zeroed` are `RV_BOX` in `bld_agg`;
  *   - `if`, `match`, value blocks/`?`, closures and borrows go to their

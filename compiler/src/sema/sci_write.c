@@ -153,7 +153,7 @@ static const char *kind_name(DefKind k) {
     case DK_FOREIGN_TYPE: return "foreign-type";
     case DK_CONST: return "const";
     case DK_VAR: return "var";
-    case DK_REQ: return "requirement";
+    case DK_REQ: return "protocol";
     case DK_REQ_OP: return "req-op";
     case DK_SATISFY: return "satisfy";
     case DK_LAW: return "law";
@@ -240,12 +240,12 @@ static SexpNode *where_rec(W *w, const HirGenerics *g) {
 
 /* ---- source items: the AST fallback (generics SW-1) ----
    sema builds the generics of aggregates/functions from source, but never
-   their `where` clauses, and for a requirement it builds neither its
+   their `where` clauses, and for a protocol it builds neither its
    parameters, its `where`, its prerequisites nor its operations: those live
    only in the AST for the unit being compiled (gen_hir.h records the
    asymmetry, collect_gen.c/collect_req.c read the AST). Serialising the HIR
-   fields alone therefore wrote every source requirement as
-   `(requirement Q (generics) (prereq))` and dropped every source `where`.
+   fields alone therefore wrote every source protocol as
+   `(protocol Q (generics) (prereq))` and dropped every source `where`.
    The helpers below read the same AST through the same resolve/elaborate
    calls collect_* uses, so the records carry the real data across the unit
    boundary. */
@@ -374,7 +374,7 @@ static SexpNode *constraints_prereq_rec(W *w, struct HirConstraint *cs, uint32_t
     return sn_done(&pr);
 }
 
-/* The `(generics...)` record of a source requirement, whose parameters sema
+/* The `(generics...)` record of a source protocol, whose parameters sema
    does not build. The synthetic defs are declared in `sc` so the `where`
    clause and operation signatures resolve `T`. */
 static SexpNode *ast_req_generics(W *w, const Node *gen, HirScope *sc, HirGenerics *out) {
@@ -679,10 +679,10 @@ static void named_defs(Sn *b, W *w, const char *tag, const HirDefs *ds) {
     }
 }
 
-/* One operation of a source requirement, with its signature so an imported
-   requirement's operations can be typed (item 5). The
+/* One operation of a source protocol, with its signature so an imported
+   protocol's operations can be typed (item 5). The
    signature is built from the AST the way the check builds the unit's own:
-   `sc` already declares the requirement's parameters. The record keeps the
+   `sc` already declares the protocol's parameters. The record keeps the
    leading `(op NAME req-op...)` shape so a reader of the old form still
    finds the name and kind. */
 static SexpNode *req_op_rec(W *w, HirScope *sc, const Node *m) {
@@ -729,9 +729,9 @@ static SexpNode *req_op_rec(W *w, HirScope *sc, const Node *m) {
     return sn_done(&b);
 }
 
-/* the `out` parameter mask of a requirement - bit i set for the
+/* the `out` parameter mask of a protocol - bit i set for the
    parameter at position i declared `out` (the trailing output parameters of
-   `requirement R(In..., out Out...)`). Recorded in the interface so an
+   `protocol R(In..., out Out...)`). Recorded in the interface so an
    importing unit keeps the functional dependency and coherence rule H.2. */
 static SexpNode *req_out_mask_rec(W *w, const HirGenerics *g) {
     uint64_t mask = 0;
@@ -756,12 +756,12 @@ static SexpNode *requirement_rec(W *w, const HirDef *d) {
     SexpNode *wh, *om;
 
     sn_init(&b, w->a);
-    sn_push(&b, atom(w, "requirement"));
+    sn_push(&b, atom(w, "protocol"));
     if (d->flags & DF_PUB)
         sn_push(&b, atom(w, "pub"));
     sn_push(&b, sym(w, d->name));
     if (d->ast && d->ast->kind == NK_REQUIREMENT) {
-        /* A source requirement keeps its parameters, `where`, prerequisites,
+        /* A source protocol keeps its parameters, `where`, prerequisites,
            operations and laws only in the AST (hir_build_item.c:283). */
         const Node *ast = d->ast;
         HirScope *sc = item_scope(w, d);

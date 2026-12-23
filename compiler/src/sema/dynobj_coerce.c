@@ -16,7 +16,7 @@
      - DCO_SHARED_TO_MUT: a shared borrow to `dyn_mut` (Q27);
      - DCO_BORROW_IN_OWN: a borrow payload (`ref`/`mut`) to `dyn_own`, which
        requires an owned payload;
-     - DCO_NOT_OBJECT_SAFE: `R` is not a requirement or is not object safe
+     - DCO_NOT_OBJECT_SAFE: `R` is not a protocol or is not object safe
        (dyn_object_safe);
      - DCO_NO_SAT: `R(payload)` has no satisfaction (dyn_vtable is NULL);
      - DCO_BOUND: the source type does not satisfy a `Send`/`Sync` bound

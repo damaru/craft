@@ -221,7 +221,7 @@ void gen_set_hooks(GenCtx *g, const GenHooks *h) {
 /* After the prelude units have been prepared (gen_check_unit prepares every
    loaded unit before checking the one in hand), every PreludeReq must name a
    prelude declaration: the prelude is real the language (Requirement 28), and a
-   requirement missing from the prelude units or spelled differently would silently
+   protocol missing from the prelude units or spelled differently would silently
    leave the generics stage's answers absent. An internal gap, reported as E399 naming the
    missing name. One pass over the enum, so a missing name is one diagnostic. */
 static uint32_t prelude_reqs_bound(GenCtx *g) {
@@ -237,7 +237,7 @@ static uint32_t prelude_reqs_bound(GenCtx *g) {
             continue;
         if (g->dg)
             (void)diag_add(g->dg, SEV_ERROR, E_399, (Pos){ 0, 0 },
-                           "internal error: prelude requirement '%s' is not bound",
+                           "internal error: prelude protocol '%s' is not bound",
                            req_known_name(pr));
         errs++;
     }

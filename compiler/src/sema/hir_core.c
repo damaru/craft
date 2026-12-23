@@ -241,7 +241,7 @@ static void walk_core(Visit *v, HirExpr *e) {
 
 /* Kinds typeck must not leave behind. Two documented exceptions are deliberately
    NOT listed (docs/lowering.md, typeck review): a primitive comparison stays
-   `HX_BINARY` because `cmp.c` only rewrites requirement-typed comparisons, a
+   `HX_BINARY` because `cmp.c` only rewrites protocol-typed comparisons, a
    builtin reached through a member callee (`E.from_int`) keeps its call shape
    because it is not a method dispatch, and an `HX_INDEX` place is reused by the
    borrow and compound-assignment paths instead of being rewritten. */

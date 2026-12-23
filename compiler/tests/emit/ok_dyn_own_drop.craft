@@ -14,7 +14,7 @@ fn owned_drop(self: mut(Owned)) -> void {
 }
 satisfy Drop(Owned) { const drop = owned_drop; }
 
-requirement Reader(T: type) {
+protocol Reader(T: type) {
     fn value(self: ref(T)) -> i32;
     fn consume(self: own(T)) -> i32;
 }

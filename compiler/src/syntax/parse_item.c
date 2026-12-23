@@ -681,7 +681,7 @@ const Node *p_item_body(Parser *p, bool pub) {
         n->b = p_block(p);
         return p_end(p, n);
     }
-    if (p_at_word(p, w->requirement))
+    if (p_at_word(p, w->protocol))
         return p_requirement(p, pub);
     if (p_at_word(p, w->satisfy))
         return p_satisfy(p);
@@ -1059,8 +1059,8 @@ const Node *p_generics(Parser *p) {
     return p_end(p, n);
 }
 
-/* `out` is a contextual word (a plain identifier) in a requirement's
-   parameter list only (grammar.md): `requirement R(T: type, out U: type)`. */
+/* `out` is a contextual word (a plain identifier) in a protocol's
+   parameter list only (grammar.md): `protocol R(T: type, out U: type)`. */
 static bool req_out_word(Parser *p) {
     const Token *t = p_peek(p);
 
@@ -1082,7 +1082,7 @@ const Node *p_req_generics(Parser *p) {
             if (req_out_word(p)) {
                 if (gs.n == 0)
                     p_fail(p, E_114, p_peek(p),
-                           "a requirement needs at least one input parameter before `out`");
+                           "a protocol needs at least one input parameter before `out`");
                 p_take(p);
                 gp = (Node *)p_gparam(p);
                 if (gp->aux != GP_TYPE)

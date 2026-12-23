@@ -62,7 +62,7 @@ struct Type {
     const Region *const *rgs;         /* ADT lifetime arguments */
     const ConstTerm *const *cargs;    /* ADT const arguments (Requirement 47) */
     const ConstTerm *len;             /* TY_ARRAY */
-    const void *decl;                 /* ADT: HirItem*, PARAM: parameter decl, DYN: requirement decl */
+    const void *decl;                 /* ADT: HirItem*, PARAM: parameter decl, DYN: protocol decl */
     uint32_t idx;                     /* TY_PARAM position */
     const Type *shape;                /* same type with every region elided; self when none */
     TyVar *var;                       /* TY_VAR */

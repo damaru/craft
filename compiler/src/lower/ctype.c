@@ -930,7 +930,7 @@ static const char *cty_req_text(Cw *w, const Type *t) {
     return (nm && nm[0]) ? nm : "req";
 }
 
-/* Deterministic name component for the requirement a trait object erases:
+/* Deterministic name component for the protocol a trait object erases:
    its defining unit path and declaration name, mangled. */
 static const char *cty_dyn_req_base(Cw *w, const Type *t) {
     Mangler *m;
@@ -1160,9 +1160,9 @@ const char *cty_adt_tag(Cw *w, const Type *t) {
     return cty_adt_name(w, t);
 }
 
-/* Vtable struct tag for a trait object's requirement. Forward-declared on
+/* Vtable struct tag for a trait object's protocol. Forward-declared on
    first use so the object typedef can name a pointer to it before
-   lower/vtable.c defines the struct from the requirement's operations. */
+   lower/vtable.c defines the struct from the protocol's operations. */
 const char *cty_vtable_name(Cw *w, const Type *t) {
     const char *base;
     char *name, *key;
@@ -1211,7 +1211,7 @@ const char *cty_dyn_name(Cw *w, const Type *t) {
     return ref;
 }
 
-/* Static vtable constant for one (requirement, payload) pair. */
+/* Static vtable constant for one (protocol, payload) pair. */
 const char *cty_dyn_vtable_var(Cw *w, const Type *t, const Type *payload) {
     const char *base, *pc;
 
@@ -1222,7 +1222,7 @@ const char *cty_dyn_vtable_var(Cw *w, const Type *t, const Type *payload) {
     return s_fmt(w, "sc_vtbl_%s_%s", base, pc ? pc : "void");
 }
 
-/* Call thunk of one requirement operation for one (requirement, payload). */
+/* Call thunk of one protocol operation for one (protocol, payload). */
 const char *cty_dyn_thunk_name(Cw *w, const Type *t, const Type *payload,
                                uint32_t opi) {
     const char *base, *pc;
@@ -1235,7 +1235,7 @@ const char *cty_dyn_thunk_name(Cw *w, const Type *t, const Type *payload,
                  (unsigned)opi);
 }
 
-/* Drop thunk of one (requirement, payload) vtable (generics.md §5). */
+/* Drop thunk of one (protocol, payload) vtable (generics.md §5). */
 const char *cty_dyn_drop_thunk_name(Cw *w, const Type *t, const Type *payload) {
     const char *base, *pc;
 

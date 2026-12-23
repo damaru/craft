@@ -49,9 +49,9 @@ The iterator types do not mention `H`: they walk the entry storage and never has
 
 `Set(K)` is not `Map(K, void)`: a `void` parameter is E319, so `set(self, key, value: void)` would not exist after substitution. `Set` shares the table implementation, not the type. The iterator types follow the rules of `std/vec`: `Copy` when they are shared views, owners when they hold elements.
 
-## 4. Requirements
+## 4. Protocols
 
-`std/map` declares none. It requires of the key type `Hash(K)` and of the hasher `Hasher(H)` from `std/hash`, and `HashMap(K, V, H)` and `HashSet(K, H)` (so `Map(K, V)` and `Set(K)`) carry them as `where Hash(K), Hasher(H)` on the type declaration (`generics.md` §1): `Map(NoHash, V)` is E505 where the type is written, and `Hash(K)` implies `Eq(K)` (the prerequisite rule), so `where Hash(K)` suffices. `Hash` is declared in `std/hash` as `requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); theorem consistent(a: ref(T), b: ref(T)) ->...; }` (`hash.md` §Requirements, streaming form of); `modules-and-tooling.md` §2 and `examples/map.craft` agree. A `Hash` satisfaction for the integer types, `bool` and `char` is provided by `std/hash`, so a program need not write one (a second one is E506); a table builds `H.keyed(k0, k1)`, calls `Hash.hash(H, &key, ^h)` and then `h.finish()`.
+`std/map` declares none. It requires of the key type `Hash(K)` and of the hasher `Hasher(H)` from `std/hash`, and `HashMap(K, V, H)` and `HashSet(K, H)` (so `Map(K, V)` and `Set(K)`) carry them as `where Hash(K), Hasher(H)` on the type declaration (`generics.md` §1): `Map(NoHash, V)` is E505 where the type is written, and `Hash(K)` implies `Eq(K)` (the prerequisite rule), so `where Hash(K)` suffices. `Hash` is declared in `std/hash` as `protocol Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); theorem consistent(a: ref(T), b: ref(T)) ->...; }` (`hash.md` §Protocols, streaming form of); `modules-and-tooling.md` §2 and `examples/map.craft` agree. A `Hash` satisfaction for the integer types, `bool` and `char` is provided by `std/hash`, so a program need not write one (a second one is E506); a table builds `H.keyed(k0, k1)`, calls `Hash.hash(H, &key, ^h)` and then `h.finish()`.
 
 What `std/map` demands of `K`:
 
@@ -119,7 +119,7 @@ pub fn HashMap(K: type, V: type, H: type).shrink_to_fit(self: mut(HashMap(K, V, 
 
 `new` follows `examples/map.craft`'s `Map(K, V).new()`. `with_capacity`, `reserve` allocate (trap on allocation failure, `language.md` §11.2); `try_with_capacity` returns the error. The load factor is implementation-defined (the sketch uses three quarters).
 
-`clone_by(fk, fv)` is the escape hatch for a map with non-`Copy` keys or values, while `clone` stays an inherent method of the types that have one and there is no prelude `Clone` requirement: it returns a new map holding, for every entry, `fk(&key)` and `fv(&value)`, so `m.clone_by(String.clone, String.clone)` works for any `K` and `V`. It is the loop `for (k, v) in m.iter() { out.insert(fk(k), fv(v)); }` into a map made with `with_capacity(m.len())`, in `iter` order; the hash function is the one of the receiver's `K`, so the cost is O(len) calls of `fk`, `fv` and `insert`. It allocates and traps on allocation failure.
+`clone_by(fk, fv)` is the escape hatch for a map with non-`Copy` keys or values, while `clone` stays an inherent method of the types that have one and there is no prelude `Clone` protocol: it returns a new map holding, for every entry, `fk(&key)` and `fv(&value)`, so `m.clone_by(String.clone, String.clone)` works for any `K` and `V`. It is the loop `for (k, v) in m.iter() { out.insert(fk(k), fv(v)); }` into a map made with `with_capacity(m.len())`, in `iter` order; the hash function is the one of the receiver's `K`, so the cost is O(len) calls of `fk`, `fv` and `insert`. It allocates and traps on allocation failure.
 
 ### 6.2 Lookups by borrowed key, and the `Index*` operations (anchor)
 

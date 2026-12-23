@@ -6,12 +6,12 @@
    `vec_equals(U: type, a: ref(Vec(U)), b: ref(Vec(U)))`: the bound function
    brings its own parameters, which are "instantiated with the satisfaction's
    parameters".  So the bound function's parameters are the flexible side and
-   everything the operation signature mentions - the requirement's parameters,
+   everything the operation signature mentions - the protocol's parameters,
    already substituted, and the operation's own - is rigid.  The lifetime half
    of Q154 is M5's; here regions are ignored. */
 
 /* Hash.hash(H, x) against hash_key(U, x): the bound function's U is the
-   requirement's H. */
+   protocol's H. */
 static void by_position(void) {
     Fx fx;
     FxUnit *u;

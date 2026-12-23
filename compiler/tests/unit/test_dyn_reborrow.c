@@ -7,7 +7,7 @@
    `&d` on a dyn_ref, dyn_mut(a, R) or dyn_own(R) place yields dyn_ref(b, R);
    `^d` on dyn_mut(a, R) or dyn_own(R) yields dyn_mut(b, R); `^` on a dyn_ref
    is not a type result (NULL; E003 at the caller).  The built ty_dyn keeps
-   the requirement, its type arguments and the Send/Sync bound bits, with the
+   the protocol, its type arguments and the Send/Sync bound bits, with the
    region `b` (or elided when b is NULL). */
 
 static void reborrow_table(void) {

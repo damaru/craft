@@ -198,7 +198,7 @@ emit_arith() {
 }
 
 # The primitive comparison satisfactions of one type.  `equals`, `lt` and `le`
-# are the requirement operations of prelude/reqs.craft; the bound functions take
+# are the protocol operations of prelude/reqs.craft; the bound functions take
 # their operands as shared borrows with the lifetimes elided independently
 # (Q140), which is the operation signature after elision on both sides (B.3,
 # B.5, Q154).

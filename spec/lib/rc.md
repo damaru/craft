@@ -57,9 +57,9 @@ ArcBox(T) { strong: Atomic(usize), weak: Atomic(usize), value: T }
 - All four cannot be the pointee of a `gc` handle, an arena element or a union field: each needs a drop (E013, E320, `generics.md` §3).
 - `void` as `T` is E319.
 
-## Requirements
+## Protocols
 
-The module declares no requirement. It provides these satisfactions, all written in the unit that declares the type (`spec/rules.md` H.3):
+The module declares no protocol. It provides these satisfactions, all written in the unit that declares the type (`spec/rules.md` H.3):
 
 - `Drop(Rc(T))`, `Drop(Arc(T))`, `Drop(Weak(T))`, `Drop(ArcWeak(T))`. Their `drop` bodies use `unsafe`; they run as described above and are never called by name.
 - `unsafe satisfy(T: type) Send(Arc(T)) where Send(T), Sync(T) { }` and `unsafe satisfy(T: type) Sync(Arc(T)) where Send(T), Sync(T) { }` (`spec/concurrency.md` §3 "Who may satisfy them"; the anchor states `Arc(T)` is `Send` and `Sync` when `T: Send + Sync`).
@@ -101,7 +101,7 @@ pub fn Arc(T: type).try_unwrap(self: Arc(T)) -> Result(T, Arc(T));
 ```
 
 - `new(v)`: allocates one box holding the two counts (strong 1, weak 1) and `v` with `box` semantics (`language.md` §11.2); allocation failure traps. `try_new` returns `Err(v)` instead (the value-handed-back convention of `try_box`, `language.md` §11.2). Allocates; O(1).
-- `clone`: increments the strong count and returns a second handle to the same box. `Rc` uses a plain counter, `Arc` an atomic one (`Atomic(usize)`; increment `Relaxed`, decrement `Release` with an acquire fence before dropping `T`). A count overflow traps. O(1), no allocation. `clone` is an inherent method; there is no prelude `Clone` requirement.
+- `clone`: increments the strong count and returns a second handle to the same box. `Rc` uses a plain counter, `Arc` an atomic one (`Atomic(usize)`; increment `Relaxed`, decrement `Release` with an acquire fence before dropping `T`). A count overflow traps. O(1), no allocation. `clone` is an inherent method; there is no prelude `Clone` protocol.
 - `strong_count`: the current strong count (the implicit weak is not counted). For `Arc` the value may be stale under concurrency; it is for diagnostics, not synchronisation. `ptr_eq`: address identity of the two boxes.
 - `try_unwrap(self)`: when the strong count is 1, moves `T` out and releases the strong handle (the `unbox` rule, `generics.md` §6) returning `Ok(v)`; otherwise returns `Err(self)` unchanged. It consumes the handle and does not drop `T`. After a successful unwrap the strong count is 0, so any `Weak` still pointing at the block upgrades to `None`, and the block is freed when the weak count reaches 0. For `Arc` the 1 to 0 transition is one `cas(1, 0, AcqRel, Relaxed)`, so it cannot race an `ArcWeak.upgrade`. There is no `get_mut` or `make_mut`: the anchor gives no exclusive access.
 

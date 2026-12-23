@@ -1,5 +1,5 @@
-// Scoped capabilities with `dyn_ref` requirement forwarding.
-requirement Clock(T: type) {
+// Scoped capabilities with `dyn_ref` protocol forwarding.
+protocol Clock(T: type) {
     fn now(self: ref(T)) -> i32;
 }
 

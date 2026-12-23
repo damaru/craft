@@ -1,9 +1,9 @@
 // expect: E506 line 16
 // q: Q95
-// ISS-681: a user requirement with an `out` parameter is determining on its
+// ISS-681: a user protocol with an `out` parameter is determining on its
 // input tuple: two satisfactions for one input overlap even when their `out`
 // arguments differ.
-requirement Peek(T: type, out Item: type) {
+protocol Peek(T: type, out Item: type) {
     fn peek(a: ref(T)) -> Item;
 }
 

@@ -50,7 +50,7 @@
  * block left to terminate, and an unreachable trailing block does not count
  * as an exit.
  *
- * A body that has no HIR body (foreign, intrinsic, requirement operation,
+ * A body that has no HIR body (foreign, intrinsic, protocol operation,
  * compile-time item, or `DK_TEST`) is not lowered and returns NULL. */
 
 #include <string.h>

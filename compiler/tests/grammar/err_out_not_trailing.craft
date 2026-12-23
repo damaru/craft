@@ -1,4 +1,4 @@
 // expect: E114 line 4
-// ISS-681: `out` marks trailing output parameters of a requirement; an `out`
+// ISS-681: `out` marks trailing output parameters of a protocol; an `out`
 // parameter before another input parameter is a syntax error.
-requirement R(T: type, out U: type, X: type) { fn f(a: ref(T)) -> U; }
+protocol R(T: type, out U: type, X: type) { fn f(a: ref(T)) -> U; }

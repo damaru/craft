@@ -1,6 +1,6 @@
 // dump: sir
 // q: Q106 Q81
-// User index places desugar to requirement calls: `b[k]` reads through
+// User index places desugar to protocol calls: `b[k]` reads through
 // `Index.get`, `&b[k]` through `IndexRef.get_ref`, and `b[k] = v` through
 // `IndexSet.set` with the receiver borrow reserved before the key and value
 // and activated at the call.

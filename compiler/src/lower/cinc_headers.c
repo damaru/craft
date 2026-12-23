@@ -7,7 +7,7 @@
 #include "sema/sema.h"
 
 /* prelude/c99.craft carries the header of every declaration as a trailing
-   `// header: <file>` comment (see the plan's requirement 5b/5d). The
+   `// header: <file>` comment (see the plan's protocol 5b/5d). The
    whitelist is that comment set, so adding a declaration or a macro-only
    header to the table is enough to admit the header; emit_cinclude holds no
    second copy. Prose that mentions the comment syntax is skipped because a

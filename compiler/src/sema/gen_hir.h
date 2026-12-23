@@ -1,7 +1,7 @@
 #ifndef SC_SEMA_GEN_HIR_H
 #define SC_SEMA_GEN_HIR_H
 
-/* the bridge between the generics stage's requirement core and the merged sema/typeck HIR.
+/* the bridge between the generics stage's protocol core and the merged sema/typeck HIR.
 
    tyops.h names a declaration `Decl` and a unit `Unit`, both `const void *`,
    so that the generics library (reqs_reg.c, sattab.c, orphan.c, coherence.c,
@@ -15,7 +15,7 @@
 
    What the merged sema HIR gives (src/sema/hir.h):
      - `HirGenerics { params (DK_TPARAM/DK_CPARAM/DK_LPARAM), where, nwhere }` on
-       aggregate, function (incl. method, foreign fn), requirement, satisfaction
+       aggregate, function (incl. method, foreign fn), protocol, satisfaction
        and law items. A method's `as.fn.gen` is built from its type head's
        generics (hir_build_fn.c: build_generics(n->a->a)), which is what the generics stage's
        `Generics.nhead` counts; the method's OWN `T: type` parameters arrive as
@@ -35,8 +35,8 @@
    `HirDef.ast` (the parser's `Node`: NK_REQUIREMENT, NK_SATISFY, NK_LAW, NK_CONST,
    NK_SAT_LAW, NK_SAT_CONTRACT) and collect_* reads that; an imported one has
    no AST and carries the payloads instead. A DK_REQ_OP has no payload of its
-   own in hir.h (only a name and its parent requirement); its signature is the
-   NK_FN node in the requirement's AST, or absent when imported. */
+   own in hir.h (only a name and its parent protocol); its signature is the
+   NK_FN node in the protocol's AST, or absent when imported. */
 
 #include <string.h>
 
@@ -107,7 +107,7 @@ static inline bool genh_is_generic(const HirDef *d) {
 }
 
 /* The `where` constraints of a declaration and how many. `n` may be NULL.
-   Each is already a requirement applied to its arguments: `R(args...)`. */
+   Each is already a protocol applied to its arguments: `R(args...)`. */
 static inline const struct HirConstraint *genh_where(const HirDef *d, uint32_t *n) {
     const HirGenerics *g = genh_gen(d);
 
@@ -129,8 +129,8 @@ static inline bool genh_is_req(const HirDef *d) { return d && d->kind == DK_REQ;
 static inline bool genh_is_sat(const HirDef *d) { return d && d->kind == DK_SATISFY; }
 static inline bool genh_is_law(const HirDef *d) { return d && d->kind == DK_LAW; }
 
-/* Prerequisite predicates of requirement `d` (HirTys, a requirement applied to
-   its arguments), filled on import; a source requirement keeps them in its AST. */
+/* Prerequisite predicates of protocol `d` (HirTys, a protocol applied to
+   its arguments), filled on import; a source protocol keeps them in its AST. */
 static inline const HirTys *genh_req_prereqs(const HirDef *d) {
     return genh_is_req(d) ? &d->as.req.prereqs : NULL;
 }
@@ -177,7 +177,7 @@ static inline LawMode genh_law_mode_of(const Interner *in, Sym mode) {
 
 /* ---- the prelude and the unit graph (reconciled with sema) ---- */
 
-/* The declaration of prelude requirement `k` in the prelude scope -- the table
+/* The declaration of prelude protocol `k` in the prelude scope -- the table
    the resolver's wk_get(Sema*, WkId) reads. Unlike wk_get this never creates a DK_NONE
    stub: NULL means the prelude does not declare it, which is what
    req_bind_known's GenHost.wk contract asks for. It covers all 27 PreludeReq

@@ -114,13 +114,13 @@ static bool untr_use(Sema *s, const HirUnit *u, Sym name, Pos at) {
     return untr_report(s, name, hdr, macro, at);
 }
 
-/* ---- generics CB-5: unqualified requirement operation (Q93, generics.md §4) ----
-   A requirement's operation is not a module-scope name, so an unqualified
+/* ---- generics CB-5: unqualified protocol operation (Q93, generics.md §4) ----
+   A protocol's operation is not a module-scope name, so an unqualified
    `speak(x)` in a body constrained by `where Talk(T)` would be E200 before
    typeck can route it. When ordinary resolution has failed, a single-segment
-   name that names an operation of a requirement in the enclosing function's
+   name that names an operation of a protocol in the enclosing function's
    `where` clause, applied to one of its type parameters, resolves to a
-   synthetic requirement-operation declaration whose base is that parameter;
+   synthetic protocol-operation declaration whose base is that parameter;
    hir_build_expr turns that into the `T.op` call shape check_qual_op routes
    through op_lookup. The ordinary lookup has already run, so a plain name in
    scope still wins and the collision case keeps its E300/E512 behaviour. */

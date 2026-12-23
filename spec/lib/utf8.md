@@ -53,7 +53,7 @@ pub struct Utf8Chars(a: lifetime) { /* private: str(a) s; usize pos */ }
  `for c in ^it` (iterating through `mut`) advances `it` in place: the prelude satisfies `Iterator(mut(a, I), T)` for every iterator `I` (`satisfy(a, I, T) Iterator(mut(a, I), T) where Iterator(I, T)`, `language.md` §8.5), so the loop drives `it` itself and, after a `break`, `it` is where the loop stopped (`it` must be a `var`). `Utf8Chars` stays `Copy` and is not marked `pragma(no_copy)`; and it declares no `Iterator(mut(a, Utf8Chars(a)), char)` of its own, which would be E506 by overlap with the prelude's.
 - `char`: one Unicode scalar value, lowered to `uint32_t` (`language.md` §4.1). Surrogates and values above `0x10FFFF` cannot be a `char`, so every value returned by this module is a valid `char`.
 
-## Requirements
+## Protocols
 
 None declared. Satisfactions provided:
 

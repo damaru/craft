@@ -22,7 +22,7 @@
    `where` clauses of source items are also AST-only (sema builds no
    `HirConstraint` for a source unit; exports.c fills them when a.sci is
    read). Each `R(A1..An)` becomes a `Pred` whose `req` is the ReqId of `R`
-   (`gen_collect_req` collects the requirement on demand, including one that
+   (`gen_collect_req` collects the protocol on demand, including one that
    lives in a prelude unit).
 
    A method's `Generics` is its type head's parameters (`nhead` of them, the resolver's

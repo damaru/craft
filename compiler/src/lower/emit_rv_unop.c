@@ -1,7 +1,7 @@
 /* RV_UNARY (`-`, `!`, `~`).
  *
  * Integer negation and bitwise not wrap through chelp_neg / chelp_not so no
- * C signed overflow or int-promotion effect occurs (requirement 4); float
+ * C signed overflow or int-promotion effect occurs (protocol 4); float
  * negation is the C unary minus; logical not yields `bool`. */
 
 #include "lower/emit_int.h"

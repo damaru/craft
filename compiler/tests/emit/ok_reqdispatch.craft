@@ -9,7 +9,7 @@
 // run: prim=1
 use io = cinclude("stdio.h");
 
-requirement Talk(T: type) {
+protocol Talk(T: type) {
     fn speak(self: ref(T)) -> i32;
 }
 

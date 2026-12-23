@@ -79,7 +79,7 @@ pub struct ArgParseErr { pub msg: str(static) }
 pub fn ArgParseErr.message(self: &ArgParseErr) -> str(static) { return self.msg; }
 satisfy error.Error(ArgParseErr) { const message = ArgParseErr.message; }
 
-pub requirement FromArg(T: type) {
+pub protocol FromArg(T: type) {
     fn from_arg(s: str) -> Result(T, ArgParseErr);
 }
 

@@ -10,7 +10,7 @@ fn cov_mut_life(a: lifetime, b: lifetime + a)(m: mut(b, i32)) -> mut(a, i32) {
     return m;
 }
 
-requirement Writer(T: type) {
+protocol Writer(T: type) {
     fn write(self: ref(T)) -> i32;
 }
 

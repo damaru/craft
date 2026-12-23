@@ -6,7 +6,7 @@
    language Q185).
 
    M3 owns the desugaring of `==`, `<`, indexing, `for` and `Deref` and asks
-   whether a requirement holds; the host answers from the requirement tables and
+   whether a protocol holds; the host answers from the protocol tables and
    hands back the satisfaction's arguments (so a `for` learns its item type) and
    the satisfaction itself (so `op` can name the bound function).  The four
    SatResult values are M3's, and SAT_WHERE_FAILED must reach M3: it is E505
@@ -93,18 +93,18 @@ static void match(void) {
                                    (const Type *[]){ fx_ty(f, w.iter, i32), i32 }, 2,
                                    NULL, 0)) == 0);
 
-    r = gen_sat_host.query(NULL, f->tf.tc, w.iter /* the declaration of the requirement */,
+    r = gen_sat_host.query(NULL, f->tf.tc, w.iter /* the declaration of the protocol */,
                            (const Type *[]){ fx_ty(f, w.iter, i32), i32 }, 2, &out_args, &sat);
     (void)r;
-    /* The declaration must be the requirement's, not a type: this call is the
-       one M3 makes after resolving the requirement path. */
+    /* The declaration must be the protocol's, not a type: this call is the
+       one M3 makes after resolving the protocol path. */
     {
         ReqId rr = req_by_decl(f->g, fx_wk_decl(f, PR_ITERATOR));
 
         CHECK(rr == w.riter);
     }
 
-    /* With a real requirement declaration: */
+    /* With a real protocol declaration: */
     {
         const void *req = fx_wk_decl(f, PR_ITERATOR);
         const Type *args[2];
@@ -183,7 +183,7 @@ static void four_values(void) {
         CHECK(sat != NULL);                   /* the candidate, for the note */
     }
 
-    /* A requirement declaration that is not in the table is NOMATCH. */
+    /* A protocol declaration that is not in the table is NOMATCH. */
     CHECK_EQ_INT(gen_sat_host.query(NULL, f->tf.tc, w.peq,
                                     (const Type *[]){ i32 }, 1, &out_args, &sat),
                  SAT_NOMATCH);
@@ -191,7 +191,7 @@ static void four_values(void) {
     world_close(&w);
 }
 
-/* op: the function a satisfaction binds to an operation of its requirement. */
+/* op: the function a satisfaction binds to an operation of its protocol. */
 static void bound_function(void) {
     World w;
     Fx *f;
@@ -204,7 +204,7 @@ static void bound_function(void) {
     world_open(&w);
     f = &w.fx;
     i32 = fx_prim(f, P_I32);
-    req = w.peq;                              /* the requirement's declaration */
+    req = w.peq;                              /* the protocol's declaration */
     fx_req_add_op(f, w.rpeq, "equals", NULL);
 
     id = fx_sat0(f, w.rpeq, w.user, (const Type *[]){ i32 }, 1);
@@ -216,7 +216,7 @@ static void bound_function(void) {
     CHECK(sat == sat_get(f->g, id));
     CHECK(gen_sat_host.op(NULL, f->tf.tc, sat, intern(f->tf.names, "equals", 6))
           == w.vec_equals);
-    /* An operation the satisfaction does not bind, or one the requirement does
+    /* An operation the satisfaction does not bind, or one the protocol does
        not declare, is NULL. */
     CHECK(gen_sat_host.op(NULL, f->tf.tc, sat, intern(f->tf.names, "hash", 4)) == NULL);
     CHECK(gen_sat_host.op(NULL, f->tf.tc, NULL, intern(f->tf.names, "equals", 6)) == NULL);

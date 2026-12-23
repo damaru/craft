@@ -36,7 +36,7 @@ pub const SEP: u8 = when (target.OS == target.Os.Windows) { 92 } else { 47 };   
 - `Components(a)`: the iterator over a `Path`'s components, front to back. `Copy`, `Send`, `Sync`.
 - `SEP`: the native separator byte. On POSIX only `/` separates components and `\` is an ordinary name byte. On Windows both `\` and `/` separate components, and output produced by this module uses `\`.
 
-## 5. Requirements
+## 5. Protocols
 
 Satisfactions provided (written in this unit):
 
@@ -48,7 +48,7 @@ satisfy(a: lifetime) Hash(Path(a)) { ... }          // hash of the component seq
 satisfy PartialEq(PathBuf), Eq(PathBuf), Hash(PathBuf)   // as for Path of the same text
 ```
 
-`equals` is **component-wise**: `a//b`, `a/b/` and `a/./b` are equal to `a/b`; `./a` and `a` are not equal (a leading `.` is a component); `..` is never cancelled. `Hash` hashes the component sequence so that `equals(p, q)` implies equal hashes (the law that `std/map` requires). `Path(a)` also satisfies `Format` (`std/fmt`) printing its text unchanged. No other requirement is declared.
+`equals` is **component-wise**: `a//b`, `a/b/` and `a/./b` are equal to `a/b`; `./a` and `a` are not equal (a leading `.` is a component); `..` is never cancelled. `Hash` hashes the component sequence so that `equals(p, q)` implies equal hashes (the law that `std/map` requires). `Path(a)` also satisfies `Format` (`std/fmt`) printing its text unchanged. No other protocol is declared.
 
 ## 6. Functions and methods
 

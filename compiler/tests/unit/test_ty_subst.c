@@ -332,7 +332,7 @@ static void const_args(void) {
     fix_close(&f);
 }
 
-/* dyn_ref / dyn_mut / dyn_own keep their kind, bounds, requirement and region,
+/* dyn_ref / dyn_mut / dyn_own keep their kind, bounds, protocol and region,
    while type arguments and the region substitute. */
 static void dyn_args(void) {
     Fix f;

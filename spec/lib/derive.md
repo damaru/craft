@@ -6,7 +6,7 @@ Replaces: hand-written `==`, hash and `printf`-style boilerplate; C X-macros ove
 
 ## 1. Purpose and scope
 
-Craft has no attributes and no `impl` blocks; a type meets a requirement by an explicit `satisfy` (`language.md` §9.9). `std/derive` writes the routine `satisfy` for the structural requirements: each function is a `comptime fn` that reflects on one `struct` or `enum` with `std/meta` and returns the items of a `satisfy`, built with `quote` and `$name` splices (`language.md` §3.5). It is a syntax macro, not a generics mechanism: the expansion is checked and borrow-checked where it is spliced, like hand-written code, and the compiler never re-expands it at instantiation.
+Craft has no attributes and no `impl` blocks; a type meets a protocol by an explicit `satisfy` (`language.md` §9.9). `std/derive` writes the routine `satisfy` for the structural protocols: each function is a `comptime fn` that reflects on one `struct` or `enum` with `std/meta` and returns the items of a `satisfy`, built with `quote` and `$name` splices (`language.md` §3.5). It is a syntax macro, not a generics mechanism: the expansion is checked and borrow-checked where it is spliced, like hand-written code, and the compiler never re-expands it at instantiation.
 
 A derive is written as an item-level call, in the unit that declares the type, after the declaration:
 
@@ -16,7 +16,7 @@ derive.derive_eq(Point);          // grammar.md §2.1: a call to a comptime fn t
 derive.derive_hash(Point);
 ```
 
-It does not: derive `Copy`, `Zeroable`, `Send`, `Sync` or `Drop` (the compiler satisfies the first four, `rules.md` §G.4.0; `Drop` is hand-written), derive ordering requirements, add run-time reflection (design rule 5; `derive_dyn` produces direct conversion code, not a type table), or provide JSON text conversion (it composes with `std/json`, §10).
+It does not: derive `Copy`, `Zeroable`, `Send`, `Sync` or `Drop` (the compiler satisfies the first four, `rules.md` §G.4.0; `Drop` is hand-written), derive ordering protocols, add run-time reflection (design rule 5; `derive_dyn` produces direct conversion code, not a type table), or provide JSON text conversion (it composes with `std/json`, §10).
 
 ## 2. Import
 
@@ -30,11 +30,11 @@ After the import: `derive.derive_eq`, `derive.derive_partial_eq`, `derive.derive
 
 This module declares no type. `DynErr { kind: DynErrKind, field: str(static) }` and `DynErrKind` (`pragma(non_exhaustive)`) are declared in `std/dyn` next to `FromDyn` (`dyn.md` §3). The functions of §5 are compile-time functions with results of the syntax category `decl` (`language.md` §3.5).
 
-## 4. Requirements
+## 4. Protocols
 
-This module declares no requirement. `IntoDyn` and `FromDyn` are both declared in `std/dyn` (`dyn.md` §4); `FromDyn` is the inverse of `IntoDyn`, `from_dyn` never traps on a malformed `Dyn` (it returns `Err(DynErr)`), and neither has laws.
+This module declares no protocol. `IntoDyn` and `FromDyn` are both declared in `std/dyn` (`dyn.md` §4); `FromDyn` is the inverse of `IntoDyn`, `from_dyn` never traps on a malformed `Dyn` (it returns `Err(DynErr)`), and neither has laws.
 
-The satisfactions *generated* by the derives are listed in §5. A derive never writes a satisfaction for a requirement other than its own.
+The satisfactions *generated* by the derives are listed in §5. A derive never writes a satisfaction for a protocol other than its own.
 
 ## 5. Functions and methods
 
@@ -42,12 +42,12 @@ The satisfactions *generated* by the derives are listed in §5. A derive never w
 
 Every function of §5 takes `T: type`, the argument being the name of a `struct` or `enum` (a concrete type, or a generic declaration written without arguments, §5.5 of `std/meta`).
 
-- **Where.** The call is legal only in the unit that declares `T`: the satisfactions it writes are for requirements that `std/derive` or the prelude, `std/hash`, `std/fmt`, `std/dyn` declare, so the only legal place is the unit of the head type of the first argument (`rules.md` §H.3). A call in any other unit is E507. It must come after the declaration (items expand in source order; before it, `T` is E200).
+- **Where.** The call is legal only in the unit that declares `T`: the satisfactions it writes are for protocols that `std/derive` or the prelude, `std/hash`, `std/fmt`, `std/dyn` declare, so the only legal place is the unit of the head type of the first argument (`rules.md` §H.3). A call in any other unit is E507. It must come after the declaration (items expand in source order; before it, `T` is E200).
 - **Which types.** `T` is a `struct` or an `enum` (plain or tagged). A `union`, a tuple, a primitive, a type alias to a foreign or primitive type, an opaque `extern "C"` type, or an abstract type parameter is an error (E601 naming the derive and the kind, from `std/meta`'s `kind_of`).
 - **Once only.** A derive writes one family of satisfactions (several items: `derive_eq` writes `PartialEq` and `Eq`, `derive_ord` writes `PartialOrd` and `Ord`, §5.2a). If any satisfaction it would write already exists, hand-written or derived, the call is E506 (`rules.md` §H.2). In particular `derive_eq` and `derive_partial_eq` on a plain enum are E506: the compiler already provides `PartialEq` and `Eq` for plain enums. A derive may also require a satisfaction to exist first (`derive_ord` requires `Eq(T)`, E505 otherwise, §5.2a).
-- **Field and payload requirements.** The expansion is ordinary code. A field or payload whose type does not satisfy the requirements of the family (for `derive_ord`, both `PartialOrd` and `Ord`) fails the expansion with E505 reported at the field, naming the quote and the call site (`language.md` §3.5, Checking). Nothing is silently skipped.
-- **Generic declarations.** For a generic `struct` or `enum` named without arguments, `Pair`, the derive writes one generic satisfaction (per requirement of its family) over the declaration's parameters (`rules.md` §B.5): `satisfy(A: type, B: type) R(Pair(A, B)) where R(A), R(B) {... }`, with the lifetime and `const` parameters passed through unchanged. Only a `type` parameter that some field or payload type mentions, at any depth, is constrained by the derived requirement: `meta.uses_param(F, P)` (`meta.md` §5.2) is asked for every field type `F` and parameter `P`, so a phantom parameter, or one used only behind `ptr`, gets no bound. The satisfaction also carries the declaration's own `where` clause (the implied bounds are narrow, so they are restated). With arguments (`Pair(i32, bool)`) it writes a concrete satisfaction. Overlap with another satisfaction of the same requirement is E506.
-- **Laws.** A derived satisfaction states a mode for every law of the requirement, never `by assume` (the one exception is `lt_equals` of `derive_ord`, which is `by proof` for value types and may be `by assume("derived")` for a type that needs a drop, §5.2a), because the default gate rejects `assumed` obligations (`rules.md` §G.4.5). The modes: **`by proof`** for the three `Eq` laws of `derive_eq` when the type qualifies (§5.2: generated concrete proof defs, no new trusted mode and no parametric lemma); **`by test(sample(256))`** (`rules.md` §B.2) for everything else: the `Eq` laws of a type that does not qualify, the laws of `derive_ord` (generated `Ord` proofs are) and the `consistent` law of `derive_hash`. If a law's parameters cannot be generated by `sample` (a field of type `own`, `gc`, `ptr`, a float or a function value; `rules.md` §B.2, §C.5) the derive stops with E601 saying to write the satisfaction by hand with an explicit mode.
+- **Field and payload protocols.** The expansion is ordinary code. A field or payload whose type does not satisfy the protocols of the family (for `derive_ord`, both `PartialOrd` and `Ord`) fails the expansion with E505 reported at the field, naming the quote and the call site (`language.md` §3.5, Checking). Nothing is silently skipped.
+- **Generic declarations.** For a generic `struct` or `enum` named without arguments, `Pair`, the derive writes one generic satisfaction (per protocol of its family) over the declaration's parameters (`rules.md` §B.5): `satisfy(A: type, B: type) R(Pair(A, B)) where R(A), R(B) {... }`, with the lifetime and `const` parameters passed through unchanged. Only a `type` parameter that some field or payload type mentions, at any depth, is constrained by the derived protocol: `meta.uses_param(F, P)` (`meta.md` §5.2) is asked for every field type `F` and parameter `P`, so a phantom parameter, or one used only behind `ptr`, gets no bound. The satisfaction also carries the declaration's own `where` clause (the implied bounds are narrow, so they are restated). With arguments (`Pair(i32, bool)`) it writes a concrete satisfaction. Overlap with another satisfaction of the same protocol is E506.
+- **Laws.** A derived satisfaction states a mode for every law of the protocol, never `by assume` (the one exception is `lt_equals` of `derive_ord`, which is `by proof` for value types and may be `by assume("derived")` for a type that needs a drop, §5.2a), because the default gate rejects `assumed` obligations (`rules.md` §G.4.5). The modes: **`by proof`** for the three `Eq` laws of `derive_eq` when the type qualifies (§5.2: generated concrete proof defs, no new trusted mode and no parametric lemma); **`by test(sample(256))`** (`rules.md` §B.2) for everything else: the `Eq` laws of a type that does not qualify, the laws of `derive_ord` (generated `Ord` proofs are) and the `consistent` law of `derive_hash`. If a law's parameters cannot be generated by `sample` (a field of type `own`, `gc`, `ptr`, a float or a function value; `rules.md` §B.2, §C.5) the derive stops with E601 saying to write the satisfaction by hand with an explicit mode.
 - **Safe code only.** Derived code contains no `unsafe`; the spliced tokens carry the safety context of the quote or of the call site, and no `unsafe` block is written (`language.md` §3.5).
 - **Discriminants.** For an enum with written discriminants, `derive_eq` and `derive_hash` compare and hash the discriminant (equal values iff equal variants), `derive_ord` keeps declaration order (value order is `E as T`), and `derive_format` prints the variant name.
 - **Determinism.** The expansion depends only on the declaration of `T`: fields and variants in declaration order. The same declaration gives the same code on every target.
@@ -63,7 +63,7 @@ pub comptime fn derive_eq(T: type) -> decl;
 pub comptime fn derive_partial_eq(T: type) -> decl;
 ```
 
-`derive_partial_eq` writes `PartialEq(T)`; `derive_eq` writes `PartialEq(T)` and `Eq(T)` (`derive_partial_eq` is, for types with float fields, which satisfy `PartialEq` but never `Eq`, `spec/generics.md` §4). Field requirement: `PartialEq(F)` for every field type (`Eq(F)` for `derive_eq`: a float field makes `derive_eq` E505).
+`derive_partial_eq` writes `PartialEq(T)`; `derive_eq` writes `PartialEq(T)` and `Eq(T)` (`derive_partial_eq` is, for types with float fields, which satisfy `PartialEq` but never `Eq`, `spec/generics.md` §4). Field protocol: `PartialEq(F)` for every field type (`Eq(F)` for `derive_eq`: a float field makes `derive_eq` E505).
 
 ```
 satisfy PartialEq(Point) {
@@ -96,7 +96,7 @@ comptime fn Point_eq_reflexive(a: ref(Point)) -> holds(PartialEq.equals(a, a)) {
 pub comptime fn derive_ord(T: type) -> decl;
 ```
 
-One call per requirement family (there is no attribute syntax): `derive_ord` writes `PartialOrd(T)` and `Ord(T)`, the way `derive_eq` writes `PartialEq(T)` and `Eq(T)`. `Eq(T)` must already be satisfied (hand-written or by `derive_eq`), because `Ord` requires it (`requirement Ord(T: type) where PartialOrd(T), Eq(T)`): otherwise the derive fails with E505, with a hint to call `derive_eq` first. Field requirement: `PartialOrd(F)` and `Ord(F)` for every field type. The order is that of `spec/generics.md` §4: structs compare lexicographically, the first field pair with `!equals` deciding; enums by variant declaration order, then by payload; `le` is not defined through `lt` for floats (a type with float fields satisfies only `PartialOrd`, so `derive_ord` is E505 on it). The expansion also emits the law line `theorem lt_equals by...` of: `by proof` for value types (integers, `bool`, `char`, enums and structs of them, `rules.md` §C.5), and, for a type that needs a drop (which a proof cannot unfold, §C.5), `by test(sample(256))` or `by assume("derived")`, the latter with the reason recorded in the assumption set (`rules.md` §B.9, §C.6). The other laws of `Ord` (`irreflexive`, `transitive`, `le_total`) stay `by test(sample(256))` in v1: generated `Ord` proofs are.
+One call per protocol family (there is no attribute syntax): `derive_ord` writes `PartialOrd(T)` and `Ord(T)`, the way `derive_eq` writes `PartialEq(T)` and `Eq(T)`. `Eq(T)` must already be satisfied (hand-written or by `derive_eq`), because `Ord` requires it (`protocol Ord(T: type) where PartialOrd(T), Eq(T)`): otherwise the derive fails with E505, with a hint to call `derive_eq` first. Field protocol: `PartialOrd(F)` and `Ord(F)` for every field type. The order is that of `spec/generics.md` §4: structs compare lexicographically, the first field pair with `!equals` deciding; enums by variant declaration order, then by payload; `le` is not defined through `lt` for floats (a type with float fields satisfies only `PartialOrd`, so `derive_ord` is E505 on it). The expansion also emits the law line `theorem lt_equals by...` of: `by proof` for value types (integers, `bool`, `char`, enums and structs of them, `rules.md` §C.5), and, for a type that needs a drop (which a proof cannot unfold, §C.5), `by test(sample(256))` or `by assume("derived")`, the latter with the reason recorded in the assumption set (`rules.md` §B.9, §C.6). The other laws of `Ord` (`irreflexive`, `transitive`, `le_total`) stay `by test(sample(256))` in v1: generated `Ord` proofs are.
 
 ### 5.3 `derive_hash`
 
@@ -104,7 +104,7 @@ One call per requirement family (there is no attribute syntax): `derive_ord` wri
 pub comptime fn derive_hash(T: type) -> decl;
 ```
 
-Writes `Hash(T)` (`std/hash`, streaming form of: `requirement Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); theorem consistent(a: ref(T), b: ref(T)) ->...; }`). `Eq(T)` must already be satisfied: the prerequisite is checked at the satisfaction (E505 otherwise). Field requirement: `Hash(F)` for every field type.
+Writes `Hash(T)` (`std/hash`, streaming form of: `protocol Hash(T: type) where Eq(T) { fn hash(H: type, x: ref(T), h: mut(H)) where Hasher(H); theorem consistent(a: ref(T), b: ref(T)) ->...; }`). `Eq(T)` must already be satisfied: the prerequisite is checked at the satisfaction (E505 otherwise). Field protocol: `Hash(F)` for every field type.
 
 The operation has its own type parameter `H`, which a closure literal cannot declare (`rules.md` B.3), so the derive emits the satisfaction and one generated generic function that it binds (splices):
 
@@ -119,7 +119,7 @@ satisfy Hash(Point) {
 }
 ```
 
-The writing order is normative and is the prefix-free encoding of `std/hash` (`hash.md` §Requirements, Encodings): the fields are written in declaration order, each by its own `Hash`, and nothing else is written for a struct (a struct with no fields writes no bytes). For a tagged or plain enum the **variant index** is written first, as a `u32` little-endian (declaration order from 0), then the payload elements of that variant in order. There is no `combine` and no per-type seed: the bytes go to whatever hasher the caller passes, and the key lives in that hasher (`Hasher.keyed`), so a derived `Hash` is as DoS-resistant as the hasher of the table (`SipHash13` for `Map`; `std/hash` and `std/map` own seeding). The one law of `Hash`, `consistent` (equal values write equal byte logs), holds by construction when every field's `Hash` is consistent with its `Eq` and the `Eq` is the derived one, and is `by test(sample(256))`: the Eq/Hash consistency property that `HashMap` relies on, `equals(a, b)` implies equal `ByteLog`s (`hash.md`), is not proved in v1, because the proof would need an induction over the byte-log encodings of every field type.
+The writing order is normative and is the prefix-free encoding of `std/hash` (`hash.md` §Protocols, Encodings): the fields are written in declaration order, each by its own `Hash`, and nothing else is written for a struct (a struct with no fields writes no bytes). For a tagged or plain enum the **variant index** is written first, as a `u32` little-endian (declaration order from 0), then the payload elements of that variant in order. There is no `combine` and no per-type seed: the bytes go to whatever hasher the caller passes, and the key lives in that hasher (`Hasher.keyed`), so a derived `Hash` is as DoS-resistant as the hasher of the table (`SipHash13` for `Map`; `std/hash` and `std/map` own seeding). The one law of `Hash`, `consistent` (equal values write equal byte logs), holds by construction when every field's `Hash` is consistent with its `Eq` and the `Eq` is the derived one, and is `by test(sample(256))`: the Eq/Hash consistency property that `HashMap` relies on, `equals(a, b)` implies equal `ByteLog`s (`hash.md`), is not proved in v1, because the proof would need an induction over the byte-log encodings of every field type.
 
 ### 5.4 `derive_format`
 
@@ -127,7 +127,7 @@ The writing order is normative and is the prefix-free encoding of `std/hash` (`h
 pub comptime fn derive_format(T: type) -> decl;
 ```
 
-Writes `Format(T)` (`std/fmt`: `fn fmt(self: &T, f: ^Formatter(_)) -> Result(void, FmtErr)`), no laws. Field requirement: `Format(F)` for every field type. The text is one fixed, debug-style layout, independent of `FmtKind`; each field is written with `f.put(&field)`, so the current spec (width, precision, `Debug` quoting of `str` and `char`) applies to the leaves.
+Writes `Format(T)` (`std/fmt`: `fn fmt(self: &T, f: ^Formatter(_)) -> Result(void, FmtErr)`), no laws. Field protocol: `Format(F)` for every field type. The text is one fixed, debug-style layout, independent of `FmtKind`; each field is written with `f.put(&field)`, so the current spec (width, precision, `Debug` quoting of `str` and `char`) applies to the leaves.
 
 ```
 satisfy Format(Point) {
@@ -151,7 +151,7 @@ satisfy Format(Point) {
 pub comptime fn derive_dyn(T: type) -> decl;
 ```
 
-Writes `IntoDyn(T)` and `FromDyn(T)`, both declared in `std/dyn` (`spec/dyn.md` §2.3, `dyn.md` §4), in the unit of `T` (place 2 of the orphan rule, `rules.md` §H.3), which is how a user type meets them (any other type is E505 at `Dyn.from`). It is E601 when `std/target.HAS_GC` is false, because `Dyn` is GC-backed (`language.md` §11.4, `spec/dyn.md` §2.2). Neither requirement has laws.
+Writes `IntoDyn(T)` and `FromDyn(T)`, both declared in `std/dyn` (`spec/dyn.md` §2.3, `dyn.md` §4), in the unit of `T` (place 2 of the orphan rule, `rules.md` §H.3), which is how a user type meets them (any other type is E505 at `Dyn.from`). It is E601 when `std/target.HAS_GC` is false, because `Dyn` is GC-backed (`language.md` §11.4, `spec/dyn.md` §2.2). Neither protocol has laws.
 
 Encoding, normative (so that `into_dyn` and `from_dyn` are inverse and JSON text is predictable):
 - A struct encodes as a `Map` with one entry per field, key `Str` = the field name, value = the encoded field.
@@ -170,7 +170,7 @@ satisfy IntoDyn(Point) {
 }
 ```
 
-`from_dyn` is written with the checked accessors of `std/dyn` (`Dyn.at`, `try_as_i64`, `try_as_str`, ...), so it never traps: a `Dyn` of the wrong tag is `Err(DynErr { kind: WrongTag, field: name })`, a missing key `Err(DynErr { kind: MissingField, field: name })`, an `Int` outside the field's range (including a negative `Int` for a `u64`, as `FromDyn(u64)` of `std/dyn` does) `Err(DynErr { kind: OutOfRange, field: name })`, an unknown variant name `Err(DynErr { kind: UnknownVariant, field: enum_name })` (`DynErr` and `DynErrKind` are in `std/dyn`, `dyn.md` §3). Extra keys in a map are ignored. Both functions allocate (GC heap); `into_dyn` consumes `x` (by value, as the requirement says).
+`from_dyn` is written with the checked accessors of `std/dyn` (`Dyn.at`, `try_as_i64`, `try_as_str`, ...), so it never traps: a `Dyn` of the wrong tag is `Err(DynErr { kind: WrongTag, field: name })`, a missing key `Err(DynErr { kind: MissingField, field: name })`, an `Int` outside the field's range (including a negative `Int` for a `u64`, as `FromDyn(u64)` of `std/dyn` does) `Err(DynErr { kind: OutOfRange, field: name })`, an unknown variant name `Err(DynErr { kind: UnknownVariant, field: enum_name })` (`DynErr` and `DynErrKind` are in `std/dyn`, `dyn.md` §3). Extra keys in a map are ignored. Both functions allocate (GC heap); `into_dyn` consumes `x` (by value, as the protocol says).
 
 ### 5.6 `derive_error`, `derive_errfrom`
 
@@ -200,7 +200,7 @@ This module declares no error type; `DynErr` of `std/dyn` satisfies `Error` ther
 | Code | Raised when |
 |---|---|
 | E601 | `T` is not a struct or enum; a type whose laws cannot be sampled (§5.0); `derive_dyn` without a GC binding; any other failed compile-time call |
-| E505 | a field type has no satisfaction of the derived requirement; `Eq`, `Hash` prerequisite not met |
+| E505 | a field type has no satisfaction of the derived protocol; `Eq`, `Hash` prerequisite not met |
 | E506 | the satisfaction already exists (hand-written or derived), including a plain enum for `derive_eq` |
 | E507 | the call is not in the unit that declares `T` |
 | E200 | `T` is not declared before the call |
@@ -215,7 +215,7 @@ No `unsafe` and no `unsafe satisfy`. The expansions are safe code and are checke
 
 ## 8. C lowering and platform
 
-`std/derive` emits no run-time code of its own. The generated function literals lower as capture-free functions (static C functions with mangled names, `language.md` §6.8) bound by `const` to the requirement operations, so every call is a static, direct call (`rules.md` §H.4); there is no run-time type information, vtable or table of field names, except the `Str` keys that `derive_dyn` writes as string literals, and `Dyn` itself, which is already in the libcraft platform-binding tier (`language.md` §0.3, `spec/dyn.md` §5). `derive_hash` is pure 64-bit integer arithmetic and `derive_eq` is integer and bool logic, available on freestanding targets. `derive_format` needs only `std/fmt` (Tier 1). `derive_dyn` needs the GC binding.
+`std/derive` emits no run-time code of its own. The generated function literals lower as capture-free functions (static C functions with mangled names, `language.md` §6.8) bound by `const` to the protocol operations, so every call is a static, direct call (`rules.md` §H.4); there is no run-time type information, vtable or table of field names, except the `Str` keys that `derive_dyn` writes as string literals, and `Dyn` itself, which is already in the libcraft platform-binding tier (`language.md` §0.3, `spec/dyn.md` §5). `derive_hash` is pure 64-bit integer arithmetic and `derive_eq` is integer and bool logic, available on freestanding targets. `derive_format` needs only `std/fmt` (Tier 1). `derive_dyn` needs the GC binding.
 
 ## 9. Examples
 

@@ -1,6 +1,6 @@
 // map.craft: an illustrative hashtable Map(K, V), written the way std/map could be.
 //
-// It type-checks (Q196) but has no main. It shows a generic struct (spec/generics.md §1), a key requirement
+// It type-checks (Q196) but has no main. It shows a generic struct (spec/generics.md §1), a key protocol
 // imported from std/hash (Q156) and generic satisfactions (spec/language.md §9.9, Q97), the four indexing requirements
 // (§7.1), and field drops (spec/memory.md §2a). std/map iterates in insertion order and
 // hashes with a keyed SipHash13 through the streaming Hash/Hasher of std/hash (Q175);
@@ -13,7 +13,7 @@
 // borrows and has no such restriction.
 
 include(std/vec.craft);
-include(std/hash.craft);   // Hash(T) where Eq(T), the key requirement; std/hash also satisfies it for the primitives
+include(std/hash.craft);   // Hash(T) where Eq(T), the key protocol; std/hash also satisfies it for the primitives
 
 struct Entry(K: type, V: type) { key: K, value: V }
 
@@ -96,7 +96,7 @@ fn Map(K: type, V: type).grow(self: mut(Map(K, V))) where Hash(K), Copy(K), Copy
     }
 }
 
-// The indexing satisfactions. Each `requires` matches the requirement's after
+// The indexing satisfactions. Each `requires` matches the protocol's after
 // substitution, so the contract refinement is discharged at once (rules.md B.5).
 satisfy(K: type, V: type) Index(Map(K, V), K, V) where Hash(K), Copy(K), Copy(V) {
     const has = Map(K, V).has;
@@ -114,10 +114,10 @@ satisfy(K: type, V: type) IndexSet(Map(K, V), K, V) where Hash(K), Copy(K), Copy
     const set = Map(K, V).set;
 }
 
-// Hash for the primitives lives in std/hash (the requirement's unit, rules.md H.3 place 1).
+// Hash for the primitives lives in std/hash (the protocol's unit, rules.md H.3 place 1).
 // A key type declared in this unit may satisfy Hash here (place 2). Hash needs Eq, and Eq
 // needs PartialEq (rules.md B.3), so they come first; a satisfaction states every law of
-// its requirement (B.5). The laws are tested, as derive would do (spec/lib/derive.md §5.0).
+// its protocol (B.5). The laws are tested, as derive would do (spec/lib/derive.md §5.0).
 pub struct Key { id: u32 }
 fn key_equals(a: ref(Key), b: ref(Key)) -> bool { return a.id == b.id; }
 satisfy PartialEq(Key) { const equals = key_equals; }

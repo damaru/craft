@@ -724,5 +724,5 @@ bool emit_term_call_nogoto(Emit *e, const SirTerm *t) {
     return emit_term_call_common(e, t, false);
 }
 
-/* A local helper used by emit_call_direct for the requirement call result
+/* A local helper used by emit_call_direct for the protocol call result
    expression: emit it as an assignment to dest when one is present. */

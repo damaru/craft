@@ -12,7 +12,7 @@
 
    Ordering. gen_prepare_unit (the collection half) runs before the type checker's
    sema_check_unit, because the type checker's typing pass needs the generics stage's TcGenHooks, the
-   requirement/satisfaction tables and the generics stage's SatHost as soon as a body calls a
+   protocol/satisfaction tables and the generics stage's SatHost as soon as a body calls a
    generic: a call's `where` predicates resolve through gcall_close against
    the tables, and a generic body's `satisfy`/operator queries go through the
    SatHost. The rest runs in gen_check_unit after typeck:
@@ -27,7 +27,7 @@
      gen_check_bodies_unit -> generic bodies (and satisfaction bound bodies)
 
    The first prepare sweeps every module's unit (prelude and imported units
-   loaded from source) so the tables answer for an imported requirement or
+   loaded from source) so the tables answer for an imported protocol or
    satisfaction. That is one pass per loaded source unit, marked in
    GenCtx.prepared_units so a second prepare for another unit (cmd_build checks
    each user module) skips it; collect_* elaborate their signatures on demand
@@ -383,7 +383,7 @@ uint32_t gen_prepare_unit(GenCtx *g, Unit u) {
     if (unit_prepared(g, u))
         return 0;
     /* Install ty_ctor_dyn before collecting imported units: collecting a
-       requirement op signature can demand a struct whose field uses
+       protocol op signature can demand a struct whose field uses
        `dyn_ref`/`dyn_mut`/`dyn_own`, while SatHost must wait until the
        tables below are filled. */
     if (g->tcx && g->tcx->gen && g->tcx->gen->ctor_dyn != ty_ctor_dyn) {
@@ -398,7 +398,7 @@ uint32_t gen_prepare_unit(GenCtx *g, Unit u) {
     /* Source units other than the one being compiled (the prelude and
        imported units loaded from source) carry their own declarations and
        satisfactions; collect them first so the tables answer for an imported
-       requirement or satisfaction. Imported.sci satisfactions are already
+       protocol or satisfaction. Imported.sci satisfactions are already
        in the table from iface_sats_attach. prepare_one marks each unit, so
        checking another module later does not collect it twice. */
     if (s) {
