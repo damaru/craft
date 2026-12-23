@@ -63,7 +63,6 @@ X(NK_TOKTREE,    "toktree",     "","","","","", "","",              AUX_NONE) /*
 /* types */ \
 X(NK_PATH,       "path",        "","","","","", "segments","",      AUX_NONE) /* name = "a.b.c"; segments: NK_IDENT */ \
 X(NK_TY_APP,     "ty-app",      "head","","","","", "args","",      AUX_NONE) /* head: NK_PATH */ \
-X(NK_TY_PREFIX,  "ty-prefix",   "inner","","","","", "","",         AUX_TYPFX) /* name = word for TYPFX_WORD (own, ptr, gc, ref, mut) */ \
 X(NK_TY_ARRAY,   "ty-array",    "len","elem","","","", "","",       AUX_NONE) \
 X(NK_TY_SLICE,   "ty-slice",    "elem","","","","", "","",          AUX_NONE) \
 X(NK_TY_TUPLE,   "ty-tuple",    "","","","","", "elems","",         AUX_NONE) \
@@ -159,7 +158,6 @@ typedef enum { GP_TYPE = 1, GP_LIFETIME, GP_CONST } GParamKind;
 typedef enum { CT_REQUIRES = 1, CT_ENSURES, CT_BY } ContractKind;
 typedef enum { DIS_PROOF = 1, DIS_TEST, DIS_ASSUME, DIS_CHECK, DIS_RUNTIME, DIS_AXIOM } DischargeKind;
 typedef enum { DOM_ALL = 1, DOM_RANGE, DOM_SAMPLE } DomainKind;
-typedef enum { TYPFX_CONST = 1, TYPFX_AMP, TYPFX_CARET, TYPFX_WORD } TypePrefix;
 typedef enum { UN_NEG = 1, UN_NOT, UN_BITNOT, UN_ADDR, UN_MUTADDR, UN_DEREF } UnOp;
 typedef enum { BIN_ADD = 1, BIN_SUB, BIN_MUL, BIN_DIV, BIN_REM, BIN_SHL, BIN_SHR,
                BIN_BITAND, BIN_BITXOR, BIN_BITOR, BIN_LT, BIN_LE, BIN_GT, BIN_GE, BIN_EQ, BIN_NE,

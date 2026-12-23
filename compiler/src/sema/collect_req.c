@@ -380,8 +380,8 @@ static SelfMode self_mode_of(Sema *s, const Node *fn) {
         ty = p->a;
         if (!ty)
             return SELF_VAL;
-        if (ty->kind == NK_TY_PREFIX && ty->aux == TYPFX_WORD && ty->name) {
-            const char *pw = intern_str(s->in, ty->name, NULL);
+        if (ty->kind == NK_TY_APP && ty->a && ty->a->name) {
+            const char *pw = intern_str(s->in, ty->a->name, NULL);
 
             if (pw && strcmp(pw, "ref") == 0)
                 return SELF_REF;

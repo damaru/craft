@@ -24,15 +24,19 @@ file
               base: ident "self"
       params:
         - param "self"
-          type: ty-prefix "ref" word
-            inner: ty-app +paren
-              head: path "S"
-                segments:
-                  - ident "S"
-              args:
-                - path "T"
+          type: ty-app
+            head: path "ref"
+              segments:
+                - ident "ref"
+            args:
+              - ty-app +paren
+                head: path "S"
                   segments:
-                    - ident "T"
+                    - ident "S"
+                args:
+                  - path "T"
+                    segments:
+                      - ident "T"
     - satisfy
       req: path "MyReq"
         segments:
@@ -52,15 +56,19 @@ file
           discharge: discharge proof
           params:
             - param "x"
-              type: ty-prefix "ref" word
-                inner: ty-app +paren
-                  head: path "S"
-                    segments:
-                      - ident "S"
-                  args:
-                    - path "u8"
+              type: ty-app
+                head: path "ref"
+                  segments:
+                    - ident "ref"
+                args:
+                  - ty-app +paren
+                    head: path "S"
                       segments:
-                        - ident "u8"
+                        - ident "S"
+                    args:
+                      - path "u8"
+                        segments:
+                          - ident "u8"
     - fn "main"
       result: path "i32"
         segments:

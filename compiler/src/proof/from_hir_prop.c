@@ -119,20 +119,6 @@ CId proof_ast_ty(ProofCx *pcx, const Node *n, FromMode m, Sym owner) {
         return core_ty_int(c, 32, true);
     pos = node_pos(n);
 
-    if (n->kind == NK_TY_PREFIX) {
-        if (n->aux == TYPFX_WORD && n->name) {
-            const char *w = sym_name_of(pcx, n->name);
-            if (strcmp(w, "ptr") == 0 || strcmp(w, "own") == 0 || strcmp(w, "gc") == 0) {
-                if (pcx && pcx->dg) {
-                    diag_add(pcx->dg, SEV_ERROR, m == FM_CONTRACT ? E_513 : E_503, pos,
-                             "`%s` type is not admissible in `%s` (rules.md C.5)",
-                             w, sym_name_of(pcx, owner));
-                }
-                return core_ty_prim(c, CTY_UNIT);
-            }
-        }
-        return proof_ast_ty(pcx, n->a, m, owner);
-    }
     if (n->kind == NK_TY_SLICE)
         return core_ty_slice(c, proof_ast_ty(pcx, n->a, m, owner));
     if (n->kind == NK_TY_TUPLE) {

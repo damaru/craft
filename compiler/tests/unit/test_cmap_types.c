@@ -88,16 +88,12 @@ static bool is_prim(Sema *s, const HirTy *t, const char *n) {
 }
 
 /* The head of `ptr(T)` / `ptr const T`, in either the parser's spelling (an
-   HT_NAME carrying the NK_TY_PREFIX word `ptr`) or the mapper's (an HT_NAME
-   whose def is the `ptr` constructor and whose `inner` is the pointee). */
+   HT_NAME whose def is the `ptr` constructor and whose `inner` is the pointee). */
 static const HirTy *ptr_head(Sema *s, const HirTy *t) {
     if (!t || t->kind != HT_NAME)
         return NULL;
     if (t->def && t->def->name &&
         strcmp(intern_str(s->in, t->def->name, NULL), "ptr") == 0)
-        return t;
-    if (t->ast && t->ast->kind == NK_TY_PREFIX && t->ast->name &&
-        strcmp(intern_str(s->in, t->ast->name, NULL), "ptr") == 0)
         return t;
     return NULL;
 }
@@ -117,9 +113,6 @@ static bool is_const_ty(Sema *s, const HirTy *t) {
         return false;
     if (t->def && t->def->name &&
         strcmp(intern_str(s->in, t->def->name, NULL), "const") == 0)
-        return true;
-    if (t->ast && t->ast->kind == NK_TY_PREFIX && t->ast->name &&
-        strcmp(intern_str(s->in, t->ast->name, NULL), "const") == 0)
         return true;
     return false;
 }

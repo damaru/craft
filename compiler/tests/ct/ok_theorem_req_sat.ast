@@ -17,10 +17,14 @@ file
                     - ident "a"
           params:
             - param "a"
-              type: ty-prefix "ref" word
-                inner: path "T" +paren
+              type: ty-app
+                head: path "ref"
                   segments:
-                    - ident "T"
+                    - ident "ref"
+                args:
+                  - path "T" +paren
+                    segments:
+                      - ident "T"
     - satisfy
       req: path "Ord"
         segments:

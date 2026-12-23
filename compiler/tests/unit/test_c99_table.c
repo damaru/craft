@@ -21,20 +21,23 @@ static bool is_name(Sema *s, const HirTy *t, const char *n) {
            strcmp(intern_str(s->in, t->def->name, NULL), n) == 0;
 }
 
-/* A word-prefix type such as ptr or const: hir_build_ty keeps the word in
-   the prefix node because the operator is not recoverable otherwise. */
-static bool is_word(Sema *s, const HirTy *t, const char *w) {
-    return t && t->kind == HT_NAME && t->ast && t->ast->kind == NK_TY_PREFIX &&
-           t->ast->name &&
-           strcmp(intern_str(s->in, t->ast->name, NULL), w) == 0;
+/* A builtin constructor application: HT_NAME whose def is a DK_CTOR. */
+static bool is_ctor(Sema *s, const HirTy *t, const char *w) {
+    return t && t->kind == HT_NAME && t->def && t->def->kind == DK_CTOR &&
+           strcmp(intern_str(s->in, t->def->name, NULL), w) == 0;
 }
 
-/* ptr T or ptr const T. */
+/* ptr T or ptr const T. The parser normalizes `ptr const T` to
+   `ptr(const(T))`, both ordinary DK_CTOR applications. */
 static bool is_ptr_to(Sema *s, const HirTy *t, bool cst, const char *n) {
-    if (!is_word(s, t, "ptr") || t->args.n != 1)
+    if (!is_ctor(s, t, "ptr") || t->args.n != 1)
         return false;
-    if (cst)
-        return t->args.v[0]->kind == HT_CONST && is_name(s, t->args.v[0]->inner, n);
+    if (cst) {
+        const HirTy *c = t->args.v[0];
+
+        return is_ctor(s, c, "const") && c->args.n == 1 &&
+               is_name(s, c->args.v[0], n);
+    }
     return is_name(s, t->args.v[0], n);
 }
 

@@ -1,27 +1,27 @@
-fn get decl=22106 at=9:133 entry=B0 locals=3 args=1 blocks=3 points=14 flags=-
+fn get decl=23412 at=9:133 entry=B0 locals=3 args=1 blocks=3 points=14 flags=-
   sig recv=none params=(i32) ret=Result(i32, u8) diverges=0 unsafe=0
   local _0 - : Result(i32, u8) flags=ret,copy
   local _1 n : i32 flags=arg,copy
   local _2 - : bool flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:133#22106
-    P1: storage-live _1 @9:140#22107
-    P2: storage-live _2 @9:178#22119
-    P3: assign _2 = binary op=11 copy _1, const 0 @9:178#22119
-    P4: storage-dead _2 @9:178#22119
-    P5: switch copy _2 origin=if cond=22119 whole=22119 loop=- cases=(1 -> B1) else B2 @9:178#22119
+    P0: storage-live _0 @9:133#23412
+    P1: storage-live _1 @9:140#23413
+    P2: storage-live _2 @9:178#23425
+    P3: assign _2 = binary op=11 copy _1, const 0 @9:178#23425
+    P4: storage-dead _2 @9:178#23425
+    P5: switch copy _2 origin=if cond=23425 whole=23425 loop=- cases=(1 -> B1) else B2 @9:178#23425
   block B1 first=P6
-    P6: assign _0 = agg variant Result(i32, u8) (const 1, const 1) @9:209#22124
-    P7: storage-dead _1 @9:140#22107/e3
-    P8: storage-dead _0 @9:133#22106/e3
-    P9: return @9:209#22124
+    P6: assign _0 = agg variant Result(i32, u8) (const 1, const 1) @9:209#23430
+    P7: storage-dead _1 @9:140#23413/e3
+    P8: storage-dead _0 @9:133#23412/e3
+    P9: return @9:209#23430
   block B2 first=P10
-    P10: assign _0 = agg variant Result(i32, u8) (const 0, copy _1) @9:240#22130
-    P11: storage-dead _1 @9:140#22107/e3
-    P12: storage-dead _0 @9:133#22106/e3
-    P13: return @9:240#22130
+    P10: assign _0 = agg variant Result(i32, u8) (const 0, copy _1) @9:240#23436
+    P11: storage-dead _1 @9:140#23413/e3
+    P12: storage-dead _0 @9:133#23412/e3
+    P13: return @9:240#23436
 end
-fn try_chain decl=22133 at=9:248 entry=B0 locals=11 args=1 blocks=7 points=49 flags=-
+fn try_chain decl=23439 at=9:248 entry=B0 locals=11 args=1 blocks=7 points=49 flags=-
   sig recv=none params=(i32) ret=Result(i32, u8) diverges=0 unsafe=0
   local _0 - : Result(i32, u8) flags=ret,copy
   local _1 n : i32 flags=arg,copy
@@ -35,37 +35,37 @@ fn try_chain decl=22133 at=9:248 entry=B0 locals=11 args=1 blocks=7 points=49 fl
   local _9 - : i32 flags=temp,copy
   local _10 - : i32 flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:248#22133
-    P1: storage-live _1 @9:261#22134
-    P2: storage-live _2 @9:300#22146
-    P3: assign _2 = box op=5 traced=0 copy _1 @9:317#22151
-    P4: storage-live _3 @9:332#22155
-    P5: storage-live _4 @9:344#22159
-    P6: call fn decl=22106 args=(copy _1) dest=_4 target=B1 activate=() @9:344#22159
+    P0: storage-live _0 @9:248#23439
+    P1: storage-live _1 @9:261#23440
+    P2: storage-live _2 @9:300#23452
+    P3: assign _2 = box op=5 traced=0 copy _1 @9:317#23459
+    P4: storage-live _3 @9:332#23463
+    P5: storage-live _4 @9:344#23467
+    P6: call fn decl=23412 args=(copy _1) dest=_4 target=B1 activate=() @9:344#23467
   block B1 first=P7
-    P7: storage-live _5 @9:347#22161
-    P8: assign _5 = discr _4 @9:347#22161
-    P9: switch copy _5 origin=match cond=22159 whole=22159 loop=- cases=(0 -> B3) else B4 @9:344#22159
+    P7: storage-live _5 @9:347#23469
+    P8: assign _5 = discr _4 @9:347#23469
+    P9: switch copy _5 origin=match cond=23467 whole=23467 loop=- cases=(0 -> B3) else B4 @9:344#23467
   block B2 first=P10
-    P10: storage-dead _5 @9:347#22161
-    P11: storage-dead _4 @9:344#22159
-    P12: storage-live _8 @9:360#22164
-    P13: storage-live _9 @9:380#22171
-    P14: assign _9 = binary op=1 copy _3, const 1 @9:380#22171
-    P15: assign _8 = box op=5 traced=0 copy _9 @9:377#22169
-    P16: storage-dead _9 @9:380#22171
-    P17: storage-live _10 @9:410#22179
-    P18: assign _10 = binary op=1 copy _2.*, copy _8.* @9:410#22179
-    P19: assign _0 = agg variant Result(i32, u8) (const 0, copy _10) @9:406#22176
-    P20: storage-dead _10 @9:410#22179/e3
-    P21: drop scope _8 @9:360#22164/e3
-    P22: drop scope _2 @9:300#22146/e3
-    P23: storage-dead _8 @9:360#22164/e3
-    P24: storage-dead _3 @9:332#22155/e3
-    P25: storage-dead _2 @9:300#22146/e3
-    P26: storage-dead _1 @9:261#22134/e3
-    P27: storage-dead _0 @9:248#22133/e3
-    P28: return @9:406#22176
+    P10: storage-dead _5 @9:347#23469
+    P11: storage-dead _4 @9:344#23467
+    P12: storage-live _8 @9:360#23472
+    P13: storage-live _9 @9:380#23481
+    P14: assign _9 = binary op=1 copy _3, const 1 @9:380#23481
+    P15: assign _8 = box op=5 traced=0 copy _9 @9:377#23479
+    P16: storage-dead _9 @9:380#23481
+    P17: storage-live _10 @9:410#23489
+    P18: assign _10 = binary op=1 copy _2.*, copy _8.* @9:410#23489
+    P19: assign _0 = agg variant Result(i32, u8) (const 0, copy _10) @9:406#23486
+    P20: storage-dead _10 @9:410#23489/e3
+    P21: drop scope _8 @9:360#23472/e3
+    P22: drop scope _2 @9:300#23452/e3
+    P23: storage-dead _8 @9:360#23472/e3
+    P24: storage-dead _3 @9:332#23463/e3
+    P25: storage-dead _2 @9:300#23452/e3
+    P26: storage-dead _1 @9:261#23440/e3
+    P27: storage-dead _0 @9:248#23439/e3
+    P28: return @9:406#23486
   block B3 first=P29
     P29: storage-live _6 @9:347#0
     P30: assign _6 = use copy _4#v0.0 @9:347#0
@@ -73,21 +73,21 @@ fn try_chain decl=22133 at=9:248 entry=B0 locals=11 args=1 blocks=7 points=49 fl
     P32: storage-dead _6 @9:347#0
     P33: goto B2 @0:0#4294967295
   block B4 first=P34
-    P34: assign _5 = discr _4 @9:347#22161
-    P35: switch copy _5 origin=match cond=22159 whole=22159 loop=- cases=(1 -> B5) else B6 @9:344#22159
+    P34: assign _5 = discr _4 @9:347#23469
+    P35: switch copy _5 origin=match cond=23467 whole=23467 loop=- cases=(1 -> B5) else B6 @9:344#23467
   block B5 first=P36
     P36: storage-live _7 @9:347#0
     P37: assign _7 = use copy _4#v1.0 @9:347#0
     P38: assign _0 = agg variant Result(i32, u8) (const 1, copy _7) @9:347#0
     P39: storage-dead _7 @9:347#0/e3
-    P40: storage-dead _5 @9:347#22161/e3
-    P41: storage-dead _4 @9:344#22159/e3
-    P42: drop scope _2 @9:300#22146/e3
-    P43: storage-dead _3 @9:332#22155/e3
-    P44: storage-dead _2 @9:300#22146/e3
-    P45: storage-dead _1 @9:261#22134/e3
-    P46: storage-dead _0 @9:248#22133/e3
+    P40: storage-dead _5 @9:347#23469/e3
+    P41: storage-dead _4 @9:344#23467/e3
+    P42: drop scope _2 @9:300#23452/e3
+    P43: storage-dead _3 @9:332#23463/e3
+    P44: storage-dead _2 @9:300#23452/e3
+    P45: storage-dead _1 @9:261#23440/e3
+    P46: storage-dead _0 @9:248#23439/e3
     P47: return @9:347#0
   block B6 first=P48
-    P48: trap unreachable - @9:347#22161
+    P48: trap unreachable - @9:347#23469
 end

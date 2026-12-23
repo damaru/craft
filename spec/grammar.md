@@ -212,7 +212,7 @@ type_list      = type { "," type } [ "," ] ;
 path           = ident { "." ident } ;                      (* module-qualified name, §2.1 *)
 ```
 
-A prefix word is `const` (allowed only as a raw-pointer pointee, language.md §4.2) or one of the single-argument builtin constructors (`own`, `ptr`, `gc`, and `ref`/`mut` without a lifetime) and binds to the single type term that follows (§4.2). Whether a `type_arg` is a type, a lifetime or a constant is fixed by the constructor's parameters, as for call arguments (§2.9).
+A prefix word is `const` (allowed only as a raw-pointer pointee, language.md §4.2) or one of the single-argument builtin constructors (`own`, `ptr`, `gc`, and `ref`/`mut` without a lifetime) and binds to the single type term that follows (§4.2). Every prefix spelling is sugar for an ordinary type-constructor application: `&T`/`ref T` are `ref(T)`, `^T`/`mut T` are `mut(T)`, `own T` is `own(T)`, `ptr T` is `ptr(T)`, `gc T` is `gc(T)`, `ref(a, T)`/`mut(a, T)` are constructor applications with a lifetime and type argument, and `ptr const T` is `ptr(const(T))`. Whether a `type_arg` is a type, a lifetime or a constant is fixed by the constructor's parameters, as for call arguments (§2.9).
 
 ### 2.6 Statements and blocks
 

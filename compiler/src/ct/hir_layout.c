@@ -122,26 +122,13 @@ static const HirTy *deref(Sema *s, const HirTy *t) {
     return t;
 }
 
-static bool is_prefix(const HirTy *t) {
-    return t && t->kind == HT_NAME && !t->def && t->ast &&
-           t->ast->kind == NK_TY_PREFIX;
-}
-
-static const HirTy *word_arg(const HirTy *t) {
-    const HirTy *a = t->args.n ? t->args.v[0] : t->inner;
-
-    if (a && a->kind == HT_TUPLE && a->args.n == 1)
-        return a->args.v[0];
-    return a;
-}
-
 /* The element/pointee of a constructor or a slice/array. `ref(a, T)` and
    `mut(a, T)` carry the lifetime first. */
 static const HirTy *arg_type(const HirTy *t) {
     if (t->args.n == 2 && is_life(t->args.v[0]))
         return t->args.v[1];
     if (t->args.n)
-        return word_arg(t);
+        return t->args.v[0];
     return t->inner;
 }
 
@@ -212,18 +199,6 @@ static LayoutKind lop_kind(void *cx, const void *ty) {
         case DK_ENUM: return LK_ENUM;
         case DK_CTOR: return ctor_kind(cx, t, defname(s, t->def));
         default: return LK_OPAQUE;
-        }
-    }
-    if (is_prefix(t)) {
-        switch (t->ast->aux) {
-        case TYPFX_CONST:
-        case TYPFX_AMP:
-        case TYPFX_CARET:
-            return LK_PTR;
-        case TYPFX_WORD:
-            return ctor_kind(cx, t, symstr(s, t->ast->name));
-        default:
-            return LK_OPAQUE;
         }
     }
     return LK_OPAQUE;
@@ -297,8 +272,6 @@ static const void *lop_elem(void *cx, const void *ty) {
             named(n, "const") || named(n, "ref") || named(n, "mut") ||
             named(n, "slice") || named(n, "slice_mut") || named(n, "vec"))
             return arg_type(t);
-    } else if (is_prefix(t)) {
-        return t->inner;
     }
     return NULL;
 }

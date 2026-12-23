@@ -31,7 +31,6 @@ static const char *const gparam_names[] = { "", "type", "lifetime", "const" };
 static const char *const contract_names[] = { "", "requires", "ensures", "by" };
 static const char *const discharge_names[] = { "", "proof", "test", "assume", "check", "runtime", "axiom" };
 static const char *const domain_names[] = { "", "all", "range", "sample" };
-static const char *const typfx_names[] = { "", "const", "&", "^", "word" };
 static const char *const unop_names[] = { "", "neg", "not", "bitnot", "addr", "mutaddr", "deref" };
 static const char *const binop_names[] = {
     "", "add", "sub", "mul", "div", "rem", "shl", "shr", "bitand", "bitxor", "bitor",
@@ -68,7 +67,6 @@ const char *aux_name(NodeKind k, unsigned aux) {
     case NK_SAT_CONTRACT: return pick(contract_names, sizeof contract_names / sizeof contract_names[0], aux);
     case NK_DISCHARGE: return pick(discharge_names, sizeof discharge_names / sizeof discharge_names[0], aux);
     case NK_DOMAIN: return pick(domain_names, sizeof domain_names / sizeof domain_names[0], aux);
-    case NK_TY_PREFIX: return pick(typfx_names, sizeof typfx_names / sizeof typfx_names[0], aux);
     case NK_UNARY: return pick(unop_names, sizeof unop_names / sizeof unop_names[0], aux);
     case NK_BINARY: return pick(binop_names, sizeof binop_names / sizeof binop_names[0], aux);
     case NK_ASSIGN: return pick(assign_names, sizeof assign_names / sizeof assign_names[0], aux);

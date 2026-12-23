@@ -35,19 +35,6 @@ static HirTy *ty_path(TyFix *f, const char *name) {
     return t;
 }
 
-static HirTy *ty_prefix(TyFix *f, HirTy *inner, Node *n, uint32_t aux, const char *word) {
-    HirTy *t = ty_new(f, aux == TYPFX_CONST ? HT_CONST : HT_NAME);
-
-    memset(n, 0, sizeof *n);
-    n->kind = NK_TY_PREFIX;
-    n->aux = aux;
-    if (word)
-        n->name = intern(f->names, word, strlen(word));
-    t->inner = inner;
-    t->ast = n;
-    return t;
-}
-
 static HirTy *ty_ctor_app(TyFix *f, const char *name, HirTy **args, uint32_t n) {
     HirDef *d = arena_alloc(f->arena, sizeof *d);
     HirTy *t = ty_new(f, HT_NAME);
@@ -59,6 +46,13 @@ static HirTy *ty_ctor_app(TyFix *f, const char *name, HirTy **args, uint32_t n) 
     t->args.v = args;
     t->args.n = n;
     return t;
+}
+
+static HirTy *ty_ctor1(TyFix *f, const char *name, HirTy *arg) {
+    HirTy **a = arena_alloc(f->arena, sizeof *a);
+
+    a[0] = arg;
+    return ty_ctor_app(f, name, a, 1);
 }
 
 static HirTy *ty_const_val(TyFix *f, uint64_t v) {
@@ -77,45 +71,38 @@ int main(void) {
     TyFix f;
     Tc *tc;
     const Type *r;
-    Node n;
     int base;
 
     tyfix_new(&f);
     tc = tc_new(NULL, f.tc, f.names, f.diags);
 
-    /* own T, &T, ^T */
-    r = ty_ctor(tc, ty_prefix(&f, ty_path(&f, "i32"), &n, TYPFX_WORD, "own"), TYOF_LOCAL);
+    /* own T, ref T (&T), mut T (^T) */
+    r = ty_ctor(tc, ty_ctor1(&f, "own", ty_path(&f, "i32")), TYOF_LOCAL);
     CHECK(r && r->kind == TY_OWN && ty_is_prim(r->elem, P_I32));
-    r = ty_ctor(tc, ty_prefix(&f, ty_path(&f, "i32"), &n, TYPFX_AMP, NULL), TYOF_LOCAL);
+    r = ty_ctor(tc, ty_ctor1(&f, "ref", ty_path(&f, "i32")), TYOF_LOCAL);
     CHECK(r && r->kind == TY_REF && ty_is_prim(r->elem, P_I32));
     CHECK(r && r->rg && r->rg->k == RG_ELIDED);
-    r = ty_ctor(tc, ty_prefix(&f, ty_path(&f, "i32"), &n, TYPFX_CARET, NULL), TYOF_LOCAL);
+    r = ty_ctor(tc, ty_ctor1(&f, "mut", ty_path(&f, "i32")), TYOF_LOCAL);
     CHECK(r && r->kind == TY_MUT && ty_is_prim(r->elem, P_I32));
 
     /* ptr const i32 */
     {
-        HirTy *ct = ty_prefix(&f, ty_path(&f, "i32"), &n, TYPFX_CONST, NULL);
-        HirTy *pt = ty_new(&f, HT_NAME);
+        HirTy *ct = ty_ctor1(&f, "const", ty_path(&f, "i32"));
+        HirTy *pt = ty_ctor1(&f, "ptr", ct);
 
-        memset(&n, 0, sizeof n);
-        n.kind = NK_TY_PREFIX;
-        n.aux = TYPFX_WORD;
-        n.name = intern(f.names, "ptr", 3);
-        pt->inner = ct;
-        pt->ast = &n;
         r = ty_ctor(tc, pt, TYOF_LOCAL);
         CHECK(r && r->kind == TY_PTR && r->elem && r->elem->kind == TY_CONST);
     }
 
     /* E319: own void */
     base = tc->errors;
-    r = ty_ctor(tc, ty_prefix(&f, ty_path(&f, "void"), &n, TYPFX_WORD, "own"), TYOF_LOCAL);
+    r = ty_ctor(tc, ty_ctor1(&f, "own", ty_path(&f, "void")), TYOF_LOCAL);
     CHECK(r && (r->flags & TF_HAS_ERR));
     CHECK_EQ_INT(tc->errors, base + 1);
 
     /* E315: a bare const(T), through the outermost ty_elab scan */
     base = tc->errors;
-    r = ty_elab(tc, ty_prefix(&f, ty_path(&f, "i32"), &n, TYPFX_CONST, NULL), TYOF_LOCAL);
+    r = ty_elab(tc, ty_ctor1(&f, "const", ty_path(&f, "i32")), TYOF_LOCAL);
     CHECK(r && (r->flags & TF_HAS_ERR));
     CHECK_EQ_INT(tc->errors, base + 1);
 

@@ -1,58 +1,58 @@
-fn unwrap_box decl=22112 at=9:202 entry=B0 locals=4 args=1 blocks=1 points=13 flags=generic
+fn unwrap_box decl=23418 at=9:202 entry=B0 locals=4 args=1 blocks=1 points=13 flags=generic
   sig recv=none params=(Box(T)) ret=T diverges=0 unsafe=0
   local _0 - : T flags=ret,owner,needs-drop
   local _1 b : Box(T) flags=arg,owner,needs-drop
   local _2 - : Box(T) flags=temp,owner,needs-drop
   local _3 v : T flags=owner,needs-drop
   block B0 first=P0
-    P0: storage-live _0 @9:202#22112
-    P1: storage-live _1 @9:225#22114
-    P2: storage-live _2 @9:265#22127
-    P3: assign _2 = use move _1 @9:265#22127
-    P4: storage-live _3 @9:259#22126
-    P5: assign _3 = use move _2.0 [destruct] @9:259#22126
-    P6: consume _2 @9:253#22125
-    P7: assign _0 = use move _3 @9:279#22129
-    P8: storage-dead _3 @9:259#22126/e3
-    P9: storage-dead _2 @9:265#22127/e3
-    P10: storage-dead _1 @9:225#22114/e3
-    P11: storage-dead _0 @9:202#22112/e3
-    P12: return @9:279#22129
+    P0: storage-live _0 @9:202#23418
+    P1: storage-live _1 @9:225#23420
+    P2: storage-live _2 @9:265#23433
+    P3: assign _2 = use move _1 @9:265#23433
+    P4: storage-live _3 @9:259#23432
+    P5: assign _3 = use move _2.0 [destruct] @9:259#23432
+    P6: consume _2 @9:253#23431
+    P7: assign _0 = use move _3 @9:279#23435
+    P8: storage-dead _3 @9:259#23432/e3
+    P9: storage-dead _2 @9:265#23433/e3
+    P10: storage-dead _1 @9:225#23420/e3
+    P11: storage-dead _0 @9:202#23418/e3
+    P12: return @9:279#23435
 end
-fn consume decl=22131 at=9:285 entry=B0 locals=2 args=1 blocks=1 points=6 flags=generic
+fn consume decl=23437 at=9:285 entry=B0 locals=2 args=1 blocks=1 points=6 flags=generic
   sig recv=none params=(T) ret=void diverges=0 unsafe=0
   local _0 - : void flags=ret,copy
   local _1 x : T flags=arg,owner,needs-drop
   block B0 first=P0
-    P0: storage-live _0 @9:285#22131
-    P1: storage-live _1 @9:305#22133
-    P2: drop scope _1 @9:305#22133
-    P3: storage-dead _1 @9:305#22133
-    P4: storage-dead _0 @9:285#22131
-    P5: return @9:319#22131
+    P0: storage-live _0 @9:285#23437
+    P1: storage-live _1 @9:305#23439
+    P2: drop scope _1 @9:305#23439
+    P3: storage-dead _1 @9:305#23439
+    P4: storage-dead _0 @9:285#23437
+    P5: return @9:319#23437
 end
-fn copy_bound decl=22139 at=9:324 entry=B0 locals=3 args=1 blocks=1 points=9 flags=generic
+fn copy_bound decl=23445 at=9:324 entry=B0 locals=3 args=1 blocks=1 points=9 flags=generic
   sig recv=none params=(T) ret=T diverges=0 unsafe=0
   local _0 - : T flags=ret,copy
   local _1 x : T flags=arg,copy
   local _2 y : T flags=copy
   block B0 first=P0
-    P0: storage-live _0 @9:324#22139
-    P1: storage-live _1 @9:347#22141
-    P2: storage-live _2 @9:384#22154
-    P3: assign _2 = use copy _1 @9:391#22157
-    P4: assign _0 = use copy _2 @9:405#22159
-    P5: storage-dead _2 @9:384#22154/e3
-    P6: storage-dead _1 @9:347#22141/e3
-    P7: storage-dead _0 @9:324#22139/e3
-    P8: return @9:405#22159
+    P0: storage-live _0 @9:324#23445
+    P1: storage-live _1 @9:347#23447
+    P2: storage-live _2 @9:384#23460
+    P3: assign _2 = use copy _1 @9:391#23463
+    P4: assign _0 = use copy _2 @9:405#23465
+    P5: storage-dead _2 @9:384#23460/e3
+    P6: storage-dead _1 @9:347#23447/e3
+    P7: storage-dead _0 @9:324#23445/e3
+    P8: return @9:405#23465
 end
-fn main decl=22161 at=9:411 entry=B0 locals=1 args=0 blocks=1 points=4 flags=-
+fn main decl=23467 at=9:411 entry=B0 locals=1 args=0 blocks=1 points=4 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   block B0 first=P0
-    P0: storage-live _0 @9:411#22161
-    P1: assign _0 = use const 0 @9:441#22165
-    P2: storage-dead _0 @9:411#22161/e3
-    P3: return @9:441#22165
+    P0: storage-live _0 @9:411#23467
+    P1: assign _0 = use const 0 @9:441#23471
+    P2: storage-dead _0 @9:411#23467/e3
+    P3: return @9:441#23471
 end

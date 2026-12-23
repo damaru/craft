@@ -1,4 +1,4 @@
-fn drop_order decl=22106 at=9:143 entry=B0 locals=9 args=1 blocks=5 points=50 flags=-
+fn drop_order decl=23412 at=9:143 entry=B0 locals=9 args=1 blocks=5 points=50 flags=-
   sig recv=none params=(i32) ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 n : i32 flags=arg,copy
@@ -10,58 +10,58 @@ fn drop_order decl=22106 at=9:143 entry=B0 locals=9 args=1 blocks=5 points=50 fl
   local _7 - : i32 flags=temp,copy
   local _8 - : bool flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:143#22106
-    P1: storage-live _1 @9:157#22107
-    P2: storage-live _2 @9:184#22114
-    P3: assign _2 = box op=5 traced=0 copy _1 @9:205#22119
-    P4: storage-live _3 @9:230#22123
-    P5: storage-live _4 @9:255#22130
-    P6: assign _4 = binary op=1 copy _1, const 1 @9:255#22130
-    P7: assign _3 = box op=5 traced=0 copy _4 @9:252#22128
-    P8: storage-dead _4 @9:255#22130
-    P9: storage-live _5 @9:274#22134
-    P10: assign _5 = binary op=13 copy _1, const 0 @9:274#22134
-    P11: storage-dead _5 @9:274#22134
-    P12: switch copy _5 origin=if cond=22134 whole=22134 loop=- cases=(1 -> B1) else B2 @9:274#22134
+    P0: storage-live _0 @9:143#23412
+    P1: storage-live _1 @9:157#23413
+    P2: storage-live _2 @9:184#23420
+    P3: assign _2 = box op=5 traced=0 copy _1 @9:205#23427
+    P4: storage-live _3 @9:230#23431
+    P5: storage-live _4 @9:255#23440
+    P6: assign _4 = binary op=1 copy _1, const 1 @9:255#23440
+    P7: assign _3 = box op=5 traced=0 copy _4 @9:252#23438
+    P8: storage-dead _4 @9:255#23440
+    P9: storage-live _5 @9:274#23444
+    P10: assign _5 = binary op=13 copy _1, const 0 @9:274#23444
+    P11: storage-dead _5 @9:274#23444
+    P12: switch copy _5 origin=if cond=23444 whole=23444 loop=- cases=(1 -> B1) else B2 @9:274#23444
   block B1 first=P13
-    P13: assign _0 = binary op=1 copy _3.*, copy _2.* @9:307#22139
-    P14: drop scope _3 @9:230#22123/e3
-    P15: storage-dead _3 @9:230#22123/e3
-    P16: drop scope _2 @9:184#22114/e3
-    P17: storage-dead _2 @9:184#22114/e3
-    P18: storage-dead _1 @9:157#22107/e3
-    P19: storage-dead _0 @9:143#22106/e3
-    P20: return @9:307#22139
+    P13: assign _0 = binary op=1 copy _3.*, copy _2.* @9:307#23449
+    P14: drop scope _3 @9:230#23431/e3
+    P15: storage-dead _3 @9:230#23431/e3
+    P16: drop scope _2 @9:184#23420/e3
+    P17: storage-dead _2 @9:184#23420/e3
+    P18: storage-dead _1 @9:157#23413/e3
+    P19: storage-dead _0 @9:143#23412/e3
+    P20: return @9:307#23449
   block B2 first=P21
-    P21: storage-live _6 @9:341#22145
-    P22: storage-live _7 @9:365#22152
-    P23: assign _7 = binary op=1 copy _1, const 2 @9:365#22152
-    P24: assign _6 = box op=5 traced=0 copy _7 @9:362#22150
-    P25: storage-dead _7 @9:365#22152
-    P26: storage-live _8 @9:384#22156
-    P27: assign _8 = binary op=11 copy _1, const 0 @9:384#22156
-    P28: storage-dead _8 @9:384#22156
-    P29: switch copy _8 origin=if cond=22156 whole=22156 loop=- cases=(1 -> B3) else B4 @9:384#22156
+    P21: storage-live _6 @9:341#23455
+    P22: storage-live _7 @9:365#23464
+    P23: assign _7 = binary op=1 copy _1, const 2 @9:365#23464
+    P24: assign _6 = box op=5 traced=0 copy _7 @9:362#23462
+    P25: storage-dead _7 @9:365#23464
+    P26: storage-live _8 @9:384#23468
+    P27: assign _8 = binary op=11 copy _1, const 0 @9:384#23468
+    P28: storage-dead _8 @9:384#23468
+    P29: switch copy _8 origin=if cond=23468 whole=23468 loop=- cases=(1 -> B3) else B4 @9:384#23468
   block B3 first=P30
-    P30: assign _0 = binary op=1 copy _6.*, copy _3.* @9:416#22161
-    P31: drop scope _6 @9:341#22145/e3
-    P32: drop scope _3 @9:230#22123/e3
-    P33: storage-dead _6 @9:341#22145/e3
-    P34: storage-dead _3 @9:230#22123/e3
-    P35: drop scope _2 @9:184#22114/e3
-    P36: storage-dead _2 @9:184#22114/e3
-    P37: storage-dead _1 @9:157#22107/e3
-    P38: storage-dead _0 @9:143#22106/e3
-    P39: return @9:416#22161
+    P30: assign _0 = binary op=1 copy _6.*, copy _3.* @9:416#23473
+    P31: drop scope _6 @9:341#23455/e3
+    P32: drop scope _3 @9:230#23431/e3
+    P33: storage-dead _6 @9:341#23455/e3
+    P34: storage-dead _3 @9:230#23431/e3
+    P35: drop scope _2 @9:184#23420/e3
+    P36: storage-dead _2 @9:184#23420/e3
+    P37: storage-dead _1 @9:157#23413/e3
+    P38: storage-dead _0 @9:143#23412/e3
+    P39: return @9:416#23473
   block B4 first=P40
-    P40: drop scope _6 @9:341#22145
-    P41: drop scope _3 @9:230#22123
-    P42: storage-dead _6 @9:341#22145
-    P43: storage-dead _3 @9:230#22123
-    P44: assign _0 = use copy _2.* @9:454#22167
-    P45: drop scope _2 @9:184#22114/e3
-    P46: storage-dead _2 @9:184#22114/e3
-    P47: storage-dead _1 @9:157#22107/e3
-    P48: storage-dead _0 @9:143#22106/e3
-    P49: return @9:454#22167
+    P40: drop scope _6 @9:341#23455
+    P41: drop scope _3 @9:230#23431
+    P42: storage-dead _6 @9:341#23455
+    P43: storage-dead _3 @9:230#23431
+    P44: assign _0 = use copy _2.* @9:454#23479
+    P45: drop scope _2 @9:184#23420/e3
+    P46: storage-dead _2 @9:184#23420/e3
+    P47: storage-dead _1 @9:157#23413/e3
+    P48: storage-dead _0 @9:143#23412/e3
+    P49: return @9:454#23479
 end

@@ -5,10 +5,11 @@
 #include "base/codes.h"
 #include "syntax/ast.h"
 
-/* builtin type constructors. One path handles every written form:
-   the named applications sema resolves to DK_CTOR (`vec(T, N)`, `mask(N)`, and
-   the `dyn_*` hook), the TYPFX_WORD prefixes (`own T`, `ptr const T`,
-   `ref(a, T)`) and the borrow/const sugar `&T`, `^T`, `const T`.
+/* builtin type constructors. The parser normalizes every surface prefix form
+   (`&T`, `^T`, `ref T`, `mut T`, `ref(a, T)`, `own T`, `own(T)`, `ptr T`,
+   `ptr const T`, `gc T`, ...) to an ordinary constructor application, so one
+   DK_CTOR path handles every written form: `vec(T, N)`, `mask(N)`, the
+   constructors ref/mut/own/ptr/gc/const/slice/str, and the `dyn_*` hook.
    E308, E315, E319 and E330 belong here. A bare `const(T)` can only be
    judged once its enclosing type is complete, so ty_ctor_check scans the
    finished type at the outermost ty_elab call. */
@@ -42,25 +43,6 @@ static bool ctor_lookup(const char *n, CtorId *out) {
 }
 
 /* ---- argument views ---- */
-
-/* Prefix words keep the whole operand in `inner`; `own(T)` parses as a word
-   whose operand is a one-element tuple, and `ref(a, T)` as one whose operand
-   is the lifetime and the type. The named DK_CTOR applications keep their
-   arguments in `args`. */
-static HirTy *const *word_args(HirTy *ht, uint32_t *n) {
-    HirTy *a = ht->args.n ? ht->args.v[0] : ht->inner;
-
-    if (ht->args.n <= 1 && a && a->kind == HT_TUPLE) {
-        *n = a->args.n;
-        return a->args.v;
-    }
-    if (ht->args.n) {
-        *n = ht->args.n;
-        return ht->args.v;
-    }
-    *n = ht->inner ? 1 : 0;
-    return ht->inner ? &ht->inner : NULL;
-}
 
 static HirTy *const *one_arg(HirTy *ht, uint32_t *n) {
     *n = ht->inner ? 1 : 0;
@@ -291,38 +273,6 @@ static const Type *build_args(Tc *tc, HirTy *ht, CtorId id, HirTy *const *av, ui
     return tc_err(tc, ht->pos, E_300, "unknown type constructor");
 }
 
-static const Type *build_prefix(Tc *tc, HirTy *ht, const Node *ast, TypeofCx cx) {
-    uint32_t n;
-    HirTy *const *av;
-    CtorId id;
-
-    switch (ast->aux) {
-    case TYPFX_CONST:
-        id = CT_CONST;
-        av = one_arg(ht, &n);
-        break;
-    case TYPFX_AMP:
-        id = CT_REF;
-        av = one_arg(ht, &n);
-        break;
-    case TYPFX_CARET:
-        id = CT_MUT;
-        av = one_arg(ht, &n);
-        break;
-    case TYPFX_WORD: {
-        const char *name = tyctx_sym_str(tc->tctx, ast->name);
-
-        if (!ctor_lookup(name, &id))
-            return tc_err(tc, ht->pos, E_300, "unknown type constructor '%s'", name);
-        av = word_args(ht, &n);
-        break;
-    }
-    default:
-        return tc_err(tc, ht->pos, E_300, "unknown type prefix");
-    }
-    return build_args(tc, ht, id, av, n, cx);
-}
-
 const Type *ty_ctor(Tc *tc, HirTy *ht, TypeofCx cx) {
     const HirDef *d = NULL;
     const char *name;
@@ -351,8 +301,6 @@ const Type *ty_ctor(Tc *tc, HirTy *ht, TypeofCx cx) {
         n = ht->args.n;
         return build_args(tc, ht, id, av, n, cx);
     }
-    if (!d && ht->ast && ht->ast->kind == NK_TY_PREFIX)
-        return build_prefix(tc, ht, ht->ast, cx);
     return NULL;
 }
 

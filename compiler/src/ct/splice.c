@@ -132,7 +132,7 @@ static bool cat_fits_cat(ParseCat have, ParseCat want) {
 
 static bool is_type_kind(NodeKind k) {
     switch (k) {
-    case NK_PATH: case NK_TY_APP: case NK_TY_PREFIX: case NK_TY_ARRAY: case NK_TY_SLICE:
+    case NK_PATH: case NK_TY_APP: case NK_TY_ARRAY: case NK_TY_SLICE:
     case NK_TY_TUPLE: case NK_TY_FN: case NK_TY_RESULT: case NK_TY_HOLE: case NK_TY_TYPEOF:
     case NK_LIFETIME: case NK_DYN_BOUND: return true;
     default: return false;

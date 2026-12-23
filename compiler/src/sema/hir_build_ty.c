@@ -20,7 +20,6 @@ static bool is_type_node(const Node *n) {
     case NK_IDENT:
     case NK_PATH:
     case NK_TY_APP:
-    case NK_TY_PREFIX:
     case NK_TY_ARRAY:
     case NK_TY_SLICE:
     case NK_TY_TUPLE:
@@ -129,21 +128,6 @@ HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
             t->args.n = args.n;
             for (uint32_t i = 0; i < args.n; i++)
                 t->args.v[i] = hir_type_arg(s, sc, args.v[i]);
-        }
-        return t;
-    }
-    case NK_TY_PREFIX: {
-        t = mk(s, n->aux == TYPFX_CONST ? HT_CONST : HT_NAME, pos);
-        t->inner = hir_type(s, sc, n->a);
-        /* Keep the prefix node: `aux` distinguishes `&`, `^`, `? `and a word,
-           and for a word n->name carries own/ptr/gc/ref/mut. Without this the
-           operator is unrecoverable from HIR and the type checker's ty_ctor cannot
-           build the type (typeck reported E399 for `&T`, `^T`, `own T`,...). */
-        t->ast = n;
-        if (n->aux == TYPFX_WORD) {
-            t->args.v = arena_alloc(s->arena, sizeof *t->args.v);
-            t->args.v[0] = t->inner;
-            t->args.n = 1;
         }
         return t;
     }

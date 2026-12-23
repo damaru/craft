@@ -733,17 +733,6 @@ static bool c5_ty(const Sema *s, const HirTy *t, int depth) {
         const char *nm = d && d->name && s ? intern_str(s->in, d->name, NULL) : NULL;
 
         if (!d) {
-            if (t->ast && t->ast->kind == NK_TY_PREFIX) {
-                if (t->ast->aux == TYPFX_CONST || t->ast->aux == TYPFX_AMP)
-                    return c5_ty(s, t->inner, depth + 1);
-                if (t->ast->aux == TYPFX_WORD) {
-                    const char *w = t->ast->name && s
-                        ? intern_str(s->in, t->ast->name, NULL) : NULL;
-
-                    return w && strcmp(w, "ref") == 0 && c5_ty(s, t->inner, depth + 1);
-                }
-                return false;
-            }
             if (t->inner || t->args.n) {
                 if (!c5_ty(s, t->inner, depth + 1))
                     return false;

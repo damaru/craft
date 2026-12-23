@@ -1,0 +1,12 @@
+// All pointer/borrow surface spellings are retained and normalized to
+// ordinary constructor applications.
+fn f(a: lifetime,
+     shared: &i32, exclusive: ^i32,
+     ref_word: ref i32, mut_word: mut i32,
+     ref_life: ref(a, i32), mut_life: mut(a, i32),
+     own_word: own i32, own_call: own(i32),
+     ptr_word: ptr i32, ptr_call: ptr(i32),
+     gc_word: gc i32, gc_call: gc(i32),
+     ptr_const: ptr const i32) -> void { }
+
+fn main() -> i32 { return 0; }

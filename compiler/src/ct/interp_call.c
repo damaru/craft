@@ -233,7 +233,7 @@ static bool is_type_node(const Node *n) {
     if (!n)
         return false;
     switch (n->kind) {
-    case NK_PATH: case NK_TY_APP: case NK_TY_PREFIX: case NK_TY_ARRAY:
+    case NK_PATH: case NK_TY_APP: case NK_TY_ARRAY:
     case NK_TY_SLICE: case NK_TY_TUPLE: case NK_TY_FN: case NK_TY_RESULT:
     case NK_TY_TYPEOF: case NK_TY_HOLE: case NK_GPARAM: case NK_DYN_BOUND:
         return true;

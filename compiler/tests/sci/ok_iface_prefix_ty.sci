@@ -7,8 +7,8 @@
 )
 (@imports)
 (@decls
-  (struct pub P (pragmas) (generics) (field pub p (ty (ctor ptr (const (prim c_char))))) (field pub shared (ty (ctor ref (prim i32)))) (field pub exclusive (ty (ctor mut (prim i32)))) (field pub owned (ty (ctor own (prim u8)))))
-  (fn pub first (generics) (params (param x (ctor ptr (const (prim c_char))))) (ret (ctor ptr (const (prim c_char)))) (flags))
+  (struct pub P (pragmas) (generics) (field pub p (ty (ctor ptr (ctor const (prim c_char))))) (field pub shared (ty (ctor ref (prim i32)))) (field pub exclusive (ty (ctor mut (prim i32)))) (field pub owned (ty (ctor own (prim u8)))))
+  (fn pub first (generics) (params (param x (ctor ptr (ctor const (prim c_char))))) (ret (ctor ptr (ctor const (prim c_char)))) (flags))
 )
 (@cexports
   (cexport P struct "sc_U18ok_iface_prefix_tyU5craftT1P" pub)

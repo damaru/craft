@@ -42,9 +42,16 @@ const Node *p_path(Parser *p) {
 
 static const Node *p_prefix_level(Parser *p);
 
-/* Collect consecutive prefix constructors (`&`, `^`, `own`, `ptr`, `gc`,
- * `ref`, `mut`) iteratively so arbitrarily deep pointer chains (e.g. 10,000
- * levels of `ptr`) do not overflow the C stack or hit p->depth. */
+/* One surface type prefix, kept only while its operand is parsed. Every
+ * spelling is normalized below to an ordinary NK_TY_APP constructor call:
+ * `&T` -> `ref(T)`, `^T` -> `mut(T)`, `own T` -> `own(T)`,
+ * `ref(a, T)` -> `ref(a, T)`, `ptr const T` -> `ptr(const(T))`. */
+typedef struct TypePfx {
+    const Token *tok;
+    const char *name;
+    bool flatten;
+} TypePfx;
+
 static bool try_prefix_word(Parser *p, const Token *t) {
     static const char *const words[] = { "own", "ptr", "gc", "ref", "mut" };
     const char *text = node_text(p->ast, t->sym);
@@ -67,20 +74,62 @@ static bool try_prefix_word(Parser *p, const Token *t) {
     return false;
 }
 
-static const Node *wrap_prefixes(Parser *p, Node **pfx, uint32_t npfx, const Node *inner) {
+static Node *mk_ctor_path(Parser *p, const Token *at, const char *name) {
+    NodeBuf segs = { 0 };
+    Node *seg, *path;
+    Sym sym = intern(ast_interner(p->ast), name, strlen(name));
+
+    path = p_node(p, NK_PATH, at);
+    path->name = sym;
+    seg = p_node(p, NK_IDENT, at);
+    seg->name = sym;
+    seg->span.hi = at->hi;
+    p_buf_push(p, &segs, p_end(p, seg));
+    path->list = p_freeze(p, &segs);
+    return path;
+}
+
+static const Node *mk_prefix_app(Parser *p, const TypePfx *px, const Node *inner) {
+    Node *app = p_node(p, NK_TY_APP, px->tok);
+    NodeBuf args = { 0 };
+
+    app->a = mk_ctor_path(p, px->tok, px->name);
+    if (px->flatten && inner->kind == NK_TY_TUPLE &&
+        !(inner->flags & NF_PAREN)) {
+        for (uint32_t i = 0; i < inner->list.n; i++)
+            p_buf_push(p, &args, inner->list.v[i]);
+    } else {
+        p_buf_push(p, &args, inner);
+    }
+    app->list = p_freeze(p, &args);
+    return p_end(p, app);
+}
+
+static const Node *wrap_prefixes(Parser *p, TypePfx *pfx, uint32_t npfx,
+                                 const Node *inner) {
     const Node *cur = inner;
 
-    for (uint32_t i = npfx; i > 0; i--) {
-        Node *w = pfx[i - 1];
-
-        w->a = cur;
-        cur = p_end(p, w);
-    }
+    for (uint32_t i = npfx; i > 0; i--)
+        cur = mk_prefix_app(p, &pfx[i - 1], cur);
     return cur;
 }
 
+static void push_prefix(Parser *p, TypePfx **pfx, uint32_t *npfx,
+                        uint32_t *cap, TypePfx px) {
+    if (*npfx == *cap) {
+        uint32_t ncap = *cap ? *cap * 2 : 8;
+        TypePfx *nv = arena_alloc(p->tmp, (size_t)ncap * sizeof *nv);
+
+        if (*npfx)
+            memcpy(nv, *pfx, (size_t)*npfx * sizeof *nv);
+        *pfx = nv;
+        *cap = ncap;
+    }
+    (*pfx)[(*npfx)++] = px;
+}
+
 static const Node *p_prefix_level(Parser *p) {
-    Node **pfx = NULL;
+    TypePfx *pfx = NULL;
     uint32_t npfx = 0, cappfx = 0;
     const Token *t;
     Node *n;
@@ -88,50 +137,23 @@ static const Node *p_prefix_level(Parser *p) {
     for (;;) {
         t = p_peek(p);
         if (t->kind == TK_PUNCT && (t->id == P_AMP || t->id == P_CARET)) {
-            Node *w = p_node(p, NK_TY_PREFIX, t);
-            const Token *op = p_take(p);
+            TypePfx px = { t, t->id == P_AMP ? "ref" : "mut", false };
 
-            if (op->id == P_AMP) {
-                w->aux = TYPFX_AMP;
-                w->name = intern(ast_interner(p->ast), "&", 1);
-            } else {
-                w->aux = TYPFX_CARET;
-                w->name = intern(ast_interner(p->ast), "^", 1);
-            }
-            if (npfx == cappfx) {
-                uint32_t ncap = cappfx ? cappfx * 2 : 8;
-                Node **nv = arena_alloc(p->tmp, (size_t)ncap * sizeof *nv);
-
-                if (npfx)
-                    memcpy(nv, pfx, (size_t)npfx * sizeof *nv);
-                pfx = nv;
-                cappfx = ncap;
-            }
-            pfx[npfx++] = w;
+            p_take(p);
+            push_prefix(p, &pfx, &npfx, &cappfx, px);
             continue;
         }
         if (t->kind == TK_KW && t->id == KW_CONST) {
-            Node *w = p_node(p, NK_TY_PREFIX, t);
+            TypePfx px = { t, "const", false };
 
             p_take(p);
-            w->aux = TYPFX_CONST;
-            w->name = intern(ast_interner(p->ast), "const", 5);
-            if (npfx == cappfx) {
-                uint32_t ncap = cappfx ? cappfx * 2 : 8;
-                Node **nv = arena_alloc(p->tmp, (size_t)ncap * sizeof *nv);
-
-                if (npfx)
-                    memcpy(nv, pfx, (size_t)npfx * sizeof *nv);
-                pfx = nv;
-                cappfx = ncap;
-            }
-            pfx[npfx++] = w;
+            push_prefix(p, &pfx, &npfx, &cappfx, px);
             continue;
         }
         if (t->kind == TK_IDENT && try_prefix_word(p, t)) {
             const char *text = node_text(p->ast, t->sym);
             uint32_t close = p->close ? p->close[p->i + 1] : UINT32_MAX;
-            Node *w;
+            TypePfx px = { t, text, true };
 
             if (p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LPAREN &&
                 close != UINT32_MAX && close + 1 < p->n && p->t[close + 1].kind == TK_PUNCT &&
@@ -139,19 +161,7 @@ static const Node *p_prefix_level(Parser *p) {
                 p_fail(p, E_114, p_peekn(p, 1),
                        "a function type after '%s' needs parentheses", text);
             p_take(p);
-            w = p_node(p, NK_TY_PREFIX, t);
-            w->aux = TYPFX_WORD;
-            w->name = t->sym;
-            if (npfx == cappfx) {
-                uint32_t ncap = cappfx ? cappfx * 2 : 8;
-                Node **nv = arena_alloc(p->tmp, (size_t)ncap * sizeof *nv);
-
-                if (npfx)
-                    memcpy(nv, pfx, (size_t)npfx * sizeof *nv);
-                pfx = nv;
-                cappfx = ncap;
-            }
-            pfx[npfx++] = w;
+            push_prefix(p, &pfx, &npfx, &cappfx, px);
             continue;
         }
         break;

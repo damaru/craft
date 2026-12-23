@@ -1,6 +1,6 @@
 # Proposal: Grammar Simplification and Surface Reduction
 
-Status: **Partially adopted**: Tier 1 implemented; Tier 2 items 2.1 (remove C-style `for`), 2.3 option B (`where R(T)` only), and 2.6 (uniform `[...]` / `{...}` dynamic literals) implemented. Item 2.4 is **skipped** (retain current `Result`/`or` forms). Item 2.5 is **decided but not yet implemented**: retain every surface pointer/borrow spelling and normalize them in the parser to ordinary type-constructor application AST. Item 2.2 (remove `default`; scalar `_` wildcard everywhere, including `select` fallback) implemented. Tier 3 remains draft.
+Status: **Partially adopted**: Tier 1 implemented; Tier 2 items 2.1 (remove C-style `for`), 2.3 option B (`where R(T)` only), and 2.6 (uniform `[...]` / `{...}` dynamic literals) implemented. Item 2.4 is **skipped** (retain current `Result`/`or` forms). Item 2.5 is **implemented**: every surface pointer/borrow spelling is retained and normalized in the parser to ordinary type-constructor application AST. Item 2.2 (remove `default`; scalar `_` wildcard everywhere, including `select` fallback) implemented. Tier 3 remains draft.
 Amends/relates: `spec/grammar.md`, `spec/language.md` §1.4–§1.5, §4.2, §6–§8, `compiler/src/syntax/tok.h`, `compiler/src/syntax/ast.h`, `compiler/src/syntax/parse_*.c`, `book/`.
 Motivation: Craft's grammar has accumulated **39 reserved keywords**, **~28 contextual keywords**, **13 disambiguation rules**, and multiple synonymous spellings for the same construct. Trimming redundant grammar branches shrinks the parser, simplifies error recovery, reduces the surface area for `libcraft_syntax`, `std/vm`, and future `craft fmt`/`craft lsp` tooling, and makes the language easier for both humans and LLMs to read and write.
 
@@ -66,19 +66,19 @@ Each item below removes a duplicate syntax where Craft currently maintains two w
 - **Decision:** **skipped**. Retain the current type and expression spellings; no grammar or keyword changes.
 
 ### 2.5 Unify pointer/borrow type prefixes (`&`, `^`, `own`, `ptr`, `gc`)
-- **Decision (locked, not yet implemented):** keep **all** surface forms:
+- **Decision (implemented):** keep **all** surface forms:
   `&T`, `^T`, `ref T`, `mut T`, `ref(a, T)`, `mut(a, T)`,
   `own T`, `own(T)`, `ptr T`, `ptr(T)`, `gc T`, `gc(T)`, and
   `ptr const T`.
-- **Parser/AST design:** the parser still recognizes the contextual prefix spellings, but normalizes every form to an ordinary type-constructor application AST:
+- **Parser/AST design (implemented):** the parser still recognizes the contextual prefix spellings, but normalizes every form to an ordinary type-constructor application AST:
   `&T` → `ref(T)`, `^T` → `mut(T)`, prefix words → their constructor
   applications, and `ptr const T` → `ptr(const(T))`. Type elaboration then
   resolves `ref`, `mut`, `own`, `ptr`, `gc`, and `const` as ordinary
   constructors rather than special `TYPFX_WORD` forms.
-- **Remaining implementation work:** remove `NK_TY_PREFIX`/`TYPFX_WORD` from
-  elaboration and interfaces, handle `ref(a, T)`/`mut(a, T)` and `const(T)`
-  as builtin constructors, preserve source spelling in diagnostics/printing
-  where needed, and migrate tests/docs.
+- `NK_TY_PREFIX`/`TYPFX_WORD` are removed; `ref`, `mut`, `own`, `ptr`, `gc`
+  and `const` resolve as builtin DK_CTOR constructors throughout parsing,
+  HIR, interfaces, layout, proofs, and tests. Source surface spellings remain
+  unchanged.
 
 ### 2.6 Remove the dynamic-only lexical mode (`list[...]` / `map{...}`)
 - **Current:** `list` and `map` were literal prefixes only in `pragma(dynamic)` files.
