@@ -180,6 +180,10 @@ static bool opt_demangle(Options *o, const char *a, FILE *e) {
 }
 M6_BOOL(link, link)
 M6_BOOL(no_link, no_link)
+M6_BOOL(fmt_stdin, fmt_stdin)
+M6_BOOL(doc_open, doc_open)
+M6_BOOL(lsp_stdio, lsp_stdio)
+M6_STR(doc_format, doc_format)
 
 static bool opt_cc_flag(Options *o, const char *arg, FILE *err) {
     (void)err;
@@ -519,6 +523,11 @@ static const OptRow opt_table[] = {
     { "--simd", true, opt_simd, "simd=portable|vector_size" },
     { "--strict-c", false, opt_strict_c, "check emitted C strictly" },
     { "-o", true, opt_out, "write the result to FILE" },
+    { "--out", true, opt_out, "write the result to FILE (or the doc output directory)" },
+    { "--stdin", false, opt_fmt_stdin, "read source from stdin and write the formatted result to stdout" },
+    { "--format", true, opt_doc_format, "documentation format: html|md" },
+    { "--open", false, opt_doc_open, "open generated documentation" },
+    { "--stdio", false, opt_lsp_stdio, "communicate over stdio (the language server transport)" },
     { "--out-dir", true, opt_out_dir, "directory for generated C; for build the same control as --build-dir" },
     { "--build-dir", true, opt_build_dir, "build directory" },
     { "--rt-lib", true, opt_rt_lib, "runtime library directory" },

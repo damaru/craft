@@ -10,5 +10,8 @@ int cmd_link(Session *s);
 int cmd_test(Session *s);
 int cmd_demangle(Session *s);
 int cmd_api(Session *s);
+int cmd_fmt(Session *s);
+int cmd_doc(Session *s);
+int cmd_lsp(Session *s);
 
 #endif

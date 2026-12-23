@@ -173,6 +173,9 @@ static const Cmd cmd_table[] = {
     { "test", cmd_test, "run the program's tests" },
     { "demangle", cmd_demangle, "demangle Craft C names" },
     { "api", cmd_api, "inspect public signatures, laws, and capabilities" },
+    { "fmt", cmd_fmt, "format Craft source files" },
+    { "doc", cmd_doc, "generate HTML or Markdown API documentation" },
+    { "lsp", cmd_lsp, "run the Craft language server over stdio" },
     { NULL, NULL, NULL },
 };
 

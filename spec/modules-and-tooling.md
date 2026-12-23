@@ -121,7 +121,8 @@ This section fixes the minimum a conforming implementation does between units an
 
 **Interface versions.** An interface records the version of its format. An interface whose version the compiler does not know (older or newer) is stale and is rebuilt from its source like any other stale interface; it is not an error unless the source is missing.
 
-**Command line.** The driver commands are `craft compile`, `craft build`, `craft link` and `craft test`. Besides the options named elsewhere in this document, the spellings are:
+**Command line.** The driver commands are `craft compile`, `craft check`, `craft build`, `craft link`, `craft test`, `craft api`, `craft fmt`, `craft doc`, and `craft lsp`. Besides the options named elsewhere in this document, the spellings are:
+Developer-tooling options are `craft fmt [FILE|DIR...]` (`--check` exits 1 if a file differs, `--stdin` reads source from stdin), `craft doc [--out DIR] [--format html|md] [--open] [PATH|WORKSPACE]`, and `craft lsp [--stdio]` (JSON-RPC 2.0 over stdio; the language server maintains in-memory overlays for live diagnostics, hover, definition, document/workspace symbols, completion, references, rename, inlay hints and formatting). `craft doc` reads `///` item doc comments and `//!` module doc comments and emits public items from the Sema/HIR view.
 - `--target=NAME|FILE`: the target configuration.
 - `--cc=PATH`: the C compiler.
 - `--cc-flag=FLAG`: one extra C compiler flag; it may be repeated, and the environment variable `CRAFT_CFLAGS` adds flags (split at spaces) before them. The flags are recorded in the configuration hash and are checked against the refused list (E409).

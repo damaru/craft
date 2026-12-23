@@ -2566,3 +2566,25 @@ satisfaction is queried with the new `meta.satisfies(T, R)` intrinsic.
 `Result.map_err` lives in the prelude; `with_context` is a module function in
 `std/errobj` (not a `Result` method) because methods belong to the type's
 unit under rules.md H.3.
+
+## SI-110. Driver-level developer tooling (`fmt`, `doc`, `lsp`)
+
+Status: decided 2026-12-23
+
+Spec: `spec/proposals/developer-tooling-fmt-lsp-doc.md`,
+`spec/modules-and-tooling.md` command-line section.
+
+The formatter (`tools/fmt.c`) is token-based over the existing lexer and
+recovers comments and blank-line gaps by scanning the source spans the lexer
+skips; it does not require the not-yet-built `libcraft_syntax` library. It
+formats with 4-space indentation, canonical token spacing, 100-column list
+wrapping, trailing commas on wrapped/multiline lists, and leaves all tokens
+and comments in source order. `craft doc` reads public items from Sema/HIR
+and extracts `///`/`//!` docs and declaration heads from source spans; it
+renders Markdown or searchable HTML with cross-links and satisfaction lists.
+`craft lsp` is a stdio JSON-RPC server with in-memory document overlays and
+live diagnostics via a temporary sibling file checked by `craft check
+--json`; hover, definition, symbols, completion, references, rename, inlay
+hints and formatting are answered from a source token index. The staged
+`libcraft_syntax` C library plan remains a future implementation detail; the
+CLI behavior is independent of it.

@@ -1,8 +1,8 @@
 # Proposal: Developer Tooling Suite (`craft fmt`, `craft lsp`, `craft doc`)
 
-Status: **Draft proposal** (not adopted).
+Status: **Adopted and implemented in the driver tooling**: `craft fmt`, `craft doc`, and `craft lsp` ship in `compiler/src/driver/cmd_fmt.c`, `cmd_doc.c`, `cmd_lsp.c`, with shared source/token helpers in `compiler/src/tools/`. The staged `libcraft_syntax` public C library in `docs/plans/syntax-lib-and-dyn-vm.md` is still a separate plan; the driver tools use the existing lexer plus a lossless gap-comment scanner (`tools/fmt.c`) so comments and blank lines are retained.
 Amends/relates: `spec/modules-and-tooling.md`, `docs/plans/syntax-lib-and-dyn-vm.md`, `compiler/src/driver/cmds.c`, `compiler/src/driver/cmd_api.c`, `spec/proposals/craft-api-cli.md`.
-Motivation: A systems language needs first-party formatting, editor intelligence, and documentation generation to be productive at scale. Craft already has `--json` diagnostics, `.crafti` interfaces, and `craft api`; pairing them with the planned `libcraft_syntax` library unlocks `craft fmt`, `craft lsp`, and `craft doc` with one shared frontend.
+Motivation: A systems language needs first-party formatting, editor intelligence, and documentation generation to be productive at scale. Craft already has `--json` diagnostics, `.crafti` interfaces, and `craft api`.
 
 ---
 

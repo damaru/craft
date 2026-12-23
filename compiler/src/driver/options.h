@@ -43,6 +43,9 @@ typedef struct {
     bool emit_c, release, freestanding, strict_c, no_line_directives, f_disable_boundscheck, keep_c, demangle;
     /* the craft build driver */
     bool emit_only, run, verbose;
+    /* developer tooling */
+    bool fmt_stdin, doc_open, lsp_stdio;
+    const char *doc_format;
     const char *out, *out_dir, *build_dir, *rt_lib;
     const char **ld_flags; size_t nld_flags;
     bool link, no_link;

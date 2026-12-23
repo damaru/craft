@@ -22,6 +22,10 @@ import closure of the unit that defines `main`.
 | `craft link [OPTIONS] INPUT...` | `.craft`, `.crafti`, `.c`, `.o`, archives | Links already-compiled units: a `.craft` main gives a build plan (its units' objects must exist or be compilable from the out-dir C), `.crafti` interfaces contribute summaries and checks, and other files are passed to the linker.  Runs the program checks and generates `sc_program_init` before linking. |
 | `craft demangle [NAME...]` | names or stdin | Reverses Craft C-name mangling. |
 | `craft test` | — | Not implemented in this driver revision (exits 2). |
+| `craft api FILE.craft` | Craft source | Prints public item signatures in text or `--json`. |
+| `craft fmt [FILE|DIR...]` | Craft sources | Formats files/directories in place; `--check` lists differing files and exits 1; `--stdin` formats stdin to stdout. |
+| `craft doc [--out DIR] [--format html\|md] PATH` | Craft files or workspace | Generates searchable HTML (default) or Markdown API pages from public HIR items and `///`/`//!` comments. |
+| `craft lsp` | JSON-RPC on stdio | Runs the Craft language server (diagnostics, hover, definition, symbols, completion, references, rename, inlay hints, formatting). |
 
 With no command name, `-o FILE` selects `build`; a checker dump option selects
 `check`; otherwise the default command is `compile`.
