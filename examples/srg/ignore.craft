@@ -4,8 +4,8 @@ use text = include(std/str.craft);
 use vec = include(std/vec.craft);
 use io = include(std/io.craft);
 use fs = include(std/fs.craft);
-use glob = include("glob.craft");
-use u = include("util.craft");
+use glob = include(./glob.craft);
+use u = include(./util.craft);
 
 pub struct Rule {
     pub pat: text.String,

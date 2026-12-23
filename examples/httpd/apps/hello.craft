@@ -1,10 +1,10 @@
 // apps/hello.craft: static typed routes demonstrating the Handler API.
 // 100% safe Craft.
 use text = include(std/str.craft);
-use reqm = include("http/request.craft");
-use resp = include("http/response.craft");
-use router = include("router.craft");
-use u = include("http/util.craft");
+use reqm = include(./http/request.craft);
+use resp = include(./http/response.craft);
+use router = include(./router.craft);
+use u = include(./http/util.craft);
 
 fn root(req: &reqm.Request, params: &router.Params) -> resp.Response {
     const _ = req;

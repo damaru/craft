@@ -22,7 +22,7 @@ use math = include(std/math.craft);
 use os = include(std/os.craft);
 use vec = include(std/vec.craft);
 
-use tensor = include("tensor.craft");
+use tensor = include(./tensor.craft);
 
 // ---------------------------------------------------------------------------
 // Tiny dense transformer

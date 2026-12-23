@@ -4,8 +4,8 @@
 // safe API copies to/from bounded stack buffers and enforces strict size
 // limits (64 KiB) before any C call.
 use text = include(std/str.craft);
-use enc = cinclude("brotli/encode.h");
-use dec = cinclude("brotli/decode.h");
+use enc = cinclude(./brotli/encode.h);
+use dec = cinclude(./brotli/decode.h);
 
 const BROTLI_MAX_IO: usize = 64 * 1024;
 

@@ -1,10 +1,10 @@
 // dispatch.craft: request dispatch with per-request timeout.
 // 100% safe Craft.
 use text = include(std/str.craft);
-use reqm = include("http/request.craft");
-use resp = include("http/response.craft");
-use rtm = include("router.craft");
-use mt = include("metrics.craft");
+use reqm = include(./http/request.craft);
+use resp = include(./http/response.craft);
+use rtm = include(./router.craft);
+use mt = include(./metrics.craft);
 
 pub fn dispatch_one(req: &reqm.Request, router: &rtm.SharedRouter, metrics: &mt.Metrics) -> resp.Response {
     if req.path.as_str() == "/metrics" && (req.method.as_str() == "GET" || req.method.as_str() == "HEAD") {

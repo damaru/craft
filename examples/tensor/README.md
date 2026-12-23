@@ -75,7 +75,7 @@ ranges. Verified against canonical GPT-2 token ids: `Hello world` ->
 `[15496, 995]`, `Hello, world!` -> `[15496, 11, 995, 0]`.
 
 ```craft
-use tok = include("tokenizer.craft");
+use tok = include(./tokenizer.craft);
 const t = tok.load("refs/llm.c/model/gpt2_tokenizer.bin");
 const ids = t.encode("Craft is a systems language.");
 const bytes = t.decode_bytes(ids[..]);

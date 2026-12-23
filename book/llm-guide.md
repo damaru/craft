@@ -32,7 +32,7 @@ Avoid these common cross-language mistakes — every item below is a hard compil
 | `trait Eq { ... }` / `impl Eq for T` | `requirement Eq(T: type) { ... }` / `satisfy Eq(T) { ... }` | `trait`/`impl` are rejected (**E113**) |
 | `#[derive(Eq, Hash)]` | `derive.derive_eq(T); derive.derive_hash(T);` | No attributes; call `std/derive` macros after the type declaration |
 | `#include <stdio.h>` / `#define N 4` | `use io = include(std/io.craft);` / `const N: i32 = 4;` | Preprocessor directives are **E110** |
-| `include("std/io.craft");` | `include(std/io.craft);` or `use io = include(std/io.craft);` | Stdlib imports are **bare** (no quotes, with `.craft`); project files use quotes `"foo.craft"` |
+| `include(./std/io.craft);` | `include(std/io.craft);` or `use io = include(std/io.craft);` | Stdlib imports are **bare** (no quotes, with `.craft`); project files use the quoteless relative form `include(./foo.craft)` |
 | `switch (x) { case 1: ... }` | `match x { 1 => { ... } _ => { ... } }` | `switch` and `default` are not Craft keywords/statements and do not parse; arms always use `{ ... }` blocks, no fall-through |
 | `42u` / `100ULL` / `3.14f` | `42 as u32` / `100 as u64` / `3.14 as f32` | No numeric literal suffixes (**E101**), except duration `ms`/`s`/`m`/`h` |
 | `a \| b & c` | `a \| (b & c)` | Mixing different bitwise ops without parens is **E108**; bitwise binds tighter than `==` |

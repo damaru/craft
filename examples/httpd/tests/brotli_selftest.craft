@@ -2,7 +2,7 @@
 // 100% safe Craft (FFI isolated in ffi/compress_brotli.craft).
 use io = include(std/io.craft);
 use text = include(std/str.craft);
-use br = include("ffi/compress_brotli.craft");
+use br = include(./ffi/compress_brotli.craft);
 
 fn main() -> i32 {
     const input: text.String = text.String.from_str("hello brotli brotli brotli brotli");

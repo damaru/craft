@@ -2,7 +2,7 @@
 // drop runs (spec §9.8/Q75 says own drop then fields in reverse order).
 // Expected output: outer drop, then inner drop 2, inner drop 1.
 // Actual output: outer drop only.
-use io = cinclude("stdio.h");
+use io = cinclude(./stdio.h);
 struct Inner { n: i32 }
 fn inner_drop(self: ^Inner) -> void { unsafe { io.printf("inner drop %d\n", self.n); } }
 satisfy Drop(Inner) { const drop = inner_drop; }

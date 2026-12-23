@@ -9,7 +9,7 @@ use io = include(std/io.craft);
 use meta = include(meta.craft);
 use math = include(std/math.craft);
 use time = include(std/time.craft);
-use vk = include("vulkan.craft");
+use vk = include(./vulkan.craft);
 
 // Cube vertices: 4 per face, position (x, y, z) + color (r, g, b).
 // Faces: front(+z red), back(-z green), top(+y blue),

@@ -8,7 +8,7 @@ pragma(dynamic);
 
 use io   = include(std/io.craft);
 use json = include(std/json.craft);
-use http = include("http_client.craft");
+use http = include(./http_client.craft);
 // pragma(dynamic) does not auto-import Dyn (spec/lib/dyn.md: a dynamic file
 // imports it like any file), so Dyn and String are imported explicitly.
 include(std/dyn.craft);

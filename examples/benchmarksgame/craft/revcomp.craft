@@ -1,5 +1,5 @@
 // reverse-complement port of the simple C version by Bob W.
-use io = cinclude("stdio.h");
+use io = cinclude(./stdio.h);
 use sio = include(std/io.craft);
 use vec = include(std/vec.craft);
 

@@ -70,7 +70,8 @@ item_body      = import
 
 import         = ( "include" | "cinclude" ) "(" import_path ")" ";"
                | "use" ident "=" ( "include" | "cinclude" ) "(" import_path ")" ";" ;
-import_path    = string_literal | bare_path | expr ;   (* a computed str is allowed, §3.3 *)
+import_path    = string_literal | relative_path | bare_path | expr ;   (* a computed str is allowed, §3.3 *)
+relative_path  = ( "./" | "../" ) { "./" | "../" } bare_path ;
 bare_path      = ident { ( "/" | "." | "-" ) ident } ;
 
 vis            = [ "pub" ] ;

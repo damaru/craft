@@ -1,5 +1,5 @@
-use a = include("a.craft");
-use b = include("b.craft");
+use a = include(./a.craft);
+use b = include(./b.craft);
 fn main() -> i32 {
     const x: u32 = a.clamped(5, 10);
     const y: u32 = b.plain(x);

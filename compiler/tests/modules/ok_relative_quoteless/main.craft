@@ -1,0 +1,8 @@
+// q: Q2
+// Quoteless `./` and `../` paths use the project-relative search order.
+include(./dep.craft);
+use sub = include(./sub/child.craft);
+
+fn main() -> i32 {
+    return VALUE + sub.extra() - 2;
+}

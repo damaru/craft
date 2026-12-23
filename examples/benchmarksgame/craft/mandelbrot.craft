@@ -1,6 +1,6 @@
 // mandelbrot port of the simple scalar C version by Greg Buchholz.
-use io = cinclude("stdio.h");
-use libc = cinclude("stdlib.h");
+use io = cinclude(./stdio.h);
+use libc = cinclude(./stdlib.h);
 use vec = include(std/vec.craft);
 
 fn main(argc: c_int, argv: ptr ptr u8) -> c_int {

@@ -12,7 +12,7 @@
 // proof-of-concept \p{...} are ASCII approximations (see PORTING-REPORT.md).
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
-use u = include("util.craft");
+use u = include(./util.craft);
 
 const K_EMPTY: u8 = 0;
 const K_CHAR: u8 = 1;

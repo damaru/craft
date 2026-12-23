@@ -1,7 +1,7 @@
 // opts.craft — command-line options shared by the srg modules.
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
-use glob = include("glob.craft");
+use glob = include(./glob.craft);
 
 pub struct Opts {
     // pattern / matching

@@ -1,8 +1,8 @@
 // printer.craft — output formatting (standard, heading, context, counts, lists).
 use io = include(std/io.craft);
 use text = include(std/str.craft);
-use opts = include("opts.craft");
-use u = include("util.craft");
+use opts = include(./opts.craft);
+use u = include(./util.craft);
 
 pub struct Printer {
     pub first_file: bool,

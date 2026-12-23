@@ -11,13 +11,13 @@ use os = include(std/os.craft);
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
 use rw = include(std/rw.craft);
-use glob = include("glob.craft");
-use igmod = include("ignore.craft");
-use opts = include("opts.craft");
-use rx = include("regex.craft");
-use pr = include("printer.craft");
-use sr = include("searcher.craft");
-use u = include("util.craft");
+use glob = include(./glob.craft);
+use igmod = include(./ignore.craft);
+use opts = include(./opts.craft);
+use rx = include(./regex.craft);
+use pr = include(./printer.craft);
+use sr = include(./searcher.craft);
+use u = include(./util.craft);
 
 fn version_str() -> str {
     return "srg 0.1.0 (Craft port of ripgrep)";

@@ -1,7 +1,7 @@
 // binary-trees port of the C version by Kevin Carson.
 // Nodes live in a reusable Vec arena; 0 is the null index.
-use io = cinclude("stdio.h");
-use libc = cinclude("stdlib.h");
+use io = cinclude(./stdio.h);
+use libc = cinclude(./stdlib.h);
 use vec = include(std/vec.craft);
 
 struct Node { left: u32, right: u32 }

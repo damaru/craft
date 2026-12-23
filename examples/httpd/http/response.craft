@@ -2,9 +2,9 @@
 // 100% safe Craft: no unsafe, no raw pointers, no foreign calls.
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
-use reqm = include("http/request.craft");
-use chunked = include("http/chunked.craft");
-use u = include("http/util.craft");
+use reqm = include(./http/request.craft);
+use chunked = include(./http/chunked.craft);
+use u = include(./http/util.craft);
 
 pub struct Response {
     pub status: u16,

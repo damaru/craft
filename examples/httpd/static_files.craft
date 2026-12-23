@@ -5,10 +5,10 @@
 use text = include(std/str.craft);
 use fs = include(std/fs.craft);
 use rw = include(std/rw.craft);
-use reqm = include("http/request.craft");
-use resp = include("http/response.craft");
-use router = include("router.craft");
-use u = include("http/util.craft");
+use reqm = include(./http/request.craft);
+use resp = include(./http/response.craft);
+use router = include(./router.craft);
+use u = include(./http/util.craft);
 
 pub struct StaticHandler {
     root: text.String,

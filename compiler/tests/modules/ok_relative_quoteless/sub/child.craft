@@ -1,0 +1,5 @@
+use d = include(../dep.craft);
+
+pub fn extra() -> i32 {
+    return d.VALUE;
+}

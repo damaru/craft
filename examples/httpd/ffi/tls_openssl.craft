@@ -11,8 +11,8 @@ use text = include(std/str.craft);
 use net = include(std/net.craft);
 use rw = include(std/rw.craft);
 use error = include(std/error.craft);
-use tr = include("transport.craft");
-use ssl = cinclude("openssl/ssl.h");
+use tr = include(./transport.craft);
+use ssl = cinclude(./openssl/ssl.h);
 
 extern "C" {
     // The C function-pointer typedef is untranslatable by cinclude (Q67), so

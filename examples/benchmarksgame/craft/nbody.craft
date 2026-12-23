@@ -1,7 +1,7 @@
 // n-body port of the C version by Christoph Bauer.
-use io = cinclude("stdio.h");
-use libc = cinclude("stdlib.h");
-use math = cinclude("math.h");
+use io = cinclude(./stdio.h);
+use libc = cinclude(./stdlib.h);
+use math = cinclude(./math.h);
 
 const PI: f64 = 3.141592653589793;
 const SOLAR_MASS: f64 = 4.0 * PI * PI;

@@ -6,7 +6,7 @@
 // no '/', and path-style otherwise (matching globset/gitignore behavior).
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
-use u = include("util.craft");
+use u = include(./util.craft);
 
 pub struct GPat {
     pub pat: text.String,

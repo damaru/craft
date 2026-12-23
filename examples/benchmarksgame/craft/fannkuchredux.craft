@@ -1,6 +1,6 @@
 // fannkuch-redux port of the C version by Joseph Piche.
-use io = cinclude("stdio.h");
-use libc = cinclude("stdlib.h");
+use io = cinclude(./stdio.h);
+use libc = cinclude(./stdlib.h);
 
 fn imax(a: i32, b: i32) -> i32 {
     if a > b { return a; }

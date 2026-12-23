@@ -1,6 +1,6 @@
 // fasta port of the C version by Paul Hsieh / Drake Diedrich.
-use io = cinclude("stdio.h");
-use libc = cinclude("stdlib.h");
+use io = cinclude(./stdio.h);
+use libc = cinclude(./stdlib.h);
 use vec = include(std/vec.craft);
 
 const IM: u32 = 139968;

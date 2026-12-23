@@ -3,10 +3,10 @@
 // Kept separate from std/derive.craft so the public attribute aliases
 // (`derive.Eq`, ...) do not shadow the prelude requirements named by quotes.
 
-use meta = include("meta.craft");
-use hash = include("hash.craft");
-use fmt = include("fmt.craft");
-use error = include("error.craft");
+use meta = include(./meta.craft);
+use hash = include(./hash.craft);
+use fmt = include(./fmt.craft);
+use error = include(./error.craft);
 
 // ---- requirements and primitive helpers -----------------------------------
 

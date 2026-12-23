@@ -26,7 +26,7 @@ use os = include(std/os.craft);
 use rw = include(std/rw.craft);
 use text = include(std/str.craft);
 use vlib = include(std/vec.craft);
-use tk = include("tokenizer.craft");
+use tk = include(./tokenizer.craft);
 
 struct GPT2Config {
     max_seq_len: usize,

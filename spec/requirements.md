@@ -28,7 +28,7 @@ Functional requirements:
 
   | C preprocessor feature | Craft form |
   |---|---|
-  | `#include <file>`, `#include "file"` | `cinclude(file)`, `cinclude("file")` for C headers; `include(file)`, `include("file")` and `use name = include(...)` for Craft modules (language §2.1, §3.3) |
+  | `#include <file>`, `#include "file"` | `cinclude(file)`, `cinclude(./file)`, `cinclude("file")` for C headers; `include(file)`, `include(./file)`, `include("file")` and `use name = include(...)` for Craft modules (language §2.1, §3.3) |
   | `#define NAME value` | `const NAME: T = value;` |
   | `#define F(x) body` | compile-time function `comptime fn f(x: expr) -> expr { return quote { ... }; }` |
   | `#if / #ifdef / #else` | the special form `when (cond) { ... } else { ... }` (language §3.4) |
@@ -37,7 +37,7 @@ Functional requirements:
   | `#line` (output mapping) | the compiler emits `#line` directives in the C output (spec/modules-and-tooling.md §4); Craft source has no form that sets the line |
   | `#pragma` | `pragma(name)`, as a file pragma or an item pragma (language §3.1) |
 
-- **FR-1.4** `include("file")` (or the bare form `include(file)`) locates the file by the search order of language §3.3 and imports that module: its `pub` declarations become visible, and the module is compiled as its own unit (REQ-28). It does not paste text.
+- **FR-1.4** `include(./file)`, `include("file")`, or the bare form `include(file)` locates the file by the search order of language §3.3 and imports that module: its `pub` declarations become visible, and the module is compiled as its own unit (REQ-28). It does not paste text.
 - **FR-1.5** Compile-time functions receive and return compile-time values (types, constants, strings, syntax nodes). They run during compilation and are not part of the emitted program.
 - **FR-1.6** A compile-time function that fails reports an error at the call site, with the call's source location.
 - **FR-1.7** Compile-time calls are evaluated in source order within a unit, under a fuel budget.

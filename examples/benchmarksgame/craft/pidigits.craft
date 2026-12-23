@@ -1,6 +1,6 @@
 // pidigits using fixed base-10^9 limb arrays (safe Craft).
-use io = cinclude("stdio.h");
-use libc = cinclude("stdlib.h");
+use io = cinclude(./stdio.h);
+use libc = cinclude(./stdlib.h);
 
 const BASE: u64 = 1000000000;
 const MAXL: usize = 12000;

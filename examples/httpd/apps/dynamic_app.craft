@@ -8,9 +8,9 @@ include(std/str.craft);
 use io = include(std/io.craft);
 use text = include(std/str.craft);
 use json = include(std/json.craft);
-use reqm = include("http/request.craft");
-use resp = include("http/response.craft");
-use router = include("router.craft");
+use reqm = include(./http/request.craft);
+use resp = include(./http/response.craft);
+use router = include(./router.craft);
 
 fn dyn_info(req: &reqm.Request, params: &router.Params) -> resp.Response {
     const _ = params;

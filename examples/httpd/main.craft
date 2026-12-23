@@ -2,13 +2,13 @@
 // 100% safe Craft.
 use io = include(std/io.craft);
 use text = include(std/str.craft);
-use config = include("config.craft");
-use router = include("router.craft");
-use server = include("server.craft");
-use static_files = include("static_files.craft");
-use hello = include("apps/hello.craft");
-use api = include("apps/api.craft");
-use dynapp = include("apps/dynamic_app.craft");
+use config = include(./config.craft);
+use router = include(./router.craft);
+use server = include(./server.craft);
+use static_files = include(./static_files.craft);
+use hello = include(./apps/hello.craft);
+use api = include(./apps/api.craft);
+use dynapp = include(./apps/dynamic_app.craft);
 
 fn main() -> i32 {
     var cfg: config.Config = match config.parse_args() {

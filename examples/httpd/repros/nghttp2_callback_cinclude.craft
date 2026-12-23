@@ -3,7 +3,7 @@
 // E000: C declaration ... has no Craft translation (Q65). Additionally the
 // transparent union typedef nghttp2_frame is emitted as a Craft-mangled C
 // type, so hand-written callback declarations conflict with the header.
-use h2 = cinclude("nghttp2/nghttp2.h");
+use h2 = cinclude(./nghttp2/nghttp2.h);
 fn main() -> i32 {
     var cbs: ptr h2.nghttp2_session_callbacks = null;
     unsafe {

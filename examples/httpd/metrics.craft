@@ -1,8 +1,8 @@
 // metrics.craft: atomic request/connection counters and JSON rendering.
 // 100% safe Craft.
 use text = include(std/str.craft);
-use cw = include("sync_support.craft");
-use u = include("http/util.craft");
+use cw = include(./sync_support.craft);
+use u = include(./http/util.craft);
 
 pub struct Metrics {
     pub connections_total: cw.CounterU64,

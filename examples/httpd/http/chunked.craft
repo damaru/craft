@@ -1,8 +1,8 @@
 // http/chunked.craft: bounded HTTP/1.1 chunked transfer codec.
 // 100% safe Craft: slices, arrays, Vec, and explicit bounds checks only.
 use text = include(std/str.craft);
-use limits = include("http/limits.craft");
-use u = include("http/util.craft");
+use limits = include(./http/limits.craft);
+use u = include(./http/util.craft);
 
 pub struct Decoded {
     pub body: text.String,

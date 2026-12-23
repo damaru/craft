@@ -13,7 +13,7 @@ use io = include(std/io.craft);
 use os = include(std/os.craft);
 use rw = include(std/rw.craft);
 use vec = include(std/vec.craft);
-use tok = include("tokenizer.craft");
+use tok = include(./tokenizer.craft);
 
 fn put_u32le(buf: ^[]u8, off: usize, v: u32) -> void {
     buf[off] = (v & 0xFF) as u8;

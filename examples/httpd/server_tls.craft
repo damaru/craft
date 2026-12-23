@@ -7,14 +7,14 @@ use io = include(std/io.craft);
 use os = include(std/os.craft);
 use text = include(std/str.craft);
 use time = include(std/time.craft);
-use rtm = include("router.craft");
-use cfgm = include("config.craft");
-use cw = include("sync_support.craft");
-use mt = include("metrics.craft");
-use u = include("http/util.craft");
-use srv = include("server.craft");
-use tls = include("ffi/tls_openssl.craft");
-use h2 = include("ffi/h2_nghttp2.craft");
+use rtm = include(./router.craft);
+use cfgm = include(./config.craft);
+use cw = include(./sync_support.craft);
+use mt = include(./metrics.craft);
+use u = include(./http/util.craft);
+use srv = include(./server.craft);
+use tls = include(./ffi/tls_openssl.craft);
+use h2 = include(./ffi/h2_nghttp2.craft);
 
 
 fn tls_write_all(ts: ^tls.TlsStream, data: []u8) -> bool {

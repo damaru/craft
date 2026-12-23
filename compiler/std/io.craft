@@ -19,7 +19,7 @@ use fmt = include(std/fmt.craft);
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
 use meta = include(std/meta.craft);
-use cstdio = cinclude("stdio.h");
+use cstdio = cinclude(./stdio.h);
 
 extern "C" {
     fn sc_stdio_lock() -> void;

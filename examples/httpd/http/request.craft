@@ -3,8 +3,8 @@
 // 100% safe Craft: no unsafe, no raw pointers, no foreign calls.
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
-use limits = include("http/limits.craft");
-use u = include("http/util.craft");
+use limits = include(./http/limits.craft);
+use u = include(./http/util.craft);
 
 pub enum Version {
     Http10,

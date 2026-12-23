@@ -1,7 +1,7 @@
 // spectral-norm port of the simple C version by Sebastien Loisel.
-use io = cinclude("stdio.h");
-use libc = cinclude("stdlib.h");
-use math = cinclude("math.h");
+use io = cinclude(./stdio.h);
+use libc = cinclude(./stdlib.h);
+use math = cinclude(./math.h);
 use vec = include(std/vec.craft);
 
 fn make_vec(n: usize, value: f64) -> vec.Vec(f64) {

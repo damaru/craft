@@ -132,7 +132,7 @@ Workarounds used: `ffi/h2_abi.h` declares only opaque typedefs
 (`nghttp2_session`, `nghttp2_session_callbacks`, `nghttp2_frame`); all nghttp2
 functions are hand-written with C-ABI-compatible Craft types and a hand-written
 frame-header layout read through `unsafe`; `nghttp2.h` is not included. For
-OpenSSL, `cinclude("openssl/ssl.h")` works for the ordinary functions and only
+OpenSSL, `cinclude(./openssl/ssl.h)` works for the ordinary functions and only
 `SSL_CTX_set_alpn_select_cb` (function-pointer parameter) is hand-written.
 Required feature: translate C function-pointer typedefs to safe function
 pointer types (or provide a documented opaque-callback form), and emit exact C

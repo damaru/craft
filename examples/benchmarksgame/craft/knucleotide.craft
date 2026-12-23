@@ -1,5 +1,5 @@
 // k-nucleotide port of the portable C version in ../c/knucleotide.c.
-use io = cinclude("stdio.h");
+use io = cinclude(./stdio.h);
 use sio = include(std/io.craft);
 use vec = include(std/vec.craft);
 

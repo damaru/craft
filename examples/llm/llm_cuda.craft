@@ -15,7 +15,7 @@ use os = include(std/os.craft);
 use rw = include(std/rw.craft);
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
-use cuda = include("cuda_model.craft");
+use cuda = include(./cuda_model.craft);
 
 struct GPT2Config {
     max_seq_len: usize,

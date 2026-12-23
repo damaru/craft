@@ -8,11 +8,11 @@
 // it is only dereferenced during that call (never retained by nghttp2).
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
-use reqm = include("http/request.craft");
-use resp = include("http/response.craft");
-use rtm = include("router.craft");
-use u = include("http/util.craft");
-use h2 = cinclude("ffi/h2_abi.h");
+use reqm = include(./http/request.craft);
+use resp = include(./http/response.craft);
+use rtm = include(./router.craft);
+use u = include(./http/util.craft);
+use h2 = cinclude(./ffi/h2_abi.h);
 
 extern "C" {
     fn sc_slice_from_raw_u8(p: ptr const u8, len: usize) -> []u8;

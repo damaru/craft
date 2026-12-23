@@ -6,7 +6,7 @@
 // below.  The implementations live in std/derive_impl so the aliases here do
 // not shadow the prelude requirements the generated quotes name.
 
-use impl = include("derive_impl.craft");
+use impl = include(./derive_impl.craft);
 
 pub comptime fn derive_eq(T: type) -> decl { return impl.derive_eq(T); }
 pub comptime fn derive_partial_eq(T: type) -> decl { return impl.derive_partial_eq(T); }

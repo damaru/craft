@@ -4,10 +4,10 @@
 use io = include(std/io.craft);
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
-use opts = include("opts.craft");
-use rx = include("regex.craft");
-use pr = include("printer.craft");
-use u = include("util.craft");
+use opts = include(./opts.craft);
+use rx = include(./regex.craft);
+use pr = include(./printer.craft);
+use u = include(./util.craft);
 
 struct Line {
     off0: usize,

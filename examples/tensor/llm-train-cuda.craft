@@ -10,7 +10,7 @@ use num = include(std/num.craft);
 use os = include(std/os.craft);
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
-use tk = include("tokenizer.craft");
+use tk = include(./tokenizer.craft);
 
 extern "C" {
     fn llm_cuda_train(model_in: ptr const u8, in_len: usize,

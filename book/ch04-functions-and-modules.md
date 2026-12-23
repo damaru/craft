@@ -131,8 +131,9 @@ Every `.craft` file is both a module and a compilation unit with its own compile
   - `use io = include(std/io.craft);` imports `std/io.craft`'s `pub` items under the qualifier `io`.
   - `include(std/io.craft);` brings `pub` items directly into scope unqualified (a collision between two unqualified imports is **E203**).
   - Always use the bare form (no quotes, with `.craft`) for standard library and `-I` wrapper modules.
-- **Project-file imports (quoted form):**
-  - `use math = include("math.craft");` or `include("math.craft");` searches the current file's directory first.
+- **Project-file imports (quoteless relative form):**
+  - `use math = include(./math.craft);` or `include(./math.craft);` searches the current file's directory first; `../` reaches a parent directory.
+  - Quoting the same path as a string remains equivalent, but the project convention is the quoteless `./` form.
 - **Qualified C headers:** `use c = cinclude(stdlib.h);` namespaces C declarations so C names that collide with Craft prelude names (such as `c.free`) stay reachable without ambiguity.
 - **Deduplication and cycles:** including the same canonical file multiple times loads and compiles it once. Import cycles are rejected with **E202**, naming the cycle.
 - **Qualifiers cannot be shadowed:** a `use` qualifier shares the unit's namespace with locals and items (**E201**), and user items may not reuse prelude names (**E209**).
@@ -142,7 +143,7 @@ Every `.craft` file is both a module and a compilation unit with its own compile
 1. Add a `Circle.circumference(self: &Circle) -> f64` method and a `Circle.unit() -> Circle` associated function to `methods.craft`.
 2. Try passing `acc` from `closures.craft` to a helper `fn run_ptr(f: (i32) -> void) -> void`. Which error code is reported and why?
 3. Write a private generic-by-inference helper `fn min_val(a, b)` and call it with both `i32` and `f64`. Then add `pub` to `min_val` and observe why explicit types are required at module boundaries.
-4. Split `methods.craft` into two files: `geom.craft` (declaring `pub struct Circle` and its methods) and `main.craft` (importing it via `use geom = include("geom.craft");`).
+4. Split `methods.craft` into two files: `geom.craft` (declaring `pub struct Circle` and its methods) and `main.craft` (importing it via `use geom = include(./geom.craft);`).
 
 ---
 [← Chapter 3. Control Flow and Pattern Matching](ch03-control-flow.md) | [Index](index.md) | [Next: Chapter 5. Ownership, Borrowing, and Lifetimes →](ch05-ownership-and-borrowing.md)
