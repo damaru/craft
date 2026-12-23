@@ -1,0 +1,51 @@
+{
+  "name": "craft-language",
+  "displayName": "Craft Language Support",
+  "description": "Syntax highlighting, LSP diagnostics, navigation, completion and formatting for Craft.",
+  "version": "0.1.0",
+  "publisher": "craft-lang",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages"],
+  "activationEvents": ["onLanguage:craft"],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "craft",
+        "aliases": ["Craft", "craft"],
+        "extensions": [".craft"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "craft",
+        "scopeName": "source.craft",
+        "path": "./syntaxes/craft.tmLanguage.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[craft]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false
+      }
+    },
+    "configuration": {
+      "title": "Craft",
+      "properties": {
+        "craft.executablePath": {
+          "type": "string",
+          "default": "craft",
+          "description": "Path to the craft compiler binary used for `craft lsp`."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "craft.restartServer",
+        "title": "Craft: Restart Language Server"
+      }
+    ]
+  }
+}

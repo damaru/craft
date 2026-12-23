@@ -1,0 +1,10 @@
+[extension]
+name = "craft"
+version = "0.1.0"
+authors = ["Craft contributors"]
+description = "Craft language support (syntax and craft lsp)"
+repository = "https://github.com/dharmx/craft"
+
+[grammars.craft]
+repository = "https://github.com/tree-sitter/tree-sitter-c"
+rev = "b780e47fc780ddc8da13afa35a3f4ed5c157823d"

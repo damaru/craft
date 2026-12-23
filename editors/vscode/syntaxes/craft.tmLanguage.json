@@ -1,0 +1,184 @@
+{
+  "name": "Craft",
+  "scopeName": "source.craft",
+  "fileTypes": [
+    "craft"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#functions"
+    },
+    {
+      "include": "#attributes"
+    },
+    {
+      "include": "#operators"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.craft",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.craft",
+          "begin": "/\\*",
+          "end": "\\*/",
+          "beginCaptures": {
+            "0": {
+              "name": "comment.block.craft"
+            }
+          },
+          "endCaptures": {
+            "0": {
+              "name": "comment.block.craft"
+            }
+          }
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.raw.craft",
+          "match": "r#*\"[^\"]*\"#*"
+        },
+        {
+          "name": "string.quoted.double.craft",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.craft",
+              "match": "\\\\(?:[nrt0\\\\\"']|x[0-9a-fA-F]{2}|u\\{[0-9a-fA-F]+\\})"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.craft",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            {
+              "name": "constant.character.escape.craft",
+              "match": "\\\\(?:[nrt0\\\\\"']|x[0-9a-fA-F]{2}|u\\{[0-9a-fA-F]+\\})"
+            }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.craft",
+          "match": "\\b0[xX][0-9a-fA-F_]+\\b"
+        },
+        {
+          "name": "constant.numeric.binary.craft",
+          "match": "\\b0[bB][01_]+\\b"
+        },
+        {
+          "name": "constant.numeric.octal.craft",
+          "match": "\\b0[oO][0-7_]+\\b"
+        },
+        {
+          "name": "constant.numeric.float.craft",
+          "match": "\\b[0-9][0-9_]*(?:\\.[0-9_]+(?:[eE][+-]?[0-9_]+)?|[eE][+-]?[0-9_]+)\\b"
+        },
+        {
+          "name": "constant.numeric.integer.craft",
+          "match": "\\b[0-9][0-9_]*\\b"
+        },
+        {
+          "name": "constant.numeric.duration.craft",
+          "match": "\\b[0-9][0-9_]*(?:ms|s|m|h)\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.craft",
+          "match": "\\b(?:if|else|match|when|while|for|in|select|return|break|continue|goto|defer|or|exists|forall)\\b"
+        },
+        {
+          "name": "keyword.declaration.craft",
+          "match": "\\b(?:fn|pub|const|var|type|struct|enum|union|requirement|satisfy|extern|unsafe|comptime|macro|where|lifetime|theorem|law|requires|ensures|proof|assume|check|test|diverges|old|decreases|pragma|dynamic|by|using|provide|quote)\\b"
+        },
+        {
+          "name": "constant.language.boolean.craft",
+          "match": "\\b(?:true|false)\\b"
+        },
+        {
+          "name": "constant.language.null.craft",
+          "match": "\\bnull\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.primitive.craft",
+          "match": "\\b(?:i8|i16|i32|i64|isize|u8|u16|u32|u64|usize|f32|f64|bool|char|void|c_char|c_schar|c_uchar|c_short|c_ushort|c_int|c_uint|c_long|c_ulong|c_longlong|c_ulonglong|c_ssize)\\b"
+        },
+        {
+          "name": "storage.type.craft",
+          "match": "\\b(?:ref|mut|own|ptr|gc|dyn_ref|dyn_mut|dyn_own|str|Option|Result|String|Vec|Task|Cancelled|ErrObj|Error)\\b"
+        },
+        {
+          "name": "entity.name.type.craft",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "functions": {
+      "patterns": [
+        {
+          "name": "entity.name.function.craft",
+          "match": "(?<=\\bfn\\s+)[A-Za-z_][A-Za-z0-9_]*"
+        },
+        {
+          "name": "entity.name.function.call.craft",
+          "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+        }
+      ]
+    },
+    "attributes": {
+      "patterns": [
+        {
+          "name": "entity.other.attribute-name.craft",
+          "match": "@[A-Za-z_][A-Za-z0-9_]*"
+        },
+        {
+          "name": "variable.other.splice.craft",
+          "match": "\\$[A-Za-z_][A-Za-z0-9_]*"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.craft",
+          "match": "->|=>|\\.\\.=|==|!=|<=|>=|&&|\\|\\||<<|>>|[+\\-*/%=<>!~?:&|^]"
+        }
+      ]
+    }
+  }
+}
