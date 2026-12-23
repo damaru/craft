@@ -125,6 +125,25 @@ static void report_no_field(Tc *tc, Pos at, Sym name, const Type *base) {
            tyctx_sym_str(tc->tctx, name));
 }
 
+/* A field access where a method of the same name exists: `v.len` on a
+   `Vec(T)` or `String` names the method to call instead of only reporting
+   E200 (field-before-method Q128 still applies when a field exists). */
+static void report_no_field_access(Tc *tc, Pos at, Sym name,
+                                   const Type *base) {
+    const Type *t = ty_prune(base);
+
+    if (method_lookup(tc, t, name, at)) {
+        char ts[192];
+
+        ty_str_buf(tc->tctx, t, ts, sizeof ts);
+        tc_err(tc, at, E_200, "type '%s' has no field '%s'; use .%s()",
+               ts, tyctx_sym_str(tc->tctx, name),
+               tyctx_sym_str(tc->tctx, name));
+        return;
+    }
+    report_no_field(tc, at, name, base);
+}
+
 /* (language.md §7.2, AC-11.z): a raw pointer does not auto-dereference
    for field access. The diagnostic names the explicit form rather than
    reporting a missing field on the pointer type. */
@@ -421,7 +440,7 @@ static ObResult field_ob(Infer *in, Oblig *o, void *user) {
     }
     if (!is_agg(base) || !field_lookup(base, o->name, &idx)) {
         if (e)
-            report_no_field(tc, o->at, o->name, base);
+            report_no_field_access(tc, o->at, o->name, base);
         if (e)
             e->ty = ty_err_of(tc);
         return OBR_FAILED;
@@ -610,7 +629,7 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
     }
 
     if (!is_agg(t) || !field_lookup(t, e->name, &idx)) {
-        report_no_field(tc, e->pos, e->name, t);
+        report_no_field_access(tc, e->pos, e->name, t);
         return set_err(tc, e, ty_err_of(tc));
     }
     if (!field_visible(tc, field_at(t, idx), e->ast)) {
