@@ -107,7 +107,7 @@ M2(S);
 ```
 
 For a generic declaration `pub struct Pair(A: type, B: type) { ... }`:
-- `M1` receives `Pair` as a generic type constructor (`meta.type_params_of(Pair)`, `meta.fields_of(Pair)`), and generates a generic `satisfy (A: type, B: type) Eq(Pair(A, B)) where A: Eq, B: Eq { ... }`.
+- `M1` receives `Pair` as a generic type constructor (`meta.type_params_of(Pair)`, `meta.fields_of(Pair)`), and generates a generic `satisfy (A: type, B: type) Eq(Pair(A, B)) where Eq(A), Eq(B) { ... }`.
 - Because `S` itself is **never modified** by `derive(...)`:
   - Multiple derives are completely **order-independent** with respect to the type's layout and fields.
   - `pragma(packed)` / `pragma(align(N))` interact predictably because layout pragmas apply to `S` before derives inspect `S`.
@@ -219,4 +219,4 @@ To make Layer 2 (`target: item`) ergonomic without raw token hacking, add a smal
    - Desugar inner-to-outer to `M(args..., quote { ITEM })` in `ct/expand_call.c`.
    - Add `meta.item_name`, `meta.fn_params`, `meta.fn_ret`, `meta.fn_body` to `std/meta` and `ct/meta_tok.c`.
 3. **Stage 3 — Generic `derive` Ergonomics:**
-   - Add `meta.type_params_of(T)` so generic structs/enums (`Pair(A, B)`) automatically emit `where A: R, B: R` bounds in `std/derive.craft`.
+   - Add `meta.type_params_of(T)` so generic structs/enums (`Pair(A, B)`) automatically emit `where R(A), R(B)` bounds in `std/derive.craft`.

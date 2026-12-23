@@ -880,13 +880,9 @@ void bld_stmt(Bld *b, const struct HirStmt *s) {
         bld_loop(b, s);
         return;
     case HS_FOR:
-        /* HS_FOR covers both the C-style `for` (NK_FOR_C: init/condition/
-         * step) and the built-in range/element `for x in e` (NK_FOR_IN:
-         * binder in `def`, iterable in `e`). */
-        if (s->ast && s->ast->kind == NK_FOR_IN)
-            bld_for(b, s);
-        else
-            bld_loop(b, s);
+        /* All HS_FOR nodes are the built-in range/element `for x in e`
+         * (NK_FOR_IN: binder in `def`, iterable in `e`). */
+        bld_for(b, s);
         return;
     case HS_MATCH:
         if (s->e)

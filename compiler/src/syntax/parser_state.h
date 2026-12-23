@@ -103,7 +103,8 @@ const Node *p_primary(Parser *p);
 
 /* -- parse_array.c, parse_closure.c, parse_args.c, parse_select.c -- */
 const Node *p_array_lit(Parser *p);                /* at `[` */
-const Node *p_dyn_literal(Parser *p);              /* at `list` or `map`, dynamic only */
+const Node *p_dyn_list(Parser *p);                 /* `[e, ...]` in a dynamic file */
+const Node *p_dyn_map(Parser *p);                  /* `{ k: v, ... }` in a dynamic file */
 const Node *p_paren(Parser *p);                    /* at `(`: grouping | tuple | closure */
 const Node *p_closure_at(Parser *p);               /* at the `(` of a known closure */
 bool p_closure_ahead(Parser *p);                   /* the group at `(` is followed by use / -> / => */

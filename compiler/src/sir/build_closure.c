@@ -406,22 +406,10 @@ static HirStmt *xf_stmt(ClXform *x, const HirStmt *st) {
     n = (HirStmt *)arena_alloc(x->a, sizeof *n);
     *n = *st;
     if (st->kind == HS_FOR) {
-        if (st->ast && st->ast->kind == NK_FOR_IN) {
-            n->e = xf_expr(x, st->e);
-            n->then = xf_block(x, st->then);
-            n->init = NULL;
-            n->step = NULL;
-        } else {
-            /* C-style `for`: init and step are HirStmt nodes cast into the
-             * init field (see sema/hir_build_stmt.c). */
-            n->init = st->init
-                ? (HirExpr *)(void *)xf_stmt(x, (const HirStmt *)(const void *)st->init)
-                : NULL;
-            n->e = xf_expr(x, st->e);
-            n->step = xf_stmt(x, st->step);
-            n->then = xf_block(x, st->then);
-            n->els = xf_block(x, st->els);
-        }
+        n->e = xf_expr(x, st->e);
+        n->then = xf_block(x, st->then);
+        n->init = NULL;
+        n->step = NULL;
         return n;
     }
     n->e = xf_expr(x, st->e);

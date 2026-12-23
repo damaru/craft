@@ -258,17 +258,6 @@ static void scan_stmt(GlobalScan *s, const HirStmt *st) {
         return;
     if (st->kind == HS_ITEM)
         return;                       /* item bodies are lowered separately */
-    if (st->kind == HS_FOR) {
-        /* C-style `for` keeps its init as a HirStmt in `st->init` and its
-         * step in `st->step`; a `for... in` leaves both NULL. */
-        if (st->init)
-            scan_stmt(s, (const HirStmt *)(const void *)st->init);
-        scan_expr(s, st->e);
-        if (st->step)
-            scan_stmt(s, st->step);
-        scan_block(s, st->then);
-        return;
-    }
     scan_expr(s, st->e);
     scan_expr(s, st->init);
     scan_pat(s, st->pat);

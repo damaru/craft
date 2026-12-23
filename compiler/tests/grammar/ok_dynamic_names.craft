@@ -1,0 +1,6 @@
+// In a dynamic file, `list` and `map` are ordinary identifiers (no reserved words).
+pragma(dynamic);
+fn f(list: i32, map: i32) -> i32 {
+    const a = list[0];
+    return a + map;
+}

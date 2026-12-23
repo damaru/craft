@@ -36,10 +36,6 @@ static HirId expr_hir(const struct HirExpr *e) {
     return (e && e->ast) ? (HirId)e->ast->id : 0;
 }
 
-static bool stmt_is_for_in(const struct HirStmt *s) {
-    return s && s->ast && s->ast->kind == NK_FOR_IN;
-}
-
 /* HS_LABEL's body block holds the labelled statement. A label on a loop
  * wraps the loop's statement alone; return NULL for an empty or multi-item
  * label block so the caller falls back to ordinary statement lowering. */
@@ -215,86 +211,6 @@ static void build_while(Bld *b, const struct HirStmt *s,
     pop_loop_scopes(b, pushed);
 }
 
-static void build_cfor(Bld *b, const struct HirStmt *s,
-                       const HirId *labels, uint32_t nlabels) {
-    const struct HirStmt *init = (const struct HirStmt *)(const void *)s->init;
-    const struct HirStmt *step = s->step;
-    uint32_t loop_id = s->ast ? (uint32_t)s->ast->id : (uint32_t)SIR_NONE;
-    bool always = !s->e ||
-                  (s->e->kind == HX_BOOL && s->e->lit.u.b);
-    SirBlock head = bld_new_block(b);
-    SirBlock body = always ? head : bld_new_block(b);
-    SirBlock stepblk = step ? bld_new_block(b) : SIR_NONE;
-    SirBlock exit = bld_new_block(b);
-    SirBlock cont = step ? stepblk : head;
-    uint32_t pushed = nlabels ? nlabels : 1;
-    uint32_t i;
-    bool init_scope = init != NULL;
-
-    b->body->blocks[head].flags |= BF_LOOP_HEADER;
-
-    /* The C-for initialiser is in scope for the condition, body and step and
-     * is dropped when the loop exits (including through `break`). It lives
-     * in an ordinary enclosing scope below the BS_LOOP scopes, so every exit
-     * (condition false, `break`, or fall-through) shares the single drop
-     * sequence emitted at the loop exit block. */
-    if (init_scope) {
-        bld_scope_push(b, BS_BLOCK, SIR_NONE);
-        if (init)
-            bld_stmt(b, init);
-    }
-    for (i = 0; i < pushed; i++)
-        push_loop_scope(b, labels ? labels[i] : SIR_NONE, cont, exit);
-
-    bld_goto(b, head);
-    bld_set_cur(b, head);
-    {
-        SirRegion reg;
-
-        memset(&reg, 0, sizeof reg);
-        reg.kind = (uint8_t)SREG_LOOP;
-        reg.origin = (uint8_t)SW_CFOR;
-        reg.head = head;
-        reg.thenb = body;
-        reg.elseb = cont;
-        reg.join = SIR_NONE;
-        reg.exit = exit;
-        sir_add_region(b->body, reg);
-    }
-    if (!always) {
-        LoopCond lc;
-
-        lc.b = b;
-        lc.whole = s->e;
-        lc.origin = (uint8_t)SW_CFOR;
-        lc.loop = loop_id;
-        lower_condition(&lc, s->e, body, exit);
-        bld_set_cur(b, body);
-    }
-
-    bld_block(b, s->then, NULL);
-    if (b->cur != SIR_NONE) {
-        if (step)
-            bld_goto(b, stepblk);
-        else
-            bld_goto(b, head);
-    }
-
-    /* A `continue` reaches the step block even when no path falls out of the
-     * body, so the step is always lowered and terminates its block. */
-    if (step) {
-        bld_set_cur(b, stepblk);
-        bld_stmt(b, step);
-        if (b->cur != SIR_NONE)
-            bld_goto(b, head);
-    }
-
-    bld_set_cur(b, exit);
-    pop_loop_scopes(b, pushed);
-    if (init_scope)
-        bld_scope_pop(b);
-}
-
 void bld_loop(Bld *b, const struct HirStmt *s) {
     const struct HirStmt *t;
     uint32_t nlab = 0;
@@ -316,14 +232,12 @@ void bld_loop(Bld *b, const struct HirStmt *s) {
         return;
     }
 
-    if (t->kind == HS_FOR && stmt_is_for_in(t)) {
-        /* Built-in range/element and iterator `for` belong to build_for.c.
-         * Its entry takes no label; a labelled for-in cannot pass its label
-         * through this header (see the report). */
+    if (t->kind == HS_FOR) {
+        /* Built-in range/element and iterator `for` belong to build_for.c. */
         bld_for(b, t);
         return;
     }
-    if (t->kind != HS_WHILE && t->kind != HS_FOR) {
+    if (t->kind != HS_WHILE) {
         /* An HS_LABEL on a non-loop statement: build_goto.c defines the
          * label target and lowers the labelled statement. */
         bld_goto_stmt(b, s);
@@ -333,8 +247,5 @@ void bld_loop(Bld *b, const struct HirStmt *s) {
         labels = (HirId *)arena_alloc(b->a, (size_t)nlab * sizeof *labels);
         collect_labels(s, labels, nlab);
     }
-    if (t->kind == HS_WHILE)
-        build_while(b, t, labels, nlab);
-    else
-        build_cfor(b, t, labels, nlab);
+    build_while(b, t, labels, nlab);
 }

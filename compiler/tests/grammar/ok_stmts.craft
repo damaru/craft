@@ -67,15 +67,6 @@ fn all(n: i32, k: u8) -> i32 {
     for x in items {
         f(x);
     }
-    for (var i: i32 = 0; i < n; i += 1) {
-        f(i);
-    }
-    for (;;) {
-        break;
-    }
-    for (i = 0; ; ) decreases(n) {
-        break;
-    }
     outer: while a < 3 {
         break outer;
     }

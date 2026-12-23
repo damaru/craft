@@ -7,7 +7,7 @@
 # check` passed and `craft build` failed with "'false' undeclared".  Every
 # place the emitter writes the literal now asks for the header itself --
 # emit_expr.c, emit_index_expr.c and emit_struct_expr.c for HX_BOOL, and
-# emit_flow.c for the `true` condition it synthesises for `for (;;)` -- so a
+# emit_flow.c for the `true` condition it synthesises for loop conditions -- so a
 # program that never mentions `bool` and never writes a bool literal still
 # does not include <stdbool.h>.
 #
@@ -15,7 +15,7 @@
 # through: a condition, `!t` on a bool (an operator yielding bool without
 # spelling it), a `match` on a bool scrutinee (whose arms compare against
 # `true`/`false`), a bool literal cast into an i32 (`true as i32`, a
-# non-bool context), and the `for (; true; )` spelling of `for (;;)`.  The
+# non-bool context), and the `while true` spelling.  The
 # emitted C is compiled by gcc and clang under -Wpedantic -Werror and then
 # run, because only the C compiler sees the missing header.
 set -eu
@@ -125,7 +125,7 @@ fn main() -> i32 {
         true => { k = 40; }
         false => { k = 0; }
     }
-    for (;;) {
+    while true {
         k = k + 1;
         if k >= 42 { break; }
     }
@@ -138,10 +138,10 @@ if [ -f "$TMP/b.shapes/shapes.c" ]; then
     else
         bad "shapes: no '#include <stdbool.h>' in the emitted C"
     fi
-    if grep -qF 'for (; true; )' "$TMP/b.shapes/shapes.c"; then
-        pass "shapes: for (;;) is spelled with a true condition and still compiles"
+    if grep -qE 'while \(1\)|for \(; ; \)|while \(true\)' "$TMP/b.shapes/shapes.c"; then
+        pass "shapes: while true is spelled with a constant condition and still compiles"
     else
-        bad "shapes: no 'for (; true; )' in the emitted C"
+        bad "shapes: no constant-condition loop in the emitted C"
     fi
     if grep -qF '(true)' "$TMP/b.shapes/shapes.c" &&
         grep -qF '(false)' "$TMP/b.shapes/shapes.c"; then

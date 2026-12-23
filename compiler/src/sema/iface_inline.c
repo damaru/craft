@@ -585,7 +585,6 @@ static SexpNode *wr_expr(InlineWr *w, const HirExpr *e) {
 
 static SexpNode *wr_stmt(InlineWr *w, const HirStmt *st) {
     SexpNode *k[4];
-    bool for_c;
 
     if (!st)
         return iw_atom(w, "_");
@@ -619,19 +618,6 @@ static SexpNode *wr_stmt(InlineWr *w, const HirStmt *st) {
         k[1] = wr_block_opt(w, st->then);
         return iw_list(w, "while", k, 2);
     case HS_FOR:
-        for_c = st->ast ? st->ast->kind == NK_FOR_C : (st->init != NULL || st->step != NULL);
-        if (for_c) {
-            SexpNode *init = st->init
-                ? wr_stmt(w, (const HirStmt *)(const void *)st->init) : iw_atom(w, "_");
-            SexpNode *step = st->step ? wr_stmt(w, st->step) : iw_atom(w, "_");
-
-            if (!init || !step) return NULL;
-            k[0] = init;
-            k[1] = wr_expr_opt(w, st->e);
-            k[2] = step;
-            k[3] = wr_block_opt(w, st->then);
-            return iw_list(w, "for-c", k, 4);
-        }
         k[0] = st->def ? wr_dref(w, st->def) : iw_atom(w, "_");
         k[1] = wr_expr_opt(w, st->e);
         k[2] = wr_block_opt(w, st->then);
@@ -2169,22 +2155,6 @@ static HirStmt *rd_stmt(Rd *r, int d, const SexpNode *n) {
         st->then = rd_block(r, d + 1, sexp_child(n, 3));
         r->sc = save;
         return r->bad ? NULL : st;
-    }
-    if (strcmp(tag, "for-c") == 0) {
-        HirStmt *ini, *stp;
-
-        if (!rd_nargs(r, n, 4))
-            return NULL;
-        st->kind = HS_FOR;
-        ini = rd_stmt(r, d + 1, sexp_child(n, 1));
-        st->e = rd_expr(r, d + 1, sexp_child(n, 2));
-        stp = rd_stmt(r, d + 1, sexp_child(n, 3));
-        st->then = rd_block(r, d + 1, sexp_child(n, 4));
-        if (r->bad)
-            return NULL;
-        st->init = (HirExpr *)(void *)ini;
-        st->step = stp;
-        return st;
     }
     if (strcmp(tag, "match") == 0) {
         if (!rd_nargs(r, n, 1))

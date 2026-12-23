@@ -87,9 +87,8 @@ Craft provides four loop forms:
 1. **Condition loop:** `while cond { ... }`
 2. **Range loop:** `for i in lo..hi { ... }` (half-open: `lo` through `hi - 1`) and `for i in lo..=hi { ... }` (inclusive: `lo` through `hi`)
 3. **Collection loop:** `for x in xs { ... }` (copies `Copy` elements or borrows `ref(_, T)`) and `for x in ^xs { ... }` (borrows each element as `mut(_, T)` for in-place mutation)
-4. **C-style loop:** `for (var i: usize = 0; i < n; i += 1) { ... }`
 
-Any `while` or C-style `for` loop may attach a `decreases(e)` clause to prove loop termination to the proof checker (Chapter 10).
+Any `while` loop may attach a `decreases(e)` clause to prove loop termination to the proof checker (Chapter 10).
 
 ### Labelled `break` and `continue`
 

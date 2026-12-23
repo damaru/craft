@@ -23,12 +23,12 @@ fn main() -> i32 {
     var b: Dyn = "b";
     var s = a + b;
 
-    var m = map{ "k": 7, "nested": map{ "v": 1 } };
+    var m = { "k": 7, "nested": { "v": 1 } };
     m["k"] = 9;
     m["k"] += 2;
     m["nested"]["v"] = 4;
 
-    var l = list[10, 20, 30];
+    var l = [10, 20, 30];
     var key = 1;
     l[key] = 99;
     l[0] += 5;

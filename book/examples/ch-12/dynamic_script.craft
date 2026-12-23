@@ -10,15 +10,15 @@ fn bonus(item, extra) {
 }
 
 fn main() -> i32 {
-    const items = list[
-        map{ "name": "a", "score": 10 },
-        map{ "name": "b", "score": 25 },
+    const items = [
+        { "name": "a", "score": 10 },
+        { "name": "b", "score": 25 },
     ];
     var total: i64 = 0;
     for item in items {
         total += bonus(item, 5).as_i64();
     }
-    const summary = map{ "total": total, "ok": true };
+    const summary = { "total": total, "ok": true };
     io.println(json.stringify(summary).as_str());
     return 0;
 }

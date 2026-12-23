@@ -212,34 +212,6 @@ static bool emit_while(EmitCx *cx, const HirStmt *s, const char *cont) {
     return block_stmt_cont(cx, lv_stmt_then(s), cont) && ok;
 }
 
-/* A C-style `for (init; cond; step)`: the init is emitted before the loop and
-   the step stays in the C for-clause. A `continue` therefore runs the step,
-   which is the whole reason the step cannot be appended to the body. */
-static bool emit_for_c(EmitCx *cx, const HirStmt *s, const char *cont) {
-    const HirStmt *init = lv_for_init(s);
-    const HirStmt *step = lv_stmt_step(s);
-    const HirExpr *cond = lv_stmt_cond(s);
-    bool ok = true;
-
-    if (init)
-        ok = emit_stmt(cx, init) && ok;
-    ind(cx);
-    cw_printf(cx->w, CW_FUNCS, "for (; ");
-    if (cond)
-        ok = emit_expr(cx, cond) && ok;
-    else {
-        /* `for ` is spelled with a `true` condition, so the same
-           header the bool literal asks for is needed here. */
-        cw_include(cx->w, "stdbool.h", true);
-        cw_printf(cx->w, CW_FUNCS, "true");
-    }
-    cw_printf(cx->w, CW_FUNCS, "; ");
-    if (step)
-        ok = emit_step(cx, step) && ok;
-    cw_printf(cx->w, CW_FUNCS, ")\n");
-    return block_stmt_cont(cx, lv_stmt_then(s), cont) && ok;
-}
-
 /* `for x in lo..hi`: HIR keeps the range as HX_OTHER with the two bounds in
    a/b and the binder def in.def. Map it to a half-open C loop
    `for (T x = lo; x < hi; x++)`, or the inclusive form when the source wrote
@@ -357,8 +329,7 @@ static bool emit_loop(EmitCx *cx, const HirStmt *s, const char *cont) {
     case HS_WHILE:
         return emit_while(cx, s, cont);
     case HS_FOR:
-        return lv_stmt_def(s) ? emit_for_in(cx, s, cont)
-                              : emit_for_c(cx, s, cont);
+        return emit_for_in(cx, s, cont);
     default:
         return unsupported(cx, s);
     }

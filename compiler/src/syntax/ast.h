@@ -37,7 +37,7 @@ X(NK_TYPE_ALIAS, "type-alias",  "generics","type","","","", "","",  AUX_NONE) \
 X(NK_GENERICS,   "generics",    "","","","","", "params","",        AUX_NONE) \
 X(NK_GPARAM,     "gparam",      "type","","","","", "bounds","",    AUX_GPARAM) /* name; type for `const N: T`; bounds: lifetimes of `a: lifetime + b` */ \
 X(NK_WHERE,      "where",       "","","","","", "constraints","",   AUX_NONE) \
-X(NK_CONSTRAINT, "constraint",  "req","","","","", "args","",       AUX_NONE) /* `T: R` is stored as R(T) with NF_SUGAR */ \
+X(NK_CONSTRAINT, "constraint",  "req","","","","", "args","",       AUX_NONE) /* requirement R(args) */ \
 X(NK_FN,         "fn",          "head","result","body","where","abi", "params","contracts", AUX_NONE) \
         /* name; head = NK_TYPE_HEAD for methods; body NULL for foreign/intrinsic/requirement ops; \
            abi = NK_STRING for `pub extern "C" fn`; NF_PUB NF_UNSAFE NF_CT NF_DIVERGES NF_VARIADIC \
@@ -132,7 +132,6 @@ X(NK_LABEL,      "label",       "stmt","","","","", "","",          AUX_NONE) /*
 X(NK_ASM,        "asm",         "","","","","", "operands","",      AUX_NONE) /* operands[0] = NK_STRING */ \
 X(NK_WHILE,      "while",       "cond","body","","","decreases", "","", AUX_NONE) \
 X(NK_FOR_IN,     "for-in",      "iter","body","","","decreases", "","", AUX_NONE) /* name = loop variable; iter: NK_RANGE | expr */ \
-X(NK_FOR_C,      "for-c",       "init","cond","step","body","decreases", "","", AUX_NONE) /* init: NK_LET | NK_ASSIGN; step: NK_ASSIGN */ \
 /* patterns (NK_PAT_BIND, NK_PAT_WILD, NK_PAT_TUPLE also serve as let binders) */ \
 X(NK_PAT_WILD,   "pat-wild",    "","","","","", "","",              AUX_NONE) \
 X(NK_PAT_BIND,   "pat-bind",    "","","","","", "","",              AUX_NONE) /* name: binding or unit variant/constant */ \
@@ -206,7 +205,7 @@ struct Node {
 typedef struct Origin { Span quote; Span call; OriginId parent; Sym macro; } Origin;
 typedef struct Words {             /* pre-interned contextual words */
     Sym requirement, satisfy, theorem, comptime, macro, requires, ensures, by, old, decreases,
-        where, timeout, pragma, lifetime, exists, forall, diverges, select, cancelled, list, map,
+        where, timeout, pragma, lifetime, exists, forall, diverges, select, cancelled,
         proof, assume, check, all, sample, dynamic;
 } Words;
 

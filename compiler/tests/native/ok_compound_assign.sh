@@ -45,8 +45,9 @@ fn main() -> i32 {
     sh <<= 4;
     var i: i32 = 0;
     var s: i32 = 0;
-    for (i = 0; i < 3; i += 1) {
+    while i < 3 {
         s += i;
+        i += 1;
     }
     io.printf("%d %d %d %d %d %d\n", x, a[2], m, sh, s, i);
     return 0;
@@ -67,7 +68,7 @@ if [ "$fail" -eq 0 ]; then
     sc_cmd 30 "$TMP/wrap" >"$TMP/run.out" 2>"$TMP/run.err" || rc=$?
     got=$(tr '\n' ' ' <"$TMP/run.out")
     if [ "$rc" -eq 0 ] && [ "$got" = "-2147483648 13 3 48 3 3 " ]; then
-        pass "wrapping add, indexed add, division, shift and a for step"
+        pass "wrapping add, indexed add, division, shift and a loop step"
     else
         bad "exit $rc, stdout '$got', wanted '-2147483648 13 3 48 3 3 '"
     fi

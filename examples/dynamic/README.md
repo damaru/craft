@@ -7,7 +7,7 @@ embedding layer.
 What it demonstrates:
 
 - Untyped locals and parameters default to `Dyn`.
-- Nested `map{...}` and `list[...]` literals with implicit boxing.
+- Nested `{...}` and `[...]` literals with implicit boxing.
 - Dynamic indexing, nested index writes, arithmetic, comparison and truthiness.
 - Iteration over a dynamic list and explicit `as_i64()`/`as_str()` unboxing.
 - Calling a `Dyn` function value created with `Dyn.from_fn`.

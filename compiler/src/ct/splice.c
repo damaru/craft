@@ -155,7 +155,6 @@ static ParseCat child_cat(const Node *p, int slot, ParseCat ctx) {
     case NK_LET: return slot == 0 ? PC_PATTERN : slot == 1 ? PC_TYPE : PC_EXPR;
     case NK_IF: case NK_WHILE: return slot == 0 ? PC_EXPR : PC_BLOCK;
     case NK_FOR_IN: return slot == 1 ? PC_BLOCK : PC_EXPR;
-    case NK_FOR_C: return slot == 3 ? PC_BLOCK : PC_EXPR;
     case NK_BLOCK: return slot == 0 ? PC_EXPR : PC_STMT;
     case NK_FILE: return slot == 0 ? PC_ITEMS : PC_ITEM;
     /* CM-H5: the type and pattern slots these seven kinds carry, which the

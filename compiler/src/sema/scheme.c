@@ -395,8 +395,6 @@ static void scan_stmt(SScan *s, HirStmt *st) {
         scan_expr(s, st->init);
         return;
     case HS_FOR:
-        if (st->init)
-            scan_stmt(s, (HirStmt *)(void *)st->init);
         scan_expr(s, st->e);
         scan_block(s, st->then);
         return;

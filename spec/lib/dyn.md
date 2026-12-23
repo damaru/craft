@@ -146,7 +146,7 @@ pub fn Dyn.at(self: Dyn, key: Dyn) -> Option(Dyn);     // checked read: None whe
 pub fn Dyn.deep_copy(self: Dyn) -> Dyn;                // lists and maps copied recursively; traps on a cycle
 ```
 
-A dynamic-file list literal `list[e1, e2]` lowers to `Dyn.list()` then `push` per element, and a map literal `map{k: v}` to `Dyn.map()` then `set` per entry, in source order (`dyn.md` §3 rule 2). In a dynamic file `d.len` lowers to `dyn_get_prop(d, "len")` and `d.push(x)` to `dyn_invoke(d, "push", ...)`.
+A dynamic-file list literal `[e1, e2]` lowers to `Dyn.list()` then `push` per element, and a map literal `{k: v}` to `Dyn.map()` then `set` per entry, in source order (`dyn.md` §3 rule 2). In a dynamic file `d.len` lowers to `dyn_get_prop(d, "len")` and `d.push(x)` to `dyn_invoke(d, "push", ...)`.
 
 ### 6.4 Indexing (anchor, restated)
 

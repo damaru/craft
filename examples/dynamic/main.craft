@@ -4,7 +4,7 @@ pragma(dynamic);
 //
 // This file demonstrates Craft's opt-in dynamic layer (spec/dyn.md):
 //   * untyped locals and parameters default to Dyn
-//   * list[...] and map{...} literals
+//   * [...] and {...} literals
 //   * implicit boxing, indexing, nested writes and dynamic operators
 //   * calling a dyn Fn callback created with Dyn.from_fn
 //   * gradual typing: an explicit i64 escape hatch stays statically checked
@@ -25,15 +25,15 @@ fn apply_discount(args: []Dyn) -> Dyn {
 }
 
 fn main() -> i32 {
-    var order = map{
+    var order = {
         "customer": "Ada",
         "priority": true,
-        "tags": list["new", "vip"],
-        "items": list[
-            map{ "sku": "A-1", "price": 200, "qty": 2 },
-            map{ "sku": "B-2", "price": 50, "qty": 4 },
+        "tags": ["new", "vip"],
+        "items": [
+            { "sku": "A-1", "price": 200, "qty": 2 },
+            { "sku": "B-2", "price": 50, "qty": 4 },
         ],
-        "coupon": map{ "code": "SAFE20", "percent": 20 },
+        "coupon": { "code": "SAFE20", "percent": 20 },
     };
 
     // Nested dynamic index write and arithmetic.

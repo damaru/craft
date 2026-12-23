@@ -45,11 +45,6 @@ static HirUnit *load(Sema *s) {
         "    while s < n { s = s + 1; }\n"
         "    return s;\n"
         "}\n"
-        "fn cf(n: i32) -> i32 {\n"
-        "    var s: i32 = 0;\n"
-        "    for (var i: i32 = 0; i < n; i = i + 1) { s = s + i; }\n"
-        "    return s;\n"
-        "}\n"
         "fn rf(n: i32) -> i32 {\n"
         "    var s: i32 = 0;\n"
         "    for i in 0..n { s = s + i; }\n"
@@ -327,20 +322,6 @@ int main(void) {
     CHECK(emit_flow_stmt(&cx, st));
     out = render(w);
     has(out, "while (");
-    has(out, "l_s = ");
-    free(out);
-
-    /* C-style for: init becomes a statement, no step in typed HIR */
-    f = find_fn(u, tctx, "cf");
-    CHECK(f != NULL);
-    st = find_stmt(lv_fn_body(f), HS_FOR);
-    CHECK(st != NULL && lv_for_init(st) != NULL);
-    w = setup(a, s, tc, &mmod, u, f, &cx);
-    CHECK(emit_flow_stmt(&cx, st));
-    out = render(w);
-    has(out, "int32_t l_i = ");
-    has(out, "for (; ");
-    has(out, "l_i = ");
     has(out, "l_s = ");
     free(out);
 

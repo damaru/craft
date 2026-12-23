@@ -1,5 +1,5 @@
 #!/bin/sh
-# M10c: end-to-end build, link, and run of pragma(dynamic) list[...] / map{...}
+# M10c: end-to-end build, link, and run of pragma(dynamic) [...] / {...}
 # lowered to libsc_dyn.a calls with --strict-c.
 set -eu
 
@@ -70,11 +70,11 @@ extern "C" {
 }
 
 fn make_list(x: i32) -> i64 {
-    return list[1, 2, x];
+    return [1, 2, x];
 }
 
 fn make_map(xs: i64) -> i64 {
-    return map{ "a": xs, "b": 42, "c": true, "d": "hello" };
+    return { "a": xs, "b": 42, "c": true, "d": "hello" };
 }
 
 fn main() -> i32 {

@@ -271,7 +271,7 @@ lowering and prints only the include section.
 | `if` in value position | emitter gap | `E600-slice: cannot lower <file>` |
 | a slice range whose bound is a call: `a[lo()..hi()]` | emitter gap | `E600-slice: cannot lower <file>` |
 | labelled `break label` / `continue label` | **accepted, label dropped**; the C compiler warns `label 'l_outer' defined but not used`, and the jump acts on the innermost loop (§7) | warning only |
-| C-style `for` with a step | **step omitted**; loop runs as `while (cond)` (§7) | none |
+| C-style `for` | rejected by the parser (removed) | none |
 | array assignment `var b: [3]i32 = a;` | invalid C | C compiler: `error: invalid initializer` |
 | `bool` without `<<stdbool.h>>` in scope | invalid C | C compiler: `error: unknown type name 'bool'` |
 | object-like C macros (`EOF`, `INT_MAX`, `CHAR_BIT`, …) | not imported from the headers | `error: E200: module has no item 'INT_MAX'` |
@@ -557,10 +557,8 @@ not a supported configuration.
   emitter carries no label. The emitted jump is a plain `break`/`continue`
   of the innermost loop, and the C compiler warns that `l_outer` is unused.
   This is a miscompile, not a rejection.
-- **C-style `for` drops the step.** `for (var i: i32 = 0; i < n; i += 1)`
-  becomes `while (i < n)` with no `i += 1`, so a loop whose body does not
-  advance `i` runs forever. Use `for i in 0..n` or move the update into the
-  body.
+- **C-style `for` is rejected.** `for (var i: i32 = 0; i < n; i += 1)` is a
+  syntax error; use `for i in 0..n` or a `while` loop with an explicit step.
 - **Array assignment is invalid C.** `var b: [3]i32 = a;` type-checks, but C
   has no array assignment and the generated initialiser is rejected.
 - **`bool` needs `<stdbool.h>`.** The type maps to C `bool`, and the emitter

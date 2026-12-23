@@ -1,5 +1,0 @@
-fn g(n: i32) -> i32
-  let (bind s : i32) : i32 = (lit 0) : i32
-  (for (binop < (local i copy) : i32 (local n copy) : i32) : bool
-    (assign += (local s) : i32 (local i copy) : i32))
-  return (local s copy) : i32

@@ -124,7 +124,7 @@ string_literal   = '"' { char | escape } '"' | "r" { "#" } '"' { any_byte } '"' 
 ```
 
 - **Reserved words:** `alignof as asm break const continue default defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct test true type union unsafe use var when while`
-- **Contextual words:** `requirement satisfy theorem requires ensures by old decreases where timeout pragma lifetime comptime macro exists forall select diverges typeof` (plus `list`, `map` in `pragma(dynamic);` files)
+- **Contextual words:** `requirement satisfy theorem requires ensures by old decreases where timeout pragma lifetime comptime macro exists forall select diverges typeof`
 - **Comments:** `// ...` and non-nesting `/* ... */`.
 
 ### 4.2 Files, Items, and Declarations

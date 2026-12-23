@@ -250,13 +250,6 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         st->then = hir_block(s, outer, n->b);
         return st;
     }
-    case NK_FOR_C:
-        st = mk(s, HS_FOR, n);
-        st->init = n->a ? (HirExpr *)(void *)hir_stmt(s, sc, n->a) : NULL;
-        st->e = n->b ? hir_expr(s, sc, UINT32_MAX, n->b) : NULL;
-        st->step = n->c ? hir_stmt(s, sc, n->c) : NULL;
-        st->then = hir_block(s, sc, n->d);
-        return st;
     case NK_MATCH:
         st = mk(s, HS_MATCH, n);
         st->e = hir_expr(s, sc, UINT32_MAX, n);

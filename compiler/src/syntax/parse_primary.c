@@ -76,25 +76,6 @@ const Node *p_primary(Parser *p) {
     case TK_IDENT: {
         Node *n;
 
-        /* `list` and `map` are contextual words only in a dynamic file
-           (§3.1, Q101); anywhere else they are ordinary names, so
-           `list[0]` is an index and `map{...}` is not a literal. The test
-           was `t->sym == list`, so a static file could not use either name
-           (SY-H2). */
-        if (p->dynamic && t->sym == ast_words(p->ast)->list &&
-            p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LBRACK) {
-            const Node *dl = p_dyn_literal(p);
-
-            p_leave(p);
-            return dl;
-        }
-        if (p->dynamic && t->sym == ast_words(p->ast)->map &&
-            p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LBRACE) {
-            const Node *dm = p_dyn_literal(p);
-
-            p_leave(p);
-            return dm;
-        }
         if (t->sym == ast_words(p->ast)->select &&
             ((p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LBRACE) ||
              (p_peekn(p, 1)->kind == TK_IDENT &&
@@ -232,12 +213,27 @@ const Node *p_primary(Parser *p) {
             return e;
         }
         if (t->id == P_LBRACE) {
-            const Node *b = p_block(p);
+            if (p->dynamic) {
+                const Node *dm = p_dyn_map(p);
 
-            p_leave(p);
-            return b;
+                p_leave(p);
+                return dm;
+            }
+            {
+                const Node *b = p_block(p);
+
+                p_leave(p);
+                return b;
+            }
         }
         if (t->id == P_LBRACK) {
+            if (p->dynamic) {
+                const Node *dl = p_dyn_list(p);
+
+                p_leave(p);
+                return dl;
+            }
+            {
             NodeBuf elems = { 0 };
             Node *n;
             uint8_t saved = p->allow_assign;
@@ -257,6 +253,7 @@ const Node *p_primary(Parser *p) {
             n->list = p_freeze(p, &elems);
             p_leave(p);
             return p_end(p, n);
+            }
         }
         break;
     default:

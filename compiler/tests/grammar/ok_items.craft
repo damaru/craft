@@ -24,7 +24,7 @@ unsafe fn open(path: ptr u8, flags: i32, ...) -> i32;
 fn ident(T: type, x: T) -> T { return x; }
 fn many(const N: usize, var x: i32, y) -> i32 { return x; }
 fn lt(a: lifetime, x: ref(a, u8)) -> ref(a, u8) { return x; }
-fn bound(T: type) -> T where Eq(T), U: Copy requires(true) ensures((r) => { return true; }) by proof(p1) { }
+fn bound(T: type) -> T where Eq(T), Copy(U) requires(true) ensures((r) => { return true; }) by proof(p1) { }
 
 fn Pair.swap(self: ref(i32)) -> i32 { return 1; }
 pub fn List(T: type).push(self: mut(List(T)), x: T) where Copy(T) { }

@@ -510,16 +510,8 @@ static void cap_walk_stmt(CapWalk *w, const HirStmt *st) {
         cap_walk_expr(w, st->init, CW_VALUE);
         return;
     case HS_FOR:
-        if (st->ast && st->ast->kind == NK_FOR_IN) {
-            cap_note_decl(w, st->def);
-            cap_walk_expr(w, st->e, CW_VALUE);
-        } else {
-            if (st->init)
-                cap_walk_stmt(w, (const HirStmt *)(const void *)st->init);
-            cap_walk_expr(w, st->e, CW_VALUE);
-            if (st->step)
-                cap_walk_stmt(w, st->step);
-        }
+        cap_note_decl(w, st->def);
+        cap_walk_expr(w, st->e, CW_VALUE);
         cap_walk_block(w, st->then);
         return;
     case HS_IF:

@@ -61,8 +61,6 @@ void words_init(Interner *in, Words *w) {
     W(diverges, "diverges");
     W(select, "select");
     W(cancelled, "cancelled");
-    W(list, "list");
-    W(map, "map");
     W(proof, "proof");
     W(assume, "assume");
     W(check, "check");

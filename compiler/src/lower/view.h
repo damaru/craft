@@ -288,19 +288,7 @@ static inline uint32_t lv_h_stmt_kind(const HirStmt *st) {
 }
 static inline const HirExpr *lv_stmt_init(const HirStmt *st) { return st ? st->init : NULL; }
 static inline const HirExpr *lv_stmt_cond(const HirStmt *st) { return st ? st->e : NULL; }
-/* HS_FOR: `init` is the HIR statement of the init clause (see lv_for_init),
-   `e` the condition, `then` the body and `step` the HIR statement of the
-   C-style step (`for (a; b; c)`). A for-in loop has def != NULL and no
-   step. The step is a statement because the AST spells it as one. */
-static inline const HirStmt *lv_stmt_step(const HirStmt *st) {
-    return (st && st->kind == HS_FOR) ? st->step : NULL;
-}
 static inline uint32_t lv_stmt_op(const HirStmt *st) { return st ? st->op : 0; }
-
-/* HS_FOR stores its C-style init statement in the init slot as HirStmt*. */
-static inline const HirStmt *lv_for_init(const HirStmt *st) {
-    return st ? (const HirStmt *)(const void *)st->init : NULL;
-}
 
 static inline const HirBlock *lv_stmt_body(const HirStmt *st) { return st ? st->then : NULL; }
 static inline const HirBlock *lv_stmt_then(const HirStmt *st) { return st ? st->then : NULL; }

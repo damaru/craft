@@ -2,7 +2,7 @@
 pragma(dynamic);
 
 fn make_data(x) {
-    const xs = list[1, 2, x];
-    const m = map{ "a": xs, "b": 42 };
+    const xs = [1, 2, x];
+    const m = { "a": xs, "b": 42 };
     return m;
 }

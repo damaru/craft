@@ -81,7 +81,7 @@ fn main() -> i32 {
   - `Dyn.from(x)` converts any type satisfying `IntoDyn` (`bool`, `i64`, `f64`, `str(static)`, plus any user struct/enum with `derive.derive_dyn(T)`; other types are **E505**).
   - `FromDyn.from_dyn(d)` returns `Result(T, DynErr)`, and accessors like `d.as_i64()` extract concrete values.
   - `std/json` provides `json.parse(bytes) -> Result(Dyn, JsonErr)`, `json.stringify(d) -> String`, and the compile-time `json.lit(r#"..."#)` literal macro.
-- **Dynamic files (`pragma(dynamic);`):** placing `pragma(dynamic);` as the **very first item** of a file (**E205** if placed later) opts that file into dynamic defaults: unannotated parameters/bindings default to `Dyn`, literals auto-box, `list[...]` and `map{...}` literals are enabled, and operators/indexing/truthiness dispatch dynamically (`book/examples/ch-12/dynamic_script.craft`):
+- **Dynamic files (`pragma(dynamic);`):** placing `pragma(dynamic);` as the **very first item** of a file (**E205** if placed later) opts that file into dynamic defaults: unannotated parameters/bindings default to `Dyn`, literals auto-box, `[...]` and `{...}` literals are enabled, and operators/indexing/truthiness dispatch dynamically (`book/examples/ch-12/dynamic_script.craft`):
 
 ```craft
 pragma(dynamic);
@@ -96,15 +96,15 @@ fn bonus(item, extra) {
 }
 
 fn main() -> i32 {
-    const items = list[
-        map{ "name": "a", "score": 10 },
-        map{ "name": "b", "score": 25 },
+    const items = [
+        { "name": "a", "score": 10 },
+        { "name": "b", "score": 25 },
     ];
     var total: i64 = 0;
     for item in items {
         total += bonus(item, 5).as_i64();
     }
-    const summary = map{ "total": total, "ok": true };
+    const summary = { "total": total, "ok": true };
     io.println(json.stringify(summary).as_str());
     return 0;
 }

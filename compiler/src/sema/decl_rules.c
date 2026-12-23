@@ -154,19 +154,6 @@ static const Node *ast_generics_of(const Node *ast) {
     }
 }
 
-static const Node *gparam_named(const Node *generics, Sym name) {
-    uint32_t i;
-
-    if (!generics || generics->kind != NK_GENERICS)
-        return NULL;
-    for (i = 0; i < generics->list.n; i++) {
-        const Node *gp = generics->list.v[i];
-
-        if (gp && gp->kind == NK_GPARAM && gp->name == name)
-            return gp;
-    }
-    return NULL;
-}
 
 typedef struct MentionCtx { Sym name; bool found; } MentionCtx;
 
@@ -199,34 +186,15 @@ static bool ast_node_mentions(const Node *root, Sym name) {
 static uint32_t check_type_where(GenCtx *g, const HirDef *d, const Node *ast) {
     uint32_t errs = 0;
     const Node *w = ast_where_of(ast);
-    const Node *gen = ast_generics_of(ast);
     uint32_t i;
 
     if (w) {
         for (i = 0; i < w->list.n; i++) {
             const Node *c = w->list.v[i];
-            const Node *lhs = NULL;
-            const Node *gp = NULL;
             HirDef *head;
 
             if (!c || c->kind != NK_CONSTRAINT)
                 continue;
-            if ((c->flags & NF_SUGAR) && c->list.n)
-                lhs = c->list.v[0];
-            if (lhs && gen)
-                gp = gparam_named(gen, lhs->name);
-            if (gp && gp->aux == GP_LIFETIME) {
-                if (g->dg) {
-                    DiagId id = diag_add(g->dg, SEV_ERROR, E_505, node_pos(c),
-                        "a `where` clause on `%s` admits requirement constraints only: "
-                        "`%s: %s` is a lifetime-outlives constraint",
-                        kind_word(d->kind), sym_text(g, lhs->name),
-                        sym_text(g, c->a ? c->a->name : 0));
-                    diag_note(g->dg, id, d->pos, "declared here (generics.md §1, Q156)");
-                }
-                errs++;
-                continue;
-            }
             head = resolve_head(g, d, c->a);
             if (!head)
                 continue;                   /* unresolved: resolve_path reported */
@@ -271,24 +239,17 @@ static uint32_t check_type_where(GenCtx *g, const HirDef *d, const Node *ast) {
 /* ---- generic union declaration rules ---- */
 
 static bool constraint_is_plain(GenCtx *g, const HirDef *d, const Node *c) {
-    const Node *lhs = NULL;
     HirDef *head;
 
     if (!c || c->kind != NK_CONSTRAINT)
         return false;
     head = resolve_head(g, d, c->a);
-    if (!head || !is_prelude_req(g, head, PR_PLAIN))
-        return false;
-    if ((c->flags & NF_SUGAR) && c->list.n)
-        lhs = c->list.v[0];
-    (void)lhs;
-    return true;
+    return head && is_prelude_req(g, head, PR_PLAIN);
 }
 
 /* True when `t` is the parameter name itself: `T` parses as a one-segment
-   path (or a bare identifier, for the sugar `T: Plain`). A mention nested in
-   another constructor's argument (`ref(T)`, `[]T`, `Option(T)`) does not make
-   `T` `Plain` (rules.md B.5, generics.md §3). */
+   path. A mention nested in another constructor's argument (`ref(T)`, `[]T`,
+   `Option(T)`) does not make `T` `Plain` (rules.md B.5, generics.md §3). */
 static bool type_node_is_param(const Node *t, Sym pname) {
     if (!t || !pname)
         return false;
@@ -303,11 +264,6 @@ static bool constraint_plain_has_param(GenCtx *g, const HirDef *d, const Node *c
                                        Sym pname) {
     if (!constraint_is_plain(g, d, c))
         return false;
-    if (c->flags & NF_SUGAR) {
-        const Node *lhs = c->list.n ? c->list.v[0] : NULL;
-
-        return lhs && lhs->name == pname;
-    }
     /* `Plain(T)`: the parameter itself must be the (single) argument, not a
        name mentioned anywhere inside an argument such as `Plain(ref(T))`. */
     return c->list.n == 1 && type_node_is_param(c->list.v[0], pname);

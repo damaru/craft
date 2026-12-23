@@ -597,11 +597,7 @@ static uint32_t body_check_stmt(GenCtx *g, const Env *e, const HirStmt *st, int 
     if (st->ty && st->ty->ty)
         errs += wf_check(g, e, st->ty->ty, st->ty->pos, WF_LOCAL);
     errs += body_check_expr(g, e, st->e, depth + 1);
-    if (st->kind == HS_FOR)
-        errs += body_check_stmt(g, e, (const HirStmt *)(const void *)st->init, depth + 1);
-    else
-        errs += body_check_expr(g, e, st->init, depth + 1);
-    errs += body_check_stmt(g, e, st->step, depth + 1);
+    errs += body_check_expr(g, e, st->init, depth + 1);
     errs += body_check_block(g, e, st->then, depth + 1);
     errs += body_check_block(g, e, st->els, depth + 1);
     for (i = 0; st->kids && i < st->kids->n; i++)

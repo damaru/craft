@@ -376,19 +376,10 @@ static void walk_stmt(Visit *v, HirStmt *st) {
         return;
     walk_hty(v, st->ty);
     walk_expr(v, st->e);
-    /* A C-style `for` keeps its init as a HirStmt in st->init; every other
-       statement keeps an expression there. Walking it as an expression
-       aborted the verifier on `kind 1 has no type`. */
-    if (st->kind == HS_FOR)
-        // handled below, once walk_stmt is available recursively
-        ;
-    else
-        walk_expr(v, st->init);
+    walk_expr(v, st->init);
     walk_pat(v, st->pat);
     walk_block(v, st->then);
     walk_block(v, st->els);
-    if (st->kind == HS_FOR && st->init)
-        walk_stmt(v, (HirStmt *)st->init);
     if (st->kind == HS_ITEM)
         walk_item(v, st->def);
     if (st->kids)

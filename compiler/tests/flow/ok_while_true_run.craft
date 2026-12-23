@@ -13,7 +13,7 @@ fn tail_while() -> i32 {
 }
 
 fn tail_for() -> i32 {
-    for (;;) {
+    while true {
         return 9;
     }
 }

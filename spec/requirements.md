@@ -422,7 +422,7 @@ Acceptance:
 - **FR-24.4** Field access and indexing auto-dereference through `own`, `ref` and `mut`; a raw `ptr(T)` never auto-dereferences: field access and method calls require an explicit `(*p)`, and raw indexing `p[i]` is allowed only inside `unsafe` and denotes `*(p + i)` (FR-11.7, FR-11.5).
 - **FR-24.5** A `mut` borrow is passed where a `ref` is expected only by an explicit `&` of the place.
 - **FR-24.6** `&&` and `||` are short-circuit on bool, with C's precedence (`&&` binds tighter).
-- **FR-24.7** Loops: `while`; `for i in a..b` (exclusive range); `for x in s` over slices and arrays; `for x in e` over any type that satisfies the prelude `Iterator` or `IntoIter` requirement (language §8.5); C-style `for (init; cond; step)`. These forms are also available to macros that generate loops (REQ-18).
+- **FR-24.7** Loops: `while`; `for i in a..b` (exclusive range); `for x in s` over slices and arrays; `for x in e` over any type that satisfies the prelude `Iterator` or `IntoIter` requirement (language §8.5). There is no C-style `for (init; cond; step)`. These forms are also available to macros that generate loops (REQ-18).
 - **FR-24.8** Negative literal patterns, such as `-1 =>`, are allowed in match.
 - **FR-24.9** Bounds checks are on by default. `--f-disable-boundscheck` turns them off for the whole build, with the report noting it (FR-23.6).
 
@@ -502,7 +502,7 @@ Acceptance:
 
 ### REQ-30: Dynamic mode
 
-- **FR-30.1** A file whose first item is `pragma(dynamic);` is in dynamic mode: omitted types default to `Dyn`, and `list[...]`, `map{...}`, dynamic operators and method calls on `Dyn` are available (spec/dyn.md §3). Static and dynamic files mix freely; a `pub` function of a dynamic file has full types.
+- **FR-30.1** A file whose first item is `pragma(dynamic);` is in dynamic mode: omitted types default to `Dyn`, and `[...]`, `{...}`, dynamic operators and method calls on `Dyn` are available (spec/dyn.md §3). Static and dynamic files mix freely; a `pub` function of a dynamic file has full types.
 - **FR-30.2** `Dyn` is an ordinary library type usable in static code with explicit conversions (spec/dyn.md §2).
 - **FR-30.3** A dynamic file needs libcraft and the collector (rule 5).
 - **FR-30.4** Dynamic files and the embedding host API are the one place with run-time type information and lookup by name; the build report lists the dynamic units (spec/dyn.md §5).

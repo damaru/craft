@@ -218,14 +218,8 @@ static void walk_stmt(CapWalk *w, HirStmt *st) {
         walk_expr(w, st->init, WC_VALUE);
         return;
     case HS_FOR:
-        if (st->ast && st->ast->kind == NK_FOR_IN) {
-            note_decl(w, st->def);
-            walk_expr(w, st->e, WC_VALUE);
-        } else {
-            if (st->init)
-                walk_stmt(w, (HirStmt *)(void *)st->init);
-            walk_expr(w, st->e, WC_VALUE);
-        }
+        note_decl(w, st->def);
+        walk_expr(w, st->e, WC_VALUE);
         walk_block(w, st->then);
         return;
     case HS_IF:

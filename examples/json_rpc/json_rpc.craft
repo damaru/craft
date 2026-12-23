@@ -1,7 +1,7 @@
 pragma(dynamic);
 
 // json_rpc.craft: a JSON-RPC client written as a dynamic file (spec/dyn.md §3, Q101).
-// Untyped bindings and parameters are Dyn; list[...] and map{...} are Dyn literals;
+// Untyped bindings and parameters are Dyn; [...] and {...} are Dyn literals;
 // literals in Dyn positions are boxed with Dyn.from. Typed bindings stay static.
 // http_client.craft is an example-local module, not part of libcraft:
 //   pub fn post(url: str, body: []u8) -> Result(String, HttpErr)
@@ -16,7 +16,7 @@ include(std/str.craft);
 
 // Errors are turned into None with r.ok() (spec/errors.md §2, Q126), so `?` stays on Option.
 fn rpc_call(url: str, id: i64, method: str, params: Dyn) -> Option(Dyn) {
-    const req = map{
+    const req = {
         "jsonrpc": "2.0",
         "id": id,
         "method": method,
@@ -46,10 +46,10 @@ fn main() -> i32 {
         return 2;
     };
 
-    const params = map{
+    const params = {
         "host": cfg["host"],
         "retries": n + 1,
-        "tags": list["ping", "v1"],
+        "tags": ["ping", "v1"],
     };
     const endpoint = cfg["endpoint"];            // a named Dyn handle, not a temporary (Q140, Q196)
     const url: str = endpoint.as_str();          // borrows endpoint; valid while it is reachable

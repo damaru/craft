@@ -2,7 +2,7 @@
 //
 // Compile-time macro expansion test.
 // variable is named `xs`, not `list`: `list` is a keyword (dynamic list), so
-// `list[i]` would parse as a dyn-list literal, not an index.
+// `[i]` in a dynamic file would parse as a dyn-list literal, not an index.
 //
 // run: 1
 // run: 2

@@ -40,7 +40,7 @@ Lexical rules:
 - A raw string starts where the letter `r` is immediately followed by `"` or `#`; otherwise `r` begins an `ident`. A raw string takes its body as the source bytes verbatim (no escapes, line ends normalised to `\n`) up to the first `"` followed by the same number `n` of `#` as opened it (for `r"` the first `"`); one that is not closed before the end of the file is E115 (§5).
 - `@` is not part of Craft; the lexer rejects it as an invalid character (E100). `$` is only valid as part of a `splice`.
 - The reserved words of language.md §1.4 are tokens of their own and never `ident`: `alignof as asm break const continue default defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct test true type union unsafe use var when while`.
-- Contextual words are `ident` tokens that the syntactic grammar names in specific positions (shown in the grammar as quoted words with a `(* ctx *)` note): `requirement satisfy theorem requires ensures by old decreases where timeout pragma lifetime`, `comptime` immediately before `fn` in a function declaration (after an optional `vis`), `macro` at the head of a declaration, `exists` and `forall` when immediately followed by `(` (the quantifier, §2.9), the pragma names, and, in a dynamic file only, `list` and `map`, which are reserved there (§1.4).
+- Contextual words are `ident` tokens that the syntactic grammar names in specific positions (shown in the grammar as quoted words with a `(* ctx *)` note): `requirement satisfy theorem requires ensures by old decreases where timeout pragma lifetime`, `comptime` immediately before `fn` in a function declaration (after an optional `vis`), `macro` at the head of a declaration, `exists` and `forall` when immediately followed by `(` (the quantifier, §2.9), and the pragma names.
 - The `_` token alone is the hole/wildcard; `_x` is an ordinary identifier.
 - Punctuators: `( ) [ ] { } , ; : . .. ..= -> => ? $` and the operators of §2.8.
 
@@ -266,10 +266,7 @@ arm_head = "default" (* catch-all arm; only as the last arm, no guard *)
 
 loop_stmt      = while_stmt | for_stmt ;
 while_stmt     = "while" cond_expr [ decreases ] block ;
-for_stmt       = "for" ident "in" ( range | cond_expr ) [ decreases ] block
-               | "for" "(" [ for_init ] ";" [ expr ] ";" [ for_step ] ")" [ decreases ] block ;
-for_init       = ( "const" | "var" ) binder [ ":" type ] "=" expr | place assign_op expr ;
-for_step       = place assign_op expr ;
+for_stmt       = "for" ident "in" ( range | cond_expr ) [ decreases ] block ;
 decreases      = "decreases" "(" expr ")" ;          (* "decreases" ctx *)
 
 cond_expr = expr_nostruct; (* condition position, §8.3 *)
@@ -358,8 +355,10 @@ primary        = literal
 literal        = int_literal | float_literal | duration_literal | char_literal
                | string_literal | "true" | "false" | "null" ;
 
-array_literal = "[" [ array_elems ] "]"; (* [e1,..., eK], §4.3 *)
+array_literal = "[" [ array_elems ] "]"; (* [e1,..., eK], §4.3; in a dynamic file this is a dynamic list literal *)
 array_elems    = ".." | expr { "," expr } [ "," [ ".." [ "," ] ] ] ;  (* a trailing ".." zero-fills the rest *)
+dynamic_map    = "{" [ map_entry { "," map_entry } [ "," ] ] "}" ; (* in a dynamic file only; elsewhere "{" starts a block *)
+map_entry      = expr ":" expr ;
 field_init_list = field_init { "," field_init } [ "," ] ;
 field_init     = ident ":" expr ;
 expr_list      = expr { "," expr } [ "," ] ;
@@ -371,9 +370,6 @@ select_arm     = [ pattern "=" ] select_op "=>" block ;
 select_op      = postfix_level                                     (* a .recv() or .send(v) method call *)
                | "timeout" "(" expr ")" | "cancelled" | "default" ;
 
-dyn_literal    = "list" "[" [ expr_list ] "]"
- | "map" "{" [ map_entry { "," map_entry } [ "," ] ] "}"; (* dyn.md §3 *)
-map_entry      = expr ":" expr ;
 ```
 
 A compile-time call is not a separate production: a call `name(args)` whose callee resolves to a `comptime fn` (§3.1) is parsed as a `postfix_level` call and expanded during name resolution (§2.2).
@@ -439,5 +435,5 @@ These rules decide every place where the context-free grammar above has two read
 9. **Prefix `*` and binary `*`**: a `*` at the start of an operand is a dereference; between operands it is multiplication.
 10. **`or`**: in type position `T or E` is `Result(T, E)`; in expression position `e or f` is the level-11 fallback. Neither chains without parentheses.
 11. **`test`**: at item start, `test string_literal block` is a test item; after `by`, `test(D)` is a discharge mode.
-12. **`list` and `map`**: only in a dynamic file, and only immediately before `[` or `{`, they begin a `dyn_literal`.
+12. **Dynamic literals**: in a dynamic file (`spec/dyn.md` §3) an expression beginning with `[` is a dynamic list literal and one beginning with `{` is a dynamic map literal (`dynamic_map`); in a static file they remain an array literal and a block/struct expression.
 13. **Struct pattern or name in a binder** (§2.6, §6.1): in a `const`/`var` binder, a `path` immediately followed by `{` is a `struct_pattern`; a `path` not followed by `{` is a single binder name, and `(` begins a tuple binder. A struct pattern in a binder must be irrefutable (semantic rule, E300).

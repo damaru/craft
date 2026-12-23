@@ -6,15 +6,13 @@
 #include "sema/sugar.h"
 #include "syntax/ast.h"
 
-/* `while`, C-style `for` and `for x in...`, and the jumps
-   `break`/`continue` (§8.5). Both loops are statements and produce `void`.
+/* `while`, `for x in...`, and the jumps `break`/`continue` (§8.5). Both
+   loops are statements and produce `void`.
    The condition is `bool` (E300). The body is checked with one more loop
    depth so a jump inside it is legal; an unlabelled jump outside every loop is
    E300.
 
    HIR gaps this task cannot close without editing hir_build_stmt.c:
-     - NK_FOR_C drops the step (`n->c`); only init, condition and body reach
-       the typer.
      - NK_FOR_IN keeps its binder but drops the range's identity from the
        extension registry; sugar_for.c resolves the iterable by its AST form.
      - NK_BREAK/NK_CONTINUE drop the label (`n->name`), so `st->def` is NULL
@@ -141,17 +139,11 @@ static void bscan_stmt(BreakScan *s, const HirStmt *st, bool nested) {
     if (st->kind == HS_WHILE || st->kind == HS_FOR) {
         /* Nested loop: an unlabelled break inside belongs to it. */
         bscan_expr(s, st->e, true);
-        if (st->kind == HS_FOR && !(st->ast && st->ast->kind == NK_FOR_IN)) {
-            bscan_stmt(s, (const HirStmt *)(const void *)st->init, true);
-            bscan_stmt(s, st->step, true);
-        }
         bscan_block(s, st->then, true);
         for (i = 0; st->kids && i < st->kids->n && !s->found; i++)
             bscan_stmt(s, st->kids->v[i], true);
         return;
     }
-    /* HS_FOR's init is a HirStmt and was handled above; everywhere else
-       init is an expression (a `let` initializer or an assignment). */
     bscan_expr(s, st->init, nested);
     bscan_expr(s, st->e, nested);
     bscan_block(s, st->then, nested);
@@ -220,20 +212,13 @@ int tc_loop_diverges(const HirStmt *st, const HirDef *label) {
         if (!cond_true(st->e))
             return 0;
     } else if (st->kind == HS_FOR) {
-        if (st->ast && st->ast->kind == NK_FOR_IN)
-            return 0;                  /* the iterator rewrite has a break */
-        if (st->e && !cond_true(st->e))
-            return 0;
+        return 0;                      /* the iterator rewrite has a break */
     } else {
         return -1;
     }
     s.labels = labels;
     s.nlabels = n;
     s.found = false;
-    if (st->kind == HS_FOR) {
-        bscan_stmt(&s, (const HirStmt *)(const void *)st->init, false);
-        bscan_stmt(&s, st->step, false);
-    }
     bscan_block(&s, st->then, false);
     return s.found ? 0 : 1;
 }
@@ -266,24 +251,8 @@ const Type *check_for(Tc *tc, HirStmt *st, const Expect *ex) {
     if (!tc || !st)
         return NULL;
 
-    if (st->ast && st->ast->kind == NK_FOR_IN) {
-        (void)check_for_iter(tc, st, NULL);
-    } else {
-        /* The init and step are built from NK_LET/NK_ASSIGN statements and
-           stored in HirStmt.init and.step; the body follows. An absent
-           condition is `true`. */
-        tc_scope_push(tc);
-        if (st->init)
-            (void)check_stmt(tc, (HirStmt *)(void *)st->init, NULL);
-        if (st->e)
-            cond_check(tc, &st->e, "for");
-        if (st->step)
-            (void)check_stmt(tc, st->step, NULL);
-    }
-
+    (void)check_for_iter(tc, st, NULL);
     check_body(tc, st->then);
-    if (!(st->ast && st->ast->kind == NK_FOR_IN))
-        tc_scope_pop(tc);
     return void_ty(tc);
 }
 

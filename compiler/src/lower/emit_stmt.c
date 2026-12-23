@@ -262,11 +262,7 @@ static bool stmt_reads(const HirStmt *st, const HirDef *d, bool base) {
             return true;
         break;
     case HS_FOR:
-        /* HS_FOR keeps its C-style init clause in the init slot as a
-           statement, so it is walked as one and never as an expression. */
-        if (expr_reads(lv_stmt_cond(st), d, base) ||
-            stmt_reads(lv_for_init(st), d, base) ||
-            stmt_reads(lv_stmt_step(st), d, base))
+        if (expr_reads(lv_stmt_cond(st), d, base))
             return true;
         break;
     default:
@@ -335,10 +331,6 @@ static void gather_consts_stmt(const HirStmt *st, ConstDecl *v, uint32_t *n) {
         }
         break;
     }
-    case HS_FOR:
-        gather_consts_stmt(lv_for_init(st), v, n);
-        gather_consts_stmt(lv_stmt_step(st), v, n);
-        break;
     default:
         break;
     }

@@ -1000,33 +1000,15 @@ const Node *p_gparam(Parser *p) {
     return p_end(p, n);
 }
 
-/* One constraint of a where clause: `T: R` (kept as R(T) with NF_SUGAR) or
- * `R(args)`. Shared with parse_tokens' PC_CONSTRAINTS (Q152). */
+/* One constraint of a where clause: `R(args)` universally.  The former
+ * `T: R` sugar was removed by grammar simplification Tier 2 (2.3, option B). */
 const Node *p_constraint(Parser *p) {
     const Token *ct = p_peek(p);
-    Node *c;
+    Node *c = p_node(p, NK_CONSTRAINT, ct);
 
-    if (ct->kind == TK_IDENT && p_peekn(p, 1)->kind == TK_PUNCT &&
-        p_peekn(p, 1)->id == P_COLON) {
-        NodeBuf args = { 0 };
-        Node *ty;
-
-        c = p_node(p, NK_CONSTRAINT, ct);
-        c->flags |= NF_SUGAR;
-        p_take(p);
-        p_take(p);
-        c->a = p_path(p);
-        ty = p_node(p, NK_IDENT, ct);
-        ty->name = intern(ast_interner(p->ast), node_text(p->ast, ct->sym),
-                          strlen(node_text(p->ast, ct->sym)));
-        p_buf_push(p, &args, p_end(p, ty));
-        c->list = p_freeze(p, &args);
-    } else {
-        c = p_node(p, NK_CONSTRAINT, ct);
-        c->a = p_path(p);
-        if (p_at(p, P_LPAREN))
-            c->list = p_type_args(p);
-    }
+    c->a = p_path(p);
+    if (p_at(p, P_LPAREN))
+        c->list = p_type_args(p);
     return p_end(p, c);
 }
 
