@@ -467,6 +467,12 @@ make -C compiler
 # Build the compiler plus the C99 runtime archive (build/libcraft.a)
 make -C compiler build
 
+# Install the compiler to ~/.local/bin/craft and toolchain assets to
+# ~/.local/lib/craft/{std,prelude,runtime,targets,rt}
+make -C compiler install
+# or from the repository root: make install
+# Override the destination with PREFIX=/some/prefix (and DESTDIR=/staging)
+
 # Run the full test suite (unit, conformance, CLI, and fragment tests)
 make -C compiler test
 

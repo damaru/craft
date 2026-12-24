@@ -119,10 +119,33 @@ test-rt:
 	done; \
 	exit $$rc
 
-clean:
-	rm -rf $(B)
+# ---- Install ----
+# Default: ~/.local/bin/craft plus ~/.local/lib/craft/{std,prelude,runtime,targets,rt}.
+# `make install PREFIX=/some/prefix DESTDIR=/staging` stages into
+# /staging/some/prefix.  The installed layout is discovered by paths.c through
+# the executable's ../lib/craft directory; no CRAFT_HOME is required.
+PREFIX ?= $(HOME)/.local
+BINDIR ?= $(PREFIX)/bin
+LIBDIR ?= $(PREFIX)/lib/craft
+DESTDIR ?=
+INSTALL_BIN := $(DESTDIR)$(BINDIR)
+INSTALL_LIB := $(DESTDIR)$(LIBDIR)
 
-.PHONY: all clean test-unit test-conf test-cli qcheck qindex spec-check test test-rt
+install: all libcraft
+	@mkdir -p "$(INSTALL_BIN)" "$(INSTALL_LIB)/std" "$(INSTALL_LIB)/prelude" \
+	           "$(INSTALL_LIB)/runtime" "$(INSTALL_LIB)/targets" "$(INSTALL_LIB)/rt"
+	@cp "$(B)/craft" "$(INSTALL_BIN)/craft"
+	@chmod 755 "$(INSTALL_BIN)/craft"
+	@cp std/*.craft "$(INSTALL_LIB)/std/"
+	@cp prelude/*.craft "$(INSTALL_LIB)/prelude/"
+	@cp -R runtime/. "$(INSTALL_LIB)/runtime/"
+	@cp targets/*.target "$(INSTALL_LIB)/targets/"
+	@cp "$(B)"/rt/*.a "$(INSTALL_LIB)/rt/" 2>/dev/null || true
+	@if [ -f "$(LIBSC)" ]; then cp "$(LIBSC)" "$(INSTALL_LIB)/rt/libcraft.a"; fi
+	@printf 'installed craft to %s\n' "$(INSTALL_BIN)/craft"
+	@printf 'installed std/prelude/runtime/targets under %s\n' "$(INSTALL_LIB)"
+
+.PHONY: all clean test-unit test-conf test-cli qcheck qindex spec-check test test-rt install
 
 -include $(BASE_OBJ:.o=.d) $(COMP_OBJ:.o=.d) $(CRAFT_OBJ:.o=.d)
 -include $(UNIT_BIN:%=%.d)
