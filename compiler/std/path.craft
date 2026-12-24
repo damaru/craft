@@ -1,11 +1,11 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This file MUST be reviewed, audited (especially Windows drive/UNC edge cases
-// and `..` normalization), and runtime-tested once M6 lands.
+// Pure textual path manipulation (Tier 2), with the target's separator and
+// Windows prefix/verbatim rules selected at compile time through `std/target`.
 //
 // Spec:         spec/lib/path.md
 // Bindings:     none (Tier 2: allocates String/Vec; textual only, no OS calls)
-// Revisit for:  M6 runtime tests; M7 contracts, laws, and theorems.
+// Revisit for:  M7 contracts, laws, and theorems.
 //
 // REVISIT-M7-RULES:
 //   - normalize idempotence:
@@ -13,129 +13,264 @@
 //   - dirname / basename / extension: returned slice lengths <= p.len.
 // ============================================================================
 
+use target = include(std/target.craft);
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
+use hash = include(std/hash.craft);
+use fmt = include(std/fmt.craft);
 
-pub const SEP: u8 = 47; // '/'
+const WIN: bool = when (target.OS == target.Os.Windows) { true } else { false };
 
-pub fn is_absolute(p: str) -> bool {
-    return p.len > 0 && p[0] == SEP;
+pub const SEP: u8 = when (target.OS == target.Os.Windows) { 92 } else { 47 };
+
+// ---- Byte and target helpers ----
+
+fn is_alpha_byte(b: u8) -> bool {
+    return (b >= 65 && b <= 90) || (b >= 97 && b <= 122);
 }
 
+fn ascii_upper_byte(b: u8) -> u8 {
+    if b >= 97 && b <= 122 { return b - 32; }
+    return b;
+}
+
+fn is_sep_byte(b: u8, verbatim: bool) -> bool {
+    if b == SEP { return true; }
+    if WIN && !verbatim && b == 47 { return true; }
+    return false;
+}
+
+fn is_any_sep(b: u8) -> bool {
+    return is_sep_byte(b, false);
+}
+
+fn is_unc_marker(p: str, off: usize) -> bool {
+    if p.len < off + 3 { return false; }
+    return ascii_upper_byte(p[off]) == 85
+        && ascii_upper_byte(p[off + 1]) == 78
+        && ascii_upper_byte(p[off + 2]) == 67;
+}
+
+// Length of the Windows path prefix at the start of p (0 when there is none
+// or the target is not Windows): a drive `X:`, a UNC `\\server\share`, or a
+// verbatim/device prefix `\\?\...`, `\\?\UNC\server\share`, `\\.\device`.
+fn win_prefix_len(p: str) -> usize {
+    if !WIN { return 0; }
+    if p.len >= 2 && is_any_sep(p[0]) && is_any_sep(p[1]) {
+        if p.len >= 4 && p[0] == 92 && p[1] == 92 && p[3] == 92
+            && (p[2] == 63 || p[2] == 46) {
+            if p[2] == 63 {
+                if p.len >= 8 && is_unc_marker(p, 4) && is_any_sep(p[7]) {
+                    const srv: usize = 8;
+                    var i: usize = srv;
+                    while i < p.len && !is_any_sep(p[i]) { i = i + 1; }
+                    if i > srv && i < p.len {
+                        i = i + 1;
+                        const share: usize = i;
+                        while i < p.len && !is_any_sep(p[i]) { i = i + 1; }
+                        if i > share { return i; }
+                    }
+                }
+                if p.len >= 6 && is_alpha_byte(p[4]) && p[5] == 58 {
+                    return 6;
+                }
+                return 4;
+            }
+            var j: usize = 4;
+            while j < p.len && !is_any_sep(p[j]) { j = j + 1; }
+            if j > 4 { return j; }
+            return 4;
+        }
+        var i: usize = 2;
+        while i < p.len && !is_any_sep(p[i]) { i = i + 1; }
+        if i > 2 && i < p.len {
+            i = i + 1;
+            const share: usize = i;
+            while i < p.len && !is_any_sep(p[i]) { i = i + 1; }
+            if i > share { return i; }
+        }
+        return 0;
+    }
+    if p.len >= 2 && is_alpha_byte(p[0]) && p[1] == 58 { return 2; }
+    return 0;
+}
+
+fn prefix_is_verbatim(p: str, plen: usize) -> bool {
+    if plen < 4 { return false; }
+    return p[0] == 92 && p[1] == 92 && p[3] == 92
+        && (p[2] == 63 || p[2] == 46);
+}
+
+// True when a prefix intrinsically supplies the root component (UNC shares
+// and the device namespace); a drive prefix needs an explicit separator.
+fn prefix_inherent_root(p: str, plen: usize, verbatim: bool) -> bool {
+    if plen == 0 { return false; }
+    if verbatim {
+        if p[2] == 46 { return true; }
+        if p[2] == 63 && is_unc_marker(p, 4) { return true; }
+        return false;
+    }
+    if p.len >= 2 && is_any_sep(p[0]) && is_any_sep(p[1]) { return true; }
+    return false;
+}
+
+fn path_is_verbatim(p: str) -> bool {
+    const pl: usize = win_prefix_len(p);
+    if pl == 0 { return false; }
+    return prefix_is_verbatim(p, pl);
+}
+
+fn path_has_root(p: str) -> bool {
+    const pl: usize = win_prefix_len(p);
+    const vb: bool = pl > 0 && prefix_is_verbatim(p, pl);
+    if pl > 0 && prefix_inherent_root(p, pl, vb) { return true; }
+    if pl < p.len && is_sep_byte(p[pl], vb) { return true; }
+    return false;
+}
+
+fn path_is_absolute(p: str) -> bool {
+    const pl: usize = win_prefix_len(p);
+    if WIN { return pl > 0 && path_has_root(p); }
+    return path_has_root(p);
+}
+
+fn str_ends_with_sep(p: str) -> bool {
+    if p.len == 0 { return false; }
+    const vb: bool = path_is_verbatim(p);
+    return is_sep_byte(p[p.len - 1], vb);
+}
+
+// Length that trimming trailing separators must preserve: the root separator
+// or prefix that makes the remaining text still name the same root.
+fn head_floor_len(p: str) -> usize {
+    const pl: usize = win_prefix_len(p);
+    const vb: bool = pl > 0 && prefix_is_verbatim(p, pl);
+    const root: bool = path_has_root(p);
+    if pl > 0 {
+        if root {
+            if prefix_inherent_root(p, pl, vb) { return pl; }
+            return pl + 1;
+        }
+        return pl;
+    }
+    if root { return 1; }
+    return 0;
+}
+
+pub fn is_absolute(p: str) -> bool {
+    return path_is_absolute(p);
+}
+
+// ---- POSIX-semantics string helpers and lexical joining ----
+
 pub fn join(a: str, b: str) -> text.String {
-    if b.len == 0 { return text.String.from_str(a); }
-    if is_absolute(b) || a.len == 0 { return text.String.from_str(b); }
+    if WIN {
+        const bpl: usize = win_prefix_len(b);
+        if bpl > 0 { return text.String.from_str(b); }
+        if path_has_root(b) {
+            const apl: usize = win_prefix_len(a);
+            if apl > 0 {
+                var path_out: text.String = text.String.with_capacity(apl + 1 + b.len);
+                path_out.push_str(a[0..apl]);
+                var k: usize = 0;
+                while k < b.len && is_any_sep(b[k]) { k = k + 1; }
+                path_out.push_byte(SEP);
+                if k < b.len { path_out.push_str(b[k..b.len]); }
+                return path_out;
+            }
+            return text.String.from_str(b);
+        }
+    } else {
+        if path_has_root(b) { return text.String.from_str(b); }
+    }
+    if a.len == 0 { return text.String.from_str(b); }
     var out: text.String = text.String.with_capacity(a.len + 1 + b.len);
     out.push_str(a);
-    if a[a.len - 1] != SEP {
-        out.push_byte(SEP);
-    }
+    if !str_ends_with_sep(a) { out.push_byte(SEP); }
     out.push_str(b);
     return out;
 }
 
 pub fn dirname(a: lifetime, p: str(a)) -> str(a) {
     if p.len == 0 { return "."; }
+    const pl: usize = win_prefix_len(p);
+    const vb: bool = pl > 0 && prefix_is_verbatim(p, pl);
     var end: usize = p.len;
-    while end > 1 && p[end - 1] == SEP {
-        end = end - 1;
+    while end > 0 && is_sep_byte(p[end - 1], vb) { end = end - 1; }
+    if end == 0 { return p[0..1]; }
+    if pl > 0 {
+        if end <= pl {
+            if pl < p.len && is_sep_byte(p[pl], vb) {
+                return p[0..pl + 1];
+            }
+            if prefix_inherent_root(p, pl, vb) { return p[0..pl]; }
+            return ".";
+        }
+        var i: usize = end;
+        while i > pl {
+            i = i - 1;
+            if is_sep_byte(p[i], vb) {
+                if i == pl {
+                    if prefix_inherent_root(p, pl, vb) { return p[0..pl]; }
+                    return p[0..pl + 1];
+                }
+                var j: usize = i;
+                while j > pl && is_sep_byte(p[j - 1], vb) { j = j - 1; }
+                if j == pl {
+                    if prefix_inherent_root(p, pl, vb) { return p[0..pl]; }
+                    return p[0..pl + 1];
+                }
+                return p[0..j];
+            }
+        }
+        return p[0..pl];
     }
+    if end == 1 && is_sep_byte(p[0], vb) { return p[0..1]; }
     var i: usize = end;
     while i > 0 {
         i = i - 1;
-        if p[i] == SEP {
-            if i == 0 { return "/"; }
-            return p[0..i];
+        if is_sep_byte(p[i], vb) {
+            if i == 0 { return p[0..1]; }
+            var j: usize = i;
+            while j > 0 && is_sep_byte(p[j - 1], vb) { j = j - 1; }
+            if j == 0 { return p[0..1]; }
+            return p[0..j];
         }
     }
     return ".";
 }
 
 pub fn basename(a: lifetime, p: str(a)) -> str(a) {
-    if p.len == 0 { return ""; }
+    if p.len == 0 { return "."; }
+    const pl: usize = win_prefix_len(p);
+    const vb: bool = pl > 0 && prefix_is_verbatim(p, pl);
     var end: usize = p.len;
-    while end > 1 && p[end - 1] == SEP {
-        end = end - 1;
+    while end > 0 && is_sep_byte(p[end - 1], vb) { end = end - 1; }
+    if end == 0 { return p[0..1]; }
+    if pl > 0 {
+        if end <= pl {
+            if pl < p.len && is_sep_byte(p[pl], vb) {
+                return p[0..pl + 1];
+            }
+            if prefix_inherent_root(p, pl, vb) { return p[0..pl]; }
+            return p[0..end];
+        }
+        var i: usize = end;
+        while i > pl {
+            i = i - 1;
+            if is_sep_byte(p[i], vb) { return p[i + 1..end]; }
+        }
+        return p[pl..end];
     }
-    if end == 1 && p[0] == SEP { return "/"; }
     var i: usize = end;
     while i > 0 {
         i = i - 1;
-        if p[i] == SEP {
-            return p[i + 1..end];
-        }
+        if is_sep_byte(p[i], vb) { return p[i + 1..end]; }
     }
     return p[0..end];
 }
 
-pub fn extension(a: lifetime, p: str(a)) -> Option(str(a)) {
-    const base: str(a) = basename(p);
-    var i: usize = base.len;
-    while i > 0 {
-        i = i - 1;
-        if base[i] == 46 { // '.'
-            if i == 0 { return None; }
-            return Some(base[i + 1..base.len]);
-        }
-    }
-    return None;
-}
-
-pub fn stem(a: lifetime, p: str(a)) -> str(a) {
-    const base: str(a) = basename(p);
-    var i: usize = base.len;
-    while i > 0 {
-        i = i - 1;
-        if base[i] == 46 {
-            if i == 0 { return base; }
-            return base[0..i];
-        }
-    }
-    return base;
-}
-
-// TODO(M7-RULES): Revisit in M7:
-//   theorem normalize_idempotent(p: str) -> ... by test(sample(128))
-pub fn normalize(p: str) -> text.String {
-    if p.len == 0 { return text.String.from_str("."); }
-    const abs: bool = is_absolute(p);
-    var parts: vec.Vec(str) = vec.Vec.new();
-    var i: usize = 0;
-    while i < p.len {
-        while i < p.len && p[i] == SEP { i = i + 1; }
-        const begin: usize = i;
-        while i < p.len && p[i] != SEP { i = i + 1; }
-        if i > begin {
-            const seg: str = p[begin..i];
-            if text.equal(seg, ".") {
-                // skip
-            } else if text.equal(seg, "..") {
-                if parts.len() > 0 && !text.equal(parts.get(parts.len() - 1), "..") {
-                    const _ = parts.pop();
-                } else if !abs {
-                    parts.push(seg);
-                }
-            } else {
-                parts.push(seg);
-            }
-        }
-    }
-    var out: text.String = text.String.new();
-    if abs { out.push_byte(SEP); }
-    var k: usize = 0;
-    while k < parts.len() {
-        if k > 0 { out.push_byte(SEP); }
-        out.push_str(parts.get(k));
-        k = k + 1;
-    }
-    if out.len() == 0 {
-        if abs { return text.String.from_str("/"); }
-        return text.String.from_str(".");
-    }
-    return out;
-}
-
-// ---- Typed paths (Path / PathBuf / Components / Component) ----
+// ---- Types ----
 
 pub struct Path(a: lifetime) {
     s: str(a),
@@ -156,7 +291,12 @@ pub enum Component(a: lifetime) {
 pub struct Components(a: lifetime) {
     rest: str(a),
     front: bool,
+    verbatim: bool,
+    after_prefix: bool,
+    implicit_root: bool,
 }
+
+// ---- Path construction and inspection ----
 
 pub fn Path.new(a: lifetime, s: str(a)) -> Path(a) {
     return Path { s: s };
@@ -171,98 +311,170 @@ pub fn Path(a: lifetime).is_empty(self: Path(a)) -> bool {
 }
 
 pub fn Path(a: lifetime).is_absolute(self: Path(a)) -> bool {
-    return is_absolute(self.s);
+    return path_is_absolute(self.s);
 }
 
 pub fn Path(a: lifetime).has_root(self: Path(a)) -> bool {
-    if self.s.len == 0 { return false; }
-    return self.s[0] == SEP;
+    return path_has_root(self.s);
 }
 
 pub fn Path(a: lifetime).components(self: Path(a)) -> Components(a) {
-    return Components { rest: self.s, front: true };
-}
-
-fn comp_sep(b: u8) -> bool { return b == SEP; }
-
-fn skip_seps(p: str, from: usize) -> usize {
-    var i: usize = from;
-    while i < p.len && comp_sep(p[i]) { i = i + 1; }
-    return i;
+    return Components {
+        rest: self.s,
+        front: true,
+        verbatim: false,
+        after_prefix: false,
+        implicit_root: false,
+    };
 }
 
 pub fn Components(a: lifetime).next(self: ^Components(a)) -> Option(Component(a)) {
     var p: str(a) = self.rest;
     if self.front {
         self.front = false;
-        if p.len > 0 && comp_sep(p[0]) {
-            self.rest = p[1..p.len];
+        const pl: usize = win_prefix_len(p);
+        if pl > 0 {
+            const pref: str(a) = p[0..pl];
+            const vb: bool = prefix_is_verbatim(p, pl);
+            self.verbatim = vb;
+            self.after_prefix = true;
+            self.implicit_root = prefix_inherent_root(p, pl, vb);
+            self.rest = p[pl..p.len];
+            return Some(Component.Prefix(pref));
+        }
+        if p.len > 0 && is_any_sep(p[0]) {
+            var i: usize = 0;
+            while i < p.len && is_any_sep(p[i]) { i = i + 1; }
+            self.rest = p[i..p.len];
             return Some(Component.RootDir);
         }
         if p.len > 0 && p[0] == 46 {
-            if p.len == 1 || comp_sep(p[1]) {
-                const st: usize = skip_seps(p, 1);
-                self.rest = p[st..p.len];
+            if p.len == 1 || is_any_sep(p[1]) {
+                self.rest = p[1..p.len];
                 return Some(Component.CurDir);
             }
         }
+    } else if self.after_prefix {
+        self.after_prefix = false;
+        var has_sep: bool = false;
+        var i: usize = 0;
+        while i < p.len && is_sep_byte(p[i], self.verbatim) {
+            has_sep = true;
+            i = i + 1;
+        }
+        if has_sep || self.implicit_root {
+            self.rest = p[i..p.len];
+            return Some(Component.RootDir);
+        }
     }
-    const st: usize = skip_seps(p, 0);
-    if st != 0 { p = p[st..p.len]; self.rest = p; }
-    if p.len == 0 { return None; }
-    var i: usize = 0;
-    while i < p.len && !comp_sep(p[i]) { i = i + 1; }
-    const seg: str(a) = p[0..i];
-    self.rest = p[i..p.len];
-    if seg.len == 1 && seg[0] == 46 { return Some(Component.CurDir); }
-    if seg.len == 2 && seg[0] == 46 && seg[1] == 46 { return Some(Component.ParentDir); }
-    return Some(Component.Normal(seg));
+    while true {
+        p = self.rest;
+        var i: usize = 0;
+        while i < p.len && is_sep_byte(p[i], self.verbatim) { i = i + 1; }
+        if i > 0 {
+            p = p[i..p.len];
+            self.rest = p;
+        }
+        if p.len == 0 { return None; }
+        var j: usize = 0;
+        while j < p.len && !is_sep_byte(p[j], self.verbatim) { j = j + 1; }
+        const seg: str(a) = p[0..j];
+        self.rest = p[j..p.len];
+        if seg.len == 1 && seg[0] == 46 {
+            // a `.` after the leading one is skipped
+        } else if seg.len == 2 && seg[0] == 46 && seg[1] == 46 {
+            return Some(Component.ParentDir);
+        } else {
+            return Some(Component.Normal(seg));
+        }
+    }
+}
+
+implement(a: lifetime) Iterator(Components(a), Component(a)) {
+    const next = Components.next;
 }
 
 pub fn Path(a: lifetime).to_path_buf(self: Path(a)) -> PathBuf {
     return PathBuf.from_str(self.s);
 }
 
-fn find_last_sep(p: str) -> usize {
-    var i: usize = p.len;
-    while i > 0 {
-        i = i - 1;
-        if comp_sep(p[i]) { return i; }
-    }
-    return p.len;
-}
+// ---- Splitting ----
 
 pub fn Path(a: lifetime).parent(self: Path(a)) -> Option(Path(a)) {
-    var end: usize = self.s.len;
-    while end > 0 && comp_sep(self.s[end - 1]) { end = end - 1; }
-    if end == 0 { return None; }
-    if end == 1 && comp_sep(self.s[0]) { return None; }
-    var i: usize = end;
-    while i > 0 {
-        i = i - 1;
-        if comp_sep(self.s[i]) {
-            var pe: usize = i;
-            while pe > 0 && comp_sep(self.s[pe - 1]) { pe = pe - 1; }
-            if pe == 0 { return Some(Path { s: self.s[0..1] }); }
-            return Some(Path { s: self.s[0..pe] });
+    const p: str(a) = self.s;
+    if p.len == 0 { return None; }
+    var it = self.components();
+    var have: bool = false;
+    var last_start: usize = 0;
+    while true {
+        match it.next() {
+            None => { break; }
+            Some(c) => {
+                const end: usize = p.len - it.rest.len;
+                match c {
+                    Component.Normal(s) => {
+                        last_start = end - s.len;
+                        have = true;
+                    }
+                    Component.ParentDir => {
+                        last_start = end - 2;
+                        have = true;
+                    }
+                    Component.CurDir => {
+                        last_start = end - 1;
+                        have = true;
+                    }
+                    _ => { }
+                }
+            }
         }
     }
-    return Some(Path { s: self.s[0..0] });
+    if !have { return None; }
+    const vb: bool = path_is_verbatim(p);
+    const floor: usize = head_floor_len(p);
+    var e: usize = last_start;
+    while e > floor && is_sep_byte(p[e - 1], vb) { e = e - 1; }
+    return Some(Path { s: p[0..e] });
 }
 
 pub fn Path(a: lifetime).file_name(self: Path(a)) -> Option(str(a)) {
-    const b: str(a) = basename(self.s);
-    if b.len == 0 { return None; }
-    if b.len == 1 && comp_sep(b[0]) { return None; }
-    if b.len == 1 && b[0] == 46 { return None; }
-    if b.len == 2 && b[0] == 46 && b[1] == 46 { return None; }
-    return Some(b);
+    var it = self.components();
+    var have: bool = false;
+    var normal: bool = false;
+    var val: str(a) = "";
+    while true {
+        match it.next() {
+            None => { break; }
+            Some(c) => {
+                have = true;
+                match c {
+                    Component.Normal(s) => {
+                        normal = true;
+                        val = s;
+                    }
+                    _ => { normal = false; }
+                }
+            }
+        }
+    }
+    if have && normal { return Some(val); }
+    return None;
 }
 
 pub fn Path(a: lifetime).extension(self: Path(a)) -> Option(str(a)) {
     match self.file_name() {
         None => { return None; }
-        Some(nm) => { return extension(nm); }
+        Some(nm) => {
+            var i: usize = nm.len;
+            while i > 0 {
+                i = i - 1;
+                if nm[i] == 46 {
+                    if i == 0 { return None; }
+                    return Some(nm[i + 1..nm.len]);
+                }
+            }
+            return None;
+        }
     }
 }
 
@@ -283,54 +495,102 @@ pub fn Path(a: lifetime).file_stem(self: Path(a)) -> Option(str(a)) {
     }
 }
 
-fn comps_equal(a: str, b: str) -> bool {
-    var ca = Path.new(a).components();
-    var cb = Path.new(b).components();
-    while true {
-        match ca.next() {
-            None => {
-                match cb.next() {
-                    None => { return true; }
-                    Some(_) => { return false; }
-                }
+pub fn extension(a: lifetime, p: str(a)) -> Option(str(a)) {
+    return Path.new(p).extension();
+}
+
+fn comp_equal(a: lifetime, b: lifetime, x: Component(a), y: Component(b)) -> bool {
+    match x {
+        Component.Prefix(xs) => {
+            match y {
+                Component.Prefix(ys) => { return text.equal(xs, ys); }
+                _ => { return false; }
             }
-            Some(x) => {
-                match cb.next() {
+        }
+        Component.RootDir => {
+            match y {
+                Component.RootDir => { return true; }
+                _ => { return false; }
+            }
+        }
+        Component.CurDir => {
+            match y {
+                Component.CurDir => { return true; }
+                _ => { return false; }
+            }
+        }
+        Component.ParentDir => {
+            match y {
+                Component.ParentDir => { return true; }
+                _ => { return false; }
+            }
+        }
+        Component.Normal(xs) => {
+            match y {
+                Component.Normal(ys) => { return text.equal(xs, ys); }
+                _ => { return false; }
+            }
+        }
+    }
+}
+
+fn starts_with_str(p: str, base: str) -> bool {
+    var c = Path.new(p).components();
+    var bc = Path.new(base).components();
+    while true {
+        match bc.next() {
+            None => { return true; }
+            Some(y) => {
+                match c.next() {
                     None => { return false; }
-                    Some(y) => {
-                        match x {
-                            Component.RootDir => {
-                                match y { Component.RootDir => { } _ => { return false; } }
-                            }
-                            Component.CurDir => {
-                                match y { Component.CurDir => { } _ => { return false; } }
-                            }
-                            Component.ParentDir => {
-                                match y { Component.ParentDir => { } _ => { return false; } }
-                            }
-                            Component.Normal(xs) => {
-                                match y {
-                                    Component.Normal(ys) => {
-                                        if !text.equal(xs, ys) { return false; }
-                                    }
-                                    _ => { return false; }
-                                }
-                            }
-                            Component.Prefix(xs) => {
-                                match y {
-                                    Component.Prefix(ys) => {
-                                        if !text.equal(xs, ys) { return false; }
-                                    }
-                                    _ => { return false; }
-                                }
-                            }
-                        }
+                    Some(x) => {
+                        if !comp_equal(x, y) { return false; }
                     }
                 }
             }
         }
     }
-    return false;
+}
+
+fn count_components(p: str) -> usize {
+    var it = Path.new(p).components();
+    var n: usize = 0;
+    while true {
+        match it.next() {
+            None => { return n; }
+            Some(_) => { n = n + 1; }
+        }
+    }
+}
+
+fn ends_with_str(p: str, tail: str) -> bool {
+    const plen: usize = count_components(p);
+    const tlen: usize = count_components(tail);
+    if tlen > plen { return false; }
+    const skip: usize = plen - tlen;
+    var c = Path.new(p).components();
+    var t = Path.new(tail).components();
+    var j: usize = 0;
+    while j < skip {
+        match c.next() {
+            Some(_) => { }
+            None => { return false; }
+        }
+        j = j + 1;
+    }
+    while true {
+        match t.next() {
+            None => { return true; }
+            Some(tc) => {
+                match c.next() {
+                    None => { return false; }
+                    Some(pc) => {
+                        if !comp_equal(pc, tc) { return false; }
+                    }
+                }
+            }
+        }
+    }
 }
 
 pub fn Path(a: lifetime).starts_with(b: lifetime, self: Path(a), base: Path(b)) -> bool {
@@ -341,125 +601,45 @@ pub fn Path(a: lifetime).ends_with(b: lifetime, self: Path(a), tail: Path(b)) ->
     return ends_with_str(self.s, tail.as_str());
 }
 
-fn starts_with_str(p: str, base: str) -> bool {
-    var cp = Path.new(base).components();
-    var c = Path.new(p).components();
-    while true {
-        match cp.next() {
-            None => { return true; }
-            Some(bc) => {
-                match c.next() {
-                    None => { return false; }
-                    Some(pc) => {
-                        match bc {
-                            Component.RootDir => {
-                                match pc { Component.RootDir => { } _ => { return false; } }
-                            }
-                            Component.CurDir => {
-                                match pc { Component.CurDir => { } _ => { return false; } }
-                            }
-                            Component.ParentDir => {
-                                match pc { Component.ParentDir => { } _ => { return false; } }
-                            }
-                            Component.Normal(bs) => {
-                                match pc {
-                                    Component.Normal(ps) => { if !text.equal(bs, ps) { return false; } }
-                                    _ => { return false; }
-                                }
-                            }
-                            Component.Prefix(bs) => {
-                                match pc {
-                                    Component.Prefix(ps) => { if !text.equal(bs, ps) { return false; } }
-                                    _ => { return false; }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    return false;
-}
-
-fn ends_with_str(p: str, tail: str) -> bool {
-    var cp = Path.new(p).components();
-    var ct = Path.new(tail).components();
-    var plen: usize = 0;
-    var tlen: usize = 0;
-    var i: usize = 0;
-    while true {
-        match cp.next() {
-            None => { break; }
-            Some(_) => { plen = plen + 1; }
-        }
-    }
-    while true {
-        match ct.next() {
-            None => { break; }
-            Some(_) => { tlen = tlen + 1; }
-        }
-    }
-    if tlen > plen { return false; }
-    var skip: usize = plen - tlen;
-    var c2 = Path.new(p).components();
-    var t2 = Path.new(tail).components();
-    var j: usize = 0;
-    while j < skip {
-        match c2.next() { Some(_) => { } None => { return false; } }
-        j = j + 1;
-    }
-    while true {
-        match t2.next() {
-            None => { return true; }
-            Some(tc) => {
-                match c2.next() {
-                    None => { return false; }
-                    Some(pc) => {
-                        match tc {
-                            Component.RootDir => { match pc { Component.RootDir => { } _ => { return false; } } }
-                            Component.CurDir => { match pc { Component.CurDir => { } _ => { return false; } } }
-                            Component.ParentDir => { match pc { Component.ParentDir => { } _ => { return false; } } }
-                            Component.Normal(ts) => { match pc { Component.Normal(ps) => { if !text.equal(ts, ps) { return false; } } _ => { return false; } } }
-                            Component.Prefix(ts) => { match pc { Component.Prefix(ps) => { if !text.equal(ts, ps) { return false; } } _ => { return false; } } }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    return false;
-}
-
 pub fn Path(a: lifetime).strip_prefix(b: lifetime, self: Path(a), base: Path(b)) -> Option(Path(a)) {
-    if !starts_with_str(self.s, base.as_str()) { return None; }
-    var skip: usize = 0;
-    var cb = Path.new(base.as_str()).components();
-    var c = Path.new(self.s).components();
-    // Walk components of base to find byte offset after them.
-    const bs: str = base.as_str();
-    var i: usize = 0;
-    var count: usize = 0;
+    const p: str(a) = self.s;
+    var c = self.components();
+    var bc = base.components();
+    var matched: usize = 0;
     while true {
-        match cb.next() { None => { break; } Some(_) => { count = count + 1; } }
-    }
-    var k: usize = 0;
-    var in_sep: bool = false;
-    while i < self.s.len && k < count {
-        if comp_sep(self.s[i]) { in_sep = true; i = i + 1; }
-        else {
-            if in_sep { k = k + 1; in_sep = false; }
-            if k < count {
-                while i < self.s.len && !comp_sep(self.s[i]) { i = i + 1; }
+        match bc.next() {
+            None => { break; }
+            Some(bcomp) => {
+                match c.next() {
+                    None => { return None; }
+                    Some(ccomp) => {
+                        if !comp_equal(ccomp, bcomp) { return None; }
+                        matched = matched + 1;
+                    }
+                }
             }
         }
     }
-    skip = i;
-    return Some(Path { s: self.s[skip..self.s.len] });
+    if matched == 0 { return Some(Path { s: p }); }
+    const rest: str(a) = c.rest;
+    var i: usize = 0;
+    while true {
+        while i < rest.len && is_sep_byte(rest[i], c.verbatim) { i = i + 1; }
+        if i < rest.len && rest[i] == 46
+            && (i + 1 == rest.len || is_sep_byte(rest[i + 1], c.verbatim)) {
+            i = i + 1;
+        } else {
+            break;
+        }
+    }
+    return Some(Path { s: rest[i..rest.len] });
 }
+
+// ---- Joining and rewriting ----
 
 pub fn Path(a: lifetime).join(self: Path(a), other: str) -> PathBuf {
-    return PathBuf.from_str(join(self.s, other).as_str());
+    const out: text.String = join(self.s, other);
+    return PathBuf { s: out };
 }
 
 pub fn Path(a: lifetime).with_extension(self: Path(a), ext: str) -> PathBuf {
@@ -474,9 +654,195 @@ pub fn Path(a: lifetime).with_file_name(self: Path(a), name: str) -> PathBuf {
     return out;
 }
 
-pub fn Path(a: lifetime).normalize(self: Path(a)) -> PathBuf {
-    return PathBuf.from_str(normalize(self.s).as_str());
+// Rebuilds a normalized path with SEP as the separator.
+pub fn normalize(p: str) -> text.String {
+    if p.len == 0 { return text.String.from_str("."); }
+    const pl: usize = win_prefix_len(p);
+    const vb: bool = pl > 0 && prefix_is_verbatim(p, pl);
+    if vb { return text.String.from_str(p); }
+    const has_prefix: bool = pl > 0;
+    const pref: str = p[0..pl];
+    const has_root: bool = path_has_root(p);
+    const root_sep_present: bool = has_prefix && pl < p.len && is_any_sep(p[pl]);
+
+    var parts: vec.Vec(str) = vec.Vec.new();
+    var it = Path.new(p).components();
+    while true {
+        match it.next() {
+            None => { break; }
+            Some(c) => {
+                match c {
+                    Component.Prefix(_) => { }
+                    Component.RootDir => { }
+                    Component.CurDir => { }
+                    Component.ParentDir => {
+                        if parts.len() > 0
+                            && !text.equal(parts.get(parts.len() - 1), "..") {
+                            const _ = parts.pop();
+                        } else if !has_root {
+                            parts.push("..");
+                        }
+                    }
+                    Component.Normal(s) => { parts.push(s); }
+                }
+            }
+        }
+    }
+
+    var out: text.String = text.String.new();
+    if has_prefix {
+        var i: usize = 0;
+        while i < pref.len {
+            const b: u8 = pref[i];
+            if WIN && b == 47 { out.push_byte(SEP); }
+            else { out.push_byte(b); }
+            i = i + 1;
+        }
+    }
+    if has_prefix {
+        if has_root {
+            if parts.len() > 0 {
+                out.push_byte(SEP);
+            } else if root_sep_present && !prefix_inherent_root(p, pl, vb) {
+                out.push_byte(SEP);
+            }
+        }
+    } else if has_root {
+        out.push_byte(SEP);
+    }
+    var k: usize = 0;
+    while k < parts.len {
+        if k > 0 { out.push_byte(SEP); }
+        out.push_str(parts.get(k));
+        k = k + 1;
+    }
+    if out.len() == 0 { return text.String.from_str("."); }
+    return out;
 }
+
+pub fn Path(a: lifetime).normalize(self: Path(a)) -> PathBuf {
+    const out: text.String = normalize(self.s);
+    return PathBuf { s: out };
+}
+
+// ---- Equality, hashing and formatting protocols ----
+
+fn comps_equal(a: str, b: str) -> bool {
+    var x = Path.new(a).components();
+    var y = Path.new(b).components();
+    while true {
+        match x.next() {
+            None => {
+                match y.next() {
+                    None => { return true; }
+                    Some(_) => { return false; }
+                }
+            }
+            Some(xc) => {
+                match y.next() {
+                    None => { return false; }
+                    Some(yc) => {
+                        if !comp_equal(xc, yc) { return false; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn path_equals(a: lifetime, self: &Path(a), other: &Path(a)) -> bool {
+    const x: Path(a) = *self;
+    const y: Path(a) = *other;
+    return comps_equal(x.as_str(), y.as_str());
+}
+
+implement(a: lifetime) PartialEq(Path(a)) {
+    const equals = path_equals;
+}
+
+implement(a: lifetime) Eq(Path(a)) {
+    theorem reflexive by test(sample(256));
+    theorem symmetric by test(sample(256));
+    theorem transitive by test(sample(256));
+}
+
+pub fn pathbuf_equals(self: &PathBuf, other: &PathBuf) -> bool {
+    return comps_equal(self.as_str(), other.as_str());
+}
+
+implement PartialEq(PathBuf) {
+    const equals = pathbuf_equals;
+}
+
+implement Eq(PathBuf) {
+    theorem reflexive by test(sample(256));
+    theorem symmetric by test(sample(256));
+    theorem transitive by test(sample(256));
+}
+
+fn hash_path_text(H: type, txt: str, h: ^H) -> void where hash.Hasher(H) {
+    var it = Path.new(txt).components();
+    while true {
+        match it.next() {
+            None => { return; }
+            Some(c) => {
+                match c {
+                    Component.Prefix(part) => {
+                        hash.write_u8(H, h, 1);
+                        hash.write_str(H, h, part);
+                    }
+                    Component.RootDir => { hash.write_u8(H, h, 2); }
+                    Component.CurDir => { hash.write_u8(H, h, 3); }
+                    Component.ParentDir => { hash.write_u8(H, h, 4); }
+                    Component.Normal(part) => {
+                        hash.write_u8(H, h, 5);
+                        hash.write_str(H, h, part);
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn path_hash(a: lifetime, H: type, self: &Path(a), h: ^H) -> void where hash.Hasher(H) {
+    const p: Path(a) = *self;
+    hash_path_text(H, p.as_str(), h);
+}
+
+implement(a: lifetime) hash.Hash(Path(a)) {
+    const hash = path_hash;
+    theorem consistent by test(sample(256));
+}
+
+pub fn pathbuf_hash(H: type, self: &PathBuf, h: ^H) -> void where hash.Hasher(H) {
+    hash_path_text(H, self.as_str(), h);
+}
+
+implement hash.Hash(PathBuf) {
+    const hash = pathbuf_hash;
+    theorem consistent by test(sample(256));
+}
+
+pub fn path_fmt(a: lifetime, b: lifetime, self: &Path(b),
+                f: ^fmt.Formatter(a)) -> Result(void, fmt.FmtErr) {
+    const p: Path(b) = *self;
+    return f.pad(p.as_str());
+}
+
+implement(b: lifetime) fmt.Format(Path(b)) {
+    const fmt = path_fmt;
+}
+
+pub fn pathbuf_fmt(a: lifetime, self: &PathBuf,
+                   f: ^fmt.Formatter(a)) -> Result(void, fmt.FmtErr) {
+    return f.pad(self.as_str());
+}
+
+implement fmt.Format(PathBuf) {
+    const fmt = pathbuf_fmt;
+}
+
+// ---- PathBuf ----
 
 pub fn PathBuf.new() -> PathBuf {
     return PathBuf { s: text.String.new() };
@@ -495,71 +861,138 @@ pub fn PathBuf.as_path(a: lifetime, self: ref(a, PathBuf)) -> Path(a) {
 }
 
 pub fn PathBuf.push(self: ^PathBuf, p: str) {
-    if is_absolute(p) || self.s.len() == 0 {
-        self.s.clear();
+    const cur: str = self.s.as_str();
+    if WIN {
+        if win_prefix_len(p) > 0 {
+            self.s.clear();
+            self.s.push_str(p);
+            return;
+        }
+        if path_has_root(p) {
+            const cpl: usize = win_prefix_len(cur);
+            if cpl > 0 {
+                self.s.truncate(cpl);
+                var k: usize = 0;
+                while k < p.len && is_any_sep(p[k]) { k = k + 1; }
+                self.s.push_byte(SEP);
+                if k < p.len { self.s.push_str(p[k..p.len]); }
+                return;
+            }
+            self.s.clear();
+            self.s.push_str(p);
+            return;
+        }
+    } else {
+        if path_has_root(p) {
+            self.s.clear();
+            self.s.push_str(p);
+            return;
+        }
+    }
+    if cur.len == 0 {
         self.s.push_str(p);
         return;
     }
-    const cur: str = self.s.as_str();
-    if cur.len > 0 && cur[cur.len - 1] != SEP { self.s.push_byte(SEP); }
+    if !str_ends_with_sep(cur) { self.s.push_byte(SEP); }
     self.s.push_str(p);
 }
 
+fn parent_len(p: str) -> Option(usize) {
+    match Path.new(p).parent() {
+        Some(par) => { return Some(par.as_str().len); }
+        None => { return None; }
+    }
+}
+
 pub fn PathBuf.pop(self: ^PathBuf) -> bool {
-    const cur: str = self.s.as_str();
-    var end: usize = cur.len;
-    while end > 0 && comp_sep(cur[end - 1]) { end = end - 1; }
-    if end == 0 { return false; }
-    if end == 1 && comp_sep(cur[0]) { return false; }
-    var i: usize = end;
-    while i > 0 {
-        i = i - 1;
-        if comp_sep(cur[i]) {
-            var pe: usize = i;
-            while pe > 0 && comp_sep(cur[pe - 1]) { pe = pe - 1; }
-            if pe == 0 { self.s.truncate(1); return true; }
-            self.s.truncate(pe);
+    match parent_len(self.s.as_str()) {
+        Some(n) => {
+            self.s.truncate(n);
             return true;
         }
+        None => { return false; }
     }
-    self.s.clear();
-    return true;
 }
 
 pub fn PathBuf.set_file_name(self: ^PathBuf, name: str) {
-    const ok: bool = self.pop();
-    if !ok { self.push(name); return; }
-    if self.s.len() > 0 {
-        const cur: str = self.s.as_str();
-        if !comp_sep(cur[cur.len - 1]) {
-            self.s.push_byte(SEP);
+    const p: str = self.s.as_str();
+    var it = Path.new(p).components();
+    var last_normal: bool = false;
+    var tok_start: usize = 0;
+    while true {
+        match it.next() {
+            None => { break; }
+            Some(c) => {
+                const tok_end: usize = p.len - it.rest.len;
+                match c {
+                    Component.Normal(s) => {
+                        last_normal = true;
+                        tok_start = tok_end - s.len;
+                    }
+                    _ => { last_normal = false; }
+                }
+            }
         }
+    }
+    if last_normal {
+        if name.len == 0 {
+            const vb: bool = path_is_verbatim(p);
+            const floor: usize = head_floor_len(p);
+            var e: usize = tok_start;
+            while e > floor && is_sep_byte(p[e - 1], vb) { e = e - 1; }
+            self.s.truncate(e);
+        } else {
+            self.s.truncate(tok_start);
+            self.s.push_str(name);
+        }
+        return;
+    }
+    const cur: str = self.s.as_str();
+    if name.len > 0 && cur.len > 0 && !str_ends_with_sep(cur) {
+        self.s.push_byte(SEP);
     }
     self.s.push_str(name);
 }
 
 pub fn PathBuf.set_extension(self: ^PathBuf, ext: str) -> bool {
-    const cur: str = self.s.as_str();
-    var end: usize = cur.len;
-    while end > 0 && comp_sep(cur[end - 1]) { end = end - 1; }
-    if end == 0 { return false; }
-    const trimmed: str = cur[0..end];
-    const b: str = basename(trimmed);
-    if b.len == 0 || (b.len == 1 && (comp_sep(b[0]) || b[0] == 46)) { return false; }
-    if b.len == 2 && b[0] == 46 && b[1] == 46 { return false; }
-    var i: usize = b.len;
-    while i > 0 {
-        i = i - 1;
-        if b[i] == 46 {
-            if i == 0 { break; }
-            const keep: usize = end - b.len + i;
-            self.s.truncate(keep);
-            if ext.len > 0 { self.s.push_byte(46); self.s.push_str(ext); }
-            return true;
+    const p: str = self.s.as_str();
+    var it = Path.new(p).components();
+    var last_normal: bool = false;
+    var tok_start: usize = 0;
+    var nlen: usize = 0;
+    while true {
+        match it.next() {
+            None => { break; }
+            Some(c) => {
+                const tok_end: usize = p.len - it.rest.len;
+                match c {
+                    Component.Normal(s) => {
+                        last_normal = true;
+                        tok_start = tok_end - s.len;
+                        nlen = s.len;
+                    }
+                    _ => { last_normal = false; }
+                }
+            }
         }
     }
-    self.s.truncate(end);
-    if ext.len > 0 { self.s.push_byte(46); self.s.push_str(ext); }
+    if !last_normal { return false; }
+    const nm: str = p[tok_start..tok_start + nlen];
+    var stem_len: usize = nm.len;
+    var i: usize = nm.len;
+    while i > 0 {
+        i = i - 1;
+        if nm[i] == 46 {
+            if i == 0 { break; }
+            stem_len = i;
+            break;
+        }
+    }
+    self.s.truncate(tok_start + stem_len);
+    if ext.len > 0 {
+        self.s.push_byte(46);
+        self.s.push_str(ext);
+    }
     return true;
 }
 
@@ -568,5 +1001,6 @@ pub fn PathBuf.clear(self: ^PathBuf) {
 }
 
 pub fn PathBuf.into_string(self: PathBuf) -> text.String {
-    return self.s.clone();
+    const PathBuf { s } = self;
+    return s;
 }

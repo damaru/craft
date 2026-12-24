@@ -26,14 +26,14 @@ In scope under `path`: the types `Path`, `PathBuf`, `Component`, `Components`; t
 pub struct Path(a: lifetime) { s: str(a) }
 pub struct PathBuf { s: String }
 pub enum Component(a: lifetime) { Prefix(str(a)), RootDir, CurDir, ParentDir, Normal(str(a)) }
-pub struct Components(a: lifetime) { rest: str(a), front: bool }
+pub struct Components(a: lifetime) { rest: str(a), front: bool, verbatim: bool, after_prefix: bool, implicit_root: bool }
 pub const SEP: u8 = when (target.OS == target.Os.Windows) { 92 } else { 47 };       // '\' or '/'
 ```
 
 - `Path(a)`: a borrowed view with the lifetime of the text it points into. `Copy`, not `Zeroable` (it holds a `str`, whose all-zero value is a null pointer; a zero `str` is not a valid value, `spec/language.md` §6.1), `Send`, `Sync`, not an owner, not GC-carrying. Lowers to the C struct of `str(a)` (`{ const uint8_t *ptr; size_t len; }`). Covariant in `a`.
 - `PathBuf`: an owned path: it owns one `String`. An owner, `Drop` through its field, not `Copy`, `Zeroable` as `String` is, `Send`, `Sync`. Not GC-carrying. Lowers to the C struct of `String`.
 - `Component(a)`: one step of a parsed path, `Copy`, `Send`, `Sync`. `Prefix` occurs only on Windows (§6.1); `RootDir` is the leading separator; `CurDir` is a leading `.`; `ParentDir` is `..`; `Normal` is a name.
-- `Components(a)`: the iterator over a `Path`'s components, front to back. `Copy`, `Send`, `Sync`.
+- `Components(a)`: the iterator over a `Path`'s components, front to back. `Copy`, `Send`, `Sync`; the boolean fields after `rest`/`front` are internal parser state.
 - `SEP`: the native separator byte. On POSIX only `/` separates components and `\` is an ordinary name byte. On Windows both `\` and `/` separate components, and output produced by this module uses `\`.
 
 ## 5. Protocols
@@ -59,7 +59,7 @@ All functions are **total** (no traps, no errors) except those that allocate, wh
 - A **separator** is `/` (POSIX) or `/` or `\` (Windows).
 - A **root** is a leading separator. On Windows a **prefix** may precede it: a drive `X:` (one ASCII letter and a colon), a UNC prefix `\\server\share`, or a verbatim prefix `\\?\` (and `\\?\UNC\server\share`, `\\.\device`). A verbatim path is not normalized: `normalize` returns it unchanged and `/` inside it is an ordinary byte.
 - **Components**: split on one or more separators; empty components and every `.` except one leading `.` are skipped; `..` is kept; a trailing separator is ignored (`a/b/` has components `a`, `b`). `/` has the single component `RootDir`; the empty path has none.
-- **Absolute**: POSIX: has a root. Windows: has a prefix **and** a root (`C:\x` is absolute; `C:x` has a prefix but no root, `\x` has a root but no prefix, and neither is absolute; `has_root` is true for `\x`). Otherwise relative.
+- **Absolute**: POSIX: has a root. Windows: has a prefix **and** a root (`C:\x` is absolute; `C:x` has a prefix but no root, `\x` has a root but no prefix, and neither is absolute; `has_root` is true for `\x`). A UNC or device prefix supplies a root inherently; a drive prefix is rooted only when a separator follows it. Otherwise relative.
 
 ### 6.2 Construction and inspection
 
@@ -94,8 +94,8 @@ pub fn extension(a: lifetime, p: str(a)) -> Option(str(a));
 
 - `parent` removes the last component: `/a/b` -> `/a`, `a/b` -> `a`, `a` -> the empty path (`Some`), `/` and the empty path and a bare Windows prefix -> `None`. A path ending in `..` returns its text without that component (it is lexical).
 - `file_name` is the last component if it is `Normal`, otherwise `None` (`/`, `..`, `a/..`, empty). `file_stem` is `file_name` without its extension; `extension` is the text after the **last** `.` of the file name, `None` when there is no `.` or the only `.` is the first byte (`.bashrc` has no extension and stem `.bashrc`); `a.` has extension `""` and stem `a`; `a.tar.gz` has `gz` and stem `a.tar`.
-- `strip_prefix(base)` returns the remainder after `base`'s components when `base` is a component-wise prefix of `self` (`/a/b/c` with `/a` -> `b/c`), else `None`; `starts_with` and `ends_with` are the same test on components, not on bytes (`/ab` does not start with `/a`).
-- The **POSIX-semantics string functions** `dirname`/`basename` are for code that wants `<libgen.h>` behaviour, total on any `str`: `dirname("a")` is `"."`, `dirname("/a")` and `dirname("/")` are `"/"`, `dirname("a/b/")` is `"a"`, `dirname("")` is `"."`; `basename("a/b/")` is `"b"`, `basename("/")` is `"/"`, `basename("")` is `"."`. The results `"."`/`"/"` are `str(static)` (accepted as `str(a)`); every other result is a sub-view of `p`. `extension(p)` is `Path.new(p).extension()`.
+- `strip_prefix(base)` returns the remainder after `base`'s components when `base` is a component-wise prefix of `self` (`/a/b/c` with `/a` -> `b/c`), else `None`; leading separators and skipped `.` components between the base and the remainder are omitted; `starts_with` and `ends_with` are the same test on components, not on bytes (`/ab` does not start with `/a`).
+- The **POSIX-semantics string functions** `dirname`/`basename` are for code that wants `<libgen.h>` behaviour, total on any `str`, splitting on the target's separators (§6.1): `dirname("a")` is `"."`, `dirname("/a")` and `dirname("/")` are `"/"`, `dirname("a/b/")` is `"a"`, `dirname("")` is `"."`; `basename("a/b/")` is `"b"`, `basename("/")` is `"/"`, `basename("")` is `"."`. The results `"."`/`"/"` are `str(static)` (accepted as `str(a)`); every other result is a sub-view of `p`. `extension(p)` is `Path.new(p).extension()`.
 
 ### 6.4 Joining and rewriting (allocate)
 

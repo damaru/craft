@@ -1,34 +1,295 @@
-// Runtime test for std/path.
+// Runtime test for std/path (host POSIX rules, target-aware APIs and protocols).
 use path = include(std/path.craft);
 use text = include(std/str.craft);
+use hash = include(std/hash.craft);
+use fmt = include(std/fmt.craft);
 use io = cinclude("stdio.h");
 
 fn main() -> i32 {
-    var ok: i32 = 1;
-    if !text.equal(path.normalize("a/./b//../c/").as_str(), "a/c") { return 1; }
-    if !text.equal(path.join("a/", "b").as_str(), "a/b") { return 2; }
-    if !text.equal(path.dirname("/usr/lib/"), "/usr") { return 3; }
-    if !text.equal(path.basename("/usr/lib/"), "lib") { return 4; }
+    // SEP and free lexical helpers.
+    if path.SEP != 47 { return 1; }
+    if path.join("a/", "b").as_str() != "a/b" { return 2; }
+    if path.join("a", "../b").as_str() != "a/../b" { return 3; }
+    if path.join("", "x").as_str() != "x" { return 4; }
+    if path.join("a/", "/b").as_str() != "/b" { return 5; }
+    if path.join("a", "b/").as_str() != "a/b/" { return 6; }
+    if path.normalize("a/./b//../c/").as_str() != "a/c" { return 7; }
+    if path.normalize("").as_str() != "." { return 8; }
+    if path.normalize("/..").as_str() != "/" { return 9; }
+    if path.normalize("../../a").as_str() != "../../a" { return 10; }
+    if path.normalize("a/../../b").as_str() != "../b" { return 11; }
+    if path.normalize("a/link/..").as_str() != "a" { return 12; }
+    if path.normalize("//a//b/").as_str() != "/a/b" { return 13; }
+    const n1 = path.normalize("a/./b//../c/");
+    if path.normalize(n1.as_str()).as_str() != n1.as_str() { return 14; }
+
+    // dirname / basename / extension are total on any str.
+    if path.dirname("a") != "." { return 15; }
+    if path.dirname("/a") != "/" { return 16; }
+    if path.dirname("/") != "/" { return 17; }
+    if path.dirname("a/b/") != "a" { return 18; }
+    if path.dirname("") != "." { return 19; }
+    if path.dirname("a//b") != "a" { return 20; }
+    if path.basename("a/b/") != "b" { return 21; }
+    if path.basename("/") != "/" { return 22; }
+    if path.basename("") != "." { return 23; }
+    if path.basename("abc") != "abc" { return 24; }
     match path.extension("archive.tar.gz") {
-        Some(x) => { if !text.equal(x, "gz") { return 5; } }
-        None => { return 6; }
+        Some(x) => { if x != "gz" { return 25; } }
+        None => { return 26; }
     }
-    const p = path.Path.new("a/b/c");
-    match p.parent() {
-        Some(par) => { if !text.equal(par.as_str(), "a/b") { return 7; } }
-        None => { return 8; }
+    match path.extension(".bashrc") {
+        Some(_) => { return 27; }
+        None => { }
     }
+
+    // Path inspection and components.
+    const ep = path.Path.new("");
+    if !ep.is_empty() || ep.is_absolute() || ep.has_root() { return 28; }
+    if ep.as_str().len != 0 { return 29; }
+    const ap = path.Path.new("/a/b");
+    if ap.is_empty() || !ap.is_absolute() || !ap.has_root() { return 30; }
+    if path.is_absolute("a/b") || !path.is_absolute("/a/b") { return 31; }
+
+    var comps = path.Path.new("/a//b/./c/").components();
+    match comps.next() {
+        Some(c) => { match c { path.Component.RootDir => { } _ => { return 32; } } }
+        None => { return 33; }
+    }
+    match comps.next() {
+        Some(c) => { match c { path.Component.Normal(x) => { if x != "a" { return 34; } } _ => { return 35; } } }
+        None => { return 36; }
+    }
+    match comps.next() {
+        Some(c) => { match c { path.Component.Normal(x) => { if x != "b" { return 37; } } _ => { return 38; } } }
+        None => { return 39; }
+    }
+    match comps.next() {
+        Some(c) => { match c { path.Component.Normal(x) => { if x != "c" { return 40; } } _ => { return 41; } } }
+        None => { return 42; }
+    }
+    match comps.next() { None => { } Some(_) => { return 43; } }
+
+    var dots = path.Path.new("./a/./b").components();
+    match dots.next() {
+        Some(c) => { match c { path.Component.CurDir => { } _ => { return 44; } } }
+        None => { return 45; }
+    }
+    match dots.next() {
+        Some(c) => { match c { path.Component.Normal(x) => { if x != "a" { return 46; } } _ => { return 47; } } }
+        None => { return 48; }
+    }
+    match dots.next() {
+        Some(c) => { match c { path.Component.Normal(x) => { if x != "b" { return 49; } } _ => { return 50; } } }
+        None => { return 51; }
+    }
+    match dots.next() { None => { } Some(_) => { return 52; } }
+
+    var parents = path.Path.new("a/../..").components();
+    match parents.next() {
+        Some(c) => { match c { path.Component.Normal(x) => { if x != "a" { return 53; } } _ => { return 54; } } }
+        None => { return 55; }
+    }
+    match parents.next() {
+        Some(c) => { match c { path.Component.ParentDir => { } _ => { return 56; } } }
+        None => { return 57; }
+    }
+    match parents.next() {
+        Some(c) => { match c { path.Component.ParentDir => { } _ => { return 58; } } }
+        None => { return 59; }
+    }
+    match parents.next() { None => { } Some(_) => { return 60; } }
+
+    // Parent, file_name, file_stem, extension.
+    match path.Path.new("/a/b").parent() {
+        Some(x) => { if x.as_str() != "/a" { return 51; } }
+        None => { return 52; }
+    }
+    match path.Path.new("a/b").parent() {
+        Some(x) => { if x.as_str() != "a" { return 53; } }
+        None => { return 54; }
+    }
+    match path.Path.new("a").parent() {
+        Some(x) => { if x.as_str() != "" { return 55; } }
+        None => { return 56; }
+    }
+    match path.Path.new("/").parent() {
+        Some(_) => { return 57; }
+        None => { }
+    }
+    match path.Path.new("").parent() {
+        Some(_) => { return 58; }
+        None => { }
+    }
+    match path.Path.new("a/..").parent() {
+        Some(x) => { if x.as_str() != "a" { return 59; } }
+        None => { return 60; }
+    }
+    match path.Path.new("a/b/").parent() {
+        Some(x) => { if x.as_str() != "a" { return 61; } }
+        None => { return 62; }
+    }
+    match path.Path.new("/").file_name() { Some(_) => { return 63; } None => { } }
+    match path.Path.new("..").file_name() { Some(_) => { return 64; } None => { } }
+    match path.Path.new(".").file_name() { Some(_) => { return 65; } None => { } }
+    match path.Path.new("a/..").file_name() { Some(_) => { return 66; } None => { } }
+    match path.Path.new("a/b/").file_name() {
+        Some(x) => { if x != "b" { return 67; } }
+        None => { return 68; }
+    }
+    match path.Path.new(".bashrc").file_name() {
+        Some(x) => { if x != ".bashrc" { return 69; } }
+        None => { return 70; }
+    }
+    match path.Path.new(".bashrc").file_stem() {
+        Some(x) => { if x != ".bashrc" { return 71; } }
+        None => { return 72; }
+    }
+    match path.Path.new(".bashrc").extension() { Some(_) => { return 73; } None => { } }
+    match path.Path.new("a.").extension() {
+        Some(x) => { if x != "" { return 74; } }
+        None => { return 75; }
+    }
+    match path.Path.new("a.").file_stem() {
+        Some(x) => { if x != "a" { return 76; } }
+        None => { return 77; }
+    }
+    match path.Path.new("a.tar.gz").extension() {
+        Some(x) => { if x != "gz" { return 78; } }
+        None => { return 79; }
+    }
+    match path.Path.new("a.tar.gz").file_stem() {
+        Some(x) => { if x != "a.tar" { return 80; } }
+        None => { return 81; }
+    }
+
+    // Component-wise prefix/suffix tests.
+    if !path.Path.new("/a/b").starts_with(path.Path.new("/a")) { return 82; }
+    if path.Path.new("/ab").starts_with(path.Path.new("/a")) { return 83; }
+    if !path.Path.new("/a/b").ends_with(path.Path.new("b")) { return 84; }
+    if !path.Path.new("/a/b").ends_with(path.Path.new("/a/b")) { return 85; }
+    if path.Path.new("/a/b").ends_with(path.Path.new("/b/c")) { return 86; }
     match path.Path.new("/a/b/c").strip_prefix(path.Path.new("/a")) {
-        Some(r) => { if !text.equal(r.as_str(), "b/c") { return 9; } }
-        None => { return 10; }
+        Some(x) => { if x.as_str() != "b/c" { return 87; } }
+        None => { return 88; }
     }
+    match path.Path.new("/a/b/c").strip_prefix(path.Path.new("/")) {
+        Some(x) => { if x.as_str() != "a/b/c" { return 89; } }
+        None => { return 90; }
+    }
+    match path.Path.new("/a/b/c").strip_prefix(path.Path.new("/a/b/c")) {
+        Some(x) => { if x.as_str() != "" { return 91; } }
+        None => { return 92; }
+    }
+    match path.Path.new("/ab").strip_prefix(path.Path.new("/a")) {
+        Some(_) => { return 93; }
+        None => { }
+    }
+    match path.Path.new("/a/./b").strip_prefix(path.Path.new("/a")) {
+        Some(x) => { if x.as_str() != "b" { return 94; } }
+        None => { return 95; }
+    }
+
+    // with_extension / with_file_name.
+    if path.Path.new("a/b.txt").with_extension("md").as_str() != "a/b.md" { return 96; }
+    if path.Path.new("a/b.txt").with_extension("").as_str() != "a/b" { return 97; }
+    if path.Path.new("a/b.tar.gz").with_extension("xz").as_str() != "a/b.tar.xz" { return 98; }
+    if path.Path.new("/").with_extension("x").as_str() != "/" { return 99; }
+    if path.Path.new("..").with_extension("x").as_str() != ".." { return 100; }
+    if path.Path.new(".bashrc").with_extension("txt").as_str() != ".bashrc.txt" { return 101; }
+    if path.Path.new("a/b").with_file_name("c").as_str() != "a/c" { return 102; }
+    if path.Path.new("/").with_file_name("c").as_str() != "/c" { return 103; }
+
+    // PathBuf construction, mutation, conversion.
     var b: path.PathBuf = path.PathBuf.from_str("a/b");
+    if b.as_str() != "a/b" || b.as_path().as_str() != "a/b" { return 104; }
     b.push("c");
-    if !text.equal(b.as_str(), "a/b/c") { return 11; }
-    if !b.set_extension("txt") { return 12; }
-    if !text.equal(b.as_str(), "a/b/c.txt") { return 13; }
-    if !b.pop() { return 14; }
-    if !text.equal(b.as_str(), "a/b") { return 15; }
-    unsafe { io.printf("path ok=%d\n", ok); }
+    if b.as_str() != "a/b/c" { return 105; }
+    b.push("/d");
+    if b.as_str() != "/d" { return 106; }
+    b.push("e");
+    if b.as_str() != "/d/e" { return 107; }
+    if !b.pop() || b.as_str() != "/d" { return 108; }
+    if !b.pop() || b.as_str() != "/" { return 109; }
+    if b.pop() || b.as_str() != "/" { return 110; }
+    b.clear();
+    if b.as_str() != "" { return 111; }
+    b.push("x");
+    b.push("y");
+    if b.as_str() != "x/y" { return 112; }
+
+    var fb = path.PathBuf.from_str("/foo");
+    fb.set_file_name("bar");
+    if fb.as_str() != "/bar" { return 113; }
+    var fe = path.PathBuf.from_str("foo.txt/");
+    if !fe.set_extension("rs") || fe.as_str() != "foo.rs" { return 114; }
+    var fe2 = path.PathBuf.from_str("a/b.tar.gz");
+    if !fe2.set_extension("xz") || fe2.as_str() != "a/b.tar.xz" { return 115; }
+    var fe3 = path.PathBuf.from_str("foo");
+    if !fe3.set_extension("") || fe3.as_str() != "foo" { return 116; }
+    var rootb = path.PathBuf.from_str("/");
+    if rootb.set_extension("x") { return 117; }
+    var dotdotb = path.PathBuf.from_str("..");
+    if dotdotb.set_extension("x") { return 118; }
+
+    var sf = path.PathBuf.from_str("a/b");
+    sf.set_file_name("");
+    if sf.as_str() != "a" { return 119; }
+    var sf2 = path.PathBuf.from_str("/a");
+    sf2.set_file_name("");
+    if sf2.as_str() != "/" { return 120; }
+    var sf3 = path.PathBuf.new();
+    sf3.set_file_name("only");
+    if sf3.as_str() != "only" { return 121; }
+
+    var mv = path.PathBuf.from_str("x/y");
+    const moved: text.String = mv.into_string();
+    if moved.as_str() != "x/y" { return 122; }
+
+    // Equality is component-wise; leading `.` is a component and `..` is not cancelled.
+    const p1 = path.Path.new("a//b/");
+    const p2 = path.Path.new("a/./b");
+    const p3 = path.Path.new("a/c");
+    if !(p1 == p2) { return 123; }
+    if p1 == p3 { return 124; }
+    if path.Path.new("./a") == path.Path.new("a") { return 125; }
+    if path.Path.new("a/..") == path.Path.new("a") { return 126; }
+    const bp1 = path.PathBuf.from_str("a//b/");
+    const bp2 = path.PathBuf.from_str("a/./b");
+    if !(bp1 == bp2) { return 127; }
+    if bp1 == path.PathBuf.from_str("a/c") { return 128; }
+
+    // Hash agrees with component equality and Path/PathBuf of the same text.
+    var h1 = hash.SipHash24.new(1, 2);
+    var h2 = hash.SipHash24.new(1, 2);
+    var h3 = hash.SipHash24.new(1, 3);
+    p1.hash(^h1);
+    p2.hash(^h2);
+    p3.hash(^h3);
+    if h1.finish() != h2.finish() { return 129; }
+    if h1.finish() == h3.finish() { return 130; }
+    var hp1 = hash.SipHash24.new(1, 2);
+    var hpb = hash.SipHash24.new(1, 2);
+    const pv = path.Path.new("a/b");
+    const pbv = path.PathBuf.from_str("a/b");
+    pv.hash(^hp1);
+    pbv.hash(^hpb);
+    if hp1.finish() != hpb.finish() { return 131; }
+
+    // Format prints the path text unchanged.
+    if text.String.format(&p1).as_str() != "a//b/" { return 132; }
+    if text.String.format(&bp1).as_str() != "a//b/" { return 133; }
+    // No leading dot skipping for hashing/equality; iteration through Iterator.
+    var total: i32 = 0;
+    for c in path.Path.new("/a/b").components() {
+        match c {
+            path.Component.RootDir => { total = total + 1; }
+            path.Component.Normal(_) => { total = total + 10; }
+            _ => { }
+        }
+    }
+    if total != 21 { return 134; }
+
+    unsafe { io.printf("path ok=1\n"); }
     return 0;
 }

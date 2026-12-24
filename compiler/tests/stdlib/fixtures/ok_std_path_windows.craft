@@ -1,0 +1,265 @@
+// Runtime test for std/path compiled for a Windows target (separator and
+// drive/UNC/verbatim prefix rules are selected at compile time).
+use path = include(std/path.craft);
+use text = include(std/str.craft);
+use hash = include(std/hash.craft);
+use io = cinclude("stdio.h");
+
+fn ctag(a: lifetime, c: path.Component(a)) -> i32 {
+    match c {
+        path.Component.Prefix(_) => { return 1; }
+        path.Component.RootDir => { return 2; }
+        path.Component.CurDir => { return 3; }
+        path.Component.ParentDir => { return 4; }
+        path.Component.Normal(_) => { return 5; }
+    }
+    return 0;
+}
+
+fn ctext(a: lifetime, c: path.Component(a)) -> str(a) {
+    match c {
+        path.Component.Prefix(x) => { return x; }
+        path.Component.Normal(x) => { return x; }
+        _ => { return ""; }
+    }
+}
+
+fn main() -> i32 {
+    if path.SEP != 92 { return 1; }
+
+    // Absolute/root rules: prefix+root for absolute, root alone not absolute.
+    if !path.is_absolute("C:\\x") { return 2; }
+    if !path.is_absolute("C:/x") { return 3; }
+    if path.is_absolute("C:x") { return 4; }
+    if path.is_absolute("\\x") { return 5; }
+    if path.is_absolute("/x") { return 6; }
+    if !path.is_absolute("\\\\server\\share\\x") { return 7; }
+    if !path.is_absolute("\\\\server\\share") { return 8; }
+    if !path.is_absolute("\\\\?\\C:\\x") { return 9; }
+    if path.is_absolute("\\\\?\\C:x") { return 10; }
+    if path.is_absolute("\\\\?\\C:/x") { return 11; }
+
+    if !path.Path.new("C:\\x").has_root() { return 12; }
+    if path.Path.new("C:x").has_root() { return 13; }
+    if !path.Path.new("\\x").has_root() { return 14; }
+    if !path.Path.new("/x").has_root() { return 15; }
+    if path.Path.new("C:").has_root() { return 16; }
+    if !path.Path.new("\\\\server\\share").has_root() { return 17; }
+
+    // Component grammar: drive with and without root.
+    var c1 = path.Path.new("C:\\a\\b").components();
+    match c1.next() {
+        Some(c) => {
+            if ctag(c) != 1 || ctext(c) != "C:" { return 18; }
+        }
+        None => { return 19; }
+    }
+    match c1.next() {
+        Some(c) => { if ctag(c) != 2 { return 20; } }
+        None => { return 21; }
+    }
+    match c1.next() {
+        Some(c) => { if ctag(c) != 5 || ctext(c) != "a" { return 22; } }
+        None => { return 23; }
+    }
+    match c1.next() {
+        Some(c) => { if ctag(c) != 5 || ctext(c) != "b" { return 24; } }
+        None => { return 25; }
+    }
+    match c1.next() { None => { } Some(_) => { return 26; } }
+
+    var c2 = path.Path.new("C:a/b").components();
+    match c2.next() {
+        Some(c) => { if ctag(c) != 1 || ctext(c) != "C:" { return 27; } }
+        None => { return 28; }
+    }
+    match c2.next() {
+        Some(c) => { if ctag(c) != 5 || ctext(c) != "a" { return 29; } }
+        None => { return 30; }
+    }
+    match c2.next() {
+        Some(c) => { if ctag(c) != 5 || ctext(c) != "b" { return 31; } }
+        None => { return 32; }
+    }
+    match c2.next() { None => { } Some(_) => { return 33; } }
+
+    // UNC prefix includes server and share, followed by RootDir.
+    var c3 = path.Path.new("\\\\server\\share\\dir").components();
+    match c3.next() {
+        Some(c) => {
+            if ctag(c) != 1 || ctext(c) != "\\\\server\\share" { return 34; }
+        }
+        None => { return 35; }
+    }
+    match c3.next() {
+        Some(c) => { if ctag(c) != 2 { return 36; } }
+        None => { return 37; }
+    }
+    match c3.next() {
+        Some(c) => { if ctag(c) != 5 || ctext(c) != "dir" { return 38; } }
+        None => { return 39; }
+    }
+    match c3.next() { None => { } Some(_) => { return 40; } }
+
+    // Verbatim prefixes: slash is an ordinary byte inside them.
+    var c4 = path.Path.new("\\\\?\\C:/a").components();
+    match c4.next() {
+        Some(c) => {
+            if ctag(c) != 1 || ctext(c) != "\\\\?\\C:" { return 41; }
+        }
+        None => { return 42; }
+    }
+    match c4.next() {
+        Some(c) => { if ctag(c) != 5 || ctext(c) != "/a" { return 43; } }
+        None => { return 44; }
+    }
+    match c4.next() { None => { } Some(_) => { return 45; } }
+
+    var c5 = path.Path.new("\\\\?\\UNC\\server\\share\\dir").components();
+    match c5.next() {
+        Some(c) => {
+            if ctag(c) != 1
+                || ctext(c) != "\\\\?\\UNC\\server\\share" { return 46; }
+        }
+        None => { return 47; }
+    }
+    match c5.next() {
+        Some(c) => { if ctag(c) != 2 { return 48; } }
+        None => { return 49; }
+    }
+    match c5.next() {
+        Some(c) => { if ctag(c) != 5 || ctext(c) != "dir" { return 50; } }
+        None => { return 51; }
+    }
+
+    var c6 = path.Path.new("\\\\.\\device\\dir").components();
+    match c6.next() {
+        Some(c) => {
+            if ctag(c) != 1 || ctext(c) != "\\\\.\\device" { return 52; }
+        }
+        None => { return 53; }
+    }
+    match c6.next() {
+        Some(c) => { if ctag(c) != 2 { return 54; } }
+        None => { return 55; }
+    }
+    match c6.next() {
+        Some(c) => { if ctag(c) != 5 || ctext(c) != "dir" { return 56; } }
+        None => { return 57; }
+    }
+
+    // normalize uses SEP, drops dots/cancels names, preserves verbatim text.
+    if path.normalize("C:/a//b/../c/").as_str() != "C:\\a\\c" { return 58; }
+    if path.normalize("C:a/../b").as_str() != "C:b" { return 59; }
+    if path.normalize("C:/..").as_str() != "C:\\" { return 60; }
+    if path.normalize("\\\\server\\share\\a\\..").as_str()
+        != "\\\\server\\share" { return 61; }
+    if path.normalize("\\\\?\\C:\\a\\..\\b").as_str()
+        != "\\\\?\\C:\\a\\..\\b" { return 62; }
+    if path.normalize("\\\\?\\C:/a/../b").as_str()
+        != "\\\\?\\C:/a/../b" { return 63; }
+
+    // join keeps a root-bearing rhs under self's prefix, and a prefixed rhs replaces.
+    if path.join("C:\\a", "b").as_str() != "C:\\a\\b" { return 64; }
+    if path.join("C:\\a\\", "b").as_str() != "C:\\a\\b" { return 65; }
+    if path.join("C:\\a", "\\b").as_str() != "C:\\b" { return 66; }
+    if path.join("C:\\a", "D:\\b").as_str() != "D:\\b" { return 67; }
+    if path.join("C:\\a", "D:b").as_str() != "D:b" { return 68; }
+    if path.join("\\a", "\\b").as_str() != "\\b" { return 69; }
+    if path.join("C:a", "b").as_str() != "C:a\\b" { return 70; }
+    if path.join("C:\\a", "/b").as_str() != "C:\\b" { return 106; }
+
+    // dirname / basename follow the Windows separator rules.
+    if path.dirname("C:\\a") != "C:\\" { return 71; }
+    if path.dirname("C:\\a\\b") != "C:\\a" { return 72; }
+    if path.basename("C:\\a\\b") != "b" { return 73; }
+    if path.basename("C:\\a\\b/") != "b" { return 74; }
+    if path.dirname("C:\\") != "C:\\" { return 108; }
+    if path.basename("C:\\") != "C:\\" { return 109; }
+    if path.basename("C:foo") != "foo" { return 110; }
+    if path.dirname("\\\\server\\share\\a") != "\\\\server\\share" { return 111; }
+    if path.basename("\\\\?\\C:\\a") != "a" { return 112; }
+
+    // Path methods with prefixes.
+    match path.Path.new("C:\\a\\b").parent() {
+        Some(x) => { if x.as_str() != "C:\\a" { return 75; } }
+        None => { return 76; }
+    }
+    match path.Path.new("C:\\a").parent() {
+        Some(x) => { if x.as_str() != "C:\\" { return 77; } }
+        None => { return 78; }
+    }
+    match path.Path.new("C:\\").parent() {
+        Some(_) => { return 79; }
+        None => { }
+    }
+    match path.Path.new("C:").parent() {
+        Some(_) => { return 80; }
+        None => { }
+    }
+    match path.Path.new("\\\\server\\share\\a").parent() {
+        Some(x) => { if x.as_str() != "\\\\server\\share" { return 81; } }
+        None => { return 82; }
+    }
+    match path.Path.new("C:\\a\\b").file_name() {
+        Some(x) => { if x != "b" { return 83; } }
+        None => { return 84; }
+    }
+    if !path.Path.new("C:/a/b").starts_with(path.Path.new("C:\\a")) { return 85; }
+    if path.Path.new("C:/a/b").starts_with(path.Path.new("D:\\a")) { return 86; }
+    match path.Path.new("C:\\a\\b").strip_prefix(path.Path.new("C:\\a")) {
+        Some(x) => { if x.as_str() != "b" { return 87; } }
+        None => { return 88; }
+    }
+    match path.Path.new("C:\\a\\b").strip_prefix(path.Path.new("C:")) {
+        Some(x) => { if x.as_str() != "a\\b" { return 89; } }
+        None => { return 90; }
+    }
+
+    // PathBuf mutation with prefixes.
+    var pb = path.PathBuf.from_str("C:\\a");
+    pb.push("b");
+    if pb.as_str() != "C:\\a\\b" { return 91; }
+    pb.push("\\c");
+    if pb.as_str() != "C:\\c" { return 92; }
+    pb.push("/d");
+    if pb.as_str() != "C:\\d" { return 107; }
+    pb.push("D:\\x");
+    if pb.as_str() != "D:\\x" { return 93; }
+    if !pb.pop() || pb.as_str() != "D:\\" { return 94; }
+    if pb.pop() || pb.as_str() != "D:\\" { return 95; }
+
+    var fnb = path.PathBuf.from_str("C:\\a\\b");
+    fnb.set_file_name("c");
+    if fnb.as_str() != "C:\\a\\c" { return 96; }
+    fnb.set_file_name("");
+    if fnb.as_str() != "C:\\a" { return 97; }
+    fnb.set_file_name("");
+    if fnb.as_str() != "C:\\" { return 98; }
+
+    var extb = path.PathBuf.from_str("C:\\a.txt\\");
+    if !extb.set_extension("md") || extb.as_str() != "C:\\a.md" { return 99; }
+    var extb2 = path.PathBuf.from_str("C:\\a.tar.gz");
+    if !extb2.set_extension("xz") || extb2.as_str() != "C:\\a.tar.xz" { return 100; }
+
+    // Equality is component-wise across separator spellings; hash agrees.
+    const e1 = path.Path.new("C:/a//b/");
+    const e2 = path.Path.new("C:\\a\\.\\b");
+    if !(e1 == e2) { return 101; }
+    if e1 == path.Path.new("C:a\\b") { return 102; }
+    var h1 = hash.SipHash24.new(7, 8);
+    var h2 = hash.SipHash24.new(7, 8);
+    e1.hash(^h1);
+    e2.hash(^h2);
+    if h1.finish() != h2.finish() { return 103; }
+
+    var mv = path.PathBuf.from_str("C:\\x\\y");
+    const moved = mv.into_string();
+    if moved.as_str() != "C:\\x\\y" { return 104; }
+
+    const fmt_path = path.Path.new("C:\\f");
+    if text.String.format(&fmt_path).as_str() != "C:\\f" { return 105; }
+
+    unsafe { io.printf("path win ok=1\n"); }
+    return 0;
+}
