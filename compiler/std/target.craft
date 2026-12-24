@@ -28,6 +28,13 @@ pub const HAS_C_STDLIB: bool;
 pub const HAS_C_TIME:   bool;
 pub const HAS_C_MEM:    bool;
 
+// Selected math binding (`--math-binding=core-math|system`, target preset key
+// `math`). Used by std/math to choose the system libm or bundled core-math
+// implementation with `when`.
+pub const MATH_BINDING_SYSTEM:    bool;
+pub const MATH_BINDING_CORE_MATH: bool;
+pub const MATH_BINDING_NONE:      bool;
+
 // OS-binding capabilities: the value of the `SC_HAS_<NAME>` macro of the
 // selected OS binding; all false when HOSTED is false.
 pub const HAS_ARGS:          bool;

@@ -298,40 +298,79 @@ static void visit_node(BuildPlan *p, PlanNode *n) {
     n->dfs_state = 1;
 
     if (n->has_source && n->mod && n->mod->unit && n->mod->unit->ast) {
-        const Node *file = n->mod->unit->ast;
+        const HirUnit *hu = n->mod->unit;
+        const Node *file = hu->ast;
 
-        for (i = 0; i < file->list.n; i++) {
-            const Node *node = file->list.v[i];
-            const Node *pp;
-            const char *name;
-            bool quoted;
-            PlanNode *dep;
+        /* A unit processed by sema records the imports that actually entered
+           its program, including imports in the selected branch of an
+           item-level `when` (and only that branch). Unprocessed units still
+           fall back to their source imports. */
+        if (hu->nimports > 0) {
+            for (i = 0; i < hu->nimports; i++) {
+                const ImportRec *ir = &hu->imports[i];
+                PlanNode *dep;
 
-            if (!node || node->kind != NK_IMPORT)
-                continue;
-            if (node->aux == IMP_CINCLUDE)
-                continue;
-            pp = import_path(node);
-            if (!pp)
-                continue;
-            if (pp->kind == NK_STRING) {
-                name = intern_str(s->in, pp->name, NULL);
-                quoted = true;
-            } else if (pp->kind == NK_BARE_PATH) {
-                name = intern_str(s->in, pp->name, NULL);
-                quoted = false;
-            } else {
-                continue;
+                if (!ir->mod || ir->mod->is_c)
+                    continue;
+                dep = node_for_source(p, ir->mod, ir->pos);
+                node_add_dep(n, dep);
+                if (dep->dfs_state == 1)
+                    cycle_error(p, dep);
+                else {
+                    dep->dfs_parent = n;
+                    visit_node(p, dep);
+                }
             }
-            dep = resolve_import(p, n, name, quoted, node_pos(node));
-            if (!dep)
-                continue;
-            node_add_dep(n, dep);
-            if (dep->dfs_state == 1)
-                cycle_error(p, dep);
-            else {
-                dep->dfs_parent = n;
-                visit_node(p, dep);
+        } else {
+            for (i = 0; i < file->list.n; i++) {
+                const Node *node = file->list.v[i];
+                const Node *pp;
+                const char *name;
+                bool quoted;
+                PlanNode *dep;
+
+                if (!node || node->kind != NK_IMPORT)
+                    continue;
+                if (node->aux == IMP_CINCLUDE)
+                    continue;
+                pp = import_path(node);
+                if (!pp)
+                    continue;
+                if (pp->kind == NK_STRING) {
+                    name = intern_str(s->in, pp->name, NULL);
+                    quoted = true;
+                } else if (pp->kind == NK_BARE_PATH) {
+                    const Node *c;
+
+                    /* A bare path that names a top-level const is the computed
+                       include(CONST) form; skip it rather than searching for a
+                       module with the const's name. It resolves through sema. */
+                    bool is_const = false;
+
+                    for (uint32_t k = 0; file && k < file->list.n; k++) {
+                        c = file->list.v[k];
+                        if (c && c->kind == NK_CONST && c->name == pp->name) {
+                            is_const = true;
+                            break;
+                        }
+                    }
+                    if (is_const)
+                        continue;
+                    name = intern_str(s->in, pp->name, NULL);
+                    quoted = false;
+                } else {
+                    continue;
+                }
+                dep = resolve_import(p, n, name, quoted, node_pos(node));
+                if (!dep)
+                    continue;
+                node_add_dep(n, dep);
+                if (dep->dfs_state == 1)
+                    cycle_error(p, dep);
+                else {
+                    dep->dfs_parent = n;
+                    visit_node(p, dep);
+                }
             }
         }
     } else if (n->mod) {

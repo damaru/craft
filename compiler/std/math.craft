@@ -1,10 +1,11 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// (compiler/tests/stdlib/ok_std_math.sh, ok_std_math_p2.sh).  Transcendentals use the selected
-// math binding (default bundled CORE-MATH); exact operations use exact/*.c.
+// (compiler/tests/stdlib/ok_std_math.sh, ok_std_math_p2.sh). Primitive
+// operations use system libm by default, or bundled CORE-MATH under
+// `--math-binding=core-math`, selected with `when (target.MATH_BINDING_SYSTEM)`.
 //
 // Spec:         spec/lib/math.md, spec/bindings.md §5
-// Bindings:     math binding (`sc_math_*`, default bundled CORE-MATH)
+// Bindings:     math binding (`--math-binding=system|core-math`, default system)
 // Revisit for:  M8 CORE-MATH golden corpus tests; M7 Ord laws on min/max/clamp.
 //
 // REVISIT-M7-RULES:
@@ -14,6 +15,15 @@
 //   - dot: requires(a.len == b.len).
 //   - Note per spec/rules.md §C.5: f32/f64 transcendentals are excluded from `by proof`.
 // ============================================================================
+
+use target = include(std/target.craft);
+
+// Select the primitive math implementation by the target math binding.
+when (target.MATH_BINDING_SYSTEM) {
+    use libm = include(./math_libm.craft);
+} else {
+    use libm = include(./math_core.craft);
+}
 
 pub enum FloatClass { Nan, Infinite, Zero, Subnormal, Normal }
 
@@ -53,86 +63,6 @@ pub const SQRT2: f64 = SQRT_2;
 
 union F64Bits { f: f64, u: u64 }
 union F32Bits { f: f32, u: u32 }
-
-extern "C" {
-    fn sc_math_sin(x: f64) -> f64;
-    fn sc_math_cos(x: f64) -> f64;
-    fn sc_math_tan(x: f64) -> f64;
-    fn sc_math_asin(x: f64) -> f64;
-    fn sc_math_acos(x: f64) -> f64;
-    fn sc_math_atan(x: f64) -> f64;
-    fn sc_math_atan2(y: f64, x: f64) -> f64;
-    fn sc_math_sinh(x: f64) -> f64;
-    fn sc_math_cosh(x: f64) -> f64;
-    fn sc_math_tanh(x: f64) -> f64;
-    fn sc_math_asinh(x: f64) -> f64;
-    fn sc_math_acosh(x: f64) -> f64;
-    fn sc_math_atanh(x: f64) -> f64;
-    fn sc_math_exp(x: f64) -> f64;
-    fn sc_math_exp2(x: f64) -> f64;
-    fn sc_math_expm1(x: f64) -> f64;
-    fn sc_math_log(x: f64) -> f64;
-    fn sc_math_log2(x: f64) -> f64;
-    fn sc_math_log10(x: f64) -> f64;
-    fn sc_math_log1p(x: f64) -> f64;
-    fn sc_math_pow(x: f64, y: f64) -> f64;
-    fn sc_math_cbrt(x: f64) -> f64;
-    fn sc_math_hypot(x: f64, y: f64) -> f64;
-    fn sc_math_sqrt(x: f64) -> f64;
-    fn sc_math_fabs(x: f64) -> f64;
-    fn sc_math_copysign(x: f64, y: f64) -> f64;
-    fn sc_math_floor(x: f64) -> f64;
-    fn sc_math_ceil(x: f64) -> f64;
-    fn sc_math_trunc(x: f64) -> f64;
-    fn sc_math_round(x: f64) -> f64;
-    fn sc_math_round_even(x: f64) -> f64;
-    fn sc_math_fmod(x: f64, y: f64) -> f64;
-    fn sc_math_fmin(x: f64, y: f64) -> f64;
-    fn sc_math_fmax(x: f64, y: f64) -> f64;
-    fn sc_math_fma(a: f64, b: f64, c: f64) -> f64;
-    fn sc_math_ldexp(x: f64, e: c_int) -> f64;
-    fn sc_math_frexp(x: f64, e: ptr c_int) -> f64;
-    fn sc_math_modf(x: f64, i: ptr f64) -> f64;
-
-    fn sc_math_sinf(x: f32) -> f32;
-    fn sc_math_cosf(x: f32) -> f32;
-    fn sc_math_tanf(x: f32) -> f32;
-    fn sc_math_asinf(x: f32) -> f32;
-    fn sc_math_acosf(x: f32) -> f32;
-    fn sc_math_atanf(x: f32) -> f32;
-    fn sc_math_atan2f(y: f32, x: f32) -> f32;
-    fn sc_math_sinhf(x: f32) -> f32;
-    fn sc_math_coshf(x: f32) -> f32;
-    fn sc_math_tanhf(x: f32) -> f32;
-    fn sc_math_asinhf(x: f32) -> f32;
-    fn sc_math_acoshf(x: f32) -> f32;
-    fn sc_math_atanhf(x: f32) -> f32;
-    fn sc_math_expf(x: f32) -> f32;
-    fn sc_math_exp2f(x: f32) -> f32;
-    fn sc_math_expm1f(x: f32) -> f32;
-    fn sc_math_logf(x: f32) -> f32;
-    fn sc_math_log2f(x: f32) -> f32;
-    fn sc_math_log10f(x: f32) -> f32;
-    fn sc_math_log1pf(x: f32) -> f32;
-    fn sc_math_powf(x: f32, y: f32) -> f32;
-    fn sc_math_cbrtf(x: f32) -> f32;
-    fn sc_math_hypotf(x: f32, y: f32) -> f32;
-    fn sc_math_sqrtf(x: f32) -> f32;
-    fn sc_math_fabsf(x: f32) -> f32;
-    fn sc_math_copysignf(x: f32, y: f32) -> f32;
-    fn sc_math_floorf(x: f32) -> f32;
-    fn sc_math_ceilf(x: f32) -> f32;
-    fn sc_math_truncf(x: f32) -> f32;
-    fn sc_math_roundf(x: f32) -> f32;
-    fn sc_math_round_evenf(x: f32) -> f32;
-    fn sc_math_fmodf(x: f32, y: f32) -> f32;
-    fn sc_math_fminf(x: f32, y: f32) -> f32;
-    fn sc_math_fmaxf(x: f32, y: f32) -> f32;
-    fn sc_math_fmaf(a: f32, b: f32, c: f32) -> f32;
-    fn sc_math_ldexpf(x: f32, e: c_int) -> f32;
-    fn sc_math_frexpf(x: f32, e: ptr c_int) -> f32;
-    fn sc_math_modff(x: f32, i: ptr f32) -> f32;
-}
 
 // ---- Classification and bits ----
 
@@ -201,12 +131,12 @@ pub fn from_bitsf(b: u32) -> f32 {
 
 // ---- Sign and extremes ----
 
-pub fn fabs(x: f64) -> f64 { unsafe { return sc_math_fabs(x); } }
+pub fn fabs(x: f64) -> f64 { return libm.call_fabs(x); }
 pub fn abs(x: f64) -> f64 { return fabs(x); }
-pub fn fabsf(x: f32) -> f32 { unsafe { return sc_math_fabsf(x); } }
+pub fn fabsf(x: f32) -> f32 { return libm.call_fabsf(x); }
 pub fn absf(x: f32) -> f32 { return fabsf(x); }
-pub fn copysign(x: f64, y: f64) -> f64 { unsafe { return sc_math_copysign(x, y); } }
-pub fn copysignf(x: f32, y: f32) -> f32 { unsafe { return sc_math_copysignf(x, y); } }
+pub fn copysign(x: f64, y: f64) -> f64 { return libm.call_copysign(x, y); }
+pub fn copysignf(x: f32, y: f32) -> f32 { return libm.call_copysignf(x, y); }
 pub fn signum(x: f64) -> f64 {
     if is_nan(x) { return x; }
     if is_sign_negative(x) { return -1.0; }
@@ -217,10 +147,10 @@ pub fn signumf(x: f32) -> f32 {
     if is_sign_negativef(x) { return -1.0; }
     return 1.0;
 }
-pub fn fmin(x: f64, y: f64) -> f64 { unsafe { return sc_math_fmin(x, y); } }
-pub fn fmax(x: f64, y: f64) -> f64 { unsafe { return sc_math_fmax(x, y); } }
-pub fn fminf(x: f32, y: f32) -> f32 { unsafe { return sc_math_fminf(x, y); } }
-pub fn fmaxf(x: f32, y: f32) -> f32 { unsafe { return sc_math_fmaxf(x, y); } }
+pub fn fmin(x: f64, y: f64) -> f64 { return libm.call_fmin(x, y); }
+pub fn fmax(x: f64, y: f64) -> f64 { return libm.call_fmax(x, y); }
+pub fn fminf(x: f32, y: f32) -> f32 { return libm.call_fminf(x, y); }
+pub fn fmaxf(x: f32, y: f32) -> f32 { return libm.call_fmaxf(x, y); }
 pub fn fclamp(x: f64, lo: f64, hi: f64) -> f64 {
     if !(lo <= hi) { trap("math.fclamp: lo > hi or NaN bound"); }
     if x != x { return x; }
@@ -248,18 +178,18 @@ pub fn clamp(T: type, x: T, lo: T, hi: T) -> T where Ord(T) {
     return x;
 }
 
-// ---- Rounding (exact) ----
+// ---- Rounding ----
 
-pub fn floor(x: f64) -> f64 { unsafe { return sc_math_floor(x); } }
-pub fn ceil(x: f64) -> f64 { unsafe { return sc_math_ceil(x); } }
-pub fn trunc(x: f64) -> f64 { unsafe { return sc_math_trunc(x); } }
-pub fn round(x: f64) -> f64 { unsafe { return sc_math_round(x); } }
-pub fn round_even(x: f64) -> f64 { unsafe { return sc_math_round_even(x); } }
-pub fn floorf(x: f32) -> f32 { unsafe { return sc_math_floorf(x); } }
-pub fn ceilf(x: f32) -> f32 { unsafe { return sc_math_ceilf(x); } }
-pub fn truncf(x: f32) -> f32 { unsafe { return sc_math_truncf(x); } }
-pub fn roundf(x: f32) -> f32 { unsafe { return sc_math_roundf(x); } }
-pub fn round_evenf(x: f32) -> f32 { unsafe { return sc_math_round_evenf(x); } }
+pub fn floor(x: f64) -> f64 { return libm.call_floor(x); }
+pub fn ceil(x: f64) -> f64 { return libm.call_ceil(x); }
+pub fn trunc(x: f64) -> f64 { return libm.call_trunc(x); }
+pub fn round(x: f64) -> f64 { return libm.call_round(x); }
+pub fn round_even(x: f64) -> f64 { return libm.call_round_even(x); }
+pub fn floorf(x: f32) -> f32 { return libm.call_floorf(x); }
+pub fn ceilf(x: f32) -> f32 { return libm.call_ceilf(x); }
+pub fn truncf(x: f32) -> f32 { return libm.call_truncf(x); }
+pub fn roundf(x: f32) -> f32 { return libm.call_roundf(x); }
+pub fn round_evenf(x: f32) -> f32 { return libm.call_round_evenf(x); }
 pub fn fract(x: f64) -> f64 {
     if x == 0.0 { return x; }
     return x - trunc(x);
@@ -268,102 +198,78 @@ pub fn fractf(x: f32) -> f32 {
     if x == 0.0 { return x; }
     return x - truncf(x);
 }
-pub fn modf(x: f64) -> (f64, f64) {
-    var ip: f64 = 0.0;
-    unsafe {
-        const fp: f64 = sc_math_modf(x, ^ip as ptr f64);
-        return (fp, ip);
-    }
-}
-pub fn modff(x: f32) -> (f32, f32) {
-    var ip: f32 = 0.0;
-    unsafe {
-        const fp: f32 = sc_math_modff(x, ^ip as ptr f32);
-        return (fp, ip);
-    }
-}
+pub fn modf(x: f64) -> (f64, f64) { return libm.call_modf(x); }
+pub fn modff(x: f32) -> (f32, f32) { return libm.call_modff(x); }
 
 // ---- Remainder, scaling and fused operations ----
 
-pub fn fmod(x: f64, y: f64) -> f64 { unsafe { return sc_math_fmod(x, y); } }
-pub fn fmodf(x: f32, y: f32) -> f32 { unsafe { return sc_math_fmodf(x, y); } }
-pub fn fma(a: f64, b: f64, c: f64) -> f64 { unsafe { return sc_math_fma(a, b, c); } }
-pub fn fmaf(a: f32, b: f32, c: f32) -> f32 { unsafe { return sc_math_fmaf(a, b, c); } }
-pub fn ldexp(x: f64, e: i32) -> f64 { unsafe { return sc_math_ldexp(x, e as c_int); } }
-pub fn ldexpf(x: f32, e: i32) -> f32 { unsafe { return sc_math_ldexpf(x, e as c_int); } }
-pub fn frexp(x: f64) -> (f64, i32) {
-    var e: c_int = 0;
-    unsafe {
-        const m: f64 = sc_math_frexp(x, ^e as ptr c_int);
-        return (m, e as i32);
-    }
-}
-pub fn frexpf(x: f32) -> (f32, i32) {
-    var e: c_int = 0;
-    unsafe {
-        const m: f32 = sc_math_frexpf(x, ^e as ptr c_int);
-        return (m, e as i32);
-    }
-}
+pub fn fmod(x: f64, y: f64) -> f64 { return libm.call_fmod(x, y); }
+pub fn fmodf(x: f32, y: f32) -> f32 { return libm.call_fmodf(x, y); }
+pub fn fma(a: f64, b: f64, c: f64) -> f64 { return libm.call_fma(a, b, c); }
+pub fn fmaf(a: f32, b: f32, c: f32) -> f32 { return libm.call_fmaf(a, b, c); }
+pub fn ldexp(x: f64, e: i32) -> f64 { return libm.call_ldexp(x, e); }
+pub fn ldexpf(x: f32, e: i32) -> f32 { return libm.call_ldexpf(x, e); }
+pub fn frexp(x: f64) -> (f64, i32) { return libm.call_frexp(x); }
+pub fn frexpf(x: f32) -> (f32, i32) { return libm.call_frexpf(x); }
 
 // ---- Powers, roots, exponentials and logarithms ----
 
-pub fn sqrt(x: f64) -> f64 { unsafe { return sc_math_sqrt(x); } }
-pub fn cbrt(x: f64) -> f64 { unsafe { return sc_math_cbrt(x); } }
-pub fn hypot(x: f64, y: f64) -> f64 { unsafe { return sc_math_hypot(x, y); } }
-pub fn pow(x: f64, y: f64) -> f64 { unsafe { return sc_math_pow(x, y); } }
+pub fn sqrt(x: f64) -> f64 { return libm.call_sqrt(x); }
+pub fn cbrt(x: f64) -> f64 { return libm.call_cbrt(x); }
+pub fn hypot(x: f64, y: f64) -> f64 { return libm.call_hypot(x, y); }
+pub fn pow(x: f64, y: f64) -> f64 { return libm.call_pow(x, y); }
 pub fn powi(x: f64, n: i32) -> f64 { return pow(x, n as f64); }
-pub fn exp(x: f64) -> f64 { unsafe { return sc_math_exp(x); } }
-pub fn exp2(x: f64) -> f64 { unsafe { return sc_math_exp2(x); } }
-pub fn expm1(x: f64) -> f64 { unsafe { return sc_math_expm1(x); } }
-pub fn log(x: f64) -> f64 { unsafe { return sc_math_log(x); } }
-pub fn log2(x: f64) -> f64 { unsafe { return sc_math_log2(x); } }
-pub fn log10(x: f64) -> f64 { unsafe { return sc_math_log10(x); } }
-pub fn log1p(x: f64) -> f64 { unsafe { return sc_math_log1p(x); } }
-pub fn sqrtf(x: f32) -> f32 { unsafe { return sc_math_sqrtf(x); } }
-pub fn cbrtf(x: f32) -> f32 { unsafe { return sc_math_cbrtf(x); } }
-pub fn hypotf(x: f32, y: f32) -> f32 { unsafe { return sc_math_hypotf(x, y); } }
-pub fn powf(x: f32, y: f32) -> f32 { unsafe { return sc_math_powf(x, y); } }
+pub fn exp(x: f64) -> f64 { return libm.call_exp(x); }
+pub fn exp2(x: f64) -> f64 { return libm.call_exp2(x); }
+pub fn expm1(x: f64) -> f64 { return libm.call_expm1(x); }
+pub fn log(x: f64) -> f64 { return libm.call_log(x); }
+pub fn log2(x: f64) -> f64 { return libm.call_log2(x); }
+pub fn log10(x: f64) -> f64 { return libm.call_log10(x); }
+pub fn log1p(x: f64) -> f64 { return libm.call_log1p(x); }
+pub fn sqrtf(x: f32) -> f32 { return libm.call_sqrtf(x); }
+pub fn cbrtf(x: f32) -> f32 { return libm.call_cbrtf(x); }
+pub fn hypotf(x: f32, y: f32) -> f32 { return libm.call_hypotf(x, y); }
+pub fn powf(x: f32, y: f32) -> f32 { return libm.call_powf(x, y); }
 pub fn powif(x: f32, n: i32) -> f32 { return pow(x as f64, n as f64) as f32; }
-pub fn expf(x: f32) -> f32 { unsafe { return sc_math_expf(x); } }
-pub fn exp2f(x: f32) -> f32 { unsafe { return sc_math_exp2f(x); } }
-pub fn expm1f(x: f32) -> f32 { unsafe { return sc_math_expm1f(x); } }
-pub fn logf(x: f32) -> f32 { unsafe { return sc_math_logf(x); } }
-pub fn log2f(x: f32) -> f32 { unsafe { return sc_math_log2f(x); } }
-pub fn log10f(x: f32) -> f32 { unsafe { return sc_math_log10f(x); } }
-pub fn log1pf(x: f32) -> f32 { unsafe { return sc_math_log1pf(x); } }
+pub fn expf(x: f32) -> f32 { return libm.call_expf(x); }
+pub fn exp2f(x: f32) -> f32 { return libm.call_exp2f(x); }
+pub fn expm1f(x: f32) -> f32 { return libm.call_expm1f(x); }
+pub fn logf(x: f32) -> f32 { return libm.call_logf(x); }
+pub fn log2f(x: f32) -> f32 { return libm.call_log2f(x); }
+pub fn log10f(x: f32) -> f32 { return libm.call_log10f(x); }
+pub fn log1pf(x: f32) -> f32 { return libm.call_log1pf(x); }
 
 // ---- Trigonometric and hyperbolic functions ----
 
-pub fn sin(x: f64) -> f64 { unsafe { return sc_math_sin(x); } }
-pub fn cos(x: f64) -> f64 { unsafe { return sc_math_cos(x); } }
-pub fn tan(x: f64) -> f64 { unsafe { return sc_math_tan(x); } }
-pub fn asin(x: f64) -> f64 { unsafe { return sc_math_asin(x); } }
-pub fn acos(x: f64) -> f64 { unsafe { return sc_math_acos(x); } }
-pub fn atan(x: f64) -> f64 { unsafe { return sc_math_atan(x); } }
-pub fn atan2(y: f64, x: f64) -> f64 { unsafe { return sc_math_atan2(y, x); } }
-pub fn sinh(x: f64) -> f64 { unsafe { return sc_math_sinh(x); } }
-pub fn cosh(x: f64) -> f64 { unsafe { return sc_math_cosh(x); } }
-pub fn tanh(x: f64) -> f64 { unsafe { return sc_math_tanh(x); } }
-pub fn asinh(x: f64) -> f64 { unsafe { return sc_math_asinh(x); } }
-pub fn acosh(x: f64) -> f64 { unsafe { return sc_math_acosh(x); } }
-pub fn atanh(x: f64) -> f64 { unsafe { return sc_math_atanh(x); } }
+pub fn sin(x: f64) -> f64 { return libm.call_sin(x); }
+pub fn cos(x: f64) -> f64 { return libm.call_cos(x); }
+pub fn tan(x: f64) -> f64 { return libm.call_tan(x); }
+pub fn asin(x: f64) -> f64 { return libm.call_asin(x); }
+pub fn acos(x: f64) -> f64 { return libm.call_acos(x); }
+pub fn atan(x: f64) -> f64 { return libm.call_atan(x); }
+pub fn atan2(y: f64, x: f64) -> f64 { return libm.call_atan2(y, x); }
+pub fn sinh(x: f64) -> f64 { return libm.call_sinh(x); }
+pub fn cosh(x: f64) -> f64 { return libm.call_cosh(x); }
+pub fn tanh(x: f64) -> f64 { return libm.call_tanh(x); }
+pub fn asinh(x: f64) -> f64 { return libm.call_asinh(x); }
+pub fn acosh(x: f64) -> f64 { return libm.call_acosh(x); }
+pub fn atanh(x: f64) -> f64 { return libm.call_atanh(x); }
 pub fn sin_cos(x: f64) -> (f64, f64) { return (sin(x), cos(x)); }
 pub fn to_radians(deg: f64) -> f64 { return deg * (PI / 180.0); }
 pub fn to_degrees(rad: f64) -> f64 { return rad * (180.0 / PI); }
-pub fn sinf(x: f32) -> f32 { unsafe { return sc_math_sinf(x); } }
-pub fn cosf(x: f32) -> f32 { unsafe { return sc_math_cosf(x); } }
-pub fn tanf(x: f32) -> f32 { unsafe { return sc_math_tanf(x); } }
-pub fn asinf(x: f32) -> f32 { unsafe { return sc_math_asinf(x); } }
-pub fn acosf(x: f32) -> f32 { unsafe { return sc_math_acosf(x); } }
-pub fn atanf(x: f32) -> f32 { unsafe { return sc_math_atanf(x); } }
-pub fn atan2f(y: f32, x: f32) -> f32 { unsafe { return sc_math_atan2f(y, x); } }
-pub fn sinhf(x: f32) -> f32 { unsafe { return sc_math_sinhf(x); } }
-pub fn coshf(x: f32) -> f32 { unsafe { return sc_math_coshf(x); } }
-pub fn tanhf(x: f32) -> f32 { unsafe { return sc_math_tanhf(x); } }
-pub fn asinhf(x: f32) -> f32 { unsafe { return sc_math_asinhf(x); } }
-pub fn acoshf(x: f32) -> f32 { unsafe { return sc_math_acoshf(x); } }
-pub fn atanhf(x: f32) -> f32 { unsafe { return sc_math_atanhf(x); } }
+pub fn sinf(x: f32) -> f32 { return libm.call_sinf(x); }
+pub fn cosf(x: f32) -> f32 { return libm.call_cosf(x); }
+pub fn tanf(x: f32) -> f32 { return libm.call_tanf(x); }
+pub fn asinf(x: f32) -> f32 { return libm.call_asinf(x); }
+pub fn acosf(x: f32) -> f32 { return libm.call_acosf(x); }
+pub fn atanf(x: f32) -> f32 { return libm.call_atanf(x); }
+pub fn atan2f(y: f32, x: f32) -> f32 { return libm.call_atan2f(y, x); }
+pub fn sinhf(x: f32) -> f32 { return libm.call_sinhf(x); }
+pub fn coshf(x: f32) -> f32 { return libm.call_coshf(x); }
+pub fn tanhf(x: f32) -> f32 { return libm.call_tanhf(x); }
+pub fn asinhf(x: f32) -> f32 { return libm.call_asinhf(x); }
+pub fn acoshf(x: f32) -> f32 { return libm.call_acoshf(x); }
+pub fn atanhf(x: f32) -> f32 { return libm.call_atanhf(x); }
 pub fn sin_cosf(x: f32) -> (f32, f32) { return (sinf(x), cosf(x)); }
 pub fn to_radiansf(deg: f32) -> f32 { return deg * (PI_F32 / 180.0); }
 pub fn to_degreesf(rad: f32) -> f32 { return rad * (180.0 / PI_F32); }

@@ -1,4 +1,4 @@
-# linux-x86_64: LP64, glibc, boehm GC, posix thread/OS, core-math.
+# linux-x86_64: LP64, glibc, boehm GC, posix thread/OS, system.
 arch = x86_64
 os = linux
 endian = little
@@ -10,7 +10,7 @@ debug = 0
 gc_binding = boehm
 thread_binding = posix
 os_binding = posix
-math = core-math
+math = system
 
 c_setjmp = 1
 c_stdio = 1

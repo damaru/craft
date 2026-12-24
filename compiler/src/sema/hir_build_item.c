@@ -651,6 +651,53 @@ static int expand_item_call(Sema *s, HirUnit *u, HirScope *sc, const Node *call,
     return 1;
 }
 
+/* Process the selected branch of an item-level `when`: imports in the
+   branch resolve in source order, and normal items are built as at file
+   scope. The untaken branch is never visited. */
+static void build_when_block(Sema *s, HirUnit *u, const Node *seq, uint32_t *cap) {
+    if (!seq || seq->kind != NK_BLOCK)
+        return;
+    for (uint32_t k = 0; k < seq->list.n; k++) {
+        const Node *el = seq->list.v[k];
+        const Node *call;
+        HirDef *d;
+        HirDefs x = { 0 };
+        int r;
+
+        if (!el)
+            continue;
+        if (el->kind == NK_IMPORT) {
+            (void)resolve_import(s, u, el);
+            continue;
+        }
+        if (el->kind == NK_WHEN) {
+            const Node *inner = ct_when_branch(s, u, u->scope, UINT32_MAX, el);
+
+            build_when_block(s, u, inner, cap);
+            continue;
+        }
+        if (el->kind == NK_PRAGMA) {
+            (void)pragma_file(s, u, el);
+            continue;
+        }
+        call = (el->kind == NK_ITEM_CALL || el->kind == NK_EXPR_STMT) ? el->a : NULL;
+        if (call && (r = expand_item_call(s, u, u->scope, call, &x)) != 0) {
+            if (r > 0)
+                for (uint32_t j = 0; j < x.n; j++)
+                    push(s, &u->items, cap, x.v[j]);
+            continue;
+        }
+        if (node_has_item_attrs(el)) {
+            (void)build_attributed_item(s, u, u->scope, el, cap);
+            continue;
+        }
+        d = el->kind == NK_LET ? item_from_let(s, u->scope, el)
+                               : hir_item(s, u->scope, el);
+        if (d)
+            push(s, &u->items, cap, d);
+    }
+}
+
 void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
     uint32_t cap = u->items.n;
 
@@ -669,26 +716,7 @@ void hir_items(Sema *s, HirUnit *u, const Node *const *items, uint32_t n) {
         if (node->kind == NK_WHEN) {
             const Node *seq = ct_when_branch(s, u, u->scope, UINT32_MAX, node);
 
-            if (seq && seq->kind == NK_BLOCK) {
-                for (uint32_t k = 0; k < seq->list.n; k++) {
-                    const Node *el = seq->list.v[k];
-                    const Node *call = (el->kind == NK_ITEM_CALL || el->kind == NK_EXPR_STMT)
-                                           ? el->a : NULL;
-                    HirDefs x = { 0 };
-                    int r;
-
-                    if (call && (r = expand_item_call(s, u, u->scope, call, &x)) != 0) {
-                        if (r > 0)
-                            for (uint32_t j = 0; j < x.n; j++)
-                                push(s, &u->items, &cap, x.v[j]);
-                        continue;
-                    }
-                    d = el->kind == NK_LET ? item_from_let(s, u->scope, el)
-                                           : hir_item(s, u->scope, el);
-                    if (d)
-                        push(s, &u->items, &cap, d);
-                }
-            }
+            build_when_block(s, u, seq, &cap);
             continue;
         }
         if (node->kind == NK_THEOREM) {

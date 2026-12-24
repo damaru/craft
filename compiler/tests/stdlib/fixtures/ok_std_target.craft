@@ -8,6 +8,9 @@ pub fn main() -> i32 {
     if t.ENDIAN != t.Endian.Little && t.ENDIAN != t.Endian.Big { return 3; }
     if t.HOSTED {
         if !t.HAS_C_STDIO { return 4; }
+        if !t.MATH_BINDING_SYSTEM || t.MATH_BINDING_CORE_MATH || t.MATH_BINDING_NONE {
+            return 5;
+        }
     }
     return 0;
 }

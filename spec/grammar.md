@@ -65,8 +65,12 @@ item_body      = import
                | macro_decl
                | protocol_decl | satisfy_decl | theorem_decl
                | test_item
-               | when_form                         (* item-level conditional, §3.4 *)
+               | item_when_form                    (* item-level conditional, §3.4 *)
  | postfix_level ";"; (* a call to a comptime fn that yields one or more items, §3.5 *)
+
+item_when_form = "when" "(" const_expr ")" item_block
+                 [ "else" ( item_when_form | item_block ) ] ;
+item_block     = "{" { item } "}" ;              (* item-level when branch; imports are items *)
 
 import         = ( "include" | "cinclude" ) "(" import_path ")" ";"
                | "use" ident "=" ( "include" | "cinclude" ) "(" import_path ")" ";" ;
@@ -409,7 +413,7 @@ A parser reads each argument as a neutral term that covers both the `expr` and t
 ### 2.10 Compile-time special forms
 
 ```
-when_form = "when" "(" const_expr ")" block [ "else" (when_form | block) ]; (* §3.4 *)
+when_form = "when" "(" const_expr ")" block [ "else" (when_form | block) ]; (* statement/expression level, §3.4; item level uses item_when_form *)
 quote_form = "quote" "{" token_tree "}"; (* §3.5 *)
 token_tree     = { token_except_delims | splice
                  | "(" token_tree ")" | "[" token_tree "]" | "{" token_tree "}" } ;

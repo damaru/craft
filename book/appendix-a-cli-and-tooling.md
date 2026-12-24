@@ -50,7 +50,7 @@ Every unit in a program shares one target configuration (recorded in `.crafti` h
 | `--gc-binding=NAME\|none` | `none` | Required for `gc(T)`, `Dyn`, and `pragma(dynamic);` (**E214** if `none`) |
 | `--thread-binding=c11\|posix\|single\|PATH` | preset | `single` is the single-threaded fallback |
 | `--os-binding=posix\|windows\|stdc\|none\|PATH` | preset | Selecting `none` causes **E214** only at uses of binding-backed items |
-| `--math-binding=core-math\|system` | `core-math` | Default bundled CORE-MATH gives identical IEEE rounding everywhere |
+| `--math-binding=core-math\|system` | `system` | Hosted default uses system libm; `core-math` selects bundled CORE-MATH for reproducible freestanding results |
 
 A runtime binding is **linked** only when it is both selected and transitively used by reachable code. Selection alone links nothing.
 

@@ -12,6 +12,7 @@ void p_rec_push(Parser *p, Recover *r, SyncSet s, uint32_t close) {
     r->in_req = p->in_req;
     r->item_unsafe = p->item_unsafe;
     r->in_extern = p->in_extern;
+    r->item_block = p->item_block;
     p->rec = r;
 }
 
@@ -29,6 +30,7 @@ void p_rec_pop(Parser *p, Recover *r) {
     p->in_req = r->in_req;
     p->item_unsafe = r->item_unsafe;
     p->in_extern = r->in_extern;
+    p->item_block = r->item_block;
 }
 
 static bool stmt_start(Parser *p) {

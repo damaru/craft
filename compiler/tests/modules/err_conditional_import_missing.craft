@@ -1,0 +1,10 @@
+// expect: E200 line 5
+use target = include(std/target.craft);
+
+when (target.PTR_BITS == 64) {
+    use impl = include(./missing_branch.craft);
+} else {
+    use impl = include(./also_missing.craft);
+}
+
+fn main() -> i32 { return 0; }

@@ -31,6 +31,21 @@ Key differences between `when` and `if`:
 - **Compile-time `bool` condition (E602):** `cond` must evaluate to a compile-time `bool` (commonly built from `std/target` constants such as `target.OS`, `target.PTR_BITS`, `target.DEBUG`, or `target.HAS_GC`).
 - **Untaken branches are tokens only:** the untaken branch is scanned only as a balanced token tree (**E104** if unbalanced) and is **never** type-checked. Code that uses platform-specific C headers or GC-only types can live safely inside a `when (target.HAS_GC) { ... }` branch without triggering errors on targets that lack them.
 - **No inner lexical scope:** unlike `if`, a `when` block at item or statement level introduces no scope boundary — `LOG_LEVEL` declared inside `when (DEBUG)` is visible throughout the file.
+- **Conditional imports:** an item-level `when` branch may contain `include`, `cinclude`, and `use` imports. Only the selected branch is resolved, so a missing module or C header in an untaken branch is harmless:
+
+```craft
+use target = include(std/target.craft);
+
+when (target.OS == target.Os.Linux) {
+    use stdio = cinclude(./stdio.h);
+    const user: str = "root";
+} else when (target.OS == target.Os.Windows) {
+    use conio = cinclude(./conio.h);
+    const user: str = "Administrator";
+}
+```
+
+Mutually exclusive branches may declare the same name (as `user` does here), and the selected declaration is visible after the `when`; code that calls a branch-specific name such as `stdio.printf` must itself live in that branch or use a shared wrapper.
 
 ## 9.2 Compile-Time Functions (`macro` and `comptime fn`) and `quote`
 

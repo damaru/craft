@@ -30,6 +30,7 @@ typedef struct Parser {
     uint8_t no_or_type;                     /* after `as`: no `T or E` */
     uint8_t extern_block;                   /* inside extern "C" { }: bodiless fns are foreign */
     uint8_t item_unsafe;                    /* the item being parsed had a leading `unsafe` */
+    uint8_t item_block;                     /* inside an item-level `when` branch (imports allowed) */
 } Parser;
 
 /* -- parse_recover.c: recovery points (Requirement 30) -- */
@@ -45,7 +46,7 @@ typedef struct Recover {
        allow_assign, no_or_type, in_req, item_unsafe, in_extern) stayed set
        (SY-H7). */
     unsigned depth;
-    uint8_t nostruct, guard, allow_assign, no_or_type, in_req, item_unsafe, in_extern;
+    uint8_t nostruct, guard, allow_assign, no_or_type, in_req, item_unsafe, in_extern, item_block;
 } Recover;
 /* Use: p_rec_push(p, &r, s, cl); if (setjmp(r.jb) == 0) {...; p_rec_pop(p, &r); } else { n = p_recover(p, &r); }
    (two statements; setjmp only as the whole `if` condition compared with 0, C11 7.13.1.1).
@@ -118,6 +119,7 @@ const Node *p_binder(Parser *p);                   /* ident | _ | (binder,...) |
 
 /* -- parse_block.c, parse_stmt.c, parse_if.c, parse_loop.c -- */
 const Node *p_block(Parser *p);                    /* `{ stmts [tail] }` */
+const Node *p_item_block(Parser *p);               /* item-level when branch: block with imports */
 const Node *p_fn_body(Parser *p);
 const Node *p_stmt(Parser *p);                     /* one statement (items included); NULL for `;` */
 const Node *p_if(Parser *p);                       /* at `if` */

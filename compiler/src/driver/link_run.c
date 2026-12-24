@@ -177,7 +177,7 @@ static void add_archive(Inputs *in, const Paths *paths, const char *group,
 static void add_math_archives(Inputs *in, const Paths *paths,
                               const TargetCfg *cfg) {
     const char *name = cfg && cfg->binding_path[3] && *cfg->binding_path[3]
-                           ? cfg->binding_path[3] : "core-math";
+                           ? cfg->binding_path[3] : "system";
     const char *b = base_name(name);
 
     if (!b || strcmp(b, "none") == 0)

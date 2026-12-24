@@ -32,7 +32,12 @@ const Node *p_block(Parser *p) {
     p_enter(p);
     while (!p_at(p, P_RBRACE) && p_peek(p)->kind != TK_EOF) {
         uint32_t start = p->i;
-        const Node *s = one_stmt(p, close);
+        const Node *s;
+
+        if (p->item_block && p_import_ahead(p))
+            s = p_import(p);
+        else
+            s = one_stmt(p, close);
 
         if (p->i == start)
             p_take(p);
@@ -53,6 +58,16 @@ const Node *p_block(Parser *p) {
     n->list = p_freeze(p, &stmts);
     p_leave(p);
     return p_end(p, n);
+}
+
+const Node *p_item_block(Parser *p) {
+    bool save = p->item_block != 0;
+    const Node *n;
+
+    p->item_block = 1;
+    n = p_block(p);
+    p->item_block = save ? 1 : 0;
+    return n;
 }
 
 const Node *p_fn_body(Parser *p) {

@@ -66,12 +66,12 @@ const Node *p_when(Parser *p, ParseCat cat) {
     p_expect(p, P_LPAREN);
     n->a = p_cond_expr(p);
     p_expect(p, P_RPAREN);
-    n->b = p_block(p);
+    n->b = cat == PC_ITEM ? p_item_block(p) : p_block(p);
     if (p_accept_kw(p, KW_ELSE)) {
         if (p_at_kw(p, KW_WHEN))
             n->c = p_when(p, cat);
         else
-            n->c = p_block(p);
+            n->c = cat == PC_ITEM ? p_item_block(p) : p_block(p);
     } else if (cat == PC_EXPR) {
         /* §3.4: at item and statement level the `else` is optional; in
            expression position the selected branch is the value, so a `when`

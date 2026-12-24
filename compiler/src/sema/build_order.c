@@ -257,6 +257,21 @@ static int build_deps(Sema *s, Module *m, Pos at, BFrame *frame) {
             text = intern_str(s->in, p->name, NULL);
             quoted = true;
         } else if (p->kind == NK_BARE_PATH) {
+            const Node *file = m->unit ? m->unit->ast : NULL;
+            bool is_const = false;
+
+            /* A bare path spelled like a top-level const is the computed
+               `include(CONST)` form; sema evaluates it in resolve_import. */
+            for (uint32_t k = 0; file && k < file->list.n; k++) {
+                const Node *it = file->list.v[k];
+
+                if (it && it->kind == NK_CONST && it->name == p->name) {
+                    is_const = true;
+                    break;
+                }
+            }
+            if (is_const)
+                continue;
             text = intern_str(s->in, p->name, NULL);
             quoted = false;
         } else {

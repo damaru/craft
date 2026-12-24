@@ -279,9 +279,31 @@ static bool is_os_cap_name(const char *name) {
     return false;
 }
 
+static const char *math_binding_base(const TargetCfg *c) {
+    const char *b, *slash;
+
+    if (!c || c->math_binding == BIND_NONE)
+        return "none";
+    b = c->binding_path[3];
+    if (!b || !*b)
+        return "system";
+    slash = strrchr(b, '/');
+    return slash ? slash + 1 : b;
+}
+
+static bool math_binding_is(const TargetCfg *c, const char *want) {
+    return strcmp(math_binding_base(c), want) == 0;
+}
+
 bool target_cap(const TargetCfg *c, const char *name) {
     if (!c || !name)
         return false;
+    if (strcmp(name, "MATH_BINDING_SYSTEM") == 0)
+        return math_binding_is(c, "system");
+    if (strcmp(name, "MATH_BINDING_CORE_MATH") == 0)
+        return math_binding_is(c, "core-math");
+    if (strcmp(name, "MATH_BINDING_NONE") == 0)
+        return math_binding_is(c, "none");
     if (strcmp(name, "HAS_GC") == 0) {
         const char *b = c->binding_path[0];
 
@@ -334,6 +356,10 @@ bool target_const(const TargetCfg *c, const char *name, TargetConst *out) {
         out->v.b = c->hosted;
     } else if (strcmp(name, "DEBUG") == 0) {
         out->v.b = c->debug;
+    } else if (strcmp(name, "MATH_BINDING_SYSTEM") == 0 ||
+               strcmp(name, "MATH_BINDING_CORE_MATH") == 0 ||
+               strcmp(name, "MATH_BINDING_NONE") == 0) {
+        out->v.b = target_cap(c, name);
     } else if (strncmp(name, "HAS_", 4) == 0 &&
                (strcmp(name, "HAS_GC") == 0 ||
                 strcmp(name, "HAS_THREADS") == 0 ||

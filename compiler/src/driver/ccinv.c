@@ -273,6 +273,12 @@ bool cc_inv_link(const Options *o, const TargetCfg *cfg, const CcInfo *cc,
             break;
         }
     }
+    for (i = 0; i < ninputs && inputs; i++) {
+        if (inputs[i] && strstr(inputs[i], "libsc_math_system.a")) {
+            vec_push(&a, "-lm");
+            break;
+        }
+    }
 
     if (cfg) {
         for (i = 0; i < cfg->nlink; i++)

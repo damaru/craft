@@ -40,6 +40,20 @@ static const char *const k_libc_time[] = {
     "clock", "time", "difftime", "mktime", "gmtime", "localtime",
     "asctime", "ctime", "strftime", "timespec_get"
 };
+static const char *const k_libc_math[] = {
+    "sin", "cos", "tan", "asin", "acos", "atan", "atan2",
+    "sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
+    "exp", "exp2", "expm1", "log", "log2", "log10", "log1p",
+    "pow", "cbrt", "hypot", "sqrt", "fabs", "copysign",
+    "floor", "ceil", "trunc", "round", "nearbyint",
+    "fmod", "fmin", "fmax", "fma", "ldexp", "frexp", "modf",
+    "sinf", "cosf", "tanf", "asinf", "acosf", "atanf", "atan2f",
+    "sinhf", "coshf", "tanhf", "asinhf", "acoshf", "atanhf",
+    "expf", "exp2f", "expm1f", "logf", "log2f", "log10f", "log1pf",
+    "powf", "cbrtf", "hypotf", "sqrtf", "fabsf", "copysignf",
+    "floorf", "ceilf", "truncf", "roundf", "nearbyintf",
+    "fmodf", "fminf", "fmaxf", "fmaf", "ldexpf", "frexpf", "modff"
+};
 
 Cap capmap_leaf(const char *cname) {
     if (!cname || !cname[0])
@@ -79,6 +93,8 @@ Cap capmap_leaf(const char *cname) {
         return CAP_C_STDLIB;
     if (in_list(cname, k_libc_time, sizeof k_libc_time / sizeof k_libc_time[0]))
         return CAP_C_TIME;
+    if (in_list(cname, k_libc_math, sizeof k_libc_math / sizeof k_libc_math[0]))
+        return CAP_MATH;
 
     return CAP_COUNT;
 }

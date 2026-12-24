@@ -271,6 +271,24 @@ int main(void) {
     }
     {
         TargetCfg c;
+        TargetConst tc;
+
+        tcfg_host(&c);
+        CHECK(target_const(&c, "MATH_BINDING_SYSTEM", &tc) && tc.v.b);
+        CHECK(target_const(&c, "MATH_BINDING_CORE_MATH", &tc) && !tc.v.b);
+        CHECK(target_const(&c, "MATH_BINDING_NONE", &tc) && !tc.v.b);
+        set_ok(&c, "math-binding", "core-math");
+        CHECK(target_const(&c, "MATH_BINDING_SYSTEM", &tc) && !tc.v.b);
+        CHECK(target_const(&c, "MATH_BINDING_CORE_MATH", &tc) && tc.v.b);
+        CHECK(target_const(&c, "MATH_BINDING_NONE", &tc) && !tc.v.b);
+        set_ok(&c, "math-binding", "none");
+        CHECK(target_const(&c, "MATH_BINDING_SYSTEM", &tc) && !tc.v.b);
+        CHECK(target_const(&c, "MATH_BINDING_CORE_MATH", &tc) && !tc.v.b);
+        CHECK(target_const(&c, "MATH_BINDING_NONE", &tc) && tc.v.b);
+        target_free(&c);
+    }
+    {
+        TargetCfg c;
 
         /* a built-in "none" name must switch HAS_GC off, like BIND_NONE (a41 finding) */
         tcfg_host(&c);

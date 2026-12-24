@@ -10,7 +10,7 @@ debug = 0
 gc_binding = none
 thread_binding = single
 os_binding = none
-math = none
+math = core-math
 
 c_setjmp = 0
 c_stdio = 0

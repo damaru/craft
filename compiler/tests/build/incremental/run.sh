@@ -23,7 +23,7 @@ use math = include(std/math.craft);
 
 fn main() -> i32 {
     if math.sqrt(9.0) != 3.0 { return 1; }
-    if math.cbrt(27.0) != 3.0 { return 2; }
+    if math.fabs(math.cbrt(27.0) - 3.0) > 1e-12 { return 2; }
     return 0;
 }
 SC

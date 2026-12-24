@@ -1,0 +1,21 @@
+// Conditional imports: only the selected branch resolves files, headers,
+// aliases and declarations; the untaken branch names a missing module/header.
+use target = include(std/target.craft);
+
+when (target.PTR_BITS == 64) {
+    use impl = include(./impl64.craft);
+    include(./impl64.craft);
+    use c = cinclude(./stdio.h);
+    const user: str = "root";
+} else {
+    use impl = include(./missing32.craft);
+    use c = cinclude(./missing.h);
+    const user: str = "Administrator";
+}
+
+fn main() -> i32 {
+    if impl.value() != 42 { return 1; }
+    if value() != 42 { return 3; }
+    if user.len != 4 { return 2; }
+    return 0;
+}

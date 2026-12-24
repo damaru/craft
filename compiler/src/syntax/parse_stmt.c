@@ -207,7 +207,7 @@ const Node *p_stmt(Parser *p) {
         return n;
     }
     if (t->kind == TK_KW && t->id == KW_WHEN) {
-        const Node *n = p_when(p, PC_STMT);
+        const Node *n = p_when(p, p->item_block ? PC_ITEM : PC_STMT);
 
         p_leave(p);
         return n;

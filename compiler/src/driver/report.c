@@ -33,7 +33,7 @@ static const char *fp_mode_name(int mode) {
 }
 
 static const char *binding_label(const TargetCfg *c, int idx) {
-    static const char *const defaults[4] = { "posix", "posix", "posix", "posix" };
+    static const char *const defaults[4] = { "posix", "posix", "posix", "system" };
     const char *b;
 
     if (!c)

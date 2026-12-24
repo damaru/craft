@@ -485,8 +485,22 @@ int cmd_link(Session *s) {
     if (set.thread)
         add_archive_if_present(&in, &owned, &paths, "thread",
                                set.thread_name ? set.thread_name : "single");
-    if (set.math)
-        add_archive_if_present(&in, &owned, &paths, "math", "core-math");
+    if (set.math) {
+        const char *mn = tcfg.binding_path[3] && *tcfg.binding_path[3]
+                             ? tcfg.binding_path[3] : "system";
+        const char *slash = strrchr(mn, '/');
+        const char *mb = slash ? slash + 1 : mn;
+
+        if (strcmp(mb, "core-math") == 0) {
+            add_archive_if_present(&in, &owned, &paths, "math", "core");
+            add_archive_if_present(&in, &owned, &paths, "math", "exact");
+        } else if (strcmp(mb, "system") == 0) {
+            add_archive_if_present(&in, &owned, &paths, "math", "system");
+            add_archive_if_present(&in, &owned, &paths, "math", "exact");
+        } else {
+            add_archive_if_present(&in, &owned, &paths, "math", mb);
+        }
+    }
     add_archive_if_present(&in, &owned, &paths, "trap", NULL);
     if (tcfg.hosted)
         add_archive_if_present(&in, &owned, &paths, "platform", NULL);
