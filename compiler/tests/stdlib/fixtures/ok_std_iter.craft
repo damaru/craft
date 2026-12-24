@@ -50,6 +50,14 @@ fn main() -> i32 {
     const chc: usize = iter.count(ch);
     if c != 4 || fc != 2 || fmc != 2 || s != 10 || !has_even || all_odd { return 2; }
     if tc != 2 || sc != 2 || zc != 4 || chc != 8 || total != 32 { return 3; }
+    var v2: vec.Vec(i32) = vec.Vec.new();
+    v2.push(10);
+    v2.push(20);
+    const z2 = iter.zip(v.iter(), v2.iter());
+    const z2c: usize = iter.count(z2);
+    if z2c != 2 { return 12; }
+    const sk2 = iter.skip(v.iter(), 10);
+    if iter.count(sk2) != 0 { return 13; }
 
     // Slice iterator and built-in slice iteration.
     var arr: [4]i32 = [1, 2, 3, 4];

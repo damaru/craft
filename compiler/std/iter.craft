@@ -181,23 +181,29 @@ implement(I: type, T: type) IntoIter(Take(I, T), Take(I, T)) where Iterator(I, T
 pub struct Skip(I: type, T: type) where Iterator(I, T) {
     it: I,
     left: usize,
+    done: bool,
 }
 
 pub fn skip(I: type, T: type, it: I, n: usize) -> Skip(I, T) where Iterator(I, T) {
-    return Skip { it: it, left: n };
+    return Skip { it: it, left: n, done: false };
 }
 
 pub fn Skip(I: type, T: type).next(self: ^Skip(I, T)) -> Option(T) where Iterator(I, T) {
+    if self.done { return None; }
     while self.left > 0 {
         match self.it.next() {
             Some(_) => { self.left = self.left - 1; }
             None => {
                 self.left = 0;
+                self.done = true;
                 return None;
             }
         }
     }
-    return self.it.next();
+    match self.it.next() {
+        Some(x) => { return Some(x); }
+        None => { self.done = true; return None; }
+    }
 }
 
 implement(I: type, T: type) Iterator(Skip(I, T), T) where Iterator(I, T) {
@@ -247,21 +253,23 @@ implement(A: type, B: type, T: type) IntoIter(Chain(A, B, T), Chain(A, B, T)) wh
 pub struct Zip(A: type, AT: type, B: type, BT: type) where Iterator(A, AT), Iterator(B, BT) {
     a: A,
     b: B,
+    done: bool,
 }
 
 pub fn zip(A: type, AT: type, B: type, BT: type, a: A, b: B) -> Zip(A, AT, B, BT) where Iterator(A, AT), Iterator(B, BT) {
-    return Zip { a: a, b: b };
+    return Zip { a: a, b: b, done: false };
 }
 
 pub fn Zip(A: type, AT: type, B: type, BT: type).next(self: ^Zip(A, AT, B, BT)) -> Option((AT, BT)) where Iterator(A, AT), Iterator(B, BT) {
+    if self.done { return None; }
     match self.a.next() {
         Some(x) => {
             match self.b.next() {
                 Some(y) => { return Some((x, y)); }
-                None => { return None; }
+                None => { self.done = true; return None; }
             }
         }
-        None => { return None; }
+        None => { self.done = true; return None; }
     }
 }
 
