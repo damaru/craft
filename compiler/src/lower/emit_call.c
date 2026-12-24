@@ -173,6 +173,9 @@ bool emit_import_proto(Emit *e, const HirDef *def) {
 
     if (!e || !def || !e->hu)
         return false;
+    for (uint32_t ii = 0; ii < e->ninl_defs; ii++)
+        if (e->inl_defs && e->inl_defs[ii] == def)
+            return true;
     if (def->unit == e->hu || lv_fn_needs_mono(def))
         return false;
     if (foreign_def(def))

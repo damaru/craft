@@ -1,0 +1,21 @@
+use io = include(std/io.craft);
+use text = include(std/str.craft);
+
+fn main() -> i32 {
+    const a: u64 = 7;
+    const b: i64 = 8;
+    const c: usize = 9;
+    io.printf("hello %d %u %ld %zu %x %X %o %b %% %s %c\n",
+              42, a, b, c, 255, 255, 8, 5, "ok", 'Z');
+    io.printf("f: %.3f %.9f %0.9f %010.2f %e %E\n",
+              1.5, 3.1415926535, 1.25, 123.456, 1234.5, 0.0);
+    io.printf("str: [%5s] [%.2s] [%-5s]\n", "ab", "abcdef", "cd");
+    io.printf("width: [%*s] [%5d]\n", 4, "", 12);
+    io.printf("flags: %#x %+d\n", 255, 7);
+    io.eprintf("err %d\n", 3);
+
+    var sb: text.String = text.String.new();
+    io.fprintf(^sb, "fprintf %d %.2f\n", 7, 2.5);
+    io.printf("%s", sb.as_str());
+    return 0;
+}

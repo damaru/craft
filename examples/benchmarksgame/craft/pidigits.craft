@@ -1,5 +1,6 @@
 // pidigits using fixed base-10^9 limb arrays (safe Craft).
 use bench = include(./bench_util.craft);
+use io = include(std/io.craft);
 
 const BASE: u64 = 1000000000;
 const MAXL: usize = 12000;
@@ -142,12 +143,11 @@ fn main() -> i32 {
         const q2: u32 = big_div_digit(&n2, &d, ^tmp);
 
         if q1 == q2 {
-            bench.write_byte(48 + (q1 as u8));
+            const dchar: char = (48 + (q1 as u8)) as char;
+            io.printf("%c", dchar);
             i = i + 1;
             if i % 10 == 0 {
-                bench.write_str("\t:");
-                bench.write_i32(i);
-                bench.write_str("\n");
+                io.printf("\t:%d\n", i);
             }
             if i == n {
                 break;
@@ -176,14 +176,7 @@ fn main() -> i32 {
     }
 
     if i % 10 != 0 {
-        var pad: i32 = 10 - (n % 10);
-        while pad > 0 {
-            bench.write_byte(32);
-            pad = pad - 1;
-        }
-        bench.write_str("\t:");
-        bench.write_i32(n);
-        bench.write_str("\n");
+        io.printf("%*s\t:%d\n", 10 - (n % 10), "", n);
     }
     return 0;
 }

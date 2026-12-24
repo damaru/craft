@@ -1,5 +1,6 @@
 // fasta port of the C version by Paul Hsieh / Drake Diedrich.
 use bench = include(./bench_util.craft);
+use io = include(std/io.craft);
 use vec = include(std/vec.craft);
 
 const IM: u32 = 139968;
@@ -16,7 +17,7 @@ fn fasta_rand(r: ^Rng, max: f64) -> f64 {
 
 fn flush_out(buf: ^vec.Vec(u8)) -> void {
     if buf.len() > 0 {
-        bench.write_bytes(buf.as_slice());
+        io.printf("%s", str.from_bytes(buf.as_slice()));
         buf.clear();
     }
 }
@@ -89,13 +90,15 @@ fn main() -> i32 {
     var rng: Rng = Rng { seed: 42 };
     var out: vec.Vec(u8) = vec.Vec.with_capacity(65536);
 
-    emit_str(^out, ">ONE Homo sapiens alu\n");
+    io.printf(">%s %s\n", "ONE", "Homo sapiens alu");
     repeat_fasta(^out, alu, n * 2);
+    flush_out(^out);
 
-    emit_str(^out, ">TWO IUB ambiguity codes\n");
+    io.printf(">%s %s\n", "TWO", "IUB ambiguity codes");
     random_fasta(^out, ^rng, iub, iub_p[0..15], n * 3);
+    flush_out(^out);
 
-    emit_str(^out, ">THREE Homo sapiens frequency\n");
+    io.printf(">%s %s\n", "THREE", "Homo sapiens frequency");
     random_fasta(^out, ^rng, homosapiens, homosapiens_p[0..4], n * 5);
     flush_out(^out);
     return 0;

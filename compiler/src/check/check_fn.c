@@ -55,7 +55,9 @@
 #include "driver/options.h"
 #include "sema/generics.h"
 #include "sema/hir.h"
+#include "sema/iface_inline.h"
 #include "sema/sema.h"
+#include "sema/tc.h"
 #include "sir/sirbuild.h"
 #include "vec.h"
 
@@ -491,6 +493,40 @@ int check_unit(CheckCx *cx, const struct HirUnit *u, SirUnit *out) {
         bodies[out->nbodies] = body;
         facts[out->nbodies] = bf;
         out->nbodies++;
+    }
+
+    {
+        uint32_t ni = 0;
+        const struct HirDef **idefs = iface_inline_imported(cx->sema, u, &ni);
+
+        if (ni && ar) {
+            const struct HirDef **idv = arena_alloc(ar, ni * sizeof *idv);
+            SirBody **ibv = arena_alloc(ar, ni * sizeof *ibv);
+            uint32_t outn = 0;
+            Tc *tc = cx->sema ? tc_for_sema(cx->sema) : NULL;
+
+            for (i = 0; i < ni; i++) {
+                struct HirDef *md = (struct HirDef *)idefs[i];
+                SirBody *ib;
+
+                if (!md || !md->as.fn.body)
+                    continue;
+                if (tc && md->state != DS_BODY_DONE && md->state != DS_VALUE_DONE &&
+                    md->state != DS_BODY_RESOLVING)
+                    tc_check_fn_body(tc, md);
+                if (md->state == DS_ERROR || !md->as.fn.body)
+                    continue;
+                ib = sir_build_body(cx, md);
+                if (!ib)
+                    continue;
+                idv[outn] = md;
+                ibv[outn] = ib;
+                outn++;
+            }
+            out->ninline = outn;
+            out->inline_defs = idv;
+            out->inline_bodies = ibv;
+        }
     }
 
     CHECK_PASS(cx, errs, unit_checks(cx, u));

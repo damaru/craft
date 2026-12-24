@@ -562,6 +562,77 @@ pub fn Printer.arg(T: type, self: ^Printer, v: ref(T)) where fmt.Format(T) {
     }
 }
 
+pub fn Printer.write_byte(self: ^Printer, b: u8) -> void {
+    match self.err {
+        Some(_) => { return; }
+        None => { }
+    }
+    var tmp: [1]u8 = [b];
+    if self.to_stderr {
+        var w: Stderr = stderr();
+        match rw.write_all(^w, tmp[0..1]) {
+            Err(e) => { self.err = Some(e); }
+            Ok(_) => { }
+        }
+    } else {
+        var w: Stdout = stdout();
+        match rw.write_all(^w, tmp[0..1]) {
+            Err(e) => { self.err = Some(e); }
+            Ok(_) => { }
+        }
+    }
+}
+
+pub fn Printer.arg_with(T: type, self: ^Printer, v: ref(T), spec: fmt.FmtSpec) where fmt.Format(T) {
+    match self.err {
+        Some(_) => { return; }
+        None => { }
+    }
+    if self.to_stderr {
+        var w: Stderr = stderr();
+        match fmt.write_with(^w, v, spec) {
+            Err(e) => { self.err = Some(fmt_to_ioerr(e)); }
+            Ok(_) => { }
+        }
+    } else {
+        var w: Stdout = stdout();
+        match fmt.write_with(^w, v, spec) {
+            Err(e) => { self.err = Some(fmt_to_ioerr(e)); }
+            Ok(_) => { }
+        }
+    }
+}
+
+pub fn Printer.arg_width(T: type, self: ^Printer, v: ref(T), width: i32, spec: fmt.FmtSpec) where fmt.Format(T) {
+    var s: fmt.FmtSpec = spec;
+    if width < 0 {
+        s.width = (0 - width) as usize;
+        s.align = fmt.Align.Left;
+        s.zero = false;
+    } else {
+        s.width = width as usize;
+    }
+    self.arg_with(v, s);
+}
+
+pub fn fprintf_write_with_width(T: type, W: type, w: ^W, v: ref(T), width: i32,
+                                spec: fmt.FmtSpec) where rw.Writer(W), fmt.Format(T) {
+    var s: fmt.FmtSpec = spec;
+    if width < 0 {
+        s.width = (0 - width) as usize;
+        s.align = fmt.Align.Left;
+        s.zero = false;
+    } else {
+        s.width = width as usize;
+    }
+    const _ = fmt.write_with(w, v, s);
+}
+
+pub fn fprintf_write_byte(W: type, w: ^W, b: u8) -> void where rw.Writer(W) {
+    var tmp: [1]u8 = [b];
+    const _ = rw.write_all(w, tmp[0..1]);
+}
+
 fn fmt_to_ioerr(e: fmt.FmtErr) -> rw.IoErr {
     match e {
         fmt.FmtErr.Full => { return rw.IoErr { kind: rw.IoErrKind.OutOfSpace, os: 0 }; }
@@ -618,6 +689,233 @@ pub fn Printer.drop(self: ^Printer) -> void {
 
 implement Drop(Printer) {
     const drop = Printer.drop;
+}
+
+// ---- printf-style compile-time formatting ----
+
+comptime fn printf_build(fmt_str: str, xs: []expr, pn: token, w: token,
+                        use_writer: bool) -> meta.Tokens {
+    var calls = meta.Tokens.new();
+    var ai: usize = 0;
+    var i: usize = 0;
+    var lit_start: usize = 0;
+
+    while i < fmt_str.len {
+        if fmt_str[i] != 37 {
+            i = i + 1;
+            continue;
+        }
+        var j: usize = lit_start;
+        while j < i {
+            const b: u8 = fmt_str[j];
+            if use_writer {
+                calls.push(quote { fprintf_write_byte($w, $b); });
+            } else {
+                calls.push(quote { $pn.write_byte($b); });
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+        if i >= fmt_str.len {
+            error("printf: trailing '%' in format string");
+        }
+        if fmt_str[i] == 37 {
+            if use_writer {
+                const pct: u8 = 37;
+                calls.push(quote { fprintf_write_byte($w, $pct); });
+            } else {
+                const pct: u8 = 37;
+                calls.push(quote { $pn.write_byte($pct); });
+            }
+            i = i + 1;
+            lit_start = i;
+            continue;
+        }
+
+        var left: bool = false;
+        var plus_f: bool = false;
+        var alt_f: bool = false;
+        var zero_f: bool = false;
+        var parsing_flags: bool = true;
+        while parsing_flags && i < fmt_str.len {
+            const fc: u8 = fmt_str[i];
+            if fc == 45 { left = true; i = i + 1; }
+            else if fc == 43 { plus_f = true; i = i + 1; }
+            else if fc == 48 { zero_f = true; i = i + 1; }
+            else if fc == 35 { alt_f = true; i = i + 1; }
+            else if fc == 32 { i = i + 1; }
+            else { parsing_flags = false; }
+        }
+
+        var width: usize = 0;
+        var width_dyn: bool = false;
+        var w_idx: usize = 0;
+        if i < fmt_str.len && fmt_str[i] == 42 {
+            if ai >= xs.len { error("printf: missing argument for '*' width"); }
+            w_idx = ai;
+            ai = ai + 1;
+            width_dyn = true;
+            i = i + 1;
+        } else {
+            while i < fmt_str.len && fmt_str[i] >= 48 && fmt_str[i] <= 57 {
+                width = width * 10 + ((fmt_str[i] - 48) as usize);
+                i = i + 1;
+            }
+        }
+
+        var has_prec: bool = false;
+        var prec: usize = 0;
+        if i < fmt_str.len && fmt_str[i] == 46 {
+            has_prec = true;
+            i = i + 1;
+            if i < fmt_str.len && fmt_str[i] == 42 {
+                error("printf: dynamic '*' precision is not supported");
+            } else {
+                while i < fmt_str.len && fmt_str[i] >= 48 && fmt_str[i] <= 57 {
+                    prec = prec * 10 + ((fmt_str[i] - 48) as usize);
+                    i = i + 1;
+                }
+            }
+        }
+
+        // C length modifiers are redundant in Craft's typed arguments.
+        while i < fmt_str.len {
+            const lc: u8 = fmt_str[i];
+            if lc == 108 || lc == 104 || lc == 122 || lc == 106 || lc == 116 || lc == 76 {
+                i = i + 1;
+            } else {
+                break;
+            }
+        }
+        if i >= fmt_str.len {
+            error("printf: missing conversion after '%'");
+        }
+        const conv: u8 = fmt_str[i];
+        i = i + 1;
+
+        var kind: token = quote { fmt.FmtKind.Display };
+        if conv == 100 || conv == 105 || conv == 117 { // d i u
+            kind = quote { fmt.FmtKind.Display };
+        } else if conv == 120 { // x
+            kind = quote { fmt.FmtKind.LowerHex };
+        } else if conv == 88 { // X
+            kind = quote { fmt.FmtKind.UpperHex };
+        } else if conv == 111 { // o
+            kind = quote { fmt.FmtKind.Octal };
+        } else if conv == 98 { // b
+            kind = quote { fmt.FmtKind.Binary };
+        } else if conv == 102 || conv == 70 { // f F
+            kind = quote { fmt.FmtKind.Fixed };
+            if !has_prec { has_prec = true; prec = 6; }
+        } else if conv == 101 { // e
+            kind = quote { fmt.FmtKind.Exp };
+            if !has_prec { has_prec = true; prec = 6; }
+        } else if conv == 69 { // E
+            kind = quote { fmt.FmtKind.UpperExp };
+            if !has_prec { has_prec = true; prec = 6; }
+        } else if conv == 103 || conv == 71 { // g G: use Display with precision
+            kind = quote { fmt.FmtKind.Display };
+            if !has_prec { has_prec = true; prec = 6; }
+        } else if conv == 115 || conv == 99 { // s c
+            kind = quote { fmt.FmtKind.Display };
+        } else if conv == 112 { // p
+            kind = quote { fmt.FmtKind.LowerHex };
+            alt_f = true;
+        } else {
+            error("printf: unsupported conversion");
+        }
+
+        if ai >= xs.len {
+            error("printf: not enough arguments");
+        }
+        const arg: expr = xs[ai];
+        ai = ai + 1;
+
+        const fill_tok: token = if zero_f && !left { quote { '0' } } else { quote { ' ' } };
+        const align_tok: token = if left { quote { fmt.Align.Left } } else { quote { fmt.Align.Right } };
+        const plus_tok: token = if plus_f { quote { true } } else { quote { false } };
+        const alt_tok: token = if alt_f { quote { true } } else { quote { false } };
+        const zero_tok: token = if zero_f && !left { quote { true } } else { quote { false } };
+
+        const width_tok: token = meta.parse(meta.to_text(width), meta.Cat.Expr);
+        var prec_tok: token = meta.parse("Option.None", meta.Cat.Expr);
+        if has_prec {
+            const pstr: str = meta.concat("Option.Some(", meta.to_text(prec), ")");
+            prec_tok = meta.parse(pstr, meta.Cat.Expr);
+        }
+        if width_dyn {
+            const wt: expr = xs[w_idx];
+            if use_writer {
+                calls.push(quote {
+                    const _ = fprintf_write_with_width($w, &($arg), $wt, fmt.FmtSpec {
+                        kind: $kind, width: $width_tok, precision: $prec_tok,
+                        fill: $fill_tok, align: $align_tok,
+                        plus: $plus_tok, alt: $alt_tok, zero: $zero_tok,
+                    });
+                });
+            } else {
+                calls.push(quote {
+                    $pn.arg_width(&($arg), $wt, fmt.FmtSpec {
+                        kind: $kind, width: $width_tok, precision: $prec_tok,
+                        fill: $fill_tok, align: $align_tok,
+                        plus: $plus_tok, alt: $alt_tok, zero: $zero_tok,
+                    });
+                });
+            }
+        } else if use_writer {
+            calls.push(quote {
+                const _ = fmt.write_with($w, &($arg), fmt.FmtSpec {
+                    kind: $kind, width: $width_tok, precision: $prec_tok,
+                    fill: $fill_tok, align: $align_tok,
+                    plus: $plus_tok, alt: $alt_tok, zero: $zero_tok,
+                });
+            });
+        } else {
+            calls.push(quote {
+                $pn.arg_with(&($arg), fmt.FmtSpec {
+                    kind: $kind, width: $width_tok, precision: $prec_tok,
+                    fill: $fill_tok, align: $align_tok,
+                    plus: $plus_tok, alt: $alt_tok, zero: $zero_tok,
+                });
+            });
+        }
+        lit_start = i;
+    }
+
+    var j: usize = lit_start;
+    while j < fmt_str.len {
+        const b: u8 = fmt_str[j];
+        if use_writer {
+            calls.push(quote { fprintf_write_byte($w, $b); });
+        } else {
+            calls.push(quote { $pn.write_byte($b); });
+        }
+        j = j + 1;
+    }
+    if ai != xs.len {
+        error("printf: too many arguments");
+    }
+    return calls;
+}
+
+pub comptime fn printf(fmt_str: str, xs: ...expr) -> stmt {
+    const pn: token = quote { io_p };
+    const dummy_w: token = quote { 0 };
+    const calls = printf_build(fmt_str, xs, pn, dummy_w, false);
+    return finish_stmt(false, false, pn, calls);
+}
+
+pub comptime fn eprintf(fmt_str: str, xs: ...expr) -> stmt {
+    const pn: token = quote { io_p };
+    const dummy_w: token = quote { 0 };
+    const calls = printf_build(fmt_str, xs, pn, dummy_w, false);
+    return finish_stmt(true, false, pn, calls);
+}
+
+pub comptime fn fprintf(w: expr, fmt_str: str, xs: ...expr) -> stmt {
+    const pn: token = quote { io_p };
+    const calls = printf_build(fmt_str, xs, pn, w, true);
+    return meta.block! { $calls const _fprintf_done: i32 = 0; };
 }
 
 pub comptime fn try_print(xs: ...expr) -> expr {

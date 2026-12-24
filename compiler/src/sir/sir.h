@@ -109,6 +109,9 @@ typedef struct SirUnit {
     const struct HirUnit *unit;
     uint32_t nbodies; SirBody **bodies;              /* top-level bodies; closures hang off their parent */
     struct BodyFacts **facts;                        /* parallel to bodies; NULL for bodies built by sir_build_body */
+    uint32_t ninline;                                /* imported pragma(inline) bodies */
+    const struct HirDef **inline_defs;
+    SirBody **inline_bodies;
 } SirUnit;
 
 SirBody *sir_body_new(Arena *a, Sym name, HirId decl, Pos pos, const TyView *tv);

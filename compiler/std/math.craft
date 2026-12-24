@@ -131,11 +131,15 @@ pub fn from_bitsf(b: u32) -> f32 {
 
 // ---- Sign and extremes ----
 
+pragma(inline)
 pub fn fabs(x: f64) -> f64 { return libm.call_fabs(x); }
 pub fn abs(x: f64) -> f64 { return fabs(x); }
+pragma(inline)
 pub fn fabsf(x: f32) -> f32 { return libm.call_fabsf(x); }
 pub fn absf(x: f32) -> f32 { return fabsf(x); }
+pragma(inline)
 pub fn copysign(x: f64, y: f64) -> f64 { return libm.call_copysign(x, y); }
+pragma(inline)
 pub fn copysignf(x: f32, y: f32) -> f32 { return libm.call_copysignf(x, y); }
 pub fn signum(x: f64) -> f64 {
     if is_nan(x) { return x; }
@@ -147,9 +151,13 @@ pub fn signumf(x: f32) -> f32 {
     if is_sign_negativef(x) { return -1.0; }
     return 1.0;
 }
+pragma(inline)
 pub fn fmin(x: f64, y: f64) -> f64 { return libm.call_fmin(x, y); }
+pragma(inline)
 pub fn fmax(x: f64, y: f64) -> f64 { return libm.call_fmax(x, y); }
+pragma(inline)
 pub fn fminf(x: f32, y: f32) -> f32 { return libm.call_fminf(x, y); }
+pragma(inline)
 pub fn fmaxf(x: f32, y: f32) -> f32 { return libm.call_fmaxf(x, y); }
 pub fn fclamp(x: f64, lo: f64, hi: f64) -> f64 {
     if !(lo <= hi) { trap("math.fclamp: lo > hi or NaN bound"); }
@@ -180,15 +188,25 @@ pub fn clamp(T: type, x: T, lo: T, hi: T) -> T where Ord(T) {
 
 // ---- Rounding ----
 
+pragma(inline)
 pub fn floor(x: f64) -> f64 { return libm.call_floor(x); }
+pragma(inline)
 pub fn ceil(x: f64) -> f64 { return libm.call_ceil(x); }
+pragma(inline)
 pub fn trunc(x: f64) -> f64 { return libm.call_trunc(x); }
+pragma(inline)
 pub fn round(x: f64) -> f64 { return libm.call_round(x); }
+pragma(inline)
 pub fn round_even(x: f64) -> f64 { return libm.call_round_even(x); }
+pragma(inline)
 pub fn floorf(x: f32) -> f32 { return libm.call_floorf(x); }
+pragma(inline)
 pub fn ceilf(x: f32) -> f32 { return libm.call_ceilf(x); }
+pragma(inline)
 pub fn truncf(x: f32) -> f32 { return libm.call_truncf(x); }
+pragma(inline)
 pub fn roundf(x: f32) -> f32 { return libm.call_roundf(x); }
+pragma(inline)
 pub fn round_evenf(x: f32) -> f32 { return libm.call_round_evenf(x); }
 pub fn fract(x: f64) -> f64 {
     if x == 0.0 { return x; }
@@ -203,72 +221,126 @@ pub fn modff(x: f32) -> (f32, f32) { return libm.call_modff(x); }
 
 // ---- Remainder, scaling and fused operations ----
 
+pragma(inline)
 pub fn fmod(x: f64, y: f64) -> f64 { return libm.call_fmod(x, y); }
+pragma(inline)
 pub fn fmodf(x: f32, y: f32) -> f32 { return libm.call_fmodf(x, y); }
+pragma(inline)
 pub fn fma(a: f64, b: f64, c: f64) -> f64 { return libm.call_fma(a, b, c); }
+pragma(inline)
 pub fn fmaf(a: f32, b: f32, c: f32) -> f32 { return libm.call_fmaf(a, b, c); }
+pragma(inline)
 pub fn ldexp(x: f64, e: i32) -> f64 { return libm.call_ldexp(x, e); }
+pragma(inline)
 pub fn ldexpf(x: f32, e: i32) -> f32 { return libm.call_ldexpf(x, e); }
 pub fn frexp(x: f64) -> (f64, i32) { return libm.call_frexp(x); }
 pub fn frexpf(x: f32) -> (f32, i32) { return libm.call_frexpf(x); }
 
 // ---- Powers, roots, exponentials and logarithms ----
 
+pragma(inline)
 pub fn sqrt(x: f64) -> f64 { return libm.call_sqrt(x); }
+pragma(inline)
 pub fn cbrt(x: f64) -> f64 { return libm.call_cbrt(x); }
+pragma(inline)
 pub fn hypot(x: f64, y: f64) -> f64 { return libm.call_hypot(x, y); }
+pragma(inline)
 pub fn pow(x: f64, y: f64) -> f64 { return libm.call_pow(x, y); }
 pub fn powi(x: f64, n: i32) -> f64 { return pow(x, n as f64); }
+pragma(inline)
 pub fn exp(x: f64) -> f64 { return libm.call_exp(x); }
+pragma(inline)
 pub fn exp2(x: f64) -> f64 { return libm.call_exp2(x); }
+pragma(inline)
 pub fn expm1(x: f64) -> f64 { return libm.call_expm1(x); }
+pragma(inline)
 pub fn log(x: f64) -> f64 { return libm.call_log(x); }
+pragma(inline)
 pub fn log2(x: f64) -> f64 { return libm.call_log2(x); }
+pragma(inline)
 pub fn log10(x: f64) -> f64 { return libm.call_log10(x); }
+pragma(inline)
 pub fn log1p(x: f64) -> f64 { return libm.call_log1p(x); }
+pragma(inline)
 pub fn sqrtf(x: f32) -> f32 { return libm.call_sqrtf(x); }
+pragma(inline)
 pub fn cbrtf(x: f32) -> f32 { return libm.call_cbrtf(x); }
+pragma(inline)
 pub fn hypotf(x: f32, y: f32) -> f32 { return libm.call_hypotf(x, y); }
+pragma(inline)
 pub fn powf(x: f32, y: f32) -> f32 { return libm.call_powf(x, y); }
 pub fn powif(x: f32, n: i32) -> f32 { return pow(x as f64, n as f64) as f32; }
+pragma(inline)
 pub fn expf(x: f32) -> f32 { return libm.call_expf(x); }
+pragma(inline)
 pub fn exp2f(x: f32) -> f32 { return libm.call_exp2f(x); }
+pragma(inline)
 pub fn expm1f(x: f32) -> f32 { return libm.call_expm1f(x); }
+pragma(inline)
 pub fn logf(x: f32) -> f32 { return libm.call_logf(x); }
+pragma(inline)
 pub fn log2f(x: f32) -> f32 { return libm.call_log2f(x); }
+pragma(inline)
 pub fn log10f(x: f32) -> f32 { return libm.call_log10f(x); }
+pragma(inline)
 pub fn log1pf(x: f32) -> f32 { return libm.call_log1pf(x); }
 
 // ---- Trigonometric and hyperbolic functions ----
 
+pragma(inline)
 pub fn sin(x: f64) -> f64 { return libm.call_sin(x); }
+pragma(inline)
 pub fn cos(x: f64) -> f64 { return libm.call_cos(x); }
+pragma(inline)
 pub fn tan(x: f64) -> f64 { return libm.call_tan(x); }
+pragma(inline)
 pub fn asin(x: f64) -> f64 { return libm.call_asin(x); }
+pragma(inline)
 pub fn acos(x: f64) -> f64 { return libm.call_acos(x); }
+pragma(inline)
 pub fn atan(x: f64) -> f64 { return libm.call_atan(x); }
+pragma(inline)
 pub fn atan2(y: f64, x: f64) -> f64 { return libm.call_atan2(y, x); }
+pragma(inline)
 pub fn sinh(x: f64) -> f64 { return libm.call_sinh(x); }
+pragma(inline)
 pub fn cosh(x: f64) -> f64 { return libm.call_cosh(x); }
+pragma(inline)
 pub fn tanh(x: f64) -> f64 { return libm.call_tanh(x); }
+pragma(inline)
 pub fn asinh(x: f64) -> f64 { return libm.call_asinh(x); }
+pragma(inline)
 pub fn acosh(x: f64) -> f64 { return libm.call_acosh(x); }
+pragma(inline)
 pub fn atanh(x: f64) -> f64 { return libm.call_atanh(x); }
 pub fn sin_cos(x: f64) -> (f64, f64) { return (sin(x), cos(x)); }
 pub fn to_radians(deg: f64) -> f64 { return deg * (PI / 180.0); }
 pub fn to_degrees(rad: f64) -> f64 { return rad * (180.0 / PI); }
+pragma(inline)
 pub fn sinf(x: f32) -> f32 { return libm.call_sinf(x); }
+pragma(inline)
 pub fn cosf(x: f32) -> f32 { return libm.call_cosf(x); }
+pragma(inline)
 pub fn tanf(x: f32) -> f32 { return libm.call_tanf(x); }
+pragma(inline)
 pub fn asinf(x: f32) -> f32 { return libm.call_asinf(x); }
+pragma(inline)
 pub fn acosf(x: f32) -> f32 { return libm.call_acosf(x); }
+pragma(inline)
 pub fn atanf(x: f32) -> f32 { return libm.call_atanf(x); }
+pragma(inline)
 pub fn atan2f(y: f32, x: f32) -> f32 { return libm.call_atan2f(y, x); }
+pragma(inline)
 pub fn sinhf(x: f32) -> f32 { return libm.call_sinhf(x); }
+pragma(inline)
 pub fn coshf(x: f32) -> f32 { return libm.call_coshf(x); }
+pragma(inline)
 pub fn tanhf(x: f32) -> f32 { return libm.call_tanhf(x); }
+pragma(inline)
 pub fn asinhf(x: f32) -> f32 { return libm.call_asinhf(x); }
+pragma(inline)
 pub fn acoshf(x: f32) -> f32 { return libm.call_acoshf(x); }
+pragma(inline)
 pub fn atanhf(x: f32) -> f32 { return libm.call_atanhf(x); }
 pub fn sin_cosf(x: f32) -> (f32, f32) { return (sinf(x), cosf(x)); }
 pub fn to_radiansf(deg: f32) -> f32 { return deg * (PI_F32 / 180.0); }

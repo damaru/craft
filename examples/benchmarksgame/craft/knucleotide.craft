@@ -1,15 +1,15 @@
 // k-nucleotide port of the portable C version in ../c/knucleotide.c.
 use bench = include(./bench_util.craft);
-use sio = include(std/io.craft);
+use io = include(std/io.craft);
 use vec = include(std/vec.craft);
 
 struct Entry { code: i32, count: i32 }
 
 
 fn main() -> i32 {
-    var inp: sio.Stdin = sio.stdin();
+    var inp: io.Stdin = io.stdin();
     var input: vec.Vec(u8) = vec.Vec.new();
-    match sio.read_to_end(^inp, ^input) {
+    match io.read_to_end(^inp, ^input) {
         Ok(_) => { }
         Err(_) => { return 1; }
     }
@@ -145,16 +145,14 @@ fn main() -> i32 {
             var shift: i32 = (k - 1) * 2;
             while shift >= 0 {
                 const bc: usize = ((entries[e as usize].code >> shift) & 3) as usize;
-                bench.write_byte(bases[bc]);
+                io.printf("%c", bases[bc] as char);
                 shift = shift - 2;
             }
             const pct: f64 = (entries[e as usize].count as f64) * 100.0 / (total as f64);
-            bench.write_str(" ");
-            bench.write_f64_fixed(pct, 3);
-            bench.write_str("\n");
+            io.printf(" %.3f\n", pct);
             e = e + 1;
         }
-        bench.write_str("\n");
+        io.printf("\n");
         k = k + 1;
     }
 
@@ -188,15 +186,10 @@ fn main() -> i32 {
         }
         qi = qi + 1;
     }
-    bench.write_i64(q3);
-    bench.write_str("\tGGT\n");
-    bench.write_i64(q4);
-    bench.write_str("\tGGTA\n");
-    bench.write_i64(q6);
-    bench.write_str("\tGGTATT\n");
-    bench.write_i64(q12);
-    bench.write_str("\tGGTATTTTAATT\n");
-    bench.write_i64(q18);
-    bench.write_str("\tGGTATTTTAATTTATAGT\n");
+    io.printf("%ld\t%s\n", q3, "GGT");
+    io.printf("%ld\t%s\n", q4, "GGTA");
+    io.printf("%ld\t%s\n", q6, "GGTATT");
+    io.printf("%ld\t%s\n", q12, "GGTATTTTAATT");
+    io.printf("%ld\t%s\n", q18, "GGTATTTTAATTTATAGT");
     return 0;
 }

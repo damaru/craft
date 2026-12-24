@@ -403,6 +403,13 @@ static inline const SirBody *const *lv_unit_bodies(const SirUnit *u, uint32_t *n
 static inline const struct BodyFacts *lv_unit_body_facts(const SirUnit *u, uint32_t i) {
     return (u && i < u->nbodies && u->facts) ? u->facts[i] : NULL;
 }
+static inline uint32_t lv_unit_ninline(const SirUnit *u) { return u ? u->ninline : 0; }
+static inline const HirDef *lv_unit_inline_def(const SirUnit *u, uint32_t i) {
+    return (u && i < u->ninline && u->inline_defs) ? u->inline_defs[i] : NULL;
+}
+static inline const SirBody *lv_unit_inline_body(const SirUnit *u, uint32_t i) {
+    return (u && i < u->ninline && u->inline_bodies) ? u->inline_bodies[i] : NULL;
+}
 
 /* Top-level statics (const/var items) in declaration order. */
 static inline bool lv_def_is_static(const HirDef *d) {

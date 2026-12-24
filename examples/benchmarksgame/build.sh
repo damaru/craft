@@ -18,6 +18,7 @@ if [ ! -x "$CRAFT" ]; then
 fi
 
 OUT="$ROOT/build"
+rm -rf "$OUT/craft-obj"
 mkdir -p "$OUT/c" "$OUT/craft" "$OUT/craft-obj"
 
 for src in "$ROOT"/c/*.c; do

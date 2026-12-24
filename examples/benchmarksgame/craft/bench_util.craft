@@ -1,5 +1,4 @@
-// Shared stdlib-only helpers for the benchmarksgame Craft programs.
-use io = include(std/io.craft);
+// Shared stdlib-only argument helper for the benchmarksgame Craft programs.
 use num = include(std/num.craft);
 use os = include(std/os.craft);
 
@@ -16,72 +15,5 @@ pub fn arg_i32(default_v: i32) -> i32 {
             }
         }
         None => { return default_v; }
-    }
-}
-
-pub fn write_bytes(b: []u8) -> void {
-    io.print(str.from_bytes(b));
-}
-
-pub fn write_str(s: str) -> void {
-    io.print(s);
-}
-
-pub fn write_byte(b: u8) -> void {
-    var buf: [1]u8 = [b];
-    io.print(str.from_bytes(buf[0..1]));
-}
-
-pub fn write_u64(v: u64) -> void {
-    io.print(v);
-}
-
-pub fn write_i64(v: i64) -> void {
-    io.print(v);
-}
-
-pub fn write_i32(v: i32) -> void {
-    io.print(v);
-}
-
-pub fn write_usize(v: usize) -> void {
-    io.print(v);
-}
-
-// Fixed-point decimal output, equivalent to printf("%.*f", digits, v) for the
-// finite values used by the benchmarks. std/fmt's f64 Format currently prints
-// six fractional digits, so this helper handles the exact 3/9-digit formats.
-pub fn write_f64_fixed(v: f64, digits: usize) -> void {
-    if v != v {
-        write_str("NaN");
-        return;
-    }
-    var neg: bool = false;
-    var mag: f64 = v;
-    if mag < 0.0 {
-        neg = true;
-        mag = -mag;
-    }
-    var scale: u64 = 1;
-    var i: usize = 0;
-    while i < digits {
-        scale = scale * 10;
-        i = i + 1;
-    }
-    const scaled: u64 = (mag * (scale as f64) + 0.5) as u64;
-    if neg {
-        write_byte(45);
-    }
-    write_u64(scaled / scale);
-    if digits > 0 {
-        write_byte(46);
-        var frac: u64 = scaled % scale;
-        var div: u64 = scale / 10;
-        while div > 0 {
-            const d: u8 = (frac / div) as u8;
-            frac = frac % div;
-            write_byte(48 + d);
-            div = div / 10;
-        }
     }
 }

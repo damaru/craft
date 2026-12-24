@@ -585,6 +585,8 @@ static SexpNode *fn_flags(const HirDef *d, W *w) {
         sn_push(&b, atom(w, "diverges"));
     if (d->flags & DF_INTRINSIC)
         sn_push(&b, atom(w, "intrinsic"));
+    if (d->attrs.flags & PA_INLINE)
+        sn_push(&b, atom(w, "inline"));
     return sn_done(&b);
 }
 

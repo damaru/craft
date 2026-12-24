@@ -256,27 +256,34 @@ pub fn Formatter(a: lifetime).write_repeat(self: ^Formatter(a), c: char, n: usiz
 }
 
 pub fn Formatter(a: lifetime).pad(self: ^Formatter(a), s: str) -> Result(void, FmtErr) {
+    var t: str = s;
+    match self.cur_spec.precision {
+        Option.Some(p) => {
+            if p < t.len { t = t[0..p]; }
+        }
+        Option.None => { }
+    }
     const w: usize = self.cur_spec.width;
-    const slen: usize = s.len;
+    const slen: usize = t.len;
     if w <= slen {
-        return self.write_str(s);
+        return self.write_str(t);
     }
     const pad_n: usize = w - slen;
     const fill_c: char = self.cur_spec.fill;
     match self.cur_spec.align {
         Align.Left => {
-            match self.write_str(s) { Ok(_) => { } Err(e) => { return Err(e); } }
+            match self.write_str(t) { Ok(_) => { } Err(e) => { return Err(e); } }
             return self.write_repeat(fill_c, pad_n);
         }
         Align.Right => {
             match self.write_repeat(fill_c, pad_n) { Ok(_) => { } Err(e) => { return Err(e); } }
-            return self.write_str(s);
+            return self.write_str(t);
         }
         Align.Center => {
             const left_n: usize = pad_n / 2;
             const right_n: usize = pad_n - left_n;
             match self.write_repeat(fill_c, left_n) { Ok(_) => { } Err(e) => { return Err(e); } }
-            match self.write_str(s) { Ok(_) => { } Err(e) => { return Err(e); } }
+            match self.write_str(t) { Ok(_) => { } Err(e) => { return Err(e); } }
             return self.write_repeat(fill_c, right_n);
         }
     }
@@ -450,52 +457,185 @@ pub fn fmt_str(a: lifetime, b: lifetime, self: &str(b), f: ^Formatter(a)) -> Res
 }
 implement(b: lifetime) Format(str(b)) { const fmt = fmt_str; }
 
+fn fmt_pow10(p: usize) -> u64 {
+    var s: u64 = 1;
+    var i: usize = 0;
+    while i < p {
+        s = s * 10;
+        i = i + 1;
+    }
+    return s;
+}
+
+fn fmt_fixed_body(a: lifetime, mag: f64, neg: bool, prec_in: usize,
+                  f: ^Formatter(a)) -> Result(void, FmtErr) {
+    var p: usize = prec_in;
+    if p > 18 { p = 18; }
+    const scale: u64 = fmt_pow10(p);
+    var whole: u64 = mag as u64;
+    const frac_f: f64 = (mag - (whole as f64)) * (scale as f64) + 0.5;
+    var frac: u64 = frac_f as u64;
+    if frac >= scale {
+        frac = frac - scale;
+        whole = whole + 1;
+    }
+    var buf: [160]u8;
+    var pos: usize = 160;
+    if p > 0 {
+        var fi: usize = 0;
+        while fi < p {
+            pos = pos - 1;
+            buf[pos] = (48 + (frac % 10)) as u8;
+            frac = frac / 10;
+            fi = fi + 1;
+        }
+        pos = pos - 1;
+        buf[pos] = 46;
+    }
+    if whole == 0 {
+        pos = pos - 1;
+        buf[pos] = 48;
+    } else {
+        while whole > 0 {
+            pos = pos - 1;
+            buf[pos] = (48 + (whole % 10)) as u8;
+            whole = whole / 10;
+        }
+    }
+    const sp: FmtSpec = f.spec();
+    var sign: str = "";
+    if neg {
+        sign = "-";
+    } else if sp.plus {
+        sign = "+";
+    }
+    return f.pad_number(sign, "", str.from_bytes(buf[pos..160]));
+}
+
+fn fmt_exp_body(a: lifetime, mag: f64, neg: bool, prec_in: usize, upper: bool,
+                f: ^Formatter(a)) -> Result(void, FmtErr) {
+    var p: usize = prec_in;
+    if p > 18 { p = 18; }
+    var exp: i32 = 0;
+    var m: f64 = mag;
+    if m != 0.0 {
+        while m >= 10.0 {
+            m = m / 10.0;
+            exp = exp + 1;
+        }
+        while m < 1.0 {
+            m = m * 10.0;
+            exp = exp - 1;
+        }
+    }
+    const scale: u64 = fmt_pow10(p);
+    var scaled: u64 = ((m * (scale as f64)) + 0.5) as u64;
+    if scaled >= scale * 10 {
+        scaled = scale;
+        exp = exp + 1;
+    }
+    const lead: u64 = scaled / scale;
+    var frac: u64 = scaled % scale;
+    var body: [160]u8;
+    var bp: usize = 0;
+    body[bp] = (48 + lead) as u8;
+    bp = bp + 1;
+    if p > 0 {
+        body[bp] = 46;
+        bp = bp + 1;
+        var fi: usize = 0;
+        while fi < p {
+            body[bp] = 48;
+            bp = bp + 1;
+            fi = fi + 1;
+        }
+        var back: usize = bp;
+        var k: usize = 0;
+        while k < p {
+            back = back - 1;
+            body[back] = (48 + (frac % 10)) as u8;
+            frac = frac / 10;
+            k = k + 1;
+        }
+    }
+    body[bp] = if upper { 69 } else { 101 };
+    bp = bp + 1;
+    var eabs: u64 = 0;
+    if exp < 0 {
+        body[bp] = 45;
+        bp = bp + 1;
+        eabs = (0 as u64) - (exp as i64 as u64);
+    } else {
+        eabs = exp as u64;
+    }
+    if eabs == 0 {
+        body[bp] = 48;
+        bp = bp + 1;
+    } else {
+        var ebuf: [24]u8;
+        var ep: usize = 24;
+        var ev: u64 = eabs;
+        while ev > 0 {
+            ep = ep - 1;
+            ebuf[ep] = (48 + (ev % 10)) as u8;
+            ev = ev / 10;
+        }
+        while ep < 24 {
+            body[bp] = ebuf[ep];
+            bp = bp + 1;
+            ep = ep + 1;
+        }
+    }
+    const sp: FmtSpec = f.spec();
+    var sign: str = "";
+    if neg {
+        sign = "-";
+    } else if sp.plus {
+        sign = "+";
+    }
+    return f.pad_number(sign, "", str.from_bytes(body[0..bp]));
+}
+
 pub fn fmt_f64(a: lifetime, self: &f64, f: ^Formatter(a)) -> Result(void, FmtErr) {
     const v: f64 = *self;
+    const sp: FmtSpec = f.spec();
     if v != v { return f.pad("NaN"); }
     if v > 1.7976931348623157e308 { return f.pad("inf"); }
     if v < -1.7976931348623157e308 { return f.pad("-inf"); }
     var neg: bool = false;
     var mag: f64 = v;
-    if mag < 0.0 { neg = true; mag = -mag; }
-    if mag >= 18446744073709551616.0 {
-        return f.pad(if neg { "-overflow" } else { "overflow" });
+    if v == 0.0 {
+        const inv: f64 = 1.0 / v;
+        if inv < 0.0 { neg = true; }
+    } else if v < 0.0 {
+        neg = true;
+        mag = -v;
     }
-    const whole: u64 = mag as u64;
-    const frac_f: f64 = (mag - (whole as f64)) * 1000000.0 + 0.5;
-    var frac: u64 = frac_f as u64;
-    var w: u64 = whole;
-    if frac >= 1000000 {
-        frac = frac - 1000000;
-        w = w + 1;
+    var fixed_digits: usize = 6;
+    var want_fixed: bool = true;
+    match sp.kind {
+        FmtKind.Exp => { want_fixed = false; }
+        FmtKind.UpperExp => { want_fixed = false; }
+        _ => { }
     }
-    var buf: [32]u8;
-    var pos: usize = 32;
-    var rem: u64 = frac;
-    var fi: usize = 0;
-    while fi < 6 {
-        pos = pos - 1;
-        buf[pos] = 48 + ((rem % 10) as u8);
-        rem = rem / 10;
-        fi = fi + 1;
-    }
-    pos = pos - 1;
-    buf[pos] = 46;
-    if w == 0 {
-        pos = pos - 1;
-        buf[pos] = 48;
-    } else {
-        while w > 0 {
-            pos = pos - 1;
-            buf[pos] = 48 + ((w % 10) as u8);
-            w = w / 10;
+    match sp.precision {
+        Option.Some(p) => {
+            fixed_digits = p;
+            if sp.kind == FmtKind.Exp || sp.kind == FmtKind.UpperExp {
+                want_fixed = false;
+            } else if sp.kind == FmtKind.Display || sp.kind == FmtKind.Debug {
+                want_fixed = true;
+            }
         }
+        Option.None => { }
     }
-    if neg {
-        pos = pos - 1;
-        buf[pos] = 45;
+    if want_fixed {
+        if mag >= 18446744073709551616.0 {
+            return f.pad(if neg { "-overflow" } else { "overflow" });
+        }
+        return fmt_fixed_body(mag, neg, fixed_digits, f);
     }
-    return f.pad(str.from_bytes(buf[pos..32]));
+    return fmt_exp_body(mag, neg, fixed_digits, sp.kind == FmtKind.UpperExp, f);
 }
 implement Format(f64) { const fmt = fmt_f64; }
 
@@ -504,6 +644,12 @@ pub fn fmt_f32(a: lifetime, self: &f32, f: ^Formatter(a)) -> Result(void, FmtErr
     return fmt_f64(&d, f);
 }
 implement Format(f32) { const fmt = fmt_f32; }
+
+pub fn fmt_ptr(T: type, a: lifetime, self: &ptr(T), f: ^Formatter(a)) -> Result(void, FmtErr) {
+    const addr: usize = unsafe { *self as usize };
+    return fmt_u64_inner(addr as u64, false, f);
+}
+implement(T: type) Format(ptr(T)) { const fmt = fmt_ptr; }
 
 // ---- Top-level formatting entry points ----
 

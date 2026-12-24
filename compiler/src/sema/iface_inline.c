@@ -998,6 +998,8 @@ bool iface_inline_exported(Sema *s, const HirDef *d) {
         return false;
     if (!(d->flags & DF_PUB) || !d->as.fn.body)
         return false;
+    if (d->attrs.flags & PA_INLINE)
+        return true;
     if (fn_is_generic(d))
         return true;
     return c5_admissible(s, d);
@@ -2412,6 +2414,59 @@ uint32_t iface_inline_attach(Sema *s, Module *m) {
             n++;
     }
     return n;
+}
+
+/* Collect public imported functions marked pragma(inline) that carry an
+   attached body. The caller owns the returned arena array of pointers; the
+   importer rechecks and lowers these bodies into its own translation unit. */
+const HirDef **iface_inline_imported(Sema *s, const HirUnit *u, uint32_t *out_n) {
+    const HirDef **v = NULL;
+    uint32_t n = 0, cap = 0, nm = 0;
+    Module *const *mods = s ? s->mods : NULL;
+
+    (void)u;
+    if (out_n)
+        *out_n = 0;
+    if (!s)
+        return NULL;
+    for (uint32_t mi = 0; mi < s->nmods; mi++) {
+        Module *m = mods ? mods[mi] : NULL;
+        HirScope *pub;
+
+        if (!m || m->is_c || !m->exp || !m->exp->pub)
+            continue;
+        if (u && (m->unit == u || (m->unit && u->mod && m->unit->mod == u->mod)))
+            continue;
+        if (mi < s->nmods)
+            nm++;
+        pub = m->exp->pub;
+        for (uint32_t k = 0; k < pub->n; k++) {
+            HirDef *d = pub->v[k];
+            bool seen = false;
+
+            if (!d || (d->kind != DK_FN && d->kind != DK_METHOD))
+                continue;
+            if (!(d->attrs.flags & PA_INLINE) || !d->as.fn.body)
+                continue;
+            for (uint32_t j = 0; j < n; j++)
+                if (v[j] == d) { seen = true; break; }
+            if (seen)
+                continue;
+            if (n == cap) {
+                uint32_t nc = cap ? cap * 2 : 8;
+                const HirDef **nv = arena_alloc(s->arena, nc * sizeof *nv);
+                if (n)
+                    memcpy(nv, v, n * sizeof *nv);
+                v = nv;
+                cap = nc;
+            }
+            v[n++] = d;
+        }
+    }
+    (void)nm;
+    if (out_n)
+        *out_n = n;
+    return v;
 }
 
 HirBlock *iface_inline_body(Sema *s, Module *m, Sym name) {

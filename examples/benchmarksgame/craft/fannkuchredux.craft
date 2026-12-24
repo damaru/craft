@@ -1,5 +1,6 @@
 // fannkuch-redux port of the C version by Joseph Piche.
 use bench = include(./bench_util.craft);
+use io = include(std/io.craft);
 
 fn imax(a: i32, b: i32) -> i32 {
     if a > b { return a; }
@@ -57,8 +58,7 @@ fn fannkuchredux(n: i32) -> i32 {
 
         while true {
             if r == n {
-                bench.write_i32(checksum);
-                bench.write_str("\n");
+                io.printf("%d\n", checksum);
                 return maxFlipsCount;
             }
             const perm0: i32 = perm1[0];
@@ -81,10 +81,6 @@ fn fannkuchredux(n: i32) -> i32 {
 fn main() -> i32 {
     const n: i32 = bench.arg_i32(7);
     const result: i32 = fannkuchredux(n);
-    bench.write_str("Pfannkuchen(");
-    bench.write_i32(n);
-    bench.write_str(") = ");
-    bench.write_i32(result);
-    bench.write_str("\n");
+    io.printf("Pfannkuchen(%d) = %d\n", n, result);
     return 0;
 }

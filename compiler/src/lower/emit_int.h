@@ -88,6 +88,8 @@ struct Emit {
     Summary *sum;
     const CExport *exports;
     size_t nexports;
+    const struct HirDef **inl_defs;   /* imported inline bodies emitted locally */
+    uint32_t ninl_defs;
 
     /* arenas and statements */
     Arena *a;

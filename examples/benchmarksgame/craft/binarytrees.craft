@@ -1,6 +1,7 @@
 // binary-trees port of the C version by Kevin Carson.
 // Nodes live in a reusable Vec arena; 0 is the null index.
 use bench = include(./bench_util.craft);
+use io = include(std/io.craft);
 use vec = include(std/vec.craft);
 
 struct Node { left: u32, right: u32 }
@@ -37,11 +38,8 @@ fn main() -> i32 {
     pool.push(Node { left: 0, right: 0 });
 
     const stretch_root: u32 = make_tree(stretch_depth, ^pool);
-    bench.write_str("stretch tree of depth ");
-    bench.write_i32(stretch_depth);
-    bench.write_str("\t check: ");
-    bench.write_i64(item_check(stretch_root, ^pool));
-    bench.write_str("\n");
+    io.printf("stretch tree of depth %u\t check: %li\n",
+              stretch_depth, item_check(stretch_root, ^pool));
     pool.truncate(1);
 
     const long_root: u32 = make_tree(max_depth, ^pool);
@@ -58,19 +56,12 @@ fn main() -> i32 {
             pool.truncate(mark);
             i = i + 1;
         }
-        bench.write_i64(iterations);
-        bench.write_str("\t trees of depth ");
-        bench.write_i32(depth);
-        bench.write_str("\t check: ");
-        bench.write_i64(check);
-        bench.write_str("\n");
+        io.printf("%li\t trees of depth %u\t check: %li\n",
+                  iterations, depth, check);
         depth = depth + 2;
     }
 
-    bench.write_str("long lived tree of depth ");
-    bench.write_i32(max_depth);
-    bench.write_str("\t check: ");
-    bench.write_i64(item_check(long_root, ^pool));
-    bench.write_str("\n");
+    io.printf("long lived tree of depth %u\t check: %li\n",
+              max_depth, item_check(long_root, ^pool));
     return 0;
 }

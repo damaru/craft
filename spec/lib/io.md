@@ -8,7 +8,7 @@
 
 Byte streams. `println` and `eprintln` for text, `read_file` and `write_file` for whole files, the standard streams, and buffered adapters over any `Reader` or `Writer`. The protocols themselves, `IoErr` and the in-memory reader and writer are the Tier 1 module `std/rw`. Formatting itself (`snprintf` replacement) belongs to `std/fmt`; every `Writer` is a legal destination for it (§4).
 
-Not provided: file handles, metadata, directories (`std/fs`), paths (`std/path`), sockets (`std/net`), processes (`std/process`), terminal control, `printf`-style formatting, text decoding (`std/utf8`), asynchronous I/O. Text is bytes: nothing here checks UTF-8 (`language.md` §4.4).
+Not provided: file handles, metadata, directories (`std/fs`), paths (`std/path`), sockets (`std/net`), processes (`std/process`), terminal control, text decoding (`std/utf8`), asynchronous I/O. Text is bytes: nothing here checks UTF-8 (`language.md` §4.4).
 
 ## 2. Import
 
@@ -85,6 +85,9 @@ pub fn flush_stdout() -> Result(void, IoErr);  //
 pub struct Printer { /* private: stream, first: bool, err: Option(IoErr); holds the stdio lock */ }
 pub fn Printer.begin(to_stderr: bool) -> Printer;
 pub fn Printer.arg(T: type, self: mut(Printer), v: ref(T)) where fmt.Format(T);
+pub fn Printer.arg_with(T: type, self: mut(Printer), v: ref(T), spec: fmt.FmtSpec) where fmt.Format(T);
+pub fn Printer.arg_width(T: type, self: mut(Printer), v: ref(T), width: i32, spec: fmt.FmtSpec) where fmt.Format(T);
+pub fn Printer.write_byte(self: mut(Printer), b: u8);
 pub fn Printer.end(self: Printer, newline: bool) -> Result(void, IoErr);
 fn Printer.release(self: mut(Printer));          // private: unlocks if still held
 implement Drop(Printer) { const drop = Printer.release; }    // releases the stdio lock
@@ -122,6 +125,44 @@ io.println();                   // just "\n"
 Standard output keeps the buffering of the C `stdout` object (line-buffered on a terminal, fully buffered otherwise) and is flushed at normal program exit; standard error is unbuffered. A trap does not flush `stdout` (`language.md` §14.4). Bytes are written as given, including embedded NULs; text need not be UTF-8.
 
 **Flushing at exit.** Nothing in Craft flushes `stdout` at the end of the program: no Craft global is dropped and there is no exit hook, so the flush is the C runtime's, at normal exit through `main` returning or `exit()`. A user `BufWriter` held in a global is never flushed at exit (its `Drop` never runs); flush it explicitly. `os.exit` must end through C `exit()` so that stdio is flushed (`os.md` §6.3).
+
+### 6.1.1 Compile-time `printf` / `eprintf` / `fprintf`
+
+```
+pub comptime fn printf(fmt: str, args: ...expr) -> stmt;
+pub comptime fn eprintf(fmt: str, args: ...expr) -> stmt;
+pub comptime fn fprintf(w: expr, fmt: str, args: ...expr) -> stmt;
+```
+
+`printf` writes to standard output under the same process-wide stdio lock as `println`; `eprintf` writes to standard error under that lock; `fprintf(^writer, ...)` writes to the given writer view (`w` is an exclusive writer expression such as `^out`; `fprintf` does not take the stdio lock). All three are compile-time macros. The format string must be a compile-time `str`; it is parsed at compile time and each conversion expands to a `fmt.Formatter`/`Printer` write with a **literal `fmt.FmtSpec`** constructed by the macro. A runtime format string is not accepted, and there is no C varargs call.
+
+Supported conversions:
+
+- `%d`, `%i`: signed integer (`Display`)
+- `%u`: unsigned integer (`Display`)
+- `%x`, `%X`: lower/upper hexadecimal
+- `%o`: octal
+- `%b`: binary (Craft extension)
+- `%f`, `%F`: fixed decimal (default precision 6)
+- `%e`, `%E`: decimal exponent (default precision 6)
+- `%g`, `%G`: `Display` with precision (`fmt.FmtKind.Display`)
+- `%s`: text (`str` / `String`)
+- `%c`: character (`char`)
+- `%p`: pointer address (lower hexadecimal with `alt`)
+- `%%`: a literal `%`
+
+AC conversion supports the flags `-` (left align), `+` (sign), `0` (zero pad), `#` (alternate prefix) and space (ignored), a decimal width, `.precision`, and the `%*` dynamic width form (one preceding `i32` argument; a negative width means left alignment). C length modifiers (`l`, `ll`, `h`, `hh`, `z`, `j`, `t`, `L`) are accepted and ignored because Craft argument types already carry the width. Dynamic `.*` precision, `%n`, and unknown conversions are compile-time errors; a missing or extra argument, or an argument whose type does not implement `fmt.Format(T)`, is diagnosed at the call (E505 for the missing `Format` implementation; other arity/format errors are compile-time errors in the expansion).
+
+Example:
+
+```craft
+io.printf("x = %d, y = %.2f, s = %5s\n", 42, 1.5, "ab");
+io.eprintf("failed: %s\n", "reason");
+var out = io.stdout();
+io.fprintf(^out, "value = %#x\n", 255);
+```
+
+`printf`/`eprintf` ignore write failures like `print`/`println`. The macro-generated literal `FmtSpec` means there is no runtime construction of `FmtSpec` for fixed-width/precision conversions; only `%*` width adjusts a copy of the spec at run time through `Printer.arg_width`.
 
 ### 6.2 Whole files (anchor)
 

@@ -60,6 +60,9 @@ uint32_t iface_inline_attach(Sema *, Module *);
    pending bodies first. */
 HirBlock *iface_inline_body(Sema *, Module *, Sym name);
 
+/* Public imported pragma(inline) functions with an attached interface body. */
+const struct HirDef **iface_inline_imported(Sema *, const struct HirUnit *, uint32_t *out_n);
+
 /* True when `d` is one of the functions the `@inline` section records: a
    `pub` non-foreign function/method with a body that is either generic or
    C.5-admissible (rules.md C.5). */

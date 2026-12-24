@@ -343,6 +343,7 @@ static void read_fn_flags(HirDef *d, const SexpNode *rec) {
         if (atom_is(k, "unsafe")) d->flags |= DF_UNSAFE;
         else if (atom_is(k, "diverges")) d->flags |= DF_DIVERGES;
         else if (atom_is(k, "intrinsic")) d->flags |= DF_INTRINSIC;
+        else if (atom_is(k, "inline")) d->attrs.flags |= PA_INLINE;
     }
 }
 

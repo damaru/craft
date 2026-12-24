@@ -376,15 +376,21 @@ static const char *fn_signature(Emit *e, const HirDef *fn, const SirBody *b,
         alen = strlen(attrs);
         attr_txt = (attrs[alen - 1] == ' ') ? attrs : em_fmt(e, "%s ", attrs);
     }
-    return em_fmt(e, "%s%s%s %s(%s)",
-                  is_static
-                      ? ((entry || (attrs && attrs[0]))
-                             ? "static "
-                             : ((b && !body_calls_fn(b, fn))
-                                    ? "static SC_ALWAYS_INLINE "
-                                    : "static inline "))
-                      : "",
-                  attr_txt, ret, name, params);
+    {
+        const char *ext = (!is_static && attr_txt[0] && strncmp(attr_txt, "inline", 6) == 0)
+                              ? "extern " : "";
+
+        return em_fmt(e, "%s%s%s%s %s(%s)",
+                      ext,
+                      is_static
+                          ? ((entry || (attrs && attrs[0]))
+                                 ? "static "
+                                 : ((b && !body_calls_fn(b, fn))
+                                        ? "static SC_ALWAYS_INLINE "
+                                        : "static inline "))
+                          : "",
+                      attr_txt, ret, name, params);
+    }
 }
 
 void emit_fn_proto(Emit *e, const HirDef *fn, const SirBody *b,

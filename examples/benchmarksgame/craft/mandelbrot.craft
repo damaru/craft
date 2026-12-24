@@ -1,5 +1,6 @@
 // mandelbrot port of the simple scalar C version by Greg Buchholz.
 use bench = include(./bench_util.craft);
+use io = include(std/io.craft);
 use vec = include(std/vec.craft);
 
 fn main() -> i32 {
@@ -10,11 +11,7 @@ fn main() -> i32 {
     const wf: f64 = w as f64;
     const hf: f64 = h as f64;
 
-    bench.write_str("P4\n");
-    bench.write_i32(w);
-    bench.write_str(" ");
-    bench.write_i32(h);
-    bench.write_str("\n");
+    io.printf("P4\n%d %d\n", w, h);
     const cap: usize = ((w as usize) * (h as usize) + 7) / 8;
     var out: vec.Vec(u8) = vec.Vec.with_capacity(cap);
 
@@ -61,6 +58,6 @@ fn main() -> i32 {
         y = y + 1;
     }
 
-    bench.write_bytes(out.as_slice());
+    io.printf("%s", str.from_bytes(out.as_slice()));
     return 0;
 }

@@ -37,6 +37,7 @@ typedef struct UnitBody {
     bool root;
     bool reach;
     bool need_external;   /* reached from a generic body: instances live in other units */
+    bool imported_inline; /* pragma(inline) body imported into this unit */
 } UnitBody;
 
 typedef struct UnitExport {
@@ -375,7 +376,9 @@ static void reachability(Emit *e, UnitBody *ents, uint32_t n) {
             }
             continue;
         }
-        if (lv_def_is_test(u->def))
+        if (u->imported_inline)
+            u->root = false;
+        else if (lv_def_is_test(u->def))
             u->root = e->test_mode;
         else if (is_main_def(e, u->def))
             u->root = true;
@@ -952,7 +955,7 @@ static bool emit_roots_phase(Emit *e, UnitBody *ents, uint32_t n,
         if (e->mono)
             mono_set_current(e->mono, NULL);
         cname = name_def(e, u->def);
-        is_static = !def_external(e, u->def) && !u->need_external;
+        is_static = u->imported_inline || (!def_external(e, u->def) && !u->need_external);
         emit_fn_proto(e, u->def, u->body, cname, is_static);
         if (!emit_body(e, u->def, u->body, cname, is_static))
             return false;
@@ -1097,15 +1100,47 @@ bool emit_unit_run(Emit *e, LowerOut *out) {
     }
 
     nb = lv_unit_nbodies(e->u);
-    if (nb) {
-        ents = arena_alloc(a, (size_t)nb * sizeof *ents);
-        memset(ents, 0, (size_t)nb * sizeof *ents);
-        for (i = 0; i < nb; i++) {
-            ents[i].body = lv_unit_body(e->u, i);
-            ents[i].def = find_body_def(hu, ents[i].body);
+    {
+        uint32_t ninl = lv_unit_ninline(e->u);
+        uint32_t total = nb + ninl;
+
+        if (total) {
+            ents = arena_alloc(a, (size_t)total * sizeof *ents);
+            memset(ents, 0, (size_t)total * sizeof *ents);
+            for (i = 0; i < nb; i++) {
+                ents[i].body = lv_unit_body(e->u, i);
+                ents[i].def = find_body_def(hu, ents[i].body);
+            }
+            for (i = 0; i < ninl; i++) {
+                UnitBody *u = &ents[nb + i];
+
+                u->def = lv_unit_inline_def(e->u, i);
+                u->body = lv_unit_inline_body(e->u, i);
+                u->imported_inline = true;
+            }
+            nb = total;
         }
     }
     reachability(e, ents, nb);
+    {
+        uint32_t ni = 0, capi = 0;
+
+        for (i = 0; i < nb; i++) {
+            if (!ents[i].reach || !ents[i].imported_inline || !ents[i].def)
+                continue;
+            if (ni == capi) {
+                uint32_t nc = capi ? capi * 2 : 8;
+                const HirDef **nv = arena_alloc(a, (size_t)nc * sizeof *nv);
+
+                if (ni)
+                    memcpy(nv, e->inl_defs, (size_t)ni * sizeof *nv);
+                e->inl_defs = nv;
+                capi = nc;
+            }
+            e->inl_defs[ni++] = ents[i].def;
+        }
+        e->ninl_defs = ni;
+    }
 
     cap = (size_t)nb + lv_unit_nstatics(e->u) + 8;
     exps = arena_alloc(a, cap * sizeof *exps);

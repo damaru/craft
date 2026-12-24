@@ -1,5 +1,6 @@
 // spectral-norm port of the simple C version by Sebastien Loisel.
 use bench = include(./bench_util.craft);
+use io = include(std/io.craft);
 use math = include(std/math.craft);
 use vec = include(std/vec.craft);
 
@@ -74,7 +75,6 @@ fn main() -> i32 {
         vv = vv + v[i] * v[i];
         i = i + 1;
     }
-    bench.write_f64_fixed(math.sqrt(vBv / vv), 9);
-    bench.write_str("\n");
+    io.printf("%0.9f\n", math.sqrt(vBv / vv));
     return 0;
 }
