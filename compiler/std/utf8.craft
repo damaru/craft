@@ -66,6 +66,10 @@ pub fn len_utf8(c: char) -> usize {
 pub fn encode(c: char) -> ([4]u8, usize) {
     const cp: u32 = c as u32;
     var out: [4]u8;
+    out[0] = 0;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
     if cp < 0x80 {
         out[0] = cp as u8;
         return (out, 1);
@@ -110,85 +114,6 @@ fn is_cont(b: u8) -> bool {
     return (b & 0xC0) == 0x80;
 }
 
-fn decode_bytes(b: []u8, base: usize) -> Result((char, usize), Utf8Err) {
-    if b.len == 0 {
-        return Err(Utf8Err { at: base, kind: Utf8ErrKind.Empty });
-    }
-    const b0: u8 = b[0];
-    if b0 < 0x80 {
-        return Ok((b0 as char, 1));
-    }
-    if b0 < 0xC0 {
-        return Err(Utf8Err { at: base, kind: Utf8ErrKind.InvalidLead });
-    }
-    if b0 < 0xC2 {
-        return Err(Utf8Err { at: base, kind: Utf8ErrKind.Overlong });
-    }
-    if b0 < 0xE0 {
-        if b.len < 2 {
-            return Err(Utf8Err { at: base, kind: Utf8ErrKind.Truncated });
-        }
-        const b1: u8 = b[1];
-        if !is_cont(b1) {
-            return Err(Utf8Err { at: base, kind: Utf8ErrKind.InvalidContinuation });
-        }
-        const cp: u32 = (((b0 & 0x1F) as u32) << 6) | ((b1 & 0x3F) as u32);
-        return Ok((cp as char, 2));
-    }
-    if b0 < 0xF0 {
-        if b.len < 3 {
-            return Err(Utf8Err { at: base, kind: Utf8ErrKind.Truncated });
-        }
-        const b1: u8 = b[1];
-        const b2: u8 = b[2];
-        if !is_cont(b1) {
-            return Err(Utf8Err { at: base, kind: Utf8ErrKind.InvalidContinuation });
-        }
-        if !is_cont(b2) {
-            return Err(Utf8Err { at: base, kind: Utf8ErrKind.InvalidContinuation });
-        }
-        if b0 == 0xE0 && b1 < 0xA0 {
-            return Err(Utf8Err { at: base, kind: Utf8ErrKind.Overlong });
-        }
-        if b0 == 0xED && b1 >= 0xA0 {
-            return Err(Utf8Err { at: base, kind: Utf8ErrKind.Surrogate });
-        }
-        const cp: u32 = (((b0 & 0x0F) as u32) << 12)
-                      | (((b1 & 0x3F) as u32) << 6)
-                      | ((b2 & 0x3F) as u32);
-        return Ok((cp as char, 3));
-    }
-    if b0 <= 0xF4 {
-        if b.len < 4 {
-            return Err(Utf8Err { at: base, kind: Utf8ErrKind.Truncated });
-        }
-        const b1: u8 = b[1];
-        const b2: u8 = b[2];
-        const b3: u8 = b[3];
-        if !is_cont(b1) {
-            return Err(Utf8Err { at: base, kind: Utf8ErrKind.InvalidContinuation });
-        }
-        if !is_cont(b2) {
-            return Err(Utf8Err { at: base, kind: Utf8ErrKind.InvalidContinuation });
-        }
-        if !is_cont(b3) {
-            return Err(Utf8Err { at: base, kind: Utf8ErrKind.InvalidContinuation });
-        }
-        if b0 == 0xF0 && b1 < 0x90 {
-            return Err(Utf8Err { at: base, kind: Utf8ErrKind.Overlong });
-        }
-        if b0 == 0xF4 && b1 >= 0x90 {
-            return Err(Utf8Err { at: base, kind: Utf8ErrKind.OutOfRange });
-        }
-        const cp: u32 = (((b0 & 0x07) as u32) << 18)
-                      | (((b1 & 0x3F) as u32) << 12)
-                      | (((b2 & 0x3F) as u32) << 6)
-                      | ((b3 & 0x3F) as u32);
-        return Ok((cp as char, 4));
-    }
-    return Err(Utf8Err { at: base, kind: Utf8ErrKind.OutOfRange });
-}
-
 fn decode_str_at(s: str, off: usize) -> Result((char, usize), Utf8Err) {
     const rem: usize = s.len - off;
     if rem == 0 {
@@ -198,11 +123,8 @@ fn decode_str_at(s: str, off: usize) -> Result((char, usize), Utf8Err) {
     if b0 < 0x80 {
         return Ok((b0 as char, 1));
     }
-    if b0 < 0xC0 {
-        return Err(Utf8Err { at: off, kind: Utf8ErrKind.InvalidLead });
-    }
     if b0 < 0xC2 {
-        return Err(Utf8Err { at: off, kind: Utf8ErrKind.Overlong });
+        return Err(Utf8Err { at: off, kind: Utf8ErrKind.InvalidLead });
     }
     if b0 < 0xE0 {
         if rem < 2 {
@@ -266,7 +188,7 @@ fn decode_str_at(s: str, off: usize) -> Result((char, usize), Utf8Err) {
                       | ((b3 & 0x3F) as u32);
         return Ok((cp as char, 4));
     }
-    return Err(Utf8Err { at: off, kind: Utf8ErrKind.OutOfRange });
+    return Err(Utf8Err { at: off, kind: Utf8ErrKind.InvalidLead });
 }
 
 pub fn decode(s: str) -> Result((char, usize), Utf8Err) {
@@ -300,11 +222,11 @@ pub fn is_valid(s: str) -> bool {
 }
 
 pub fn is_char_boundary(s: str, i: usize) -> bool {
-    if i == 0 || i == s.len {
-        return true;
-    }
     if i > s.len {
         return false;
+    }
+    if i == s.len {
+        return true;
     }
     return !is_cont(s[i]);
 }
