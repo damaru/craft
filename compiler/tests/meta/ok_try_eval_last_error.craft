@@ -1,0 +1,24 @@
+// mode: run
+// A successful try_eval clears last_error(); a failed one records the trap
+// text so the macro can re-raise it.
+use m = include("../../std/meta.craft");
+
+comptime fn boom() -> i32 {
+    error("inner oops");
+    return 0;
+}
+
+comptime fn probe() -> bool {
+    const R = m.try_eval(boom());
+    const FIRST = m.last_error();
+    const S = m.try_eval(7);
+    const AFTER = m.last_error();
+    return R == Option.None && FIRST == "inner oops" &&
+           S != Option.None && AFTER == "";
+}
+
+m.static_assert(probe(), "last_error records a trap and clears on success");
+
+fn main() -> i32 {
+    return 0;
+}

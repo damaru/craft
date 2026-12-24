@@ -1,0 +1,29 @@
+// mode: run
+// bytes/from_bytes edge cases: empty strings, embedded NUL, and non-UTF-8
+// bytes survive a round-trip (a str is bytes, spec/lib/meta.md §5.7).
+use m = include("../../std/meta.craft");
+
+const EMPTY: [0]u8 = m.bytes("");
+const EMPTY_S: str(static) = m.from_bytes(m.bytes(""));
+const NUL_S: str(static) = m.from_bytes(m.bytes("\x00"));
+const RAW: [4]u8 = m.bytes("A\x00\xFFi");
+const ROUND: str(static) = m.from_bytes(RAW);
+const ROUND_B: [4]u8 = m.bytes(ROUND);
+
+m.static_assert(EMPTY.len == 0, "bytes(\"\") is empty");
+m.static_assert(EMPTY_S.len == 0, "from_bytes(bytes(\"\")) is empty");
+m.static_assert(NUL_S.len == 1, "NUL stays in the string");
+m.static_assert(ROUND.len == 4, "non-UTF-8 bytes keep their length");
+m.static_assert(ROUND_B[0] == 65 && ROUND_B[1] == 0 &&
+                ROUND_B[2] == 255 && ROUND_B[3] == 105,
+                "non-UTF-8 bytes round-trip");
+
+fn main() -> i32 {
+    if EMPTY.len != 0 { return 1; }
+    if EMPTY_S.len != 0 { return 2; }
+    if NUL_S.len != 1 { return 3; }
+    if ROUND.len != 4 { return 4; }
+    if RAW[0] != 65 || RAW[1] != 0 || RAW[2] != 255 || RAW[3] != 105 { return 5; }
+    if ROUND_B[1] != 0 || ROUND_B[2] != 255 { return 6; }
+    return 0;
+}

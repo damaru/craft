@@ -1,0 +1,27 @@
+// mode: run
+// literal_text returns a literal's exact source spelling (quotes, escapes and
+// float digits preserved) and agrees with text_of on the same node.
+use m = include("../../std/meta.craft");
+
+comptime fn lit(t: token) -> str(static) {
+    if m.token_kind(t) != m.TokenKind.Literal {
+        error("expected a literal");
+    }
+    return m.literal_text(t);
+}
+
+comptime fn same_text(t: token) -> bool {
+    return m.literal_text(t) == m.text_of(t);
+}
+
+m.static_assert(lit(42) == "42", "integer literal");
+m.static_assert(lit(1.50) == "1.50", "float keeps its spelling");
+m.static_assert(lit("a b") == "\"a b\"", "string keeps quotes");
+m.static_assert(lit('x') == "'x'", "char keeps quotes");
+m.static_assert(lit(true) == "true", "true is a literal");
+m.static_assert(same_text(1.50), "literal_text and text_of agree");
+m.static_assert(same_text("q"), "literal_text and text_of agree on string");
+
+fn main() -> i32 {
+    return 0;
+}

@@ -1,0 +1,20 @@
+// mode: run
+// A successful embed_str reads valid UTF-8 bytes (including an embedded NUL)
+// into a str(static) of the file's exact length.
+use m = include("../../std/meta.craft");
+
+const S: str(static) = m.embed_str("embed_str_sample.bin");
+const B: [5]u8 = m.bytes(S);
+
+m.static_assert(S.len == 5, "embedded string length");
+m.static_assert(B[0] == 104 && B[1] == 0 && B[2] == 195 &&
+                B[3] == 169 && B[4] == 105,
+                "embedded UTF-8 bytes keep NUL and multibyte sequence");
+
+fn main() -> i32 {
+    if S.len != 5 { return 1; }
+    if B[0] != 104 || B[1] != 0 || B[2] != 195 || B[3] != 169 || B[4] != 105 {
+        return 2;
+    }
+    return 0;
+}

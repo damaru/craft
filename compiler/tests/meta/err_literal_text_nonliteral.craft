@@ -1,0 +1,13 @@
+// expect: E607 line 6
+// literal_text on an expression that is not a Literal node is E607.
+use m = include("../../std/meta.craft");
+
+comptime fn bad(t: token) -> str(static) {
+    return m.literal_text(t);
+}
+
+const S: str(static) = bad(1 + 2);
+
+fn main() -> i32 {
+    return 0;
+}

@@ -1,7 +1,8 @@
 // std/meta: compile-time reflection and syntax helpers (M2e e17, ISS-140).
-// Each function is an intrinsic the compiler evaluates; see ct/meta_str.c,
-// ct/meta_tok.c, ct/meta_types.c, ct/meta_pos.c, ct/meta_assert.c and
-// ct/meta_cat.c.
+// Each function is an intrinsic the compiler evaluates; see ct/meta_types.c,
+// ct/meta_tok.c, ct/meta_str.c, ct/meta_pos.c, ct/meta_assert.c,
+// ct/meta_cat.c, ct/meta_typeof.c, ct/meta_try.c, ct/meta_parse.c,
+// ct/meta_eval.c and ct/embed.c.
 // The refinement parameters (`expr`, `ident`, ...) and `str(static)` are
 // compiler-provided unit signatures: they are syntax for `comptime fn` code and
 // compile-time-only types, never lowered to C.
@@ -18,15 +19,16 @@ pub enum TokenKind {
     Expr, Stmt, Decl, Type, Pattern, Block
 }
 
-// The category of a token: the grammar position its syntax occupies.  The
-// variants mirror the compiler's internal ParseCat values, in that order:
-// PC_EXPR, PC_TYPE, PC_STMT, PC_STMTS, PC_ITEM, PC_ITEMS, PC_BLOCK,
-// PC_PATTERN, PC_IDENT.  `Stmts` is a statement *list* (PC_STMTS), which the
-// compiler groups with PC_STMT but keeps distinct; `None` is the value for a
-// token that carries no category at all: PC_FILE, the internal comma-list
-// categories (arguments, parameters, arm lists, field initialisers, ...) and a
-// token born from a value rather than from written syntax, which has no
-// category until a position gives it one.
+// The category of a token: the grammar position its syntax occupies.  These
+// are std/meta's own enum values in this declaration order, mapped explicitly
+// to the compiler's ParseCat values (ct/meta_cat.c); the ParseCat order in
+// syntax/parser.h is different.  `Stmts` is a statement *list* (PC_STMTS),
+// which the compiler groups with PC_STMT but keeps distinct; `Items` is an item
+// list (PC_ITEMS); `Block` is a parsed block (PC_BLOCK); `None` is the value
+// for a token that carries no category at all: PC_FILE, the internal
+// comma-list categories (arguments, parameters, arm lists, field initialisers,
+// ...) and a token born from a value rather than from written syntax, which
+// has no category until a position gives it one.
 //
 // `category` reports the token's own category and is for messages;
 // `fits` is what a decision must use, because the compiler's compatibility

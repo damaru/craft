@@ -1,0 +1,65 @@
+// mode: run
+// variant_expr builds the enum path expression for a unit variant and for a
+// payload constructor, usable spliced as `$v` or `$v(args)`.
+use m = include("../../std/meta.craft");
+
+enum Shape {
+    Dot,
+    Circle(i32),
+    Pair(i32, i32),
+}
+
+comptime fn shape_expr(i: usize) -> token {
+    return m.variant_expr(Shape, m.variants_of(Shape)[i].id);
+}
+
+comptime fn expr_ok() -> bool {
+    const v = shape_expr(0);
+    return m.category(v) == m.Cat.Expr &&
+           m.fits(v, m.Cat.Expr);
+}
+
+m.static_assert(expr_ok(), "variant_expr category and spelling");
+
+comptime fn dot() -> expr {
+    const v = shape_expr(0);
+    return quote { $v };
+}
+
+comptime fn circle(x: expr) -> expr {
+    const v = shape_expr(1);
+    return quote { $v($x) };
+}
+
+comptime fn pair(x: expr, y: expr) -> expr {
+    const v = shape_expr(2);
+    return quote { $v($x, $y) };
+}
+
+fn main() -> i32 {
+    const a: Shape = dot();
+    const b: Shape = circle(7);
+    const c: Shape = pair(2, 3);
+    var r: i32 = 0;
+
+    match a {
+        Shape.Dot => { r = r + 1; }
+        _ => { return 1; }
+    }
+    match b {
+        Shape.Circle(n) => {
+            if n != 7 { return 2; }
+            r = r + 10;
+        }
+        _ => { return 3; }
+    }
+    match c {
+        Shape.Pair(x, y) => {
+            if x != 2 || y != 3 { return 4; }
+            r = r + 100;
+        }
+        _ => { return 5; }
+    }
+    if r != 111 { return 6; }
+    return 0;
+}

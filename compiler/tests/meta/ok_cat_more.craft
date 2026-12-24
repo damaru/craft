@@ -1,0 +1,58 @@
+// mode: run
+// Category coverage beyond expressions/statements: Block fits Expr and Block
+// but not Type, Pattern fits only Pattern, a bare quote body has Cat.None and
+// fits every category, and cat_name spells every variant.
+use m = include("../../std/meta.craft");
+
+comptime fn block_ok() -> bool {
+    const b = m.block! {
+        const x: i32 = 1;
+        x
+    };
+    return m.category(b) == m.Cat.Block &&
+           m.cat_name(m.category(b)) == "block" &&
+           m.fits(b, m.Cat.Block) &&
+           m.fits(b, m.Cat.Expr) &&
+           !m.fits(b, m.Cat.Type);
+}
+
+comptime fn pattern_ok() -> bool {
+    const p = m.parse("Some(x)", m.Cat.Pattern);
+    return m.category(p) == m.Cat.Pattern &&
+           m.cat_name(m.category(p)) == "pattern" &&
+           m.fits(p, m.Cat.Pattern) &&
+           !m.fits(p, m.Cat.Expr);
+}
+
+comptime fn none_ok() -> bool {
+    const q: token = quote { 1 + 2 };
+    return m.category(q) == m.Cat.None &&
+           m.cat_name(m.category(q)) == "nothing" &&
+           m.fits(q, m.Cat.None) &&
+           m.fits(q, m.Cat.Expr) &&
+           m.fits(q, m.Cat.Type) &&
+           m.fits(q, m.Cat.Item) &&
+           m.fits(q, m.Cat.Pattern);
+}
+
+comptime fn names_ok() -> bool {
+    return m.cat_name(m.Cat.Expr) == "expression" &&
+           m.cat_name(m.Cat.Type) == "type" &&
+           m.cat_name(m.Cat.Stmt) == "statement" &&
+           m.cat_name(m.Cat.Stmts) == "statement list" &&
+           m.cat_name(m.Cat.Item) == "item" &&
+           m.cat_name(m.Cat.Items) == "item list" &&
+           m.cat_name(m.Cat.Block) == "block" &&
+           m.cat_name(m.Cat.Pattern) == "pattern" &&
+           m.cat_name(m.Cat.Ident) == "identifier" &&
+           m.cat_name(m.Cat.None) == "nothing";
+}
+
+m.static_assert(block_ok(), "Block category and fits asymmetries");
+m.static_assert(pattern_ok(), "Pattern category");
+m.static_assert(none_ok(), "Cat.None fits everything");
+m.static_assert(names_ok(), "cat_name spellings");
+
+fn main() -> i32 {
+    return 0;
+}

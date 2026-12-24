@@ -1,0 +1,15 @@
+// expect: E607 line 8
+// variant_expr on a non-enum type is E607.
+use m = include("../../std/meta.craft");
+
+struct S { x: i32 }
+
+comptime fn bad() -> token {
+    return m.variant_expr(S, m.ident("S"));
+}
+
+const T: token = bad();
+
+fn main() -> i32 {
+    return 0;
+}
