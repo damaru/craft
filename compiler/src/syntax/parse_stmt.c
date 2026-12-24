@@ -113,6 +113,13 @@ const Node *p_stmt(Parser *p) {
         p_leave(p);
         return it;
     }
+    if (p->item_block && t->kind == TK_IDENT &&
+        t->sym == ast_words(p->ast)->implement) {
+        const Node *it = p_item(p);
+
+        p_leave(p);
+        return it;
+    }
     if (t->kind == TK_KW && (t->id == KW_CONST || t->id == KW_VAR)) {
         Node *n;
 

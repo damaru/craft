@@ -1,0 +1,366 @@
+// Focused runtime checks for std/process: Stdio variants, stream defaults,
+// pipes, child lifecycle, concurrent output drain, environment/cwd validation,
+// BrokenPipe, and ExitStatus equality.
+use fs = include(std/fs.craft);
+use io = include(std/io.craft);
+use process = include(std/process.craft);
+use rw = include(std/rw.craft);
+use text = include(std/str.craft);
+use vec = include(std/vec.craft);
+
+fn text_of(v: &vec.Vec(u8)) -> text.String {
+    return text.String.from_bytes(v.as_slice());
+}
+
+fn main() -> i32 {
+    // ---- Stdio variants and ExitStatus equality ----
+    const piped: process.Stdio = process.Stdio.Piped;
+    const nul: process.Stdio = process.Stdio.Null;
+    const inh: process.Stdio = process.Stdio.Inherit;
+    if piped == nul || piped == inh || nul == inh { return 1; }
+
+    var c0 = process.Command.new("/bin/sh");
+    c0.arg("-c");
+    c0.arg("exit 0");
+    const st_a = c0.status() or else (e) { const _ = e; return 2; };
+    const st_b = c0.status() or else (e) { const _ = e; return 3; };
+    if !(st_a == st_b) { return 4; }
+    if !st_a.success() { return 5; }
+    match st_a.code() { Some(0) => { } Some(_) => { return 6; } None => { return 6; } }
+    match st_a.signal() { None => { } Some(_) => { return 7; } }
+
+    // ---- Piped stdin/stdout/stderr, close, EOF, end-to-end ----
+    var cp = process.Command.new("/bin/sh");
+    cp.arg("-c");
+    cp.arg("cat; printf 'err-out' >&2; exit 7");
+    cp.stdin(process.Stdio.Piped);
+    cp.stdout(process.Stdio.Piped);
+    cp.stderr(process.Stdio.Piped);
+    const launched_p = cp.launch() or else (e) { const _ = e; return 10; };
+    var pc: process.Child = launched_p;
+    if pc.id() == 0 { return 11; }
+    const sin_opt = take(^pc.stdin);
+    match sin_opt {
+        None => { return 12; }
+        Some(s0) => {
+            var sin = s0;
+            var msg: [5]u8 = [104, 101, 108, 108, 111];
+            const nw = sin.write(msg[..]) or else (e) { const _ = e; return 13; };
+            if nw != 5 { return 14; }
+            sin.flush() or else (e) { const _ = e; return 15; };
+            sin.close();
+        }
+    }
+    var pout: vec.Vec(u8) = vec.Vec.new();
+    const sout_opt = take(^pc.stdout);
+    match sout_opt {
+        None => { return 16; }
+        Some(so0) => {
+            var so = so0;
+            match io.read_to_end(^so, ^pout) { Ok(_) => { } Err(_) => { return 17; } }
+        }
+    }
+    var perr: vec.Vec(u8) = vec.Vec.new();
+    const serr_opt = take(^pc.stderr);
+    match serr_opt {
+        None => { return 18; }
+        Some(se0) => {
+            var se = se0;
+            match io.read_to_end(^se, ^perr) { Ok(_) => { } Err(_) => { return 19; } }
+        }
+    }
+    if text_of(&pout).as_str() != "hello" { return 20; }
+    if text_of(&perr).as_str() != "err-out" { return 21; }
+    const pst = pc.wait() or else (e) { const _ = e; return 22; };
+    match pst.code() { Some(7) => { } Some(_) => { return 23; } None => { return 23; } }
+    // wait caches the status; repeated wait/try_wait/wait_timeout agree.
+    const pst2 = pc.wait() or else (e) { const _ = e; return 24; };
+    if !(pst == pst2) { return 25; }
+    const pc_try = pc.try_wait() or else (e) { const _ = e; return 28; };
+    match pc_try {
+        Some(s) => { if !(s == pst) { return 26; } }
+        None => { return 27; }
+    }
+    const pc_wt = pc.wait_timeout(0) or else (e) { const _ = e; return 31; };
+    match pc_wt {
+        Some(s) => { if !(s == pst) { return 29; } }
+        None => { return 30; }
+    }
+
+    // ---- Child lifecycle: try_wait, wait_timeout, kill, terminate ----
+    var cs = process.Command.new("sleep");
+    cs.arg("5");
+    cs.stdout(process.Stdio.Null);
+    cs.stderr(process.Stdio.Null);
+    const cs_l = cs.launch() or else (e) { const _ = e; return 40; };
+    var sleeper: process.Child = cs_l;
+    if sleeper.id() == 0 { return 41; }
+    const sw0 = sleeper.try_wait() or else (e) { const _ = e; return 42; };
+    match sw0 { Some(_) => { return 42; } None => { } }
+    const sw1 = sleeper.wait_timeout(0) or else (e) { const _ = e; return 43; };
+    match sw1 { Some(_) => { return 43; } None => { } }
+    const sw2 = sleeper.wait_timeout(30) or else (e) { const _ = e; return 44; };
+    match sw2 { Some(_) => { return 44; } None => { } }
+    sleeper.kill() or else (e) { const _ = e; return 45; };
+    const kst0 = sleeper.wait_timeout(3000) or else (e) { const _ = e; return 46; };
+    var kst: process.ExitStatus;
+    match kst0 {
+        Some(s) => { kst = s; }
+        None => { return 47; }
+    }
+    if kst.success() { return 48; }
+    match kst.signal() { Some(9) => { } Some(_) => { return 49; } None => { return 49; } }
+    match kst.code() { None => { } Some(_) => { return 50; } }
+    // kill/terminate are idempotent after the child was reaped.
+    sleeper.kill() or else (e) { const _ = e; return 51; };
+    sleeper.terminate() or else (e) { const _ = e; return 52; };
+
+    var ct = process.Command.new("sleep");
+    ct.arg("5");
+    ct.stdout(process.Stdio.Null);
+    ct.stderr(process.Stdio.Null);
+    const ct_l = ct.launch() or else (e) { const _ = e; return 53; };
+    var termc: process.Child = ct_l;
+    termc.terminate() or else (e) { const _ = e; return 54; };
+    const tst = termc.wait() or else (e) { const _ = e; return 55; };
+    match tst.signal() { Some(15) => { } Some(_) => { return 56; } None => { return 56; } }
+
+    var ck = process.Command.new("sleep");
+    ck.arg("5");
+    ck.stdout(process.Stdio.Null);
+    ck.stderr(process.Stdio.Null);
+    const ck_l = ck.launch() or else (e) { const _ = e; return 57; };
+    var killc: process.Child = ck_l;
+    const kst_a = killc.kill_and_wait();
+    match kst_a.signal() { Some(9) => { } Some(_) => { return 58; } None => { return 58; } }
+    const kst_b = killc.kill_and_wait();
+    if !(kst_a == kst_b) { return 59; }
+
+    // wait_timeout with u64::MAX behaves as a very large finite bound.
+    var cmax = process.Command.new("true");
+    const cmax_l = cmax.launch() or else (e) { const _ = e; return 60; };
+    var maxc: process.Child = cmax_l;
+    const maxres = maxc.wait_timeout(18446744073709551615) or else (e) { const _ = e; return 63; };
+    match maxres {
+        Some(s) => { if !s.success() { return 61; } }
+        None => { return 62; }
+    }
+
+    // ---- BrokenPipe on a pipe whose reader exited ----
+    var cbp = process.Command.new("/bin/sh");
+    cbp.arg("-c");
+    cbp.arg("exit 0");
+    cbp.stdin(process.Stdio.Piped);
+    cbp.stdout(process.Stdio.Null);
+    cbp.stderr(process.Stdio.Null);
+    const cbp_l = cbp.launch() or else (e) { const _ = e; return 64; };
+    var bpc: process.Child = cbp_l;
+    // wait_timeout does not close stdin, so the pipe end is still ours.
+    const bp_wt = bpc.wait_timeout(3000) or else (e) { const _ = e; return 66; };
+    match bp_wt {
+        Some(s) => { if !s.success() { return 65; } }
+        None => { return 66; }
+    }
+    const bpin_opt = take(^bpc.stdin);
+    match bpin_opt {
+        None => { return 67; }
+        Some(bp0) => {
+            var bp = bp0;
+            var data: [3]u8 = [97, 98, 99];
+            match bp.write(data[..]) {
+                Ok(_) => { return 68; }
+                Err(e) => { if e.kind != rw.IoErrKind.BrokenPipe { return 69; } }
+            }
+        }
+    }
+
+    // ---- wait_output drains both pipes concurrently (large output) ----
+    var td: fs.TempDir = fs.TempDir.create("craft_proc_big") or else (e) { const _ = e; return 70; };
+    var bigpath = text.String.from_str(td.path());
+    bigpath.push_str("/big.bin");
+    var bf: fs.File = fs.File.create(bigpath.as_str()) or else (e) { const _ = e; return 71; };
+    var chunk: [4096]u8;
+    var ci = 0;
+    while ci < 4096 { chunk[ci] = 101; ci = ci + 1; }
+    var chunks: usize = 0;
+    while chunks < 32 {
+        match bf.write(chunk[..]) { Ok(n) => { if n != 4096 { return 72; } } Err(_) => { return 72; } }
+        chunks = chunks + 1;
+    }
+    bf.close() or else (e) { const _ = e; return 73; };
+
+    var cbig = process.Command.new("/bin/sh");
+    cbig.arg("-c");
+    cbig.arg("cat \"$SC_BIG\" >&2; cat \"$SC_BIG\"");
+    cbig.env("SC_BIG", bigpath.as_str());
+    const big = cbig.output() or else (e) { const _ = e; return 74; };
+    if !big.status.success() { return 75; }
+    if big.stdout.len() != 131072 { return 76; }
+    if big.stderr.len() != 131072 { return 77; }
+    if big.stdout.get(0) != 101 || big.stdout.get(131071) != 101 { return 78; }
+    if big.stderr.get(0) != 101 || big.stderr.get(131071) != 101 { return 79; }
+
+    // ---- wait_output on a launched child with piped streams ----
+    var cwo = process.Command.new("/bin/sh");
+    cwo.arg("-c");
+    cwo.arg("printf out; printf err >&2");
+    cwo.stdout(process.Stdio.Piped);
+    cwo.stderr(process.Stdio.Piped);
+    const cwo_l = cwo.launch() or else (e) { const _ = e; return 80; };
+    const wo = cwo_l.wait_output() or else (e) { const _ = e; return 81; };
+    if !wo.status.success() { return 82; }
+    if text_of(&wo.stdout).as_str() != "out" { return 83; }
+    if text_of(&wo.stderr).as_str() != "err" { return 84; }
+
+    // ---- output stream defaults and Inherit/Null handling ----
+    var cnull = process.Command.new("/bin/sh");
+    cnull.arg("-c");
+    cnull.arg("printf out; printf err >&2");
+    cnull.stdout(process.Stdio.Null);
+    cnull.stderr(process.Stdio.Piped);
+    const onull = cnull.output() or else (e) { const _ = e; return 85; };
+    if !onull.status.success() { return 86; }
+    if onull.stdout.len() != 0 { return 87; }
+    if text_of(&onull.stderr).as_str() != "err" { return 88; }
+
+    var cdef = process.Command.new("/bin/sh");
+    cdef.arg("-c");
+    cdef.arg("cat; printf done");
+    const odef = cdef.output() or else (e) { const _ = e; return 89; };
+    if !odef.status.success() { return 90; }
+    if text_of(&odef.stdout).as_str() != "done" { return 91; }
+
+    // status rejects Piped streams; output rejects Piped stdin.
+    var cref = process.Command.new("true");
+    cref.stdout(process.Stdio.Piped);
+    match cref.status() {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 92; } }
+        Ok(_) => { return 93; }
+    }
+    var cref2 = process.Command.new("true");
+    cref2.stderr(process.Stdio.Piped);
+    match cref2.status() {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 94; } }
+        Ok(_) => { return 95; }
+    }
+    var cref3 = process.Command.new("true");
+    cref3.stdin(process.Stdio.Piped);
+    match cref3.output() {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 96; } }
+        Ok(_) => { return 97; }
+    }
+
+    // ---- env ordering/clear and cwd ----
+    var cenv = process.Command.new("/bin/sh");
+    cenv.arg("-c");
+    cenv.arg("printf '%s|%s|%s' \"$A\" \"$B\" \"$C\"");
+    cenv.env_clear();
+    cenv.env("A", "1");
+    cenv.env("B", "2");
+    cenv.env("A", "3");
+    cenv.env_remove("B");
+    cenv.env("C", "4");
+    const oenv = cenv.output() or else (e) { const _ = e; return 100; };
+    if text_of(&oenv.stdout).as_str() != "3||4" { return 101; }
+
+    var mpath = text.String.from_str(td.path());
+    mpath.push_str("/marker");
+    var mf: fs.File = fs.File.create(mpath.as_str()) or else (e) { const _ = e; return 99; };
+    drop(mf);
+
+    var cdir = process.Command.new("/bin/sh");
+    cdir.arg("-c");
+    cdir.arg("test -f marker");
+    cdir.cwd(td.path());
+    const sd = cdir.status() or else (e) { const _ = e; return 102; };
+    if !sd.success() { return 103; }
+
+    var cmiss = process.Command.new("true");
+    cmiss.cwd("/no/such/craft-process-dir");
+    match cmiss.status() {
+        Err(e) => { if e.kind != rw.IoErrKind.NotFound { return 104; } }
+        Ok(_) => { return 105; }
+    }
+
+    // ---- input validation: empty/NUL program, NUL arg, bad env keys ----
+    var cempty = process.Command.new("");
+    match cempty.status() {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 110; } }
+        Ok(_) => { return 111; }
+    }
+    var cnul = process.Command.new("tr\x00ue");
+    match cnul.status() {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 112; } }
+        Ok(_) => { return 113; }
+    }
+    var cargnul = process.Command.new("true");
+    cargnul.arg("a\x00b");
+    match cargnul.status() {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 114; } }
+        Ok(_) => { return 115; }
+    }
+    var cek0 = process.Command.new("true");
+    cek0.env("", "v");
+    match cek0.status() {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 116; } }
+        Ok(_) => { return 117; }
+    }
+    var cek1 = process.Command.new("true");
+    cek1.env("A=B", "v");
+    match cek1.output() {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 118; } }
+        Ok(_) => { return 119; }
+    }
+    var cek2 = process.Command.new("true");
+    cek2.env_remove("A=B");
+    match cek2.status() {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 120; } }
+        Ok(_) => { return 121; }
+    }
+
+    // ---- wait and wait_output close stdin before waiting ----
+    var cwin = process.Command.new("/bin/sh");
+    cwin.arg("-c");
+    cwin.arg("cat");
+    cwin.stdin(process.Stdio.Piped);
+    cwin.stdout(process.Stdio.Null);
+    cwin.stderr(process.Stdio.Null);
+    const cwin_l = cwin.launch() or else (e) { const _ = e; return 123; };
+    var winc: process.Child = cwin_l;
+    const winst = winc.wait() or else (e) { const _ = e; return 124; };
+    if !winst.success() { return 125; }
+    match winc.stdin { None => { } Some(_) => { return 126; } }
+
+    var cwio = process.Command.new("/bin/sh");
+    cwio.arg("-c");
+    cwio.arg("cat");
+    cwio.stdin(process.Stdio.Piped);
+    cwio.stdout(process.Stdio.Piped);
+    cwio.stderr(process.Stdio.Null);
+    const cwio_l = cwio.launch() or else (e) { const _ = e; return 127; };
+    const wio = cwio_l.wait_output() or else (e) { const _ = e; return 128; };
+    if !wio.status.success() { return 129; }
+    if wio.stdout.len() != 0 { return 130; }
+
+    // Exited with 9 and killed by signal 9 are different ExitStatus values.
+    var c9 = process.Command.new("/bin/sh");
+    c9.arg("-c");
+    c9.arg("exit 9");
+    const st9 = c9.status() or else (e) { const _ = e; return 133; };
+    if kst == st9 { return 134; }
+
+    // ---- Drop closes pipes and detaches without blocking ----
+    var cdrop = process.Command.new("/bin/sh");
+    cdrop.arg("-c");
+    cdrop.arg("cat");
+    cdrop.stdin(process.Stdio.Piped);
+    cdrop.stdout(process.Stdio.Piped);
+    cdrop.stderr(process.Stdio.Piped);
+    const drop_l = cdrop.launch() or else (e) { const _ = e; return 130; };
+    drop(drop_l);
+    // A later process call reaps detached children and still works.
+    const after = process.Command.new("true").status() or else (e) { const _ = e; return 131; };
+    if !after.success() { return 132; }
+
+    return 0;
+}

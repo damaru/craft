@@ -1,0 +1,13 @@
+// Shell-only surface of std/process (available when HAS_PROCESS is false).
+use process = include(std/process.craft);
+
+fn main() -> i32 {
+    if !process.has_shell() { return 1; }
+    const r = process.shell("exit 4") or else (e) { const _ = e; return 2; };
+    if r.success() { return 3; }
+    match r.code() {
+        Some(c) => { if c != 4 { return 4; } }
+        None => { return 4; }
+    }
+    return 0;
+}

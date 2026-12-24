@@ -1,0 +1,192 @@
+// Cancellation contract for std/process: status/output/wait_output kill and
+// reap their child; wait leaves it running and unreaped for kill_and_wait.
+use fs = include(std/fs.craft);
+use process = include(std/process.craft);
+use rw = include(std/rw.craft);
+use text = include(std/str.craft);
+
+extern "C" {
+    fn kill(pid: c_int, sig: c_int) -> c_int;
+}
+
+fn child_alive(pid: u32) -> bool {
+    return unsafe { kill(pid as c_int, 0) == 0 };
+}
+
+fn read_pid(p: str) -> Result(u32, rw.IoErr) {
+    var f: fs.File = fs.File.open(p) or else (e) { return Err(e); };
+    var buf: [32]u8;
+    const n: usize = f.read(^buf[..]) or else (e) { return Err(e); };
+    if n == 0 { return Err(rw.IoErr { kind: rw.IoErrKind.InvalidData, os: 0 }); }
+    var v: u32 = 0;
+    var i: usize = 0;
+    while i < n {
+        const b: u8 = buf[i];
+        if b < 48 || b > 57 { break; }
+        v = v * 10 + ((b - 48) as u32);
+        i = i + 1;
+    }
+    if i == 0 { return Err(rw.IoErr { kind: rw.IoErrKind.InvalidData, os: 0 }); }
+    return Ok(v);
+}
+
+fn sleeper(path: str) -> process.Command {
+    var c = process.Command.new("/bin/sh");
+    c.arg("-c");
+    c.arg("echo $$ > \"$SC_PID\"; exec sleep 5");
+    c.env("SC_PID", path);
+    c.stdout(process.Stdio.Null);
+    c.stderr(process.Stdio.Null);
+    return c;
+}
+
+fn check_gone(path: str, fail: i32) -> i32 {
+    const pid: u32 = read_pid(path) or else (e) { const _ = e; return fail; };
+    if pid == 0 { return fail + 1; }
+    if child_alive(pid) { return fail + 2; }
+    return 0;
+}
+
+fn cancel_status(path: str) -> i32 {
+    var c = sleeper(path);
+    const r = scope timeout(500) {
+        c.status()
+    };
+    match r {
+        Ok(_) => { return 1; }
+        Err(e) => { if e.kind != rw.IoErrKind.Cancelled { return 2; } }
+    }
+    return check_gone(path, 3);
+}
+
+fn cancel_output(path: str) -> i32 {
+    var c = sleeper(path);
+    c.stdout(process.Stdio.Piped);
+    c.stderr(process.Stdio.Piped);
+    const r = scope timeout(500) {
+        c.output()
+    };
+    match r {
+        Ok(_) => { return 10; }
+        Err(e) => { if e.kind != rw.IoErrKind.Cancelled { return 11; } }
+    }
+    return check_gone(path, 12);
+}
+
+fn launch_wait_output(c: &process.Command) -> Result(process.Output, rw.IoErr) {
+    const child = c.launch() or else (e) { return Err(e); };
+    return child.wait_output();
+}
+
+fn cancel_wait_output(path: str) -> i32 {
+    var c = sleeper(path);
+    c.stdout(process.Stdio.Piped);
+    c.stderr(process.Stdio.Piped);
+    const r = scope timeout(500) {
+        launch_wait_output(&c)
+    };
+    match r {
+        Ok(_) => { return 20; }
+        Err(e) => { if e.kind != rw.IoErrKind.Cancelled { return 21; } }
+    }
+    return check_gone(path, 22);
+}
+
+fn wait_cancelled_body(path: str) -> i32 {
+    var c = sleeper(path);
+    const child0 = c.launch() or else (e) { const _ = e; return 30; };
+    var child: process.Child = child0;
+    const wr = child.wait();
+    match wr {
+        Ok(_) => { return 31; }
+        Err(e) => { if e.kind != rw.IoErrKind.Cancelled { return 32; } }
+    }
+    // wait on cancellation leaves the child running and unreaped.
+    const tr = child.try_wait() or else (e) { const _ = e; return 34; };
+    match tr {
+        Some(_) => { return 33; }
+        None => { }
+    }
+    const st = child.kill_and_wait();
+    match st.signal() {
+        Some(9) => { }
+        Some(_) => { return 35; }
+        None => { return 36; }
+    }
+    const st2 = child.kill_and_wait();
+    if !(st == st2) { return 37; }
+    return 0;
+}
+
+fn cancel_wait(path: str) -> i32 {
+    const r: i32 = scope timeout(500) {
+        wait_cancelled_body(path)
+    };
+    if r != 0 { return 100 + r; }
+    return check_gone(path, 40);
+}
+
+fn timeout_cancelled_body(path: str) -> i32 {
+    var c = sleeper(path);
+    const child0 = c.launch() or else (e) { const _ = e; return 50; };
+    var child: process.Child = child0;
+    const wr = child.wait_timeout(5000);
+    match wr {
+        Ok(_) => { return 51; }
+        Err(e) => { if e.kind != rw.IoErrKind.Cancelled { return 52; } }
+    }
+    const tr = child.try_wait() or else (e) { const _ = e; return 54; };
+    match tr {
+        Some(_) => { return 53; }
+        None => { }
+    }
+    const st = child.kill_and_wait();
+    match st.signal() {
+        Some(9) => { }
+        Some(_) => { return 55; }
+        None => { return 56; }
+    }
+    return 0;
+}
+
+fn cancel_wait_timeout(path: str) -> i32 {
+    const r: i32 = scope timeout(500) {
+        timeout_cancelled_body(path)
+    };
+    if r != 0 { return 200 + r; }
+    return check_gone(path, 60);
+}
+
+fn make_path(root: str, name: str) -> text.String {
+    var s = text.String.from_str(root);
+    s.push_byte(47);
+    s.push_str(name);
+    return s;
+}
+
+fn main() -> i32 {
+    var td: fs.TempDir = fs.TempDir.create("craft_proc_cancel") or else (e) { const _ = e; return 1; };
+    const root: str = td.path();
+
+    const p1 = make_path(root, "pid1");
+    const r1 = cancel_status(p1.as_str());
+    if r1 != 0 { return 1000 + r1; }
+
+    const p2 = make_path(root, "pid2");
+    const r2 = cancel_output(p2.as_str());
+    if r2 != 0 { return 2000 + r2; }
+
+    const p3 = make_path(root, "pid3");
+    const r3 = cancel_wait_output(p3.as_str());
+    if r3 != 0 { return 3000 + r3; }
+
+    const p4 = make_path(root, "pid4");
+    const r4 = cancel_wait(p4.as_str());
+    if r4 != 0 { return 4000 + r4; }
+
+    const p5 = make_path(root, "pid5");
+    const r5 = cancel_wait_timeout(p5.as_str());
+    if r5 != 0 { return 5000 + r5; }
+
+    return 0;
+}
