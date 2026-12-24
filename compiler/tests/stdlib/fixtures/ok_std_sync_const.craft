@@ -1,0 +1,45 @@
+// Constant-constructor coverage for std/sync: top-level const Mutex, RwLock
+// and Condvar values with scalar and aggregate payloads.
+use s = include(std/sync.craft);
+
+const M: s.Mutex(i32) = s.Mutex.new(5);
+const R: s.RwLock(i32) = s.RwLock.new(7);
+const C: s.Condvar = s.Condvar.new();
+const MA: s.Mutex([3]u32) = s.Mutex.new([10, 20, 30]);
+const MO: s.Mutex(Option(i32)) = s.Mutex.new(Some(11));
+const MN: s.Mutex(Option(i32)) = s.Mutex.new(None);
+
+fn main() -> i32 {
+    const g = M.lock() or else { return 1; };
+    if *g != 5 { return 2; }
+    drop(g);
+    match M.try_lock() { Some(_) => { } None => { return 3; } }
+
+    const rg = R.read() or else { return 4; };
+    if *rg != 7 { return 5; }
+    drop(rg);
+    const wg = R.write() or else { return 6; };
+    if *wg != 7 { return 7; }
+    drop(wg);
+
+    C.notify_one();
+    C.notify_all();
+
+    const ag = MA.lock() or else { return 8; };
+    if (*ag)[1] != 20 { return 9; }
+    drop(ag);
+
+    const og = MO.lock() or else { return 10; };
+    match *og {
+        Some(v) => { if v != 11 { return 11; } }
+        None => { return 12; }
+    }
+    drop(og);
+    const ng = MN.lock() or else { return 13; };
+    match *ng {
+        Some(_) => { return 14; }
+        None => { }
+    }
+    drop(ng);
+    return 0;
+}

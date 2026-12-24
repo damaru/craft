@@ -48,8 +48,6 @@ extern "C" {
     fn sc_cond_destroy(c: ptr sc_cond_t) -> void;
 
     fn sc_chan_new(out: ptr ptr sc_chan_t, elem_size: usize, elem_align: usize, cap: usize) -> c_int;
-    fn sc_rt_alloc(n: usize, esz: usize) -> ptr void;
-    fn sc_rt_free(p: ptr void) -> void;
     fn sc_chan_send(ch: ptr sc_chan_t, src: ptr const void) -> c_int;
     fn sc_chan_recv(ch: ptr sc_chan_t, dst: ptr void) -> c_int;
     fn sc_chan_try_recv(ch: ptr sc_chan_t, dst: ptr void) -> c_int;
@@ -81,6 +79,28 @@ pub fn RecvErr.message(a: lifetime, self: ref(a, RecvErr)) -> str(a) {
 
 implement error.Error(RecvErr) {
     const message = RecvErr.message;
+}
+
+pub fn TryRecvErr.message(a: lifetime, self: ref(a, TryRecvErr)) -> str(a) {
+    match *self {
+        TryRecvErr.Empty  => { return "channel empty"; }
+        TryRecvErr.Closed => { return "channel closed"; }
+    }
+}
+
+implement error.Error(TryRecvErr) {
+    const message = TryRecvErr.message;
+}
+
+pub fn SendErr(T: type).message(a: lifetime, self: ref(a, SendErr(T))) -> str(a) {
+    match self {
+        SendErr.Closed(_)    => { return "channel closed"; }
+        SendErr.Cancelled(_) => { return "cancelled"; }
+    }
+}
+
+implement(T: type) error.Error(SendErr(T)) {
+    const message = SendErr.message;
 }
 
 // ---- Mutex(T) ----
@@ -380,40 +400,98 @@ pub fn Channel(T: type).capacity(self: ref(Channel(T))) -> usize {
     return self.cap_v;
 }
 
-pub fn Channel(T: type).send(self: ref(Channel(T)), val: T) -> Result(void, SendErr(T)) {
+// The payload slot of an Option(T): the one-byte tag precedes the aligned
+// payload union in the emitted representation (same helper as std/vec).
+fn option_payload_ptr(T: type, p: ptr Option(T)) -> ptr T {
     unsafe {
-        const rc: c_int = sc_chan_send(self.raw as ptr sc_chan_t, (&val as ptr const T) as ptr const void);
-        if rc == 0 {
-            const sink: ptr T = sc_rt_alloc(1, sizeof(T)) as ptr T;
-            if sink != null {
-                *sink = val;
-                sc_rt_free(sink as ptr void);
-            }
-            return Ok();
-        }
-        if rc == 1 { return Err(SendErr.Cancelled(val)); }
-        return Err(SendErr.Closed(val));
+        const bp: ptr u8 = p as ptr u8;
+        const al: usize = alignof(T);
+        const off: usize = if al > 1 { ((1 + al - 1) / al) * al } else { 1 };
+        return (bp + off) as ptr T;
     }
 }
 
-pub fn Channel(T: type).recv(self: ref(Channel(T))) -> Result(T, RecvErr) where Zeroable(T) {
-    var out: T;
+// Clear the Option tag without running T's destructor: used after the value's
+// bytes have been moved into a channel or handed back in an error.
+fn clear_option_tag(T: type, p: ptr Option(T)) -> void {
     unsafe {
-        const rc: c_int = sc_chan_recv(self.raw as ptr sc_chan_t, (^out as ptr T) as ptr void);
-        if rc == 0 { return Ok(out); }
+        const bp: ptr u8 = p as ptr u8;
+        *bp = 0;
+    }
+}
+
+pub fn Channel(T: type).send(self: ref(Channel(T)), val: T) -> Result(void, SendErr(T)) {
+    var holder: Option(T) = Option.Some(val);
+    unsafe {
+        const p: ptr T = option_payload_ptr(T, ^holder as ptr Option(T));
+        const rc: c_int = sc_chan_send(self.raw as ptr sc_chan_t, p as ptr const void);
+        if rc == 0 {
+            // The channel took the value by byte copy; suppress the local
+            // holder's drop so ownership is not released twice.
+            clear_option_tag(T, ^holder as ptr Option(T));
+            return Ok();
+        }
+        match take(^holder) {
+            Option.Some(moved) => {
+                if rc == 1 { return Err(SendErr.Cancelled(moved)); }
+                return Err(SendErr.Closed(moved));
+            }
+            Option.None => { unreachable(); }
+        }
+    }
+}
+
+pub fn Channel(T: type).recv(self: ref(Channel(T))) -> Result(T, RecvErr) {
+    var out: Option(T) = Option.None;
+    unsafe {
+        const p: ptr T = option_payload_ptr(T, ^out as ptr Option(T));
+        const rc: c_int = sc_chan_recv(self.raw as ptr sc_chan_t, p as ptr void);
+        if rc == 0 {
+            const bp: ptr u8 = (^out as ptr Option(T)) as ptr u8;
+            *bp = 1;
+            match out {
+                Option.Some(v) => { return Ok(v); }
+                Option.None => { unreachable(); }
+            }
+        }
         if rc == 1 { return Err(RecvErr.Cancelled); }
         return Err(RecvErr.Closed);
     }
 }
 
-pub fn Channel(T: type).try_recv(self: ref(Channel(T))) -> Result(T, TryRecvErr) where Zeroable(T) {
-    var out: T;
+pub fn Channel(T: type).try_recv(self: ref(Channel(T))) -> Result(T, TryRecvErr) {
+    var out: Option(T) = Option.None;
     unsafe {
-        const rc: c_int = sc_chan_try_recv(self.raw as ptr sc_chan_t, (^out as ptr T) as ptr void);
-        if rc == 0 { return Ok(out); }
+        const p: ptr T = option_payload_ptr(T, ^out as ptr Option(T));
+        const rc: c_int = sc_chan_try_recv(self.raw as ptr sc_chan_t, p as ptr void);
+        if rc == 0 {
+            const bp: ptr u8 = (^out as ptr Option(T)) as ptr u8;
+            *bp = 1;
+            match out {
+                Option.Some(v) => { return Ok(v); }
+                Option.None => { unreachable(); }
+            }
+        }
         if rc == 3 { return Err(TryRecvErr.Empty); }
         return Err(TryRecvErr.Closed);
     }
+}
+
+fn raw_read_option(T: type, p: ptr T) -> Option(T) {
+    var out: Option(T) = Option.None;
+    unsafe {
+        const bp: ptr u8 = (^out as ptr Option(T)) as ptr u8;
+        const sp: ptr u8 = p as ptr u8;
+        const toff: usize = option_payload_ptr(T, ^out as ptr Option(T)) as ptr u8 as usize
+                          - (^out as ptr Option(T)) as ptr u8 as usize;
+        var i: usize = 0;
+        while i < sizeof(T) {
+            bp[toff + i] = sp[i];
+            i = i + 1;
+        }
+        bp[0] = 1;
+    }
+    return out;
 }
 
 pub fn Channel(T: type).close(self: ref(Channel(T))) -> void {
@@ -423,13 +501,13 @@ pub fn Channel(T: type).close(self: ref(Channel(T))) -> void {
 pub fn channel_drop(T: type, self: ^Channel(T)) -> void {
     unsafe {
         if self.raw != null {
-            const slot: ptr void = sc_rt_alloc(1, sizeof(T));
-            if slot != null {
-                const p: ptr T = slot as ptr T;
-                while sc_chan_try_recv(self.raw as ptr sc_chan_t, slot) == 0 {
-                    drop(*p);
+            var slot: Option(T) = Option.None;
+            const p: ptr T = option_payload_ptr(T, ^slot as ptr Option(T));
+            while sc_chan_try_recv(self.raw as ptr sc_chan_t, p as ptr void) == 0 {
+                match raw_read_option(T, p) {
+                    Option.Some(v) => { drop(v); }
+                    Option.None => { unreachable(); }
                 }
-                sc_rt_free(slot);
             }
             sc_chan_free(self.raw as ptr sc_chan_t);
             self.raw = null;

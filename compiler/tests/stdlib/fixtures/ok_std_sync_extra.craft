@@ -1,0 +1,118 @@
+// Focused tests for std/sync extras: TryRecvErr/SendErr messages, Channel
+// error payloads, Channel(String) receive without Zeroable, guard mutation
+// and lock inner/into_inner access.
+use s = include(std/sync.craft);
+use text = include(std/str.craft);
+
+fn main() -> i32 {
+    // Error messages.
+    const te: s.TryRecvErr = s.TryRecvErr.Empty;
+    const tc: s.TryRecvErr = s.TryRecvErr.Closed;
+    if te.message() != "channel empty" { return 1; }
+    if tc.message() != "channel closed" { return 2; }
+    const se1: s.SendErr(i32) = s.SendErr.Closed(3);
+    const se2: s.SendErr(i32) = s.SendErr.Cancelled(4);
+    if se1.message() != "channel closed" { return 3; }
+    if se2.message() != "cancelled" { return 4; }
+    const re1: s.RecvErr = s.RecvErr.Closed;
+    const re2: s.RecvErr = s.RecvErr.Cancelled;
+    if re1.message() != "channel closed" { return 5; }
+    if re2.message() != "cancelled" { return 6; }
+
+    // Channel error payloads: Empty, Closed with the value returned.
+    const ch = s.Channel(i32).new(1);
+    match ch.try_recv() {
+        Err(s.TryRecvErr.Empty) => { }
+        Ok(_) => { return 7; }
+        Err(_) => { return 8; }
+    }
+    match ch.send(42) {
+        Ok(_) => { }
+        Err(_) => { return 9; }
+    }
+    ch.close();
+    match ch.try_recv() {
+        Ok(v) => { if v != 42 { return 10; } }
+        Err(_) => { return 11; }
+    }
+    match ch.try_recv() {
+        Err(s.TryRecvErr.Closed) => { }
+        Ok(_) => { return 12; }
+        Err(_) => { return 13; }
+    }
+    match ch.send(99) {
+        Ok(_) => { return 14; }
+        Err(e) => {
+            if e.message() != "channel closed" { return 15; }
+            match e {
+                s.SendErr.Closed(v) => { if v != 99 { return 16; } }
+                s.SendErr.Cancelled(_) => { return 17; }
+            }
+        }
+    }
+    drop(ch);
+
+    // Channel(String): non-Zeroable Send type receives safely.
+    const cs = s.Channel(text.String).new(2);
+    var a: text.String = text.String.new();
+    a.push_str("alpha");
+    var b: text.String = text.String.new();
+    b.push_str("beta");
+    match cs.send(a) {
+        Ok(_) => { }
+        Err(_) => { return 18; }
+    }
+    match cs.send(b) {
+        Ok(_) => { }
+        Err(_) => { return 19; }
+    }
+    match cs.try_recv() {
+        Ok(v) => { if v.as_str() != "alpha" { return 20; } }
+        Err(_) => { return 21; }
+    }
+    match cs.recv() {
+        Ok(v) => { if v.as_str() != "beta" { return 22; } }
+        Err(_) => { return 23; }
+    }
+    cs.close();
+    match cs.recv() {
+        Ok(_) => { return 24; }
+        Err(s.RecvErr.Closed) => { }
+        Err(_) => { return 25; }
+    }
+    drop(cs);
+
+    // Drop drains and drops remaining non-Copy elements.
+    const cd = s.Channel(text.String).new(2);
+    var x: text.String = text.String.new();
+    x.push_str("x");
+    var y: text.String = text.String.new();
+    y.push_str("y");
+    const _x = cd.send(x);
+    const _y = cd.send(y);
+    cd.close();
+    drop(cd);
+
+    // Guard mutation and owner access.
+    var m: s.Mutex(i32) = s.Mutex.new(1);
+    {
+        var g = m.lock() or else { return 26; };
+        *g = 5;
+    }
+    if m.into_inner() != 5 { return 27; }
+    var m2: s.Mutex(i32) = s.Mutex.new(2);
+    const mp = m2.inner_mut();
+    *mp = 8;
+    if m2.into_inner() != 8 { return 28; }
+
+    var rw: s.RwLock(i32) = s.RwLock.new(3);
+    {
+        var wg = rw.write() or else { return 29; };
+        *wg = 6;
+    }
+    const rg = rw.read() or else { return 30; };
+    if *rg != 6 { return 31; }
+    drop(rg);
+    if rw.into_inner() != 6 { return 32; }
+    return 0;
+}

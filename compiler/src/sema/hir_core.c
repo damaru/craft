@@ -421,6 +421,7 @@ static void walk_item(Visit *v, HirDef *d) {
         walk_hty(v, d->as.field.ty);
         break;
     case DK_FN:
+    case DK_TEST:
         for (uint32_t i = 0; i < d->as.fn.params.n; i++)
             walk_item(v, d->as.fn.params.v[i]);
         walk_hty(v, d->as.fn.ret);
@@ -441,7 +442,7 @@ static void walk_item(Visit *v, HirDef *d) {
     case DK_CONST:
     case DK_VAR:
         walk_hty(v, d->as.cnst.ty);
-        if (!d->as.cnst.cval && !ct_is_atomic_new_init(d->as.cnst.init))
+        if (!d->as.cnst.cval && !ct_is_conc_const_ctor_init(d->as.cnst.init))
             walk_expr(v, d->as.cnst.init);
         break;
     case DK_ALIAS:

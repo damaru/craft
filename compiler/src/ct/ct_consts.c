@@ -224,44 +224,66 @@ static bool sym_is(const HirDef *d, const char *want) {
     return n && strcmp(n, want) == 0;
 }
 
-static bool is_atomic_type_expr(const HirExpr *e) {
+static bool named_type_expr(const HirExpr *e, const char *want) {
+    const char *n;
+
     e = unwrap_coerce(e);
     if (!e)
         return false;
     if (e->kind == HX_QUAL || e->kind == HX_DEF) {
-        if (sym_is(e->def, "Atomic"))
+        if (sym_is(e->def, want))
             return true;
         if (e->name) {
-            const char *n = intern_str_any(e->name);
-
-            if (n && strcmp(n, "Atomic") == 0)
+            n = intern_str_any(e->name);
+            if (n && strcmp(n, want) == 0)
+                return true;
+        }
+        if (e->def && e->def->name) {
+            n = intern_str_any(e->def->name);
+            if (n && strcmp(n, want) == 0)
                 return true;
         }
         return false;
     }
     if (e->kind == HX_CALL)
-        return is_atomic_type_expr(e->a);
+        return named_type_expr(e->a, want);
     return false;
+}
+
+/* Recognise a concurrency constant constructor call before typeck resolves
+   the method: 1 Atomic.new, 2 Mutex.new, 3 RwLock.new, 4 Condvar.new. */
+static int conc_ctor_kind(const HirExpr *e) {
+    const HirExpr *cal;
+    const char *nm;
+
+    e = unwrap_coerce(e);
+    if (!e || e->kind != HX_CALL)
+        return 0;
+    cal = e->a;
+    if (!cal || cal->kind != HX_MEMBER || !cal->name)
+        return 0;
+    nm = intern_str_any(cal->name);
+    if (!nm || strcmp(nm, "new") != 0)
+        return 0;
+    if (named_type_expr(cal->a, "Atomic"))
+        return 1;
+    if (named_type_expr(cal->a, "Mutex"))
+        return 2;
+    if (named_type_expr(cal->a, "RwLock"))
+        return 3;
+    if (named_type_expr(cal->a, "Condvar"))
+        return 4;
+    return 0;
 }
 
 /* `Atomic.new(c)` of std/atomic, recognised before typeck resolves the
    method (the CT stage runs first). */
 bool ct_is_atomic_new_init(const HirExpr *e) {
-    const HirExpr *cal;
+    return conc_ctor_kind(e) == 1;
+}
 
-    e = unwrap_coerce(e);
-    if (!e || e->kind != HX_CALL)
-        return false;
-    cal = e->a;
-    if (!cal || cal->kind != HX_MEMBER || !cal->name)
-        return false;
-    {
-        const char *nm = intern_str_any(cal->name);
-
-        if (!nm || strcmp(nm, "new") != 0)
-            return false;
-    }
-    return is_atomic_type_expr(cal->a);
+bool ct_is_conc_const_ctor_init(const HirExpr *e) {
+    return conc_ctor_kind(e) != 0;
 }
 
 static bool atomic_arg_value(Sema *s, CtCtx *cx, const HirExpr *init, const CtVal **out) {
@@ -301,6 +323,24 @@ int ct_eval_const_scalar(Sema *s, const HirExpr *e, uint64_t *out) {
         rc = 1;
     ct_ctx_free(cx);
     return rc;
+}
+
+int ct_eval_const_value(Sema *s, const HirExpr *e, const CtVal **out) {
+    CtCtx *cx;
+    const CtVal *v = NULL;
+    int rc;
+
+    if (!s || !e || !out)
+        return 1;
+    cx = ct_ctx_new(s, NULL, NULL, UINT32_MAX);
+    rc = ct_eval_expr_ct(cx, e, &v);
+    ct_ctx_free(cx);
+    if (rc == 0 && v) {
+        *out = v;
+        return 0;
+    }
+    *out = NULL;
+    return 1;
 }
 
 static uint64_t g_steps;
@@ -349,22 +389,35 @@ int ct_eval_const(Sema *s, HirDef *cnst, const CtVal **out) {
             return 1;
         }
     }
-    if (cnst->as.cnst.init && ct_is_atomic_new_init(cnst->as.cnst.init)) {
-        const CtVal *av = NULL;
+    {
+        int ck = cnst->as.cnst.init ? conc_ctor_kind(cnst->as.cnst.init) : 0;
 
-        if (atomic_arg_value(s, cx, cnst->as.cnst.init, &av)) {
-            cnst->state = DS_VALUE_DONE;
-            *out = NULL;
+        if (ck != 0) {
+            const HirExpr *call = unwrap_coerce(cnst->as.cnst.init);
+            const CtVal *av = NULL;
+            bool ok = false;
+
+            if (ck == 1) {
+                ok = atomic_arg_value(s, cx, cnst->as.cnst.init, &av);
+            } else if (ck == 4) {
+                ok = call && call->list.n == 0;
+            } else if (call && call->list.n == 1) {
+                ok = ct_eval_expr_ct(cx, call->list.v[0], &av) == 0 && av != NULL;
+            }
+            if (ok) {
+                cnst->state = DS_VALUE_DONE;
+                *out = NULL;
+                ct_ctx_free(cx);
+                return 0;
+            }
+            /* The argument is not a compile-time value: report it at the call,
+               like any other constant initializer that cannot be folded. */
+            sema_diag(s, SEV_ERROR, 511, cnst->as.cnst.init->pos, 0,
+                      "call has no compile-time value");
+            cnst->state = DS_ERROR;
             ct_ctx_free(cx);
-            return 0;
+            return 1;
         }
-        /* The argument is not a compile-time value: report it at the call,
-           like any other constant initializer that cannot be folded. */
-        sema_diag(s, SEV_ERROR, 511, cnst->as.cnst.init->pos, 0,
-                  "call has no compile-time value");
-        cnst->state = DS_ERROR;
-        ct_ctx_free(cx);
-        return 1;
     }
     {
         bool has_special = false;
