@@ -1,0 +1,41 @@
+// Dumps every `std/target` intrinsic constant; driven by ok_std_target.sh
+// under representative target configurations.
+use t = include(std/target.craft);
+
+const ARCH: u32 = t.ARCH as u32;
+const OS: u32 = t.OS as u32;
+const ENDIAN: u32 = t.ENDIAN as u32;
+const PTR_BITS: u32 = t.PTR_BITS;
+const USIZE_BITS: u32 = t.USIZE_BITS;
+const HAS_GC: bool = t.HAS_GC;
+const HAS_THREADS: bool = t.HAS_THREADS;
+const HAS_CLOCK: bool = t.HAS_CLOCK;
+const HAS_LOCK_FREE_ATOMIC64: bool = t.HAS_LOCK_FREE_ATOMIC64;
+const HOSTED: bool = t.HOSTED;
+const DEBUG: bool = t.DEBUG;
+const HAS_C_SETJMP: bool = t.HAS_C_SETJMP;
+const HAS_C_STDIO: bool = t.HAS_C_STDIO;
+const HAS_C_STDLIB: bool = t.HAS_C_STDLIB;
+const HAS_C_TIME: bool = t.HAS_C_TIME;
+const HAS_C_MEM: bool = t.HAS_C_MEM;
+const MATH_BINDING_SYSTEM: bool = t.MATH_BINDING_SYSTEM;
+const MATH_BINDING_CORE_MATH: bool = t.MATH_BINDING_CORE_MATH;
+const MATH_BINDING_NONE: bool = t.MATH_BINDING_NONE;
+const HAS_ARGS: bool = t.HAS_ARGS;
+const HAS_ENV_READ: bool = t.HAS_ENV_READ;
+const HAS_ENV: bool = t.HAS_ENV;
+const HAS_CWD: bool = t.HAS_CWD;
+const HAS_SIGNALS: bool = t.HAS_SIGNALS;
+const HAS_SIGNALS_POSIX: bool = t.HAS_SIGNALS_POSIX;
+const HAS_ENTROPY: bool = t.HAS_ENTROPY;
+const HAS_FS_STDC: bool = t.HAS_FS_STDC;
+const HAS_FS: bool = t.HAS_FS;
+const HAS_SYMLINK: bool = t.HAS_SYMLINK;
+const HAS_PROCESS: bool = t.HAS_PROCESS;
+const HAS_SHELL: bool = t.HAS_SHELL;
+const HAS_CLOCK_MONO: bool = t.HAS_CLOCK_MONO;
+const HAS_CLOCK_WALL: bool = t.HAS_CLOCK_WALL;
+const HAS_LOCAL_TZ: bool = t.HAS_LOCAL_TZ;
+const HAS_NET: bool = t.HAS_NET;
+
+fn main() -> i32 { return 0; }

@@ -1,16 +1,78 @@
-// Runtime smoke test for std/target: the intrinsic constants are usable in
-// run-time code and agree with the target's basic invariants.
+// Runtime test for std/target: every intrinsic constant is usable in
+// run-time code and agrees with the target's basic invariants.
 use t = include(std/target.craft);
+
+fn bit(b: bool) -> i32 {
+    if b { return 1; }
+    return 0;
+}
+
+fn os_caps() -> i32 {
+    return bit(t.HAS_ARGS)
+         + bit(t.HAS_ENV_READ)
+         + bit(t.HAS_ENV)
+         + bit(t.HAS_CWD)
+         + bit(t.HAS_SIGNALS)
+         + bit(t.HAS_SIGNALS_POSIX)
+         + bit(t.HAS_ENTROPY)
+         + bit(t.HAS_FS_STDC)
+         + bit(t.HAS_FS)
+         + bit(t.HAS_SYMLINK)
+         + bit(t.HAS_PROCESS)
+         + bit(t.HAS_SHELL)
+         + bit(t.HAS_CLOCK_MONO)
+         + bit(t.HAS_CLOCK_WALL)
+         + bit(t.HAS_LOCAL_TZ)
+         + bit(t.HAS_NET);
+}
+
+fn c_caps() -> i32 {
+    return bit(t.HAS_C_SETJMP)
+         + bit(t.HAS_C_STDIO)
+         + bit(t.HAS_C_STDLIB)
+         + bit(t.HAS_C_TIME)
+         + bit(t.HAS_C_MEM);
+}
 
 pub fn main() -> i32 {
     if t.PTR_BITS != 32 && t.PTR_BITS != 64 { return 1; }
     if t.USIZE_BITS != t.PTR_BITS { return 2; }
     if t.ENDIAN != t.Endian.Little && t.ENDIAN != t.Endian.Big { return 3; }
+
+    // Exactly one math binding is selected.
+    const m: i32 = bit(t.MATH_BINDING_SYSTEM)
+                 + bit(t.MATH_BINDING_CORE_MATH)
+                 + bit(t.MATH_BINDING_NONE);
+    if m != 1 { return 4; }
+
+    // Enum casts are in range (the numbering itself is not part of the API).
+    const a: u32 = t.ARCH as u32;
+    const o: u32 = t.OS as u32;
+    const e: u32 = t.ENDIAN as u32;
+    if a > 7 || o > 7 || e > 1 { return 5; }
+
+    // A freestanding target has every OS-binding capability false; its
+    // target C-library capabilities come from the target file.
+    if !t.HOSTED && os_caps() != 0 { return 6; }
+    if !t.HOSTED && c_caps() != 0 { return 7; }
+
+    // The default hosted test configuration is posix + boehm + system math.
     if t.HOSTED {
-        if !t.HAS_C_STDIO { return 4; }
+        if !t.HAS_C_STDIO { return 8; }
         if !t.MATH_BINDING_SYSTEM || t.MATH_BINDING_CORE_MATH || t.MATH_BINDING_NONE {
-            return 5;
+            return 9;
         }
     }
+
+    // Read every remaining boolean constant at run time.
+    const flags: i32 = bit(t.HAS_GC)
+                     + bit(t.HAS_THREADS)
+                     + bit(t.HAS_CLOCK)
+                     + bit(t.HAS_LOCK_FREE_ATOMIC64)
+                     + bit(t.DEBUG)
+                     + bit(t.HOSTED)
+                     + c_caps()
+                     + os_caps();
+    if flags < 0 { return 10; }
     return 0;
 }

@@ -1,6 +1,6 @@
 # std/target: compile-time target constants for `when`
 
-Tier: compile-time (`spec/stdlib.md` §5; constants fixed before Step 3, zero run-time cost)
+Tier: compile-time (`spec/stdlib.md` §5; constants fixed by the target configuration before any unit is lexed, zero run-time cost)
 Depends on: none
 Replaces: `#if defined(__linux__)`, `__x86_64__`, `__BYTE_ORDER__`, `UINTPTR_MAX`/`SIZE_MAX` probes, `-DHAS_GC`-style feature flags
 
@@ -10,7 +10,7 @@ Replaces: `#if defined(__linux__)`, `__x86_64__`, `__BYTE_ORDER__`, `UINTPTR_MAX
 
 The constants are compile-time values of plain enum, `u32` and `bool` types, so they are legal in the interpreter, in `when` conditions, in array lengths, in patterns, in `const` initialisers and in propositions (`language.md` §3.2). They carry no floats. The module does not describe layout (`std/meta` does), does not read the environment of the program (`std/os`), and does not probe the machine the compiler runs on: the target is the machine the generated C is built for.
 
-Existing facilities: none. `language.md` has `when` and `error` only; a source file cannot today ask for the architecture or the OS (conflicts checked in §10).
+Existing facilities: none. `language.md` has `when` and `error` only; a source file cannot today ask for the architecture or the OS (an unqualified `OS` or `ARCH` import clash is E203, §6).
 
 ## 2. Import
 
