@@ -28,11 +28,14 @@ After the import, every `pub` name below is reached qualified: `slice.sort(...)`
 ```
 pub struct Chunks(a: lifetime, T: type)  { rest: slice(a, T), size: usize }
 pub struct Windows(a: lifetime, T: type) { rest: slice(a, T), size: usize }
+pub struct ChunksMut(a: lifetime, T: type) { /* private: ptr: ptr T, len: usize, size: usize, held: Held(a, T) */ }
+pub struct SliceIter(a: lifetime, T: type) { /* private: s: slice(a, T), pos: usize */ }
+pub struct SliceIterMut(a: lifetime, T: type) { /* private: s: slice_mut(a, T), pos: usize */ }
 ```
 
 - Both are iterators over shared sub-slices (`slice(a, T)`) of the slice they were made from; fields are private.
 - `Copy` (structural: `slice(a, T)` and `usize` are `Copy`, `language.md` §9.8, not marked `pragma(no_copy)`); copying an iterator forks it. **Iterators are `Copy` (L-utf8-2):** `for c in it {... }` iterates a **copy** of `it` and leaves `it` unchanged, after the loop and after a `break` alike. To resume where a loop stopped, drive the iterator by hand, `match it.next() { Some(c) => {... } None => {... } }` in a `while true` loop, which advances `it` itself. `for c in ^it` advances `it` in place (the prelude's forwarding `Iterator(mut(a, I), T)` implementation, `language.md` §8.5; `it` must be a `var`), so a loop can stop and resume. Iterators stay `Copy` and are not marked `pragma(no_copy)`, and no iterator type declares its own `mut`-forwarding implementation (E506 by overlap). The same holds for `Utf8Chars` (`utf8.md`) and the other iterators of the library. Not `Zeroable`-constructible by users (private fields); not `Drop`; not owners; not GC-carrying.
-- `Send` when `T: Sync`, `Sync` when `T: Sync` (structural, `spec/concurrency.md` §3). Covariant in `a` and `T` (`spec/generics.md` §2).
+- `Send` when `T: Sync`, `Sync` when `T: Sync` (structural, `spec/concurrency.md` §3). Covariant in `a` and `T` (`spec/generics.md` §2). `ChunksMut`, `SliceIter`, and `SliceIterMut` are the mutable chunk iterator and the compatibility slice iterators behind `for x in &s` / `for x in &mut s`; their fields are private as well.
 - C layout: a plain struct holding the slice struct (`{ T *ptr; size_t len; }`) and a `size_t`, emitted per instantiation.
 
 There is no `Ordering` type: comparisons are expressed by the boolean `lt`/`le` of `PartialOrd`/`Ord` or by a boolean comparator.
@@ -46,6 +49,9 @@ Implementations provided:
 ```
 implement(a: lifetime, T: type) Iterator(Chunks(a, T), slice(a, T))  { const next = Chunks.next; }
 implement(a: lifetime, T: type) Iterator(Windows(a, T), slice(a, T)) { const next = Windows.next; }
+implement(a: lifetime, T: type) Iterator(ChunksMut(a, T), slice_mut(a, T)) { const next = ChunksMut.next; }
+implement(a: lifetime, T: type) Iterator(SliceIter(a, T), ref(a, T)) { const next = SliceIter.next; }
+implement(a: lifetime, T: type) Iterator(SliceIterMut(a, T), mut(a, T)) { const next = SliceIterMut.next; }
 ```
 
 so `for c in slice.chunks(xs[..], 4) { ... }` works (`spec/language.md` §8.5). `Iterator` has no laws, so there is nothing to discharge.
@@ -87,7 +93,8 @@ pub fn chunks_mut(T: type, a: lifetime, s: slice_mut(a, T), n: usize) -> ChunksM
 pub fn par_chunks(T: type, a: lifetime, s: slice_mut(a, T), n: usize) -> ChunksMut(a, T) //
 ```
 
-`chunks_mut` yields disjoint `slice_mut(a, T)` chunks of `n` elements (the last may be shorter); traps if `n == 0`. `par_chunks` yields the same chunks for use by tasks: each chunk is `Send` when `T` is, so a `scope` may `start` one task per chunk (`spec/concurrency.md` §2). Both rest on the range-disjointness contract of `spec/memory.md` §3, as `split_at_mut` does. Promoted from.
+`chunks_mut` yields disjoint `slice_mut(a, T)` chunks of `n` elements (the last may be shorter); traps if `n == 0`. `par_chunks` yields the same chunks for use by tasks: each chunk is `Send` when `T` is, so a `scope` may `start` one task per chunk (`spec/concurrency.md` §2). Both rest on the range-disjointness contract of `spec/memory.md` §3, as `split_at_mut` does.
+`iter(s)` and `iter_mut(s)` are compatibility constructors returning `SliceIter(a, T)` and `SliceIterMut(a, T)` over the whole slice; they yield `ref(a, T)` / `mut(a, T)` elements in order and never trap.
 
 ### Searching
 
@@ -154,7 +161,7 @@ Postcondition (all four): `s` is a permutation of its input, and `is_sorted(s)` 
 - Comparisons are made through borrows of elements in the slice; the comparator never sees a moved-out or half-built element. A comparator that traps ends the program (`spec/language.md` §14.4); nothing is left to clean up because no owner is ever outside the slice while `less` runs.
 - Sorting an empty or one-element slice does nothing and never calls the comparator.
 
-The sortedness postcondition cannot be written as an `ensures` clause: `old(x)` needs a `Copy` `mut` parameter and a `slice_mut` is not `Copy` (`spec/rules.md` B.4). It is stated here and checked by the module's own tests;.
+The sortedness postcondition cannot be written as an `ensures` clause: `old(x)` needs a `Copy` `mut` parameter and a `slice_mut` is not `Copy` (`spec/rules.md` B.4). It is stated here and checked by the module's own tests.
 
 ### Splitting into pieces
 
@@ -175,10 +182,11 @@ Diagnostics raised by misuse: E505 (`Ord(T)` or `PartialEq(T)` unsatisfied, e.g.
 
 ## Safety
 
-All public functions are safe. The implementation uses `unsafe` only to exchange two distinct elements of one slice (`get_unchecked_mut` on two indices proven distinct and in range) and to build the disjoint halves of `split_at_mut` from one `slice_mut`. Invariants the safe API relies on:
+All public functions are safe. The implementation uses `unsafe` only to exchange two distinct elements of one slice (`get_unchecked_mut` on two indices proven distinct and in range), to build the disjoint halves of `split_at_mut` from one `slice_mut`, and in `ChunksMut.next` to turn the remaining `(ptr, len)` into a `slice_mut(a, T)` view for the next disjoint chunk. Invariants the safe API relies on:
 - every reordering step is a swap of two in-range, distinct positions, so the slice always holds each original element exactly once, even if the comparator is inconsistent;
 - the comparator is called only with borrows of elements that are in the slice at that moment;
-- `split_at_mut` returns ranges `[0, mid)` and `[mid, len)` of one allocation, never overlapping, tied to the lifetime `a` of the input view.
+- `split_at_mut` returns ranges `[0, mid)` and `[mid, len)` of one allocation, never overlapping, tied to the lifetime `a` of the input view;
+- `ChunksMut` keeps its pointer and remaining length in range for the source allocation, holds `Held(a, T)` to keep the exclusive borrow for `a`, and advances by at most `size` elements after yielding each disjoint chunk.
 
 No `unsafe implement`.
 

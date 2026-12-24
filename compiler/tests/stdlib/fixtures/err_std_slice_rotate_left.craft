@@ -1,0 +1,6 @@
+use slice = include(std/slice.craft);
+fn main() -> i32 {
+    var xs: [3]i32 = [1, 2, 3];
+    slice.rotate_left(^xs[0..3], 4);
+    return 0;
+}

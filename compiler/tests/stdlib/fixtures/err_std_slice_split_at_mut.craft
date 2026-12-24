@@ -1,0 +1,6 @@
+use slice = include(std/slice.craft);
+fn main() -> i32 {
+    var xs: [3]i32 = [1, 2, 3];
+    const (l, r) = slice.split_at_mut(^xs[0..3], 4);
+    return (l.len + r.len) as i32;
+}

@@ -1,0 +1,6 @@
+use slice = include(std/slice.craft);
+fn main() -> i32 {
+    var xs: [3]i32 = [1, 2, 3];
+    const it = slice.chunks_mut(^xs[0..3], 0);
+    return 0;
+}
