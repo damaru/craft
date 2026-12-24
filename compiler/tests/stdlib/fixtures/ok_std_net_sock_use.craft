@@ -1,0 +1,10 @@
+// Socket use for capability gating: absent (E200) on a binding without HAS_NET.
+use net = include(std/net.craft);
+
+fn main() -> i32 {
+    const sa: net.SocketAddr = net.SocketAddr.new(net.LOCALHOST_V4, 0);
+    match net.TcpListener.bind(sa) {
+        Ok(_) => { return 0; }
+        Err(_) => { return 1; }
+    }
+}

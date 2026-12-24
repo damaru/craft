@@ -1,0 +1,10 @@
+// Address-only std/net surface (no OS binding capability required).
+use net = include(std/net.craft);
+
+fn main() -> i32 {
+    const a: net.IpAddr = net.IpAddr.parse("127.0.0.1") or else (_) { return 1; };
+    if !a.is_loopback() { return 2; }
+    const b: net.SocketAddr = net.SocketAddr.parse("[::1]:443") or else (_) { return 3; };
+    if b.port != 443 || b.to_string().as_str() != "[::1]:443" { return 4; }
+    return 0;
+}

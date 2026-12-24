@@ -47,7 +47,7 @@ pub fn smoke() -> u64 {
     const v: m_dyn.Dyn = m_dyn.Dyn.from_i64(42);
     const _ = m_os.pid();
     const _ = m_math.PI;
-    const _ = ip.a;
+    const _ = ip.octets[0];
     const _ = v.is_i64();
     const _ = m_poll.POLL_IN;
     const _ = m_proof.ring_name();

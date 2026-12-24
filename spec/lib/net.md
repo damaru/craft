@@ -31,7 +31,7 @@ pub struct TcpListener { h: isize }
 pub struct TcpStream { h: isize, rd_ms: Atomic(u64), wr_ms: Atomic(u64) }
 pub struct ReadHalf(a: lifetime)  { s: ref(a, TcpStream) }
 pub struct WriteHalf(a: lifetime) { s: ref(a, TcpStream) }
-pub struct UdpSocket { h: isize }
+pub struct UdpSocket { h: isize }  // plus private read-timeout Atomic state (§6.5)
 pub const LOCALHOST_V4: IpAddr = IpAddr.V4(Ipv4Addr { octets: [127, 0, 0, 1] });
 pub const UNSPECIFIED_V4: IpAddr = IpAddr.V4(Ipv4Addr { octets: [..] });
 pub const LOCALHOST_V6: IpAddr = IpAddr.V6(Ipv6Addr { octets: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] });
@@ -41,6 +41,7 @@ pub const LOCALHOST_V6: IpAddr = IpAddr.V6(Ipv6Addr { octets: [0,0,0,0,0,0,0,0,0
 - `NetErr`: plain `Copy` enum (an offset or nothing), `Send`, `Sync`, allocation-free; implements `Error` (`spec/errors.md` §3).
 - `TcpListener`, `TcpStream`, `UdpSocket`: owners of one socket handle; `Drop` closes it (errors ignored; a close is not graceful, queued data still drains in the background under the OS's linger rules). Not `Copy`, not `Zeroable`. `Send` **and `Sync`**: every operation takes `&` or is socket-level thread-safe, so `ref(s, TcpListener)` can be shared by tasks of one `scope` (several tasks may `accept` on one listener; several may `recv_from` on one `UdpSocket`). `TcpStream` reads and writes need `^TcpStream` (the borrow checker keeps one reader/writer at a time), or `split` (below). Not GC-carrying. A `gc(TcpStream)` is E013.
 - `TcpStream.rd_ms`/`wr_ms`/`set`: the configured timeouts, `Atomic(u64)` (`spec/concurrency.md` §5.3), plus an `Atomic(u32)` bit set saying which of the two are present (bit 0 read, bit 1 write), so `set_*_timeout(&self)` works from any task. No value of `rd_ms` or `wr_ms` means "no timeout": absence is the cleared bit, never `0` or `u64::MAX`. They are the only reason the struct is larger than a handle; layout: `struct { ptrdiff_t h; sc_atomic64_t rd_ms, wr_ms; sc_atomic32_t set; }`.
+- `UdpSocket` likewise stores its configured read timeout in a private `Atomic(u64)` plus a presence bit in an `Atomic(u32)`, because `set_read_timeout` takes `&UdpSocket`; `recv`/`recv_from` load the timeout at call time.
 - `ReadHalf(a)`/`WriteHalf(a)`: the two directions of one `TcpStream`, each holding a shared borrow `ref(a, TcpStream)`, `Send` (the stream is `Sync`), not `Copy`, not owners (dropping does nothing). They exist so that one task can read while another writes.
 
 ## 5. Protocols

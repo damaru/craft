@@ -1,0 +1,152 @@
+// Focused coverage for std/net resolve, UDP, TCP shutdown/connect_host,
+// from_raw constructors, and socket error paths.
+use net = include(std/net.craft);
+use rw = include(std/rw.craft);
+use vec = include(std/vec.craft);
+
+fn main() -> i32 {
+    // ---- resolve through the Craft API ----
+    const rs: vec.Vec(net.SocketAddr) = net.resolve("localhost", 12345) or else (e) {
+        match e {
+            net.NetErr.NoSuchHost => { return 1; }
+            _ => { return 2; }
+        }
+    };
+    if rs.len() < 1 { return 3; }
+    var saw_loop: bool = false;
+    var i: usize = 0;
+    while i < rs.len() {
+        const a: net.SocketAddr = *rs.get_ref(i);
+        if a.port != 12345 { return 4; }
+        if a.ip.is_loopback() { saw_loop = true; }
+        i = i + 1;
+    }
+    if !saw_loop { return 5; }
+    const rlit: vec.Vec(net.SocketAddr) = net.resolve("127.0.0.1", 4321) or else (_) { return 6; };
+    if rlit.len() < 1 { return 7; }
+    const lit0: net.SocketAddr = *rlit.get_ref(0);
+    if lit0.port != 4321 { return 8; }
+    match lit0.ip {
+        net.IpAddr.V4(v4) => {
+            if v4.octets[0] != 127 || v4.octets[1] != 0 || v4.octets[2] != 0 || v4.octets[3] != 1 { return 9; }
+        }
+        net.IpAddr.V6(_) => { return 10; }
+    }
+    const r_empty: Result(vec.Vec(net.SocketAddr), net.NetErr) = net.resolve("", 80);
+    match r_empty {
+        Err(e) => { match e { net.NetErr.NoSuchHost => { } _ => { return 11; } } }
+        Ok(_) => { return 11; }
+    }
+    const r_nul: Result(vec.Vec(net.SocketAddr), net.NetErr) = net.resolve("bad\x00host", 80);
+    match r_nul {
+        Err(e) => { match e { net.NetErr.NoSuchHost => { } _ => { return 12; } } }
+        Ok(_) => { return 12; }
+    }
+    var longbuf: [254]u8;
+    i = 0;
+    while i < 254 { longbuf[i] = 97; i = i + 1; }
+    const longhost: str = str.from_bytes(longbuf[0..254]);
+    const r_long: Result(vec.Vec(net.SocketAddr), net.NetErr) = net.resolve(longhost, 80);
+    match r_long {
+        Err(e) => { match e { net.NetErr.NoSuchHost => { } _ => { return 13; } } }
+        Ok(_) => { return 13; }
+    }
+
+    // ---- from_raw constructors (invalid handle remains inert) ----
+    var raw_s: net.TcpStream = unsafe { net.TcpStream.from_raw(-1) };
+    if raw_s.handle() != -1 { return 14; }
+    var tiny: [1]u8;
+    match raw_s.read(^tiny[..]) {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 15; } }
+        Ok(_) => { return 16; }
+    }
+    const raw_l: net.TcpListener = unsafe { net.TcpListener.from_raw(-1) };
+    if raw_l.handle() != -1 { return 17; }
+    match raw_l.local_addr() {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 18; } }
+        Ok(_) => { return 19; }
+    }
+    const raw_u: net.UdpSocket = unsafe { net.UdpSocket.from_raw(-1) };
+    if raw_u.handle() != -1 { return 20; }
+    match raw_u.local_addr() {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 21; } }
+        Ok(_) => { return 22; }
+    }
+
+    // ---- UDP: bind/send_to/recv_from, unconnected errors, timeout, truncate, connect ----
+    var a: net.UdpSocket = net.UdpSocket.bind(net.SocketAddr.new(net.LOCALHOST_V4, 0)) or else (_) { return 23; };
+    var b: net.UdpSocket = net.UdpSocket.bind(net.SocketAddr.new(net.LOCALHOST_V4, 0)) or else (_) { return 24; };
+    const aa: net.SocketAddr = a.local_addr() or else (_) { return 25; };
+    const bb: net.SocketAddr = b.local_addr() or else (_) { return 26; };
+    if aa.port == 0 || bb.port == 0 || aa.port == bb.port || !aa.ip.is_loopback() { return 27; }
+    const msg: [5]u8 = [104, 101, 108, 108, 111];
+    const sent: usize = a.send_to(msg[..], bb) or else (_) { return 28; };
+    if sent != 5 { return 29; }
+    var rbuf: [16]u8;
+    {
+        const got = b.recv_from(^rbuf[..]) or else (_) { return 30; };
+        if got.0 != 5 || got.1.port != aa.port || rbuf[0] != 104 || rbuf[4] != 111 { return 31; }
+    }
+    match a.send(msg[..]) {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 32; } }
+        Ok(_) => { return 33; }
+    }
+    match b.recv(^rbuf[..]) {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 34; } }
+        Ok(_) => { return 35; }
+    }
+    b.set_read_timeout(Option.Some(20 as u64)) or else (_) { return 36; };
+    match b.recv_from(^rbuf[..]) {
+        Err(e) => { if e.kind != rw.IoErrKind.TimedOut { return 37; } }
+        Ok(_) => { return 38; }
+    }
+    b.set_read_timeout(Option.None) or else (_) { return 39; };
+    match b.set_read_timeout(Option.Some(0 as u64)) {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 40; } }
+        Ok(_) => { return 41; }
+    }
+    b.set_broadcast(true) or else (_) { return 42; };
+    const big: [8]u8 = [1, 2, 3, 4, 5, 6, 7, 8];
+    const sb: usize = a.send_to(big[..], bb) or else (_) { return 43; };
+    if sb != 8 { return 44; }
+    var small: [4]u8;
+    {
+        const got = b.recv_from(^small[..]) or else (_) { return 45; };
+        if got.0 != 4 || small[0] != 1 || small[3] != 4 { return 46; }
+    }
+    a.connect(bb) or else (_) { return 47; };
+    b.connect(aa) or else (_) { return 48; };
+    const ping: [3]u8 = [112, 111, 110];
+    const sp: usize = a.send(ping[..]) or else (_) { return 49; };
+    if sp != 3 { return 50; }
+    var prbuf: [8]u8;
+    const rp: usize = b.recv(^prbuf[..]) or else (_) { return 51; };
+    if rp != 3 || prbuf[0] != 112 || prbuf[2] != 110 { return 52; }
+
+    // ---- TCP: connect_host, shutdown(Write), nodelay ----
+    var l: net.TcpListener = net.TcpListener.bind(net.SocketAddr.new(net.LOCALHOST_V4, 0)) or else (_) { return 53; };
+    const la: net.SocketAddr = l.local_addr() or else (_) { return 54; };
+    var cli: net.TcpStream = net.TcpStream.connect_host("localhost", la.port) or else (_) { return 55; };
+    const acc = l.accept() or else (_) { return 56; };
+    var srv: net.TcpStream = acc.0;
+    cli.set_nodelay(true) or else (_) { return 57; };
+    match cli.set_read_timeout(Option.Some(0 as u64)) {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 58; } }
+        Ok(_) => { return 59; }
+    }
+    const hi: [2]u8 = [104, 105];
+    const wh: usize = cli.write(hi[..]) or else (_) { return 60; };
+    if wh != 2 { return 61; }
+    var hbuf: [4]u8;
+    const rh: usize = srv.read(^hbuf[..]) or else (_) { return 62; };
+    if rh != 2 || hbuf[0] != 104 || hbuf[1] != 105 { return 63; }
+    cli.shutdown(net.Shutdown.Write) or else (_) { return 64; };
+    const eof: usize = srv.read(^hbuf[..]) or else (_) { return 65; };
+    if eof != 0 { return 66; }
+    const badc: Result(net.TcpStream, rw.IoErr) = net.TcpStream.connect_host("", la.port);
+    match badc {
+        Err(e) => { if e.kind != rw.IoErrKind.NotFound { return 67; } }
+        Ok(_) => { return 68; }
+    }
+    return 0;
+}
