@@ -230,10 +230,11 @@ pub fn File.create_new(p: str) -> Result(File, rw.IoErr) {
 
 pub fn File.read(self: ^File, buf: ^[]u8) -> Result(usize, rw.IoErr) {
     const cap: usize = buf.len;
+    const bp: ptr u8 = unsafe { raw_ptr(buf) };
     while true {
         var n: usize = 0;
         unsafe {
-            const rc: c_int = sc_fs_read(self.h, raw_ptr(buf), cap, ^n as ptr usize, 1);
+            const rc: c_int = sc_fs_read(self.h, bp, cap, ^n as ptr usize, 1);
             if rc != 0 {
                 const e: rw.IoErr = err_from_status(rc);
                 if e.kind == rw.IoErrKind.Interrupted { continue; }
@@ -266,10 +267,11 @@ pub fn File.flush(self: ^File) -> Result(void, rw.IoErr) {
 
 pub fn File.read_at(self: &File, buf: ^[]u8, offset: u64) -> Result(usize, rw.IoErr) {
     const cap: usize = buf.len;
+    const bp: ptr u8 = unsafe { raw_ptr(buf) };
     while true {
         var n: usize = 0;
         unsafe {
-            const rc: c_int = sc_fs_pread(self.h, raw_ptr(buf), cap, offset, ^n as ptr usize, 0);
+            const rc: c_int = sc_fs_pread(self.h, bp, cap, offset, ^n as ptr usize, 0);
             if rc != 0 {
                 const e: rw.IoErr = err_from_status(rc);
                 if e.kind == rw.IoErrKind.Interrupted { continue; }

@@ -243,7 +243,7 @@ pub fn shuffle_slice(R: type, T: type, r: ^R, s: ^[]T) -> void where Rng(R) {
     if s.len <= 1 { return; }
     var i: usize = s.len - 1;
     while i > 0 {
-        const j: usize = below_u64(r, (i + 1) as u64) as usize;
+        const j: usize = below_u64(^r, (i + 1) as u64) as usize;
         sl.swap_at(^s[0..s.len], i, j);
         i = i - 1;
     }

@@ -4,6 +4,8 @@
 // Bindings:     OS process family (`sc_proc_*`, `sc_io_wait_any`) and the
 //               pipe handle operations (`sc_fs_read`, `sc_fs_write`,
 //               `sc_fs_close`); C99 `system` for `has_shell`.
+//
+// REVISIT-M7-RULES: none.
 // ============================================================================
 
 use target = include(std/target.craft);

@@ -1,6 +1,8 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
 // Spec: spec/lib/log.md
+//
+// REVISIT-M7-RULES: none.
 // ============================================================================
 
 use rw = include(std/rw.craft);
