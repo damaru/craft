@@ -1,6 +1,6 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// vectors (FNV-1a, SipHash-2-4/1-3, SHA-256, ct_eq, reset).
+// vectors, generic implementations, encodings, StrKey laws and byte-log tests.
 //
 // Spec:         spec/lib/hash.md
 // Bindings:     none (Tier 1, freestanding)
@@ -8,8 +8,7 @@
 //
 // REVISIT-M7-RULES:
 //   - Hash consistency law is attached below (spec/lib/hash.md §Requirements).
-//   - StrKey consistency law:
-//     theorem str_key_eq(k: &K) -> eq(ByteLog, log_of(k), log_of(&AsStr.as_str(k)))
+//   - StrKey laws hash_view and eq_view are attached to the protocol.
 //   - Sha256: block loop decreases(rem.len); final padding leaves nbuf == 0.
 // ============================================================================
 
@@ -24,7 +23,7 @@ pub struct SipHash24 {
     v3: u64,
     tail: u64,
     ntail: usize,
-    total: u64,
+    len: u64,
 }
 
 pub struct Sha256 {
@@ -52,8 +51,11 @@ pub protocol Hash(T: type) where Eq(T) {
     theorem consistent(a: ref(T), b: ref(T), h: holds(equals(a, b))) -> eq(ByteLog, log_of(a), log_of(b));
 }
 
-// TODO(M7-RULES): Revisit in M7 to attach StrKey consistency law
+// The StrKey laws: the key and its AsStr view hash and compare alike
+// (spec/lib/hash.md §Protocols).
 pub protocol StrKey(K: type) where AsStr(K), Hash(K) {
+    theorem hash_view(k: ref(K)) -> eq(ByteLog, log_of(k), log_of(&K.as_str(k)));
+    theorem eq_view(a: ref(K), b: ref(K)) -> eq(bool, equals(a, b), equals(&K.as_str(a), &K.as_str(b)));
 }
 
 const MIX_C1: u64 = 0xbf58476d1ce4e5b9;
@@ -175,7 +177,7 @@ pub fn SipHash24.new(k0: u64, k1: u64) -> SipHash24 {
         v3: SIP_K3 ^ k1,
         tail: 0,
         ntail: 0,
-        total: 0,
+        len: 0,
     };
 }
 
@@ -204,7 +206,7 @@ pub fn SipHash24.write(self: ^SipHash24, data: []u8) -> void {
     while i < data.len {
         self.tail = self.tail | ((data[i] as u64) << ((self.ntail * 8) as u32));
         self.ntail = self.ntail + 1;
-        self.total = self.total + 1;
+        self.len = self.len + 1;
         if self.ntail == 8 {
             const m: u64 = self.tail;
             self.v3 = self.v3 ^ m;
@@ -220,7 +222,7 @@ pub fn SipHash24.write(self: ^SipHash24, data: []u8) -> void {
 
 pub fn SipHash24.finish(self: &SipHash24) -> u64 {
     var copy_s: SipHash24 = *self;
-    const b: u64 = ((copy_s.total & 0xff) << 56) | copy_s.tail;
+    const b: u64 = ((copy_s.len & 0xff) << 56) | copy_s.tail;
     copy_s.v3 = copy_s.v3 ^ b;
     sipround(^copy_s);
     sipround(^copy_s);
@@ -249,7 +251,7 @@ pub struct SipHash13 {
     v3: u64,
     tail: u64,
     ntail: usize,
-    total: u64,
+    len: u64,
 }
 
 pub fn SipHash13.new(k0: u64, k1: u64) -> SipHash13 {
@@ -260,7 +262,7 @@ pub fn SipHash13.new(k0: u64, k1: u64) -> SipHash13 {
         v3: SIP_K3 ^ k1,
         tail: 0,
         ntail: 0,
-        total: 0,
+        len: 0,
     };
 }
 
@@ -289,7 +291,7 @@ pub fn SipHash13.write(self: ^SipHash13, data: []u8) -> void {
     while i < data.len {
         self.tail = self.tail | ((data[i] as u64) << ((self.ntail * 8) as u32));
         self.ntail = self.ntail + 1;
-        self.total = self.total + 1;
+        self.len = self.len + 1;
         if self.ntail == 8 {
             const m: u64 = self.tail;
             self.v3 = self.v3 ^ m;
@@ -305,7 +307,7 @@ pub fn SipHash13.write(self: ^SipHash13, data: []u8) -> void {
 
 pub fn SipHash13.finish(self: &SipHash13) -> u64 {
     var copy_s: SipHash13 = *self;
-    const b: u64 = ((copy_s.total & 0xff) << 56) | copy_s.tail;
+    const b: u64 = ((copy_s.len & 0xff) << 56) | copy_s.tail;
     copy_s.v3 = copy_s.v3 ^ b;
     sipround13(^copy_s);
     copy_s.v0 = copy_s.v0 ^ b;
@@ -467,8 +469,8 @@ pub fn Sha256.update(self: ^Sha256, data: []u8) -> void {
     }
 }
 
-pub fn Sha256.finish(self: &Sha256) -> [32]u8 {
-    var st: Sha256 = *self;
+pub fn Sha256.finish(self: Sha256) -> [32]u8 {
+    var st: Sha256 = self;
     const bit_len: u64 = st.total * 8;
     var pad1: [1]u8;
     pad1[0] = 0x80;
@@ -584,6 +586,34 @@ implement Hash(i32) { const hash = hash_i32; theorem consistent by test(sample(2
 implement Hash(i64) { const hash = hash_i64; theorem consistent by test(sample(256)); }
 implement Hash(isize) { const hash = hash_isize; theorem consistent by test(sample(256)); }
 
+// ---- c_* integer Hash implementations (widened to eight bytes) ----
+
+pub fn hash_c_char(H: type, self: &c_char, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+pub fn hash_c_schar(H: type, self: &c_schar, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+pub fn hash_c_uchar(H: type, self: &c_uchar, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+pub fn hash_c_short(H: type, self: &c_short, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+pub fn hash_c_ushort(H: type, self: &c_ushort, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+pub fn hash_c_int(H: type, self: &c_int, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+pub fn hash_c_uint(H: type, self: &c_uint, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+pub fn hash_c_long(H: type, self: &c_long, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+pub fn hash_c_ulong(H: type, self: &c_ulong, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+pub fn hash_c_longlong(H: type, self: &c_longlong, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+pub fn hash_c_ulonglong(H: type, self: &c_ulonglong, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+pub fn hash_c_ssize(H: type, self: &c_ssize, h: ^H) -> void where Hasher(H) { hash_u64_val(*self as u64, h); }
+
+implement Hash(c_char) { const hash = hash_c_char; theorem consistent by test(sample(256)); }
+implement Hash(c_schar) { const hash = hash_c_schar; theorem consistent by test(sample(256)); }
+implement Hash(c_uchar) { const hash = hash_c_uchar; theorem consistent by test(sample(256)); }
+implement Hash(c_short) { const hash = hash_c_short; theorem consistent by test(sample(256)); }
+implement Hash(c_ushort) { const hash = hash_c_ushort; theorem consistent by test(sample(256)); }
+implement Hash(c_int) { const hash = hash_c_int; theorem consistent by test(sample(256)); }
+implement Hash(c_uint) { const hash = hash_c_uint; theorem consistent by test(sample(256)); }
+implement Hash(c_long) { const hash = hash_c_long; theorem consistent by test(sample(256)); }
+implement Hash(c_ulong) { const hash = hash_c_ulong; theorem consistent by test(sample(256)); }
+implement Hash(c_longlong) { const hash = hash_c_longlong; theorem consistent by test(sample(256)); }
+implement Hash(c_ulonglong) { const hash = hash_c_ulonglong; theorem consistent by test(sample(256)); }
+implement Hash(c_ssize) { const hash = hash_c_ssize; theorem consistent by test(sample(256)); }
+
 pub fn hash_str_val(a: lifetime, H: type, self: &str(a), h: ^H) -> void where Hasher(H) {
     const s: str(a) = *self;
     const len_u: u64 = s.len as u64;
@@ -607,6 +637,1181 @@ pub fn hash_str_val(a: lifetime, H: type, self: &str(a), h: ^H) -> void where Ha
 }
 implement(a: lifetime) Hash(str(a)) { const hash = hash_str_val; theorem consistent by test(sample(256)); }
 
+// ---- Generic Hash implementations ----
+
+pub fn hash_option(T: type, H: type, self: &Option(T), h: ^H) -> void where Hasher(H), Hash(T) {
+    match self {
+        None => { write_u32(H, h, 0); }
+        Some(v) => {
+            write_u32(H, h, 1);
+            Hash.hash(H, v, h);
+        }
+    }
+}
+implement(T: type) Hash(Option(T)) where Hash(T) {
+    const hash = hash_option;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_result(T: type, E: type, H: type, self: &Result(T, E), h: ^H) -> void where Hasher(H), Hash(T), Hash(E) {
+    match self {
+        Ok(v) => {
+            write_u32(H, h, 0);
+            Hash.hash(H, v, h);
+        }
+        Err(e) => {
+            write_u32(H, h, 1);
+            Hash.hash(H, e, h);
+        }
+    }
+}
+implement(T: type, E: type) Hash(Result(T, E)) where Hash(T), Hash(E) {
+    const hash = hash_result;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_tuple2(A: type, B: type, H: type, self: &(A, B), h: ^H) -> void where Hasher(H), Hash(A), Hash(B) {
+    Hash.hash(H, &(*self).0, h);
+    Hash.hash(H, &(*self).1, h);
+}
+implement(A: type, B: type) Hash((A, B)) where Hash(A), Hash(B) {
+    const hash = hash_tuple2;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_tuple3(A: type, B: type, C: type, H: type, self: &(A, B, C), h: ^H) -> void where Hasher(H), Hash(A), Hash(B), Hash(C) {
+    Hash.hash(H, &(*self).0, h);
+    Hash.hash(H, &(*self).1, h);
+    Hash.hash(H, &(*self).2, h);
+}
+implement(A: type, B: type, C: type) Hash((A, B, C)) where Hash(A), Hash(B), Hash(C) {
+    const hash = hash_tuple3;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_tuple4(A: type, B: type, C: type, D: type, H: type, self: &(A, B, C, D), h: ^H) -> void where Hasher(H), Hash(A), Hash(B), Hash(C), Hash(D) {
+    Hash.hash(H, &(*self).0, h);
+    Hash.hash(H, &(*self).1, h);
+    Hash.hash(H, &(*self).2, h);
+    Hash.hash(H, &(*self).3, h);
+}
+implement(A: type, B: type, C: type, D: type) Hash((A, B, C, D)) where Hash(A), Hash(B), Hash(C), Hash(D) {
+    const hash = hash_tuple4;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_tuple5(A: type, B: type, C: type, D: type, E: type, H: type, self: &(A, B, C, D, E), h: ^H) -> void where Hasher(H), Hash(A), Hash(B), Hash(C), Hash(D), Hash(E) {
+    Hash.hash(H, &(*self).0, h);
+    Hash.hash(H, &(*self).1, h);
+    Hash.hash(H, &(*self).2, h);
+    Hash.hash(H, &(*self).3, h);
+    Hash.hash(H, &(*self).4, h);
+}
+implement(A: type, B: type, C: type, D: type, E: type) Hash((A, B, C, D, E)) where Hash(A), Hash(B), Hash(C), Hash(D), Hash(E) {
+    const hash = hash_tuple5;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_tuple6(A: type, B: type, C: type, D: type, E: type, F: type, H: type, self: &(A, B, C, D, E, F), h: ^H) -> void where Hasher(H), Hash(A), Hash(B), Hash(C), Hash(D), Hash(E), Hash(F) {
+    Hash.hash(H, &(*self).0, h);
+    Hash.hash(H, &(*self).1, h);
+    Hash.hash(H, &(*self).2, h);
+    Hash.hash(H, &(*self).3, h);
+    Hash.hash(H, &(*self).4, h);
+    Hash.hash(H, &(*self).5, h);
+}
+implement(A: type, B: type, C: type, D: type, E: type, F: type) Hash((A, B, C, D, E, F)) where Hash(A), Hash(B), Hash(C), Hash(D), Hash(E), Hash(F) {
+    const hash = hash_tuple6;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_tuple7(A: type, B: type, C: type, D: type, E: type, F: type, G: type, X: type, self: &(A, B, C, D, E, F, G), h: ^X) -> void where Hasher(X), Hash(A), Hash(B), Hash(C), Hash(D), Hash(E), Hash(F), Hash(G) {
+    Hash.hash(X, &(*self).0, h);
+    Hash.hash(X, &(*self).1, h);
+    Hash.hash(X, &(*self).2, h);
+    Hash.hash(X, &(*self).3, h);
+    Hash.hash(X, &(*self).4, h);
+    Hash.hash(X, &(*self).5, h);
+    Hash.hash(X, &(*self).6, h);
+}
+implement(A: type, B: type, C: type, D: type, E: type, F: type, G: type) Hash((A, B, C, D, E, F, G)) where Hash(A), Hash(B), Hash(C), Hash(D), Hash(E), Hash(F), Hash(G) {
+    const hash = hash_tuple7;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_tuple8(A: type, B: type, C: type, D: type, E: type, F: type, G: type, K: type, X: type, self: &(A, B, C, D, E, F, G, K), h: ^X) -> void where Hasher(X), Hash(A), Hash(B), Hash(C), Hash(D), Hash(E), Hash(F), Hash(G), Hash(K) {
+    Hash.hash(X, &(*self).0, h);
+    Hash.hash(X, &(*self).1, h);
+    Hash.hash(X, &(*self).2, h);
+    Hash.hash(X, &(*self).3, h);
+    Hash.hash(X, &(*self).4, h);
+    Hash.hash(X, &(*self).5, h);
+    Hash.hash(X, &(*self).6, h);
+    Hash.hash(X, &(*self).7, h);
+}
+implement(A: type, B: type, C: type, D: type, E: type, F: type, G: type, K: type) Hash((A, B, C, D, E, F, G, K)) where Hash(A), Hash(B), Hash(C), Hash(D), Hash(E), Hash(F), Hash(G), Hash(K) {
+    const hash = hash_tuple8;
+    theorem consistent by test(sample(256));
+}
+
+// A slice view is already a borrow: `&[]T` normalises to `[]T`, so a bound
+// function cannot spell the protocol's `&T` parameter with element type T
+// directly.  The helpers below take the slice through a valid pointer and
+// are instantiated for the primitive element types; arrays likewise need a
+// fixed length in the bound signature while generic const-parameter impls
+// are not lowered with their const argument yet, so lengths 0..=64 are
+// provided as fixed-length generic-element implementations.
+
+fn hash_slice_view(a: lifetime, T: type, H: type, p: ptr const slice(a, T), h: ^H) -> void where Hasher(H), Hash(T) {
+    unsafe {
+        const s: []T = *p;
+        write_u64(H, h, s.len as u64);
+        var i: usize = 0;
+        while i < s.len {
+            Hash.hash(H, &s[i], h);
+            i = i + 1;
+        }
+    }
+}
+pub fn hash_slice_bool(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []bool = (self as ptr const void) as ptr const []bool;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, bool)) {
+    const hash = hash_slice_bool;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_char(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []char = (self as ptr const void) as ptr const []char;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, char)) {
+    const hash = hash_slice_char;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_u8(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []u8 = (self as ptr const void) as ptr const []u8;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, u8)) {
+    const hash = hash_slice_u8;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_u16(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []u16 = (self as ptr const void) as ptr const []u16;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, u16)) {
+    const hash = hash_slice_u16;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_u32(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []u32 = (self as ptr const void) as ptr const []u32;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, u32)) {
+    const hash = hash_slice_u32;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_u64(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []u64 = (self as ptr const void) as ptr const []u64;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, u64)) {
+    const hash = hash_slice_u64;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_usize(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []usize = (self as ptr const void) as ptr const []usize;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, usize)) {
+    const hash = hash_slice_usize;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_i8(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []i8 = (self as ptr const void) as ptr const []i8;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, i8)) {
+    const hash = hash_slice_i8;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_i16(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []i16 = (self as ptr const void) as ptr const []i16;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, i16)) {
+    const hash = hash_slice_i16;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_i32(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []i32 = (self as ptr const void) as ptr const []i32;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, i32)) {
+    const hash = hash_slice_i32;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_i64(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []i64 = (self as ptr const void) as ptr const []i64;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, i64)) {
+    const hash = hash_slice_i64;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_isize(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []isize = (self as ptr const void) as ptr const []isize;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, isize)) {
+    const hash = hash_slice_isize;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_c_char(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []c_char = (self as ptr const void) as ptr const []c_char;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, c_char)) {
+    const hash = hash_slice_c_char;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_c_schar(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []c_schar = (self as ptr const void) as ptr const []c_schar;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, c_schar)) {
+    const hash = hash_slice_c_schar;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_c_uchar(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []c_uchar = (self as ptr const void) as ptr const []c_uchar;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, c_uchar)) {
+    const hash = hash_slice_c_uchar;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_c_short(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []c_short = (self as ptr const void) as ptr const []c_short;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, c_short)) {
+    const hash = hash_slice_c_short;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_c_ushort(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []c_ushort = (self as ptr const void) as ptr const []c_ushort;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, c_ushort)) {
+    const hash = hash_slice_c_ushort;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_c_int(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []c_int = (self as ptr const void) as ptr const []c_int;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, c_int)) {
+    const hash = hash_slice_c_int;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_c_uint(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []c_uint = (self as ptr const void) as ptr const []c_uint;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, c_uint)) {
+    const hash = hash_slice_c_uint;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_c_long(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []c_long = (self as ptr const void) as ptr const []c_long;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, c_long)) {
+    const hash = hash_slice_c_long;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_c_ulong(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []c_ulong = (self as ptr const void) as ptr const []c_ulong;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, c_ulong)) {
+    const hash = hash_slice_c_ulong;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_c_longlong(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []c_longlong = (self as ptr const void) as ptr const []c_longlong;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, c_longlong)) {
+    const hash = hash_slice_c_longlong;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_c_ulonglong(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []c_ulonglong = (self as ptr const void) as ptr const []c_ulonglong;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, c_ulonglong)) {
+    const hash = hash_slice_c_ulonglong;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_slice_c_ssize(H: type, S: type, self: &S, h: ^H) -> void where Hasher(H) {
+    unsafe {
+        const p: ptr const []c_ssize = (self as ptr const void) as ptr const []c_ssize;
+        hash_slice_view(p, h);
+    }
+}
+implement(a: lifetime) Hash(slice(a, c_ssize)) {
+    const hash = hash_slice_c_ssize;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array0(T: type, H: type, self: &[0]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    return;
+}
+implement(T: type) Hash([0]T) where Hash(T) {
+    const hash = hash_array0;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array1(T: type, H: type, self: &[1]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 1 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([1]T) where Hash(T) {
+    const hash = hash_array1;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array2(T: type, H: type, self: &[2]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 2 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([2]T) where Hash(T) {
+    const hash = hash_array2;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array3(T: type, H: type, self: &[3]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 3 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([3]T) where Hash(T) {
+    const hash = hash_array3;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array4(T: type, H: type, self: &[4]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 4 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([4]T) where Hash(T) {
+    const hash = hash_array4;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array5(T: type, H: type, self: &[5]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 5 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([5]T) where Hash(T) {
+    const hash = hash_array5;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array6(T: type, H: type, self: &[6]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 6 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([6]T) where Hash(T) {
+    const hash = hash_array6;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array7(T: type, H: type, self: &[7]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 7 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([7]T) where Hash(T) {
+    const hash = hash_array7;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array8(T: type, H: type, self: &[8]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 8 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([8]T) where Hash(T) {
+    const hash = hash_array8;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array9(T: type, H: type, self: &[9]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 9 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([9]T) where Hash(T) {
+    const hash = hash_array9;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array10(T: type, H: type, self: &[10]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 10 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([10]T) where Hash(T) {
+    const hash = hash_array10;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array11(T: type, H: type, self: &[11]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 11 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([11]T) where Hash(T) {
+    const hash = hash_array11;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array12(T: type, H: type, self: &[12]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 12 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([12]T) where Hash(T) {
+    const hash = hash_array12;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array13(T: type, H: type, self: &[13]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 13 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([13]T) where Hash(T) {
+    const hash = hash_array13;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array14(T: type, H: type, self: &[14]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 14 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([14]T) where Hash(T) {
+    const hash = hash_array14;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array15(T: type, H: type, self: &[15]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 15 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([15]T) where Hash(T) {
+    const hash = hash_array15;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array16(T: type, H: type, self: &[16]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 16 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([16]T) where Hash(T) {
+    const hash = hash_array16;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array17(T: type, H: type, self: &[17]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 17 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([17]T) where Hash(T) {
+    const hash = hash_array17;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array18(T: type, H: type, self: &[18]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 18 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([18]T) where Hash(T) {
+    const hash = hash_array18;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array19(T: type, H: type, self: &[19]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 19 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([19]T) where Hash(T) {
+    const hash = hash_array19;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array20(T: type, H: type, self: &[20]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 20 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([20]T) where Hash(T) {
+    const hash = hash_array20;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array21(T: type, H: type, self: &[21]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 21 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([21]T) where Hash(T) {
+    const hash = hash_array21;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array22(T: type, H: type, self: &[22]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 22 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([22]T) where Hash(T) {
+    const hash = hash_array22;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array23(T: type, H: type, self: &[23]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 23 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([23]T) where Hash(T) {
+    const hash = hash_array23;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array24(T: type, H: type, self: &[24]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 24 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([24]T) where Hash(T) {
+    const hash = hash_array24;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array25(T: type, H: type, self: &[25]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 25 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([25]T) where Hash(T) {
+    const hash = hash_array25;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array26(T: type, H: type, self: &[26]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 26 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([26]T) where Hash(T) {
+    const hash = hash_array26;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array27(T: type, H: type, self: &[27]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 27 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([27]T) where Hash(T) {
+    const hash = hash_array27;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array28(T: type, H: type, self: &[28]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 28 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([28]T) where Hash(T) {
+    const hash = hash_array28;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array29(T: type, H: type, self: &[29]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 29 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([29]T) where Hash(T) {
+    const hash = hash_array29;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array30(T: type, H: type, self: &[30]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 30 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([30]T) where Hash(T) {
+    const hash = hash_array30;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array31(T: type, H: type, self: &[31]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 31 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([31]T) where Hash(T) {
+    const hash = hash_array31;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array32(T: type, H: type, self: &[32]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 32 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([32]T) where Hash(T) {
+    const hash = hash_array32;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array33(T: type, H: type, self: &[33]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 33 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([33]T) where Hash(T) {
+    const hash = hash_array33;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array34(T: type, H: type, self: &[34]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 34 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([34]T) where Hash(T) {
+    const hash = hash_array34;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array35(T: type, H: type, self: &[35]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 35 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([35]T) where Hash(T) {
+    const hash = hash_array35;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array36(T: type, H: type, self: &[36]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 36 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([36]T) where Hash(T) {
+    const hash = hash_array36;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array37(T: type, H: type, self: &[37]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 37 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([37]T) where Hash(T) {
+    const hash = hash_array37;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array38(T: type, H: type, self: &[38]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 38 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([38]T) where Hash(T) {
+    const hash = hash_array38;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array39(T: type, H: type, self: &[39]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 39 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([39]T) where Hash(T) {
+    const hash = hash_array39;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array40(T: type, H: type, self: &[40]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 40 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([40]T) where Hash(T) {
+    const hash = hash_array40;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array41(T: type, H: type, self: &[41]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 41 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([41]T) where Hash(T) {
+    const hash = hash_array41;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array42(T: type, H: type, self: &[42]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 42 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([42]T) where Hash(T) {
+    const hash = hash_array42;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array43(T: type, H: type, self: &[43]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 43 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([43]T) where Hash(T) {
+    const hash = hash_array43;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array44(T: type, H: type, self: &[44]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 44 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([44]T) where Hash(T) {
+    const hash = hash_array44;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array45(T: type, H: type, self: &[45]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 45 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([45]T) where Hash(T) {
+    const hash = hash_array45;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array46(T: type, H: type, self: &[46]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 46 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([46]T) where Hash(T) {
+    const hash = hash_array46;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array47(T: type, H: type, self: &[47]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 47 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([47]T) where Hash(T) {
+    const hash = hash_array47;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array48(T: type, H: type, self: &[48]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 48 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([48]T) where Hash(T) {
+    const hash = hash_array48;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array49(T: type, H: type, self: &[49]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 49 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([49]T) where Hash(T) {
+    const hash = hash_array49;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array50(T: type, H: type, self: &[50]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 50 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([50]T) where Hash(T) {
+    const hash = hash_array50;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array51(T: type, H: type, self: &[51]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 51 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([51]T) where Hash(T) {
+    const hash = hash_array51;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array52(T: type, H: type, self: &[52]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 52 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([52]T) where Hash(T) {
+    const hash = hash_array52;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array53(T: type, H: type, self: &[53]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 53 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([53]T) where Hash(T) {
+    const hash = hash_array53;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array54(T: type, H: type, self: &[54]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 54 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([54]T) where Hash(T) {
+    const hash = hash_array54;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array55(T: type, H: type, self: &[55]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 55 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([55]T) where Hash(T) {
+    const hash = hash_array55;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array56(T: type, H: type, self: &[56]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 56 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([56]T) where Hash(T) {
+    const hash = hash_array56;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array57(T: type, H: type, self: &[57]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 57 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([57]T) where Hash(T) {
+    const hash = hash_array57;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array58(T: type, H: type, self: &[58]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 58 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([58]T) where Hash(T) {
+    const hash = hash_array58;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array59(T: type, H: type, self: &[59]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 59 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([59]T) where Hash(T) {
+    const hash = hash_array59;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array60(T: type, H: type, self: &[60]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 60 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([60]T) where Hash(T) {
+    const hash = hash_array60;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array61(T: type, H: type, self: &[61]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 61 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([61]T) where Hash(T) {
+    const hash = hash_array61;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array62(T: type, H: type, self: &[62]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 62 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([62]T) where Hash(T) {
+    const hash = hash_array62;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array63(T: type, H: type, self: &[63]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 63 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([63]T) where Hash(T) {
+    const hash = hash_array63;
+    theorem consistent by test(sample(256));
+}
+
+pub fn hash_array64(T: type, H: type, self: &[64]T, h: ^H) -> void where Hasher(H), Hash(T) {
+    var i: usize = 0;
+    while i < 64 {
+        Hash.hash(H, &self[i], h);
+        i = i + 1;
+    }
+}
+implement(T: type) Hash([64]T) where Hash(T) {
+    const hash = hash_array64;
+    theorem consistent by test(sample(256));
+}
 // ---- Hasher helpers ----
 
 pub fn write_u8(H: type, h: ^H, v: u8) -> void where Hasher(H) {

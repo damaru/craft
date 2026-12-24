@@ -1,0 +1,16 @@
+// Sha256.update traps before reading a slice whose length would push the
+// total past the SHA-256 bit-length limit of 2^61 - 1 bytes.
+use hash = include(std/hash.craft);
+
+extern "C" {
+    fn sc_slice_from_raw_u8(p: ptr const u8, len: usize) -> []u8;
+}
+
+fn main() -> i32 {
+    var s: hash.Sha256 = hash.Sha256.new();
+    unsafe {
+        const huge: []u8 = sc_slice_from_raw_u8(0 as ptr const u8, 2305843009213693952 as usize);
+        s.update(huge);
+    }
+    return 0;
+}

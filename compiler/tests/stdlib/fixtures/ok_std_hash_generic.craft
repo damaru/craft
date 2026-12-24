@@ -3,6 +3,34 @@
 // and a Hasher-constrained generic bound function.
 use hash = include(std/hash.craft);
 
+
+struct SK { b: bool }
+
+fn sk_as_str(a: lifetime, self: ref(a, SK)) -> str(a) {
+    if self.b { return "true"; } else { return "false"; }
+}
+fn sk_hash(H: type, self: &SK, h: ^H) -> void where hash.Hasher(H) {
+    var s: str = sk_as_str(self);
+    hash.Hash.hash(H, &s, h);
+}
+fn sk_equals(a: &SK, b: &SK) -> bool { return a.b == b.b; }
+
+implement AsStr(SK) { const as_str = sk_as_str; }
+implement PartialEq(SK) { const equals = sk_equals; }
+implement Eq(SK) {
+    theorem reflexive by assume("SK bool equality is reflexive");
+    theorem symmetric by assume("SK bool equality is symmetric");
+    theorem transitive by assume("SK bool equality is transitive");
+}
+implement hash.Hash(SK) {
+    const hash = sk_hash;
+    theorem consistent by test(sample(256));
+}
+implement hash.StrKey(SK) {
+    theorem hash_view by test(sample(256));
+    theorem eq_view by test(sample(256));
+}
+
 fn main() -> i32 {
     const x: i64 = 42;
     const y: i64 = 42;
@@ -29,5 +57,20 @@ fn main() -> i32 {
     var log: hash.ByteLog = hash.ByteLog.new();
     hash.Hash.hash(hash.ByteLog, &x, ^log);
     if log.equals(&lx) != true { return 6; }
+    // StrKey laws: hash_view and eq_view through str views.
+    const kt: SK = SK { b: true };
+    const kf: SK = SK { b: false };
+    const vt: str = "true";
+    const vf: str = "false";
+    const lkt = hash.log_of(SK, &kt);
+    const lvt = hash.log_of(str, &vt);
+    if !hash.ByteLog.equals(&lkt, &lvt) { return 7; }
+    const lkf = hash.log_of(SK, &kf);
+    const lvf = hash.log_of(str, &vf);
+    if !hash.ByteLog.equals(&lkf, &lvf) { return 7; }
+    if hash.ByteLog.equals(&lkt, &lkf) { return 7; }
+    if (kt == kf) { return 8; }
+    if !(kt == SK { b: true }) { return 8; }
+    if !hash.ByteLog.equals(&lkt, &lvt) { return 8; }
     return 0;
 }

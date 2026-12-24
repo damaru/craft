@@ -1,0 +1,197 @@
+// Focused runtime tests for the Hash implementations of std/hash:
+// primitive encodings, c_* widening, Option, Result, tuples, slices and
+// arrays, all observed through the recording hasher ByteLog.
+use hash = include(std/hash.craft);
+
+fn bytes_match(T: type, x: &T, want: []u8) -> bool where hash.Hash(T) {
+    var log: hash.ByteLog = hash.ByteLog.new();
+    hash.Hash.hash(hash.ByteLog, x, ^log);
+    const got: []u8 = log.bytes();
+    if got.len != want.len { return false; }
+    var i: usize = 0;
+    while i < got.len {
+        if got[i] != want[i] { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn main() -> i32 {
+    // bool: one byte 0 or 1.
+    const bf: bool = false;
+    const bt: bool = true;
+    const w0: [1]u8 = [0];
+    const w1: [1]u8 = [1];
+    if !bytes_match(&bf, w0[0..1]) { return 1; }
+    if !bytes_match(&bt, w1[0..1]) { return 1; }
+
+    // Fixed-width integers: little-endian fixed bytes; signed two's complement.
+    const u8v: u8 = 0x12;
+    const u8w: [1]u8 = [0x12];
+    if !bytes_match(&u8v, u8w[0..1]) { return 2; }
+    const u16v: u16 = 0x1234;
+    const u16w: [2]u8 = [0x34, 0x12];
+    if !bytes_match(&u16v, u16w[0..2]) { return 2; }
+    const u32v: u32 = 0x12345678;
+    const u32w: [4]u8 = [0x78, 0x56, 0x34, 0x12];
+    if !bytes_match(&u32v, u32w[0..4]) { return 2; }
+    const u64v: u64 = 0x0102030405060708;
+    const u64w: [8]u8 = [0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01];
+    if !bytes_match(&u64v, u64w[0..8]) { return 2; }
+    const i8v: i8 = -2;
+    const i8w: [1]u8 = [0xfe];
+    if !bytes_match(&i8v, i8w[0..1]) { return 3; }
+    const i16v: i16 = -2;
+    const i16w: [2]u8 = [0xfe, 0xff];
+    if !bytes_match(&i16v, i16w[0..2]) { return 3; }
+    const i32v: i32 = -2;
+    const i32w: [4]u8 = [0xfe, 0xff, 0xff, 0xff];
+    if !bytes_match(&i32v, i32w[0..4]) { return 3; }
+    const i64v: i64 = -2;
+    const i64w: [8]u8 = [0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+    if !bytes_match(&i64v, i64w[0..8]) { return 3; }
+
+    // usize/isize widen to eight bytes (value widened, sign-extended).
+    const uszv: usize = 0x0102;
+    const uszw: [8]u8 = [0x02, 0x01, 0, 0, 0, 0, 0, 0];
+    if !bytes_match(&uszv, uszw[0..8]) { return 4; }
+    const iszv: isize = -2;
+    if !bytes_match(&iszv, i64w[0..8]) { return 4; }
+
+    // char is its scalar value as a u32.
+    const chv: char = 'A';
+    const chw: [4]u8 = [65, 0, 0, 0];
+    if !bytes_match(&chv, chw[0..4]) { return 5; }
+
+    // Every c_* integer type writes eight little-endian bytes widened to u64.
+    const cw0: [8]u8 = [0, 0, 0, 0, 0, 0, 0, 0];
+    const cw2: [8]u8 = [2, 0, 0, 0, 0, 0, 0, 0];
+    const cwneg: [8]u8 = [0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+    const cw65: [8]u8 = [65, 0, 0, 0, 0, 0, 0, 0];
+    const c_ch: c_char = 65 as c_char;
+    const c_sch: c_schar = -2 as c_schar;
+    const c_uch: c_uchar = 2 as c_uchar;
+    const c_sh: c_short = -2 as c_short;
+    const c_ush: c_ushort = 2 as c_ushort;
+    const c_i: c_int = -2 as c_int;
+    const c_u: c_uint = 2 as c_uint;
+    const c_l: c_long = -2 as c_long;
+    const c_ul: c_ulong = 2 as c_ulong;
+    const c_ll: c_longlong = -2 as c_longlong;
+    const c_ull: c_ulonglong = 2 as c_ulonglong;
+    const c_ss: c_ssize = -2 as c_ssize;
+    const zc_int: c_int = 0 as c_int;
+    if !bytes_match(&c_ch, cw65[0..8]) { return 6; }
+    if !bytes_match(&c_sch, cwneg[0..8]) { return 6; }
+    if !bytes_match(&c_uch, cw2[0..8]) { return 6; }
+    if !bytes_match(&c_sh, cwneg[0..8]) { return 6; }
+    if !bytes_match(&c_ush, cw2[0..8]) { return 6; }
+    if !bytes_match(&c_i, cwneg[0..8]) { return 6; }
+    if !bytes_match(&c_u, cw2[0..8]) { return 6; }
+    if !bytes_match(&c_l, cwneg[0..8]) { return 6; }
+    if !bytes_match(&c_ul, cw2[0..8]) { return 6; }
+    if !bytes_match(&c_ll, cwneg[0..8]) { return 6; }
+    if !bytes_match(&c_ull, cw2[0..8]) { return 6; }
+    if !bytes_match(&c_ss, cwneg[0..8]) { return 6; }
+    if !bytes_match(&zc_int, cw0[0..8]) { return 6; }
+
+    // Option(T): u32 variant index (None 0, Some 1), then payload.
+    const none16: Option(u16) = None;
+    const some16: Option(u16) = Some(0x1234);
+    const wnone: [4]u8 = [0, 0, 0, 0];
+    const wsome: [6]u8 = [1, 0, 0, 0, 0x34, 0x12];
+    if !bytes_match(&none16, wnone[0..4]) { return 7; }
+    if !bytes_match(&some16, wsome[0..6]) { return 7; }
+
+    // Result(T, E): u32 variant index (Ok 0, Err 1), then payload.
+    const ok16: Result(u16, u8) = Ok(0x1234);
+    const err16: Result(u16, u8) = Err(5);
+    const wok: [6]u8 = [0, 0, 0, 0, 0x34, 0x12];
+    const werr: [5]u8 = [1, 0, 0, 0, 5];
+    if !bytes_match(&ok16, wok[0..6]) { return 8; }
+    if !bytes_match(&err16, werr[0..5]) { return 8; }
+
+    // Tuples: fields in declaration order, no tag or length.
+    const t2: (u8, u16) = (0x12, 0x3456);
+    const wt2: [3]u8 = [0x12, 0x56, 0x34];
+    if !bytes_match(&t2, wt2[0..3]) { return 9; }
+    const t3: (u8, u8, u8) = (1, 2, 3);
+    const wt3: [3]u8 = [1, 2, 3];
+    if !bytes_match(&t3, wt3[0..3]) { return 9; }
+    const t4: (u8, u8, u8, u8) = (1, 2, 3, 4);
+    const wt4: [4]u8 = [1, 2, 3, 4];
+    if !bytes_match(&t4, wt4[0..4]) { return 9; }
+    const t5: (u8, u8, u8, u8, u8) = (1, 2, 3, 4, 5);
+    const wt5: [5]u8 = [1, 2, 3, 4, 5];
+    if !bytes_match(&t5, wt5[0..5]) { return 9; }
+    const t6: (u8, u8, u8, u8, u8, u8) = (1, 2, 3, 4, 5, 6);
+    const wt6: [6]u8 = [1, 2, 3, 4, 5, 6];
+    if !bytes_match(&t6, wt6[0..6]) { return 9; }
+    const t7: (u8, u8, u8, u8, u8, u8, u8) = (1, 2, 3, 4, 5, 6, 7);
+    const wt7: [7]u8 = [1, 2, 3, 4, 5, 6, 7];
+    if !bytes_match(&t7, wt7[0..7]) { return 9; }
+    const t8: (u8, u8, u8, u8, u8, u8, u8, u8) = (1, 2, 3, 4, 5, 6, 7, 8);
+    const wt8: [8]u8 = [1, 2, 3, 4, 5, 6, 7, 8];
+    if !bytes_match(&t8, wt8[0..8]) { return 9; }
+
+    // []T: u64 little-endian length, then elements by Hash.
+    const arr2: [2]u16 = [0x1111, 0x2222];
+    const sl2: []u16 = arr2[0..2];
+    const wsl: [12]u8 = [2, 0, 0, 0, 0, 0, 0, 0, 0x11, 0x11, 0x22, 0x22];
+    if !bytes_match(&sl2, wsl[0..12]) { return 10; }
+    const sl0: []u16 = arr2[0..0];
+    const wsl0: [8]u8 = [0, 0, 0, 0, 0, 0, 0, 0];
+    if !bytes_match(&sl0, wsl0[0..8]) { return 10; }
+
+    // Another slice element type and a fixed array length.
+    const b3: [3]u8 = [1, 2, 3];
+    const sb3: []u8 = b3[0..3];
+    const wsb3: [11]u8 = [3, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3];
+    if !bytes_match(&sb3, wsb3[0..11]) { return 10; }
+    const arr3: [3]u16 = [1, 0x0203, 0x0405];
+    const warr3: [6]u8 = [1, 0, 0x03, 0x02, 0x05, 0x04];
+    if !bytes_match(&arr3, warr3[0..6]) { return 11; }
+
+    // [N]T: elements only, with no length prefix.
+    const warr: [4]u8 = [0x11, 0x11, 0x22, 0x22];
+    if !bytes_match(&arr2, warr[0..4]) { return 11; }
+
+    // Prefix-free str encoding: ("ab","c") and ("a","bc") differ; embedded
+    // NUL bytes are length-counted.
+    const ab: str = "ab";
+    const cc: str = "c";
+    const aa: str = "a";
+    const bc: str = "bc";
+    var l1: hash.ByteLog = hash.ByteLog.new();
+    var l2: hash.ByteLog = hash.ByteLog.new();
+    hash.Hash.hash(hash.ByteLog, &ab, ^l1);
+    hash.Hash.hash(hash.ByteLog, &cc, ^l1);
+    hash.Hash.hash(hash.ByteLog, &aa, ^l2);
+    hash.Hash.hash(hash.ByteLog, &bc, ^l2);
+    if l1.equals(&l2) { return 12; }
+    // write_str uses the same length prefix.
+    var l3: hash.ByteLog = hash.ByteLog.new();
+    var l4: hash.ByteLog = hash.ByteLog.new();
+    hash.write_str(hash.ByteLog, ^l3, "ab");
+    hash.write_str(hash.ByteLog, ^l3, "c");
+    hash.write_str(hash.ByteLog, ^l4, "a");
+    hash.write_str(hash.ByteLog, ^l4, "bc");
+    if l3.equals(&l4) || !l1.equals(&l3) { return 13; }
+    const nul_s: str = "a\x00b";
+    const wnull: [11]u8 = [3, 0, 0, 0, 0, 0, 0, 0, 97, 0, 98];
+    if !bytes_match(&nul_s, wnull[0..11]) { return 14; }
+
+    // ByteLog PartialEq/Eq compare recorded bytes and lengths.
+    var le1: hash.ByteLog = hash.ByteLog.new();
+    var le2: hash.ByteLog = hash.ByteLog.new();
+    var le3: hash.ByteLog = hash.ByteLog.new();
+    const xb: [2]u8 = [1, 2];
+    const xb2: [1]u8 = [1];
+    le1.write(xb[0..2]);
+    le2.write(xb[0..2]);
+    le3.write(xb2[0..1]);
+    if !(le1 == le2) { return 15; }
+    if le1 == le3 { return 15; }
+    if hash.ByteLog.equals(&le1, &le3) { return 15; }
+    return 0;
+}

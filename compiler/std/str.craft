@@ -184,6 +184,8 @@ implement hash.Hash(String) {
 }
 
 implement hash.StrKey(String) {
+    theorem hash_view by test(sample(256));
+    theorem eq_view by test(sample(256));
 }
 
 pub fn string_equals(a: &String, b: &String) -> bool {
