@@ -1,0 +1,17 @@
+// Equality assertion macros compile, link, and evaluate their operands once.
+use a = include(std/assert.craft);
+
+var n: i32 = 0;
+fn val(v: i32) -> i32 {
+    unsafe { n = n + 1; }
+    return v;
+}
+
+fn main() -> i32 {
+    a.assert_eq(val(3), 3);
+    a.assert_ne(val(3), 4);
+    a.debug_assert_eq(val(5), 5);
+    a.debug_assert_ne(val(5), 6);
+    if a.DEBUG_ASSERTIONS { unsafe { return n - 4; } }
+    unsafe { return n - 2; }
+}

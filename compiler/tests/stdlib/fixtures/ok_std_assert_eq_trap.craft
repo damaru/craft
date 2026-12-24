@@ -1,0 +1,7 @@
+// A failing assert_eq reports the call site, expression text, and values.
+use a = include(std/assert.craft);
+
+fn main() -> i32 {
+    a.assert_eq(1, 2);
+    return 0;
+}

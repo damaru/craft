@@ -12,4 +12,7 @@ std_case ok_std_assert_msg_trap "$F/ok_std_assert_msg_trap.craft" \
     --trap --err-has "bucket count must be positive" || fail=1
 std_case ok_std_assert_release "$F/ok_std_assert_release.craft" \
     --exit 0 --out "" --err "" -- --release || fail=1
+std_case ok_std_assert_eq "$F/ok_std_assert_eq.craft" --exit 0 --out "" --err "" || fail=1
+std_case ok_std_assert_eq_trap "$F/ok_std_assert_eq_trap.craft" \
+    --trap --err-has "assertion failed: 1 == 2" --err-has "left: 1" --err-has "right: 2" || fail=1
 exit "$fail"
