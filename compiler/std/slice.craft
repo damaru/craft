@@ -9,6 +9,8 @@
 // and insertion-sorts ranges of at most 16 elements.  Stable sorting
 // (`sort_stable`, `sort_stable_by`) insertion-sorts runs and merges them in
 // place with SymMerge and block-swap rotations.
+//
+// REVISIT-M7-RULES: none (sorting/search helpers; callers provide comparators).
 // ============================================================================
 
 extern "C" {
