@@ -1,0 +1,392 @@
+// Focused runtime checks for the std/fmt spec-alignment pass.
+use io = include(std/io.craft);
+use fmt = include(std/fmt.craft);
+use rw = include(std/rw.craft);
+use text = include(std/str.craft);
+
+fn formatter_fits(T: type, v: &T, spec: fmt.FmtSpec, want: str) -> bool where fmt.Format(T) {
+    var buf: [512]u8;
+    match fmt.format_to_slice_with(^buf[..], v, spec) {
+        Ok(n) => { return str.from_bytes(buf[0..n]) == want; }
+        Err(_) => { return false; }
+    }
+}
+
+fn fits(T: type, v: &T, want: str) -> bool where fmt.Format(T) {
+    return formatter_fits(v, fmt.FmtSpec.new(), want);
+}
+
+fn with_fill_only(s: fmt.FmtSpec, c: char) -> fmt.FmtSpec {
+    var r: fmt.FmtSpec = s;
+    r.fill = c;
+    return r;
+}
+
+fn prec_is_none(o: Option(usize)) -> bool {
+    match o {
+        Option.None => { return true; }
+        Option.Some(_) => { return false; }
+    }
+}
+
+struct FailWriter {
+    wrote: usize,
+    limit: usize,
+    kind: rw.IoErrKind,
+    os: i32,
+    zero: bool,
+}
+
+fn FailWriter.write(self: ^FailWriter, data: []u8) -> Result(usize, rw.IoErr) {
+    if self.zero { return Ok(0); }
+    if self.wrote >= self.limit {
+        return Err(rw.IoErr { kind: self.kind, os: self.os });
+    }
+    var n: usize = data.len;
+    const left: usize = self.limit - self.wrote;
+    if n > left { n = left; }
+    self.wrote = self.wrote + n;
+    return Ok(n);
+}
+
+fn FailWriter.flush(self: ^FailWriter) -> Result(void, rw.IoErr) {
+    return Ok();
+}
+
+implement rw.Writer(FailWriter) {
+    const write = FailWriter.write;
+    const flush = FailWriter.flush;
+}
+
+fn main() -> i32 {
+    // ---- FmtSpec shape, defaults, and builders ----
+    const base: fmt.FmtSpec = fmt.FmtSpec.new();
+    if base.kind != fmt.FmtKind.Display || base.fill != ' ' || base.width != 0
+        || !prec_is_none(base.precision) || base.plus || base.alt || base.zero { return 1; }
+    match base.align {
+        Option.None => { }
+        Option.Some(_) => { return 2; }
+    }
+    const built: fmt.FmtSpec = base.with_width(4).with_precision(2)
+        .with_fill('.', fmt.Align.Center).with_flags(true, true, false);
+    if base.width != 0 || !prec_is_none(base.precision) || base.fill != ' ' { return 3; }
+    match base.align { Option.None => { } Option.Some(_) => { return 4; } }
+    if built.width != 4 || built.fill != '.' || !built.plus || !built.alt || built.zero { return 5; }
+    match built.precision {
+        Option.Some(p) => { if p != 2 { return 6; } }
+        Option.None => { return 7; }
+    }
+    match built.align {
+        Option.Some(a) => { if a != fmt.Align.Center { return 8; } }
+        Option.None => { return 9; }
+    }
+    const literal_spec = fmt.FmtSpec {
+        kind: fmt.FmtKind.Display,
+        fill: '_',
+        align: Option.Some(fmt.Align.Left),
+        width: 3,
+        precision: Option.None,
+        plus: false,
+        alt: false,
+        zero: false,
+    };
+    if !fits(&7, "7") { return 10; }
+    if !formatter_fits(&7, literal_spec, "7__") { return 11; }
+
+    // ---- Text default left / numeric default right; zero ignored with align ----
+    const w5: fmt.FmtSpec = with_fill_only(fmt.FmtSpec.new().with_width(5), '.');
+    if !formatter_fits(&"ab", w5, "ab...") { return 12; }
+    if !formatter_fits(&7, w5, "....7") { return 13; }
+    const zleft: fmt.FmtSpec = fmt.FmtSpec.new().with_width(5)
+        .with_flags(false, false, true).with_fill('.', fmt.Align.Left);
+    if !formatter_fits(&7, zleft, "7....") { return 14; }
+    const zw: fmt.FmtSpec = fmt.FmtSpec.new().with_width(5).with_flags(false, false, true);
+    if !formatter_fits(&7, zw, "00007") { return 15; }
+    const zhex: fmt.FmtSpec = fmt.FmtSpec.of(fmt.FmtKind.LowerHex).with_width(8)
+        .with_flags(false, true, true);
+    if !formatter_fits(&255, zhex, "0x0000ff") { return 16; }
+
+    // ---- Debug: char, str, bool, slices/arrays, Option ----
+    const dbg: fmt.FmtSpec = fmt.FmtSpec.of(fmt.FmtKind.Debug);
+    if !formatter_fits(&'a', dbg, "'a'") { return 20; }
+    if !formatter_fits(&'\n', dbg, "'\\n'") { return 21; }
+    if !formatter_fits(&'\t', dbg, "'\\t'") { return 22; }
+    if !formatter_fits(&'\r', dbg, "'\\r'") { return 23; }
+    if !formatter_fits(&'\0', dbg, "'\\0'") { return 24; }
+    if !formatter_fits(&'\\', dbg, "'\\\\'") { return 25; }
+    if !formatter_fits(&'\'', dbg, "'\\''") { return 26; }
+    if !formatter_fits(&(1 as char), dbg, "'\\x01'") { return 27; }
+    if !formatter_fits(&(127 as char), dbg, "'\\x7f'") { return 28; }
+    if !formatter_fits(&"\xC3\xA9", dbg, "\"\xC3\xA9\"") { return 29; }
+    if !formatter_fits(&"a\nb", dbg, "\"a\\nb\"") { return 30; }
+    if !formatter_fits(&"a\"b\\c", dbg, "\"a\\\"b\\\\c\"") { return 31; }
+    if !formatter_fits(&"\x00\x01\x7F", dbg, "\"\\0\\x01\\x7f\"") { return 32; }
+    if !formatter_fits(&"\xFFa", dbg, "\"\\xffa\"") { return 33; }
+    const dbg_w: fmt.FmtSpec = with_fill_only(dbg.with_width(6), '.');
+    if !formatter_fits(&"ab", dbg_w, "\"ab\"..") { return 34; }
+    if !formatter_fits(&true, dbg, "true") { return 35; }
+    if !formatter_fits(&false, dbg, "false") { return 36; }
+    if !fits(&"plain", "plain") { return 37; }
+
+    const arr: [3]i32 = [1, 2, 3];
+    if !fits(&arr, "[1, 2, 3]") { return 38; }
+    const sl: []i32 = arr[0..3];
+    if !fits(&sl, "[1, 2, 3]") { return 39; }
+    const es: []i32 = arr[0..0];
+    if !fits(&es, "[]") { return 40; }
+    const earr: [0]i32 = [..];
+    if !fits(&earr, "[]") { return 41; }
+    const words: [2]str = ["a", "b\n"];
+    if !formatter_fits(&words, dbg, "[\"a\", \"b\\n\"]") { return 42; }
+    const osome: Option(i32) = Some(42);
+    if !fits(&osome, "Some(42)") { return 43; }
+    const onone: Option(i32) = None;
+    if !fits(&onone, "None") { return 44; }
+    const ostr: Option(str) = Some("hi");
+    if !formatter_fits(&ostr, dbg, "Some(\"hi\")") { return 45; }
+    const nested: [2]Option(i32) = [Some(1), None];
+    if !fits(&nested, "[Some(1), None]") { return 46; }
+
+    // ---- Signed radix formatting uses the type's own width in two's complement ----
+    const m1: i8 = -1;
+    const hex: fmt.FmtSpec = fmt.FmtSpec.of(fmt.FmtKind.LowerHex);
+    const hexalt: fmt.FmtSpec = fmt.FmtSpec.of(fmt.FmtKind.LowerHex).with_flags(false, true, false);
+    const uhexalt: fmt.FmtSpec = fmt.FmtSpec.of(fmt.FmtKind.UpperHex).with_flags(false, true, false);
+    const bin: fmt.FmtSpec = fmt.FmtSpec.of(fmt.FmtKind.Binary);
+    const oct: fmt.FmtSpec = fmt.FmtSpec.of(fmt.FmtKind.Octal);
+    if !formatter_fits(&m1, hex, "ff") { return 50; }
+    if !formatter_fits(&m1, hexalt, "0xff") { return 51; }
+    if !formatter_fits(&m1, uhexalt, "0XFF") { return 52; }
+    if !formatter_fits(&m1, bin, "11111111") { return 53; }
+    if !formatter_fits(&m1, oct, "377") { return 54; }
+    if !fits(&m1, "-1") { return 55; }
+    const m128: i8 = -128;
+    if !formatter_fits(&m128, bin, "10000000") { return 56; }
+    if !fits(&m128, "-128") { return 57; }
+    const m16: i16 = -2;
+    if !formatter_fits(&m16, hex, "fffe") { return 58; }
+    const m32: i32 = -1;
+    if !formatter_fits(&m32, hex, "ffffffff") { return 59; }
+    const m64: i64 = -1;
+    if !formatter_fits(&m64, hex, "ffffffffffffffff") { return 60; }
+    const m1hexplus: fmt.FmtSpec = hex.with_flags(true, false, false);
+    if !formatter_fits(&m1, m1hexplus, "ff") { return 61; }
+    const pos7: i8 = 7;
+    if !formatter_fits(&pos7, m1hexplus, "+7") { return 62; }
+
+    // ---- Pointers always print as lower-case 0x hex (including null) ----
+    const np: ptr i32 = null;
+    if !fits(&np, "0x0") { return 65; }
+    var cell: i32 = 9;
+    const pp: ptr i32 = unsafe { (&cell) as ptr i32 };
+    var pbuf: [40]u8;
+    match fmt.format_to_slice(^pbuf[..], &pp) {
+        Ok(n) => {
+            const ps: str = str.from_bytes(pbuf[0..n]);
+            if ps.len < 3 || ps[0] != 48 || ps[1] != 120 { return 66; }
+            if ps == "0x0" { return 67; }
+            var k: usize = 2;
+            while k < ps.len {
+                const c: u8 = ps[k];
+                const okd: bool = (c >= 48 && c <= 57) || (c >= 97 && c <= 102);
+                if !okd { return 68; }
+                k = k + 1;
+            }
+        }
+        Err(_) => { return 69; }
+    }
+
+    // ---- UTF-8 scalar counting in pad (invalid bytes count as one) ----
+    const p5: fmt.FmtSpec = with_fill_only(fmt.FmtSpec.new().with_width(5), '.');
+    if !formatter_fits(&"\xC3\xA9", p5, "\xC3\xA9....") { return 70; }
+    const pcenter: fmt.FmtSpec = fmt.FmtSpec.new().with_width(4).with_fill('_', fmt.Align.Center);
+    if !formatter_fits(&"\xC3\xA9", pcenter, "_\xC3\xA9__") { return 71; }
+    const pprec: fmt.FmtSpec = with_fill_only(fmt.FmtSpec.new().with_width(4).with_precision(1), '.');
+    if !formatter_fits(&"\xC3\xA9x", pprec, "\xC3\xA9...") { return 72; }
+    const pprec2: fmt.FmtSpec = with_fill_only(fmt.FmtSpec.new().with_width(6).with_precision(2), '.');
+    if !formatter_fits(&"\xFFabc", pprec2, "\xFFa....") { return 73; }
+    const ptrunc: fmt.FmtSpec = fmt.FmtSpec.new().with_precision(1);
+    if !formatter_fits(&"\xC3\xA9x", ptrunc, "\xC3\xA9") { return 74; }
+
+    // ---- FmtErr values, messages, and Format ----
+    const ef: fmt.FmtErr = fmt.FmtErr.Full;
+    const esink: fmt.FmtErr = fmt.FmtErr.Sink(rw.IoErr { kind: rw.IoErrKind.InvalidData, os: 9 });
+    if ef.message() != "destination full" { return 75; }
+    if esink.message() != "sink failed" { return 76; }
+    if !fits(&ef, "destination full") { return 77; }
+    if !fits(&esink, "sink failed") { return 78; }
+    match esink {
+        fmt.FmtErr.Sink(ioe) => { if ioe.kind != rw.IoErrKind.InvalidData || ioe.os != 9 { return 79; } }
+        _ => { return 80; }
+    }
+
+    // ---- Writer errors: Sink(e) generic, Full from slice entry points ----
+    var swbuf: [8]u8;
+    var sw = rw.SliceWriter.new(^swbuf[0..2]);
+    match fmt.write(^sw, &123) {
+        Err(e) => {
+            match e {
+                fmt.FmtErr.Sink(ioe) => { if ioe.kind != rw.IoErrKind.WriteZero { return 81; } }
+                _ => { return 82; }
+            }
+        }
+        Ok(_) => { return 83; }
+    }
+    var small: [2]u8 = [0, 0];
+    match fmt.format_to_slice(^small[..], &123) {
+        Err(e) => {
+            match e {
+                fmt.FmtErr.Full => { }
+                _ => { return 84; }
+            }
+        }
+        Ok(_) => { return 85; }
+    }
+    if small[0] != 49 || small[1] != 50 { return 86; }
+    var tail: [6]u8 = [0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA];
+    match fmt.format_to_slice(^tail[..], &12) {
+        Ok(n) => { if n != 2 || tail[0] != 49 || tail[1] != 50 || tail[2] != 0xAA { return 87; } }
+        Err(_) => { return 88; }
+    }
+    var strbuf: [4]u8 = [0xAA, 0xAA, 0xAA, 0xAA];
+    match fmt.format_to_str(^strbuf[..], &123) {
+        Ok(s) => { if s != "123" || strbuf[3] != 0xAA { return 89; } }
+        Err(_) => { return 90; }
+    }
+    var shortbuf: [2]u8 = [0, 0];
+    match fmt.format_to_str(^shortbuf[..], &123) {
+        Err(e) => {
+            match e {
+                fmt.FmtErr.Full => { }
+                _ => { return 91; }
+            }
+        }
+        Ok(_) => { return 92; }
+    }
+    var fw: FailWriter = FailWriter {
+        wrote: 0, limit: 1, kind: rw.IoErrKind.InvalidData, os: 7, zero: false,
+    };
+    match fmt.write(^fw, &"abc") {
+        Err(e) => {
+            match e {
+                fmt.FmtErr.Sink(ioe) => {
+                    if ioe.kind != rw.IoErrKind.InvalidData || ioe.os != 7 { return 93; }
+                }
+                _ => { return 94; }
+            }
+        }
+        Ok(_) => { return 95; }
+    }
+    var zwriter: FailWriter = FailWriter {
+        wrote: 0, limit: 100, kind: rw.IoErrKind.InvalidData, os: 0, zero: true,
+    };
+    match fmt.write(^zwriter, &"x") {
+        Err(e) => {
+            match e {
+                fmt.FmtErr.Sink(ioe) => { if ioe.kind != rw.IoErrKind.WriteZero { return 96; } }
+                _ => { return 97; }
+            }
+        }
+        Ok(_) => { return 98; }
+    }
+
+    // ---- Formatter methods: spec/set_spec/written/put/put_with restore ----
+    var sink: text.String = text.String.new();
+    var fm = fmt.Formatter.new(^sink);
+    if fm.written() != 0 { return 100; }
+    const s0: fmt.FmtSpec = fm.spec();
+    if s0.width != 0 || s0.fill != ' ' { return 101; }
+    match fm.write_str("a") { Ok(_) => { } Err(_) => { return 102; } }
+    match fm.write_char(0xE9 as char) { Ok(_) => { } Err(_) => { return 103; } }
+    match fm.write_repeat('-', 2) { Ok(_) => { } Err(_) => { return 104; } }
+    var wb: [2]u8 = [33, 63];
+    match fm.write_bytes(wb[0..2]) { Ok(_) => { } Err(_) => { return 105; } }
+    if fm.written() != 7 { return 106; }
+    const override: fmt.FmtSpec = fmt.FmtSpec.of(fmt.FmtKind.Display).with_width(3)
+        .with_fill('.', fmt.Align.Right);
+    match fm.put_with(&7, override) { Ok(_) => { } Err(_) => { return 107; } }
+    const after: fmt.FmtSpec = fm.spec();
+    if after.width != 0 || after.fill != ' ' { return 108; }
+    match after.align { Option.None => { } Option.Some(_) => { return 109; } }
+    match fm.put(&true) { Ok(_) => { } Err(_) => { return 110; } }
+    if sink.as_str() != "a\xC3\xA9--!?..7true" { return 111; }
+    var failfm = fmt.Formatter.new(^fw);
+    failfm.set_spec(override);
+    match failfm.put_with(&123, s0) {
+        Err(e) => {
+            match e {
+                fmt.FmtErr.Sink(_) => { }
+                _ => { return 112; }
+            }
+        }
+        Ok(_) => { return 113; }
+    }
+    const restored: fmt.FmtSpec = failfm.spec();
+    if restored.width != 3 || restored.fill != '.' { return 114; }
+
+    // ---- Non-finite floats and overflow use numeric padding; zero ignored ----
+    const nanv: f64 = 0.0 / 0.0;
+    const pinf: f64 = 1.0 / 0.0;
+    const ninf: f64 = -1.0 / 0.0;
+    const huge: f64 = 1.0e20;
+    if !fits(&nanv, "NaN") { return 120; }
+    if !fits(&pinf, "inf") { return 121; }
+    if !fits(&ninf, "-inf") { return 122; }
+    if !fits(&huge, "overflow") { return 123; }
+    const nfinf: fmt.FmtSpec = with_fill_only(fmt.FmtSpec.new().with_width(6)
+        .with_flags(true, false, true), '.');
+    if !formatter_fits(&pinf, nfinf, "..+inf") { return 124; }
+    if !formatter_fits(&ninf, nfinf, "..-inf") { return 125; }
+    if !formatter_fits(&nanv, nfinf, "..+NaN") { return 126; }
+    const fzero: fmt.FmtSpec = fmt.FmtSpec.of(fmt.FmtKind.Fixed).with_width(12)
+        .with_flags(false, false, true);
+    if !formatter_fits(&(-2.5), fzero, "-0002.500000") { return 127; }
+
+    // ---- c_* integer Format implementations ----
+    const cc: c_char = 65 as c_char;
+    const cs: c_schar = -1;
+    const cu: c_uchar = 250;
+    const csh: c_short = -1;
+    const cush: c_ushort = 65535;
+    const cint: c_int = -1;
+    const cuint: c_uint = 42;
+    const cl: c_long = -1;
+    const cul: c_ulong = 43;
+    const cll: c_longlong = -1;
+    const cull: c_ulonglong = 44;
+    const css: c_ssize = -1;
+    if !fits(&cc, "65") { return 130; }
+    if !fits(&cs, "-1") { return 131; }
+    if !formatter_fits(&cs, hex, "ff") { return 132; }
+    if !fits(&cu, "250") { return 133; }
+    if !fits(&csh, "-1") { return 134; }
+    if !formatter_fits(&csh, hex, "ffff") { return 135; }
+    if !fits(&cush, "65535") { return 136; }
+    if !fits(&cint, "-1") { return 137; }
+    if !formatter_fits(&cint, hex, "ffffffff") { return 138; }
+    if !fits(&cuint, "42") { return 139; }
+    if !fits(&cl, "-1") { return 140; }
+    if !fits(&cul, "43") { return 141; }
+    if !fits(&cll, "-1") { return 142; }
+    if !fits(&cull, "44") { return 143; }
+    if !fits(&css, "-1") { return 144; }
+    if !formatter_fits(&css, hex, "ffffffffffffffff") { return 145; }
+
+    // ---- CountWriter saturates at usize.max_value() ----
+    var cw = fmt.CountWriter { n: usize.max_value() - 1 };
+    var cbuf: [2]u8 = [0, 0];
+    match cw.write(cbuf[0..2]) {
+        Ok(n) => { if n != 2 { return 150; } }
+        Err(_) => { return 151; }
+    }
+    if cw.n != usize.max_value() { return 152; }
+    match cw.write(cbuf[0..1]) {
+        Ok(n) => { if n != 1 { return 153; } }
+        Err(_) => { return 154; }
+    }
+    if cw.n != usize.max_value() { return 155; }
+    if fmt.format_len(&12345) != 5 { return 156; }
+
+    io.println("fmt fixes ok");
+    return 0;
+}

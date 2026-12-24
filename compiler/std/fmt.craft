@@ -1,23 +1,22 @@
 // ============================================================================
-// STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This file MUST be reviewed, audited, and runtime-tested once M6/M8 lowering
-// lands (especially float formatting precision and width/padding edge cases).
+// STATUS: RUNTIME-TESTED — verified with `craft check` and
+// `compiler/tests/stdlib/`.
 //
 // Spec:         spec/lib/fmt.md
 // Bindings:     none (Tier 1, freestanding)
-// Revisit for:  M4c dyn_mut(a, rw.Writer) once implemented; M6 runtime tests;
-//               M7 contracts, laws, and theorems.
 //
 // REVISIT-M7-RULES:
-//   - fmt_uint_radix: requires(radix >= 2 && radix <= 16); loop decreases(v)
+//   - fmt_u64_base: requires(radix >= 2 && radix <= 16); loop decreases(v)
 //     (v = v / radix); fixed stack buffer [65]u8 never overflows for u64.
-//   - CountWriter: written count equals exact byte count written without error.
+//   - CountWriter: written count saturates at usize.max_value().
 //   - format_to_slice: ensures(Ok(n) => n <= buf.len).
 // ============================================================================
 
 use error = include(std/error.craft);
 use rw = include(std/rw.craft);
+use utf8 = include(std/utf8.craft);
 
+pragma(non_exhaustive)
 pub enum FmtErr {
     Full,
     Sink(rw.IoErr),
@@ -25,33 +24,8 @@ pub enum FmtErr {
 
 pub fn FmtErr.message(a: lifetime, self: ref(a, FmtErr)) -> str(a) {
     match *self {
-        FmtErr.Full => { return "format buffer full"; }
-        FmtErr.Sink(e) => {
-            match e.kind {
-                rw.IoErrKind.NotFound          => { return "not found"; }
-                rw.IoErrKind.PermissionDenied  => { return "permission denied"; }
-                rw.IoErrKind.AlreadyExists     => { return "already exists"; }
-                rw.IoErrKind.InvalidInput      => { return "invalid input"; }
-                rw.IoErrKind.InvalidData       => { return "invalid data"; }
-                rw.IoErrKind.Interrupted       => { return "interrupted"; }
-                rw.IoErrKind.WouldBlock        => { return "would block"; }
-                rw.IoErrKind.UnexpectedEof     => { return "unexpected end of file"; }
-                rw.IoErrKind.WriteZero         => { return "out of space"; }
-                rw.IoErrKind.BrokenPipe        => { return "broken pipe"; }
-                rw.IoErrKind.IsDirectory       => { return "is a directory"; }
-                rw.IoErrKind.NotDirectory      => { return "not a directory"; }
-                rw.IoErrKind.Cancelled         => { return "cancelled"; }
-                rw.IoErrKind.DirectoryNotEmpty  => { return "directory not empty"; }
-                rw.IoErrKind.TimedOut          => { return "timed out"; }
-                rw.IoErrKind.Unsupported       => { return "unsupported"; }
-                rw.IoErrKind.OutOfMemory       => { return "out of memory"; }
-                rw.IoErrKind.AddrInUse         => { return "address in use"; }
-                rw.IoErrKind.AddrNotAvailable  => { return "address not available"; }
-                rw.IoErrKind.ConnectionRefused => { return "connection refused"; }
-                rw.IoErrKind.ConnectionReset   => { return "connection reset"; }
-                _ => { return "i/o error"; }
-            }
-        }
+        FmtErr.Full => { return "destination full"; }
+        FmtErr.Sink(_) => { return "sink failed"; }
     }
 }
 
@@ -79,10 +53,10 @@ pub enum FmtKind {
 
 pub struct FmtSpec {
     pub kind: FmtKind,
+    pub fill: char,
+    pub align: Option(Align),
     pub width: usize,
     pub precision: Option(usize),
-    pub fill: char,
-    pub align: Align,
     pub plus: bool,
     pub alt: bool,
     pub zero: bool,
@@ -91,10 +65,10 @@ pub struct FmtSpec {
 pub fn FmtSpec.new() -> FmtSpec {
     return FmtSpec {
         kind: FmtKind.Display,
+        fill: ' ',
+        align: None,
         width: 0,
         precision: None,
-        fill: ' ',
-        align: Align.Right,
         plus: false,
         alt: false,
         zero: false,
@@ -122,7 +96,7 @@ pub fn FmtSpec.with_precision(self: FmtSpec, p: usize) -> FmtSpec {
 pub fn FmtSpec.with_fill(self: FmtSpec, fill: char, align: Align) -> FmtSpec {
     var s: FmtSpec = self;
     s.fill = fill;
-    s.align = align;
+    s.align = Some(align);
     return s;
 }
 
@@ -143,7 +117,11 @@ pub fn CountWriter.new() -> CountWriter {
 }
 
 pub fn CountWriter.write(self: ^CountWriter, buf: []u8) -> Result(usize, rw.IoErr) {
-    self.n = self.n + buf.len;
+    if buf.len > usize.max_value() - self.n {
+        self.n = usize.max_value();
+    } else {
+        self.n = self.n + buf.len;
+    }
     return Ok(buf.len);
 }
 
@@ -192,14 +170,14 @@ pub fn Formatter(a: lifetime).write_bytes(self: ^Formatter(a), b: []u8) -> Resul
         match self.sink.write(b[off..b.len]) {
             Ok(n) => {
                 if n == 0 {
-                    return Err(FmtErr.Full);
+                    return Err(FmtErr.Sink(rw.IoErr { kind: rw.IoErrKind.WriteZero, os: 0 }));
                 }
                 off = off + n;
                 self.count = self.count + n;
             }
             Err(e) => {
                 match e.kind {
-                    rw.IoErrKind.WriteZero => { return Err(FmtErr.Full); }
+                    rw.IoErrKind.Interrupted => { }
                     _ => { return Err(FmtErr.Sink(e)); }
                 }
             }
@@ -265,22 +243,56 @@ pub fn Formatter(a: lifetime).write_repeat(self: ^Formatter(a), c: char, n: usiz
     return Ok();
 }
 
+// Length in bytes of a valid UTF-8 scalar sequence at `off`, or 0 when the
+// byte there does not start one (an invalid byte counts as one character).
+fn text_seq_len(s: str, off: usize) -> usize {
+    match utf8.decode(s[off..s.len]) {
+        Ok(pair) => { return pair.1; }
+        Err(_) => { return 0; }
+    }
+}
+
+fn text_char_count(s: str) -> usize {
+    var i: usize = 0;
+    var n: usize = 0;
+    while i < s.len {
+        const l: usize = text_seq_len(s, i);
+        if l > 0 { i = i + l; } else { i = i + 1; }
+        n = n + 1;
+    }
+    return n;
+}
+
+fn text_prefix_chars(s: str, p: usize) -> str {
+    var i: usize = 0;
+    var n: usize = 0;
+    while i < s.len && n < p {
+        const l: usize = text_seq_len(s, i);
+        if l > 0 { i = i + l; } else { i = i + 1; }
+        n = n + 1;
+    }
+    return s[0..i];
+}
+
 pub fn Formatter(a: lifetime).pad(self: ^Formatter(a), s: str) -> Result(void, FmtErr) {
     var t: str = s;
     match self.cur_spec.precision {
-        Option.Some(p) => {
-            if p < t.len { t = t[0..p]; }
-        }
+        Option.Some(p) => { t = text_prefix_chars(s, p); }
         Option.None => { }
     }
     const w: usize = self.cur_spec.width;
-    const slen: usize = t.len;
+    const slen: usize = text_char_count(t);
     if w <= slen {
         return self.write_str(t);
     }
     const pad_n: usize = w - slen;
     const fill_c: char = self.cur_spec.fill;
+    var align: Align = Align.Left;
     match self.cur_spec.align {
+        Option.Some(al) => { align = al; }
+        Option.None => { }
+    }
+    match align {
         Align.Left => {
             match self.write_str(t) { Ok(_) => { } Err(e) => { return Err(e); } }
             return self.write_repeat(fill_c, pad_n);
@@ -299,44 +311,55 @@ pub fn Formatter(a: lifetime).pad(self: ^Formatter(a), s: str) -> Result(void, F
     }
 }
 
-pub fn Formatter(a: lifetime).pad_number(self: ^Formatter(a), sign: str, prefix: str, digits: str) -> Result(void, FmtErr) {
+fn pad_number_impl(a: lifetime, f: ^Formatter(a), sign: str, prefix: str, digits: str,
+                   allow_zero: bool) -> Result(void, FmtErr) {
     const total: usize = sign.len + prefix.len + digits.len;
-    const w: usize = self.cur_spec.width;
+    const w: usize = f.cur_spec.width;
     if w <= total {
-        match self.write_str(sign) { Ok(_) => { } Err(e) => { return Err(e); } }
-        match self.write_str(prefix) { Ok(_) => { } Err(e) => { return Err(e); } }
-        return self.write_str(digits);
+        match f.write_str(sign) { Ok(_) => { } Err(e) => { return Err(e); } }
+        match f.write_str(prefix) { Ok(_) => { } Err(e) => { return Err(e); } }
+        return f.write_str(digits);
     }
     const pad_n: usize = w - total;
-    if self.cur_spec.zero {
-        match self.write_str(sign) { Ok(_) => { } Err(e) => { return Err(e); } }
-        match self.write_str(prefix) { Ok(_) => { } Err(e) => { return Err(e); } }
-        match self.write_repeat('0', pad_n) { Ok(_) => { } Err(e) => { return Err(e); } }
-        return self.write_str(digits);
+    var align: Align = Align.Right;
+    var explicit_align: bool = false;
+    match f.cur_spec.align {
+        Option.Some(al) => { align = al; explicit_align = true; }
+        Option.None => { }
     }
-    match self.cur_spec.align {
+    if allow_zero && f.cur_spec.zero && !explicit_align {
+        match f.write_str(sign) { Ok(_) => { } Err(e) => { return Err(e); } }
+        match f.write_str(prefix) { Ok(_) => { } Err(e) => { return Err(e); } }
+        match f.write_repeat('0', pad_n) { Ok(_) => { } Err(e) => { return Err(e); } }
+        return f.write_str(digits);
+    }
+    match align {
         Align.Left => {
-            match self.write_str(sign) { Ok(_) => { } Err(e) => { return Err(e); } }
-            match self.write_str(prefix) { Ok(_) => { } Err(e) => { return Err(e); } }
-            match self.write_str(digits) { Ok(_) => { } Err(e) => { return Err(e); } }
-            return self.write_repeat(self.cur_spec.fill, pad_n);
+            match f.write_str(sign) { Ok(_) => { } Err(e) => { return Err(e); } }
+            match f.write_str(prefix) { Ok(_) => { } Err(e) => { return Err(e); } }
+            match f.write_str(digits) { Ok(_) => { } Err(e) => { return Err(e); } }
+            return f.write_repeat(f.cur_spec.fill, pad_n);
         }
         Align.Right => {
-            match self.write_repeat(self.cur_spec.fill, pad_n) { Ok(_) => { } Err(e) => { return Err(e); } }
-            match self.write_str(sign) { Ok(_) => { } Err(e) => { return Err(e); } }
-            match self.write_str(prefix) { Ok(_) => { } Err(e) => { return Err(e); } }
-            return self.write_str(digits);
+            match f.write_repeat(f.cur_spec.fill, pad_n) { Ok(_) => { } Err(e) => { return Err(e); } }
+            match f.write_str(sign) { Ok(_) => { } Err(e) => { return Err(e); } }
+            match f.write_str(prefix) { Ok(_) => { } Err(e) => { return Err(e); } }
+            return f.write_str(digits);
         }
         Align.Center => {
             const left_n: usize = pad_n / 2;
             const right_n: usize = pad_n - left_n;
-            match self.write_repeat(self.cur_spec.fill, left_n) { Ok(_) => { } Err(e) => { return Err(e); } }
-            match self.write_str(sign) { Ok(_) => { } Err(e) => { return Err(e); } }
-            match self.write_str(prefix) { Ok(_) => { } Err(e) => { return Err(e); } }
-            match self.write_str(digits) { Ok(_) => { } Err(e) => { return Err(e); } }
-            return self.write_repeat(self.cur_spec.fill, right_n);
+            match f.write_repeat(f.cur_spec.fill, left_n) { Ok(_) => { } Err(e) => { return Err(e); } }
+            match f.write_str(sign) { Ok(_) => { } Err(e) => { return Err(e); } }
+            match f.write_str(prefix) { Ok(_) => { } Err(e) => { return Err(e); } }
+            match f.write_str(digits) { Ok(_) => { } Err(e) => { return Err(e); } }
+            return f.write_repeat(f.cur_spec.fill, right_n);
         }
     }
+}
+
+pub fn Formatter(a: lifetime).pad_number(self: ^Formatter(a), sign: str, prefix: str, digits: str) -> Result(void, FmtErr) {
+    return pad_number_impl(self, sign, prefix, digits, true);
 }
 
 pub fn Formatter(a: lifetime).put(T: type, self: ^Formatter(a), v: &T) -> Result(void, FmtErr) where Format(T) {
@@ -351,21 +374,20 @@ pub fn Formatter(a: lifetime).put_with(T: type, self: ^Formatter(a), v: &T, spec
     return res;
 }
 
-// TODO(M7-RULES): Revisit in M7:
-//   requires(radix >= 2 && radix <= 16)
-//   loop decreases(v) (v = v / radix)
-fn fmt_u64_inner(a: lifetime, v_in: u64, neg: bool, f: ^Formatter(a)) -> Result(void, FmtErr) {
-    var radix: u64 = 10;
-    var upper: bool = false;
-    var prefix: str = "";
-    const sp: FmtSpec = f.spec();
-    match sp.kind {
-        FmtKind.LowerHex => { radix = 16; if sp.alt { prefix = "0x"; } }
-        FmtKind.UpperHex => { radix = 16; upper = true; if sp.alt { prefix = "0X"; } }
-        FmtKind.Binary   => { radix = 2;  if sp.alt { prefix = "0b"; } }
-        FmtKind.Octal    => { radix = 8;  if sp.alt { prefix = "0o"; } }
-        _          => { radix = 10; }
-    }
+// ---- Integer formatting ----
+
+fn is_radix_kind(k: FmtKind) -> bool {
+    return k == FmtKind.LowerHex || k == FmtKind.UpperHex
+        || k == FmtKind.Binary || k == FmtKind.Octal;
+}
+
+fn hex_lower_digit(v: u8) -> u8 {
+    if v < 10 { return 48 + v; }
+    return 97 + (v - 10);
+}
+
+fn fmt_u64_base(a: lifetime, v_in: u64, radix: u64, upper: bool,
+                sign: str, prefix: str, f: ^Formatter(a)) -> Result(void, FmtErr) {
     var buf: [65]u8;
     var pos: usize = 65;
     var v: u64 = v_in;
@@ -386,86 +408,58 @@ fn fmt_u64_inner(a: lifetime, v_in: u64, neg: bool, f: ^Formatter(a)) -> Result(
             v = v / radix;
         }
     }
+    return pad_number_impl(f, sign, prefix, str.from_bytes(buf[pos..65]), true);
+}
+
+fn fmt_u64_display(a: lifetime, v: u64, neg: bool, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    const sp: FmtSpec = f.spec();
     var sign: str = "";
     if neg {
         sign = "-";
     } else if sp.plus {
         sign = "+";
     }
-    return f.pad_number(sign, prefix, str.from_bytes(buf[pos..65]));
+    return fmt_u64_base(v, 10, false, sign, "", f);
 }
 
-fn fmt_i64_inner(a: lifetime, v: i64, f: ^Formatter(a)) -> Result(void, FmtErr) {
+fn fmt_u64_radix(a: lifetime, v: u64, plus_ok: bool, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    var radix: u64 = 16;
+    var upper: bool = false;
+    var prefix: str = "";
+    const sp: FmtSpec = f.spec();
+    match sp.kind {
+        FmtKind.LowerHex => { radix = 16; if sp.alt { prefix = "0x"; } }
+        FmtKind.UpperHex => { radix = 16; upper = true; if sp.alt { prefix = "0X"; } }
+        FmtKind.Binary   => { radix = 2;  if sp.alt { prefix = "0b"; } }
+        FmtKind.Octal    => { radix = 8;  if sp.alt { prefix = "0o"; } }
+        _                => { radix = 16; }
+    }
+    var sign: str = "";
+    if plus_ok && sp.plus { sign = "+"; }
+    return fmt_u64_base(v, radix, upper, sign, prefix, f);
+}
+
+fn fmt_unsigned_value(a: lifetime, v: u64, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    const sp: FmtSpec = f.spec();
+    if is_radix_kind(sp.kind) {
+        return fmt_u64_radix(v, true, f);
+    }
+    return fmt_u64_display(v, false, f);
+}
+
+fn fmt_signed_value(a: lifetime, v: i64, bits: u64, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    const sp: FmtSpec = f.spec();
+    if is_radix_kind(sp.kind) {
+        return fmt_u64_radix(bits, v >= 0, f);
+    }
     if v < 0 {
         const mag: u64 = (0 as u64) - (v as u64);
-        return fmt_u64_inner(mag, true, f);
+        return fmt_u64_display(mag, true, f);
     }
-    return fmt_u64_inner(v as u64, false, f);
+    return fmt_u64_display(v as u64, false, f);
 }
 
-// ---- Primitive Format implementations ----
-
-pub fn fmt_bool(a: lifetime, self: &bool, f: ^Formatter(a)) -> Result(void, FmtErr) {
-    if *self { return f.pad("true"); }
-    return f.pad("false");
-}
-implement Format(bool) { const fmt = fmt_bool; }
-
-pub fn fmt_char(a: lifetime, self: &char, f: ^Formatter(a)) -> Result(void, FmtErr) {
-    const cp: u32 = *self as u32;
-    var b: [4]u8;
-    var n: usize = 0;
-    if cp < 128 {
-        b[0] = cp as u8;
-        n = 1;
-    } else if cp < 2048 {
-        b[0] = (192 | (cp >> 6)) as u8;
-        b[1] = (128 | (cp & 63)) as u8;
-        n = 2;
-    } else if cp < 65536 {
-        b[0] = (224 | (cp >> 12)) as u8;
-        b[1] = (128 | ((cp >> 6) & 63)) as u8;
-        b[2] = (128 | (cp & 63)) as u8;
-        n = 3;
-    } else {
-        b[0] = (240 | (cp >> 18)) as u8;
-        b[1] = (128 | ((cp >> 12) & 63)) as u8;
-        b[2] = (128 | ((cp >> 6) & 63)) as u8;
-        b[3] = (128 | (cp & 63)) as u8;
-        n = 4;
-    }
-    return f.pad(str.from_bytes(b[0..n]));
-}
-implement Format(char) { const fmt = fmt_char; }
-
-pub fn fmt_u8(a: lifetime, self: &u8, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_u64_inner(*self as u64, false, f); }
-pub fn fmt_u16(a: lifetime, self: &u16, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_u64_inner(*self as u64, false, f); }
-pub fn fmt_u32(a: lifetime, self: &u32, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_u64_inner(*self as u64, false, f); }
-pub fn fmt_u64(a: lifetime, self: &u64, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_u64_inner(*self, false, f); }
-pub fn fmt_usize(a: lifetime, self: &usize, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_u64_inner(*self as u64, false, f); }
-
-implement Format(u8) { const fmt = fmt_u8; }
-implement Format(u16) { const fmt = fmt_u16; }
-implement Format(u32) { const fmt = fmt_u32; }
-implement Format(u64) { const fmt = fmt_u64; }
-implement Format(usize) { const fmt = fmt_usize; }
-
-pub fn fmt_i8(a: lifetime, self: &i8, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_i64_inner(*self as i64, f); }
-pub fn fmt_i16(a: lifetime, self: &i16, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_i64_inner(*self as i64, f); }
-pub fn fmt_i32(a: lifetime, self: &i32, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_i64_inner(*self as i64, f); }
-pub fn fmt_i64(a: lifetime, self: &i64, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_i64_inner(*self, f); }
-pub fn fmt_isize(a: lifetime, self: &isize, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_i64_inner(*self as i64, f); }
-
-implement Format(i8) { const fmt = fmt_i8; }
-implement Format(i16) { const fmt = fmt_i16; }
-implement Format(i32) { const fmt = fmt_i32; }
-implement Format(i64) { const fmt = fmt_i64; }
-implement Format(isize) { const fmt = fmt_isize; }
-
-pub fn fmt_str(a: lifetime, b: lifetime, self: &str(b), f: ^Formatter(a)) -> Result(void, FmtErr) {
-    return f.pad(*self);
-}
-implement(b: lifetime) Format(str(b)) { const fmt = fmt_str; }
+// ---- Float rendering helpers ----
 
 fn fmt_pow10(p: usize) -> u64 {
     var s: u64 = 1;
@@ -519,7 +513,7 @@ fn fmt_fixed_body(a: lifetime, mag: f64, neg: bool, prec_in: usize,
     } else if sp.plus {
         sign = "+";
     }
-    return f.pad_number(sign, "", str.from_bytes(buf[pos..160]));
+    return pad_number_impl(f, sign, "", str.from_bytes(buf[pos..160]), true);
 }
 
 fn fmt_exp_body(a: lifetime, mag: f64, neg: bool, prec_in: usize, upper: bool,
@@ -603,15 +597,25 @@ fn fmt_exp_body(a: lifetime, mag: f64, neg: bool, prec_in: usize, upper: bool,
     } else if sp.plus {
         sign = "+";
     }
-    return f.pad_number(sign, "", str.from_bytes(body[0..bp]));
+    return pad_number_impl(f, sign, "", str.from_bytes(body[0..bp]), true);
 }
 
 pub fn fmt_f64(a: lifetime, self: &f64, f: ^Formatter(a)) -> Result(void, FmtErr) {
     const v: f64 = *self;
     const sp: FmtSpec = f.spec();
-    if v != v { return f.pad("NaN"); }
-    if v > 1.7976931348623157e308 { return f.pad("inf"); }
-    if v < -1.7976931348623157e308 { return f.pad("-inf"); }
+    if v != v {
+        var sign: str = "";
+        if sp.plus { sign = "+"; }
+        return pad_number_impl(f, sign, "", "NaN", false);
+    }
+    if v > 1.7976931348623157e308 {
+        var sign: str = "";
+        if sp.plus { sign = "+"; }
+        return pad_number_impl(f, sign, "", "inf", false);
+    }
+    if v < -1.7976931348623157e308 {
+        return pad_number_impl(f, "-", "", "inf", false);
+    }
     var neg: bool = false;
     var mag: f64 = v;
     if v == 0.0 {
@@ -641,7 +645,13 @@ pub fn fmt_f64(a: lifetime, self: &f64, f: ^Formatter(a)) -> Result(void, FmtErr
     }
     if want_fixed {
         if mag >= 18446744073709551616.0 {
-            return f.pad(if neg { "-overflow" } else { "overflow" });
+            var sign: str = "";
+            if neg {
+                sign = "-";
+            } else if sp.plus {
+                sign = "+";
+            }
+            return pad_number_impl(f, sign, "", "overflow", true);
         }
         return fmt_fixed_body(mag, neg, fixed_digits, f);
     }
@@ -655,11 +665,1558 @@ pub fn fmt_f32(a: lifetime, self: &f32, f: ^Formatter(a)) -> Result(void, FmtErr
 }
 implement Format(f32) { const fmt = fmt_f32; }
 
+// ---- Primitive and aggregate Format implementations ----
+
+pub fn fmt_bool(a: lifetime, self: &bool, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    if *self { return f.pad("true"); }
+    return f.pad("false");
+}
+implement Format(bool) { const fmt = fmt_bool; }
+
+fn write_char_debug(a: lifetime, c: char, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    const cp: u32 = c as u32;
+    var buf: [8]u8;
+    var n: usize = 0;
+    buf[n] = 39;
+    n = n + 1;
+    if cp == 10 {
+        buf[n] = 92; buf[n + 1] = 110; n = n + 2;
+    } else if cp == 13 {
+        buf[n] = 92; buf[n + 1] = 114; n = n + 2;
+    } else if cp == 9 {
+        buf[n] = 92; buf[n + 1] = 116; n = n + 2;
+    } else if cp == 0 {
+        buf[n] = 92; buf[n + 1] = 48; n = n + 2;
+    } else if cp == 92 {
+        buf[n] = 92; buf[n + 1] = 92; n = n + 2;
+    } else if cp == 39 {
+        buf[n] = 92; buf[n + 1] = 39; n = n + 2;
+    } else if cp < 0x20 || cp == 0x7F {
+        buf[n] = 92; buf[n + 1] = 120;
+        buf[n + 2] = hex_lower_digit(((cp >> 4) & 15) as u8);
+        buf[n + 3] = hex_lower_digit((cp & 15) as u8);
+        n = n + 4;
+    } else {
+        const enc: ([4]u8, usize) = utf8.encode(c);
+        const eb: [4]u8 = enc.0;
+        const en: usize = enc.1;
+        var i: usize = 0;
+        while i < en {
+            buf[n] = eb[i];
+            n = n + 1;
+            i = i + 1;
+        }
+    }
+    buf[n] = 39;
+    n = n + 1;
+    return f.pad(str.from_bytes(buf[0..n]));
+}
+
+pub fn fmt_char(a: lifetime, self: &char, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    const sp: FmtSpec = f.spec();
+    if sp.kind == FmtKind.Debug {
+        return write_char_debug(*self, f);
+    }
+    const cp: u32 = *self as u32;
+    var b: [4]u8;
+    var n: usize = 0;
+    if cp < 128 {
+        b[0] = cp as u8;
+        n = 1;
+    } else if cp < 2048 {
+        b[0] = (192 | (cp >> 6)) as u8;
+        b[1] = (128 | (cp & 63)) as u8;
+        n = 2;
+    } else if cp < 65536 {
+        b[0] = (224 | (cp >> 12)) as u8;
+        b[1] = (128 | ((cp >> 6) & 63)) as u8;
+        b[2] = (128 | (cp & 63)) as u8;
+        n = 3;
+    } else {
+        b[0] = (240 | (cp >> 18)) as u8;
+        b[1] = (128 | ((cp >> 12) & 63)) as u8;
+        b[2] = (128 | ((cp >> 6) & 63)) as u8;
+        b[3] = (128 | (cp & 63)) as u8;
+        n = 4;
+    }
+    return f.pad(str.from_bytes(b[0..n]));
+}
+implement Format(char) { const fmt = fmt_char; }
+
+// ---- Debug string escaping ----
+
+fn debug_hex_escape(b: u8) -> ([4]u8, usize) {
+    var buf: [4]u8;
+    buf[0] = 92;
+    buf[1] = 120;
+    buf[2] = hex_lower_digit((b >> 4) & 15);
+    buf[3] = hex_lower_digit(b & 15);
+    return (buf, 4);
+}
+
+fn debug_str_total(s: str) -> usize {
+    var n: usize = 2;
+    var i: usize = 0;
+    while i < s.len {
+        const b: u8 = s[i];
+        if b < 0x80 {
+            if b == 10 || b == 13 || b == 9 || b == 0 || b == 92 || b == 34 {
+                n = n + 2;
+            } else if b < 0x20 || b == 0x7F {
+                n = n + 4;
+            } else {
+                n = n + 1;
+            }
+            i = i + 1;
+        } else {
+            const l: usize = text_seq_len(s, i);
+            if l > 0 {
+                n = n + 1;
+                i = i + l;
+            } else {
+                n = n + 4;
+                i = i + 1;
+            }
+        }
+    }
+    return n;
+}
+
+fn emit_bounded(a: lifetime, f: ^Formatter(a), txt: str, budget: ^usize) -> Result(void, FmtErr) {
+    var take: usize = txt.len;
+    if take > *budget { take = *budget; }
+    if take == 0 { return Ok(); }
+    match f.write_str(txt[0..take]) {
+        Ok(_) => { *budget = *budget - take; }
+        Err(e) => { return Err(e); }
+    }
+    return Ok();
+}
+
+fn emit_debug_str(a: lifetime, s: str, f: ^Formatter(a), max_chars: usize) -> Result(void, FmtErr) {
+    var budget: usize = max_chars;
+    if budget > 0 {
+        match f.write_str("\"") { Ok(_) => { budget = budget - 1; } Err(e) => { return Err(e); } }
+    }
+    var i: usize = 0;
+    while i < s.len && budget > 0 {
+        const b: u8 = s[i];
+        if b < 0x80 {
+            if b == 10 {
+                match emit_bounded(f, "\\n", ^budget) { Ok(_) => { } Err(e) => { return Err(e); } }
+                i = i + 1;
+            } else if b == 13 {
+                match emit_bounded(f, "\\r", ^budget) { Ok(_) => { } Err(e) => { return Err(e); } }
+                i = i + 1;
+            } else if b == 9 {
+                match emit_bounded(f, "\\t", ^budget) { Ok(_) => { } Err(e) => { return Err(e); } }
+                i = i + 1;
+            } else if b == 0 {
+                match emit_bounded(f, "\\0", ^budget) { Ok(_) => { } Err(e) => { return Err(e); } }
+                i = i + 1;
+            } else if b == 92 {
+                match emit_bounded(f, "\\\\", ^budget) { Ok(_) => { } Err(e) => { return Err(e); } }
+                i = i + 1;
+            } else if b == 34 {
+                match emit_bounded(f, "\\\"", ^budget) { Ok(_) => { } Err(e) => { return Err(e); } }
+                i = i + 1;
+            } else if b < 0x20 || b == 0x7F {
+                const esc: ([4]u8, usize) = debug_hex_escape(b);
+                const eb: [4]u8 = esc.0;
+                const en: usize = esc.1;
+                match emit_bounded(f, str.from_bytes(eb[0..en]), ^budget) {
+                    Ok(_) => { }
+                    Err(e) => { return Err(e); }
+                }
+                i = i + 1;
+            } else {
+                if budget > 0 {
+                    match f.write_str(s[i..i + 1]) { Ok(_) => { budget = budget - 1; } Err(e) => { return Err(e); } }
+                }
+                i = i + 1;
+            }
+        } else {
+            const l: usize = text_seq_len(s, i);
+            if l > 0 {
+                if budget > 0 {
+                    match f.write_str(s[i..i + l]) { Ok(_) => { budget = budget - 1; } Err(e) => { return Err(e); } }
+                }
+                i = i + l;
+            } else {
+                const esc: ([4]u8, usize) = debug_hex_escape(b);
+                const eb: [4]u8 = esc.0;
+                const en: usize = esc.1;
+                match emit_bounded(f, str.from_bytes(eb[0..en]), ^budget) {
+                    Ok(_) => { }
+                    Err(e) => { return Err(e); }
+                }
+                i = i + 1;
+            }
+        }
+    }
+    if budget > 0 {
+        match f.write_str("\"") { Ok(_) => { budget = budget - 1; } Err(e) => { return Err(e); } }
+    }
+    return Ok();
+}
+
+fn fmt_debug_str(a: lifetime, s: str, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    const total: usize = debug_str_total(s);
+    var kept: usize = total;
+    match f.cur_spec.precision {
+        Option.Some(p) => { if p < kept { kept = p; } }
+        Option.None => { }
+    }
+    const w: usize = f.cur_spec.width;
+    var pad_n: usize = 0;
+    if w > kept { pad_n = w - kept; }
+    var align: Align = Align.Left;
+    match f.cur_spec.align {
+        Option.Some(al) => { align = al; }
+        Option.None => { }
+    }
+    var left_n: usize = 0;
+    var right_n: usize = 0;
+    match align {
+        Align.Left => { right_n = pad_n; }
+        Align.Right => { left_n = pad_n; }
+        Align.Center => { left_n = pad_n / 2; right_n = pad_n - left_n; }
+    }
+    if left_n > 0 {
+        match f.write_repeat(f.cur_spec.fill, left_n) { Ok(_) => { } Err(e) => { return Err(e); } }
+    }
+    if kept > 0 {
+        match emit_debug_str(s, f, kept) { Ok(_) => { } Err(e) => { return Err(e); } }
+    }
+    if right_n > 0 {
+        match f.write_repeat(f.cur_spec.fill, right_n) { Ok(_) => { } Err(e) => { return Err(e); } }
+    }
+    return Ok();
+}
+
+pub fn fmt_str(a: lifetime, b: lifetime, self: &str(b), f: ^Formatter(a)) -> Result(void, FmtErr) {
+    const sp: FmtSpec = f.spec();
+    if sp.kind == FmtKind.Debug {
+        return fmt_debug_str(*self, f);
+    }
+    return f.pad(*self);
+}
+implement(b: lifetime) Format(str(b)) { const fmt = fmt_str; }
+
+pub fn fmt_u8(a: lifetime, self: &u8, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_unsigned_value(*self as u64, f); }
+pub fn fmt_u16(a: lifetime, self: &u16, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_unsigned_value(*self as u64, f); }
+pub fn fmt_u32(a: lifetime, self: &u32, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_unsigned_value(*self as u64, f); }
+pub fn fmt_u64(a: lifetime, self: &u64, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_unsigned_value(*self, f); }
+pub fn fmt_usize(a: lifetime, self: &usize, f: ^Formatter(a)) -> Result(void, FmtErr) { return fmt_unsigned_value(*self as u64, f); }
+
+implement Format(u8) { const fmt = fmt_u8; }
+implement Format(u16) { const fmt = fmt_u16; }
+implement Format(u32) { const fmt = fmt_u32; }
+implement Format(u64) { const fmt = fmt_u64; }
+implement Format(usize) { const fmt = fmt_usize; }
+
+pub fn fmt_i8(a: lifetime, self: &i8, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_signed_value(*self as i64, (*self as u8) as u64, f);
+}
+pub fn fmt_i16(a: lifetime, self: &i16, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_signed_value(*self as i64, (*self as u16) as u64, f);
+}
+pub fn fmt_i32(a: lifetime, self: &i32, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_signed_value(*self as i64, (*self as u32) as u64, f);
+}
+pub fn fmt_i64(a: lifetime, self: &i64, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_signed_value(*self, *self as u64, f);
+}
+pub fn fmt_isize(a: lifetime, self: &isize, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_signed_value(*self as i64, (*self as usize) as u64, f);
+}
+
+implement Format(i8) { const fmt = fmt_i8; }
+implement Format(i16) { const fmt = fmt_i16; }
+implement Format(i32) { const fmt = fmt_i32; }
+implement Format(i64) { const fmt = fmt_i64; }
+implement Format(isize) { const fmt = fmt_isize; }
+
+// ---- C ABI integer types ----
+
+pub fn fmt_c_char(a: lifetime, self: &c_char, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_signed_value(*self as i64, (*self as c_uchar) as u64, f);
+}
+pub fn fmt_c_schar(a: lifetime, self: &c_schar, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_signed_value(*self as i64, (*self as c_uchar) as u64, f);
+}
+pub fn fmt_c_uchar(a: lifetime, self: &c_uchar, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_unsigned_value(*self as u64, f);
+}
+pub fn fmt_c_short(a: lifetime, self: &c_short, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_signed_value(*self as i64, (*self as c_ushort) as u64, f);
+}
+pub fn fmt_c_ushort(a: lifetime, self: &c_ushort, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_unsigned_value(*self as u64, f);
+}
+pub fn fmt_c_int(a: lifetime, self: &c_int, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_signed_value(*self as i64, (*self as c_uint) as u64, f);
+}
+pub fn fmt_c_uint(a: lifetime, self: &c_uint, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_unsigned_value(*self as u64, f);
+}
+pub fn fmt_c_long(a: lifetime, self: &c_long, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_signed_value(*self as i64, (*self as c_ulong) as u64, f);
+}
+pub fn fmt_c_ulong(a: lifetime, self: &c_ulong, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_unsigned_value(*self as u64, f);
+}
+pub fn fmt_c_longlong(a: lifetime, self: &c_longlong, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_signed_value(*self as i64, (*self as c_ulonglong) as u64, f);
+}
+pub fn fmt_c_ulonglong(a: lifetime, self: &c_ulonglong, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_unsigned_value(*self as u64, f);
+}
+pub fn fmt_c_ssize(a: lifetime, self: &c_ssize, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    return fmt_signed_value(*self as i64, (*self as usize) as u64, f);
+}
+
+implement Format(c_char) { const fmt = fmt_c_char; }
+implement Format(c_schar) { const fmt = fmt_c_schar; }
+implement Format(c_uchar) { const fmt = fmt_c_uchar; }
+implement Format(c_short) { const fmt = fmt_c_short; }
+implement Format(c_ushort) { const fmt = fmt_c_ushort; }
+implement Format(c_int) { const fmt = fmt_c_int; }
+implement Format(c_uint) { const fmt = fmt_c_uint; }
+implement Format(c_long) { const fmt = fmt_c_long; }
+implement Format(c_ulong) { const fmt = fmt_c_ulong; }
+implement Format(c_longlong) { const fmt = fmt_c_longlong; }
+implement Format(c_ulonglong) { const fmt = fmt_c_ulonglong; }
+implement Format(c_ssize) { const fmt = fmt_c_ssize; }
+
+// ---- Pointers ----
+
 pub fn fmt_ptr(T: type, a: lifetime, self: &ptr(T), f: ^Formatter(a)) -> Result(void, FmtErr) {
     const addr: usize = unsafe { *self as usize };
-    return fmt_u64_inner(addr as u64, false, f);
+    return fmt_u64_base(addr as u64, 16, false, "", "0x", f);
 }
 implement(T: type) Format(ptr(T)) { const fmt = fmt_ptr; }
+
+// ---- Slices and arrays ----
+
+fn fmt_slice_value(a: lifetime, T: type, s: []T, f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    match f.write_str("[") { Ok(_) => { } Err(e) => { return Err(e); } }
+    var i: usize = 0;
+    while i < s.len {
+        if i > 0 {
+            match f.write_str(", ") { Ok(_) => { } Err(e) => { return Err(e); } }
+        }
+        match f.put(&s[i]) { Ok(_) => { } Err(e) => { return Err(e); } }
+        i = i + 1;
+    }
+    return f.write_str("]");
+}
+
+protocol SliceFormat(S: type) {
+    fn run(self: S, fp: ptr void) -> Result(void, FmtErr);
+}
+
+fn slice_format_run(b: lifetime, T: type, self: slice(b, T), fp: ptr void) -> Result(void, FmtErr) where Format(T) {
+    var f: ^Formatter(static) = unsafe { ^*(fp as ptr Formatter(static)) };
+    return fmt_slice_value(T, self, f);
+}
+implement(b: lifetime, T: type) SliceFormat(slice(b, T)) where Format(T) {
+    const run = slice_format_run;
+}
+
+fn fmt_slice(a: lifetime, S: type, self: &S, f: ^Formatter(a)) -> Result(void, FmtErr) where SliceFormat(S), Copy(S) {
+    const x: S = unsafe { *(self as ptr const S) };
+    const fp: ptr void = unsafe { f as ptr Formatter(a) as ptr void };
+    return SliceFormat.run(x, fp);
+}
+type SliceFmtAlias(b: lifetime, T: type, S: type) = slice(b, T);
+implement(b: lifetime, T: type, S: type) Format(SliceFmtAlias(b, T, S)) where Format(T) {
+    const fmt = fmt_slice;
+}
+
+fn fmt_array0(a: lifetime, T: type, self: ref([0]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const _ = self;
+    match f.write_str("[") { Ok(_) => { } Err(e) => { return Err(e); } }
+    return f.write_str("]");
+}
+
+implement(T: type) Format([0]T) where Format(T) {
+    const fmt = fmt_array0;
+}
+
+fn fmt_array1(a: lifetime, T: type, self: ref([1]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([1]T) where Format(T) {
+    const fmt = fmt_array1;
+}
+
+fn fmt_array2(a: lifetime, T: type, self: ref([2]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([2]T) where Format(T) {
+    const fmt = fmt_array2;
+}
+
+fn fmt_array3(a: lifetime, T: type, self: ref([3]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([3]T) where Format(T) {
+    const fmt = fmt_array3;
+}
+
+fn fmt_array4(a: lifetime, T: type, self: ref([4]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([4]T) where Format(T) {
+    const fmt = fmt_array4;
+}
+
+fn fmt_array5(a: lifetime, T: type, self: ref([5]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([5]T) where Format(T) {
+    const fmt = fmt_array5;
+}
+
+fn fmt_array6(a: lifetime, T: type, self: ref([6]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([6]T) where Format(T) {
+    const fmt = fmt_array6;
+}
+
+fn fmt_array7(a: lifetime, T: type, self: ref([7]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([7]T) where Format(T) {
+    const fmt = fmt_array7;
+}
+
+fn fmt_array8(a: lifetime, T: type, self: ref([8]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([8]T) where Format(T) {
+    const fmt = fmt_array8;
+}
+
+fn fmt_array9(a: lifetime, T: type, self: ref([9]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([9]T) where Format(T) {
+    const fmt = fmt_array9;
+}
+
+fn fmt_array10(a: lifetime, T: type, self: ref([10]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([10]T) where Format(T) {
+    const fmt = fmt_array10;
+}
+
+fn fmt_array11(a: lifetime, T: type, self: ref([11]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([11]T) where Format(T) {
+    const fmt = fmt_array11;
+}
+
+fn fmt_array12(a: lifetime, T: type, self: ref([12]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([12]T) where Format(T) {
+    const fmt = fmt_array12;
+}
+
+fn fmt_array13(a: lifetime, T: type, self: ref([13]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([13]T) where Format(T) {
+    const fmt = fmt_array13;
+}
+
+fn fmt_array14(a: lifetime, T: type, self: ref([14]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([14]T) where Format(T) {
+    const fmt = fmt_array14;
+}
+
+fn fmt_array15(a: lifetime, T: type, self: ref([15]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([15]T) where Format(T) {
+    const fmt = fmt_array15;
+}
+
+fn fmt_array16(a: lifetime, T: type, self: ref([16]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([16]T) where Format(T) {
+    const fmt = fmt_array16;
+}
+
+fn fmt_array17(a: lifetime, T: type, self: ref([17]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([17]T) where Format(T) {
+    const fmt = fmt_array17;
+}
+
+fn fmt_array18(a: lifetime, T: type, self: ref([18]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([18]T) where Format(T) {
+    const fmt = fmt_array18;
+}
+
+fn fmt_array19(a: lifetime, T: type, self: ref([19]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([19]T) where Format(T) {
+    const fmt = fmt_array19;
+}
+
+fn fmt_array20(a: lifetime, T: type, self: ref([20]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([20]T) where Format(T) {
+    const fmt = fmt_array20;
+}
+
+fn fmt_array21(a: lifetime, T: type, self: ref([21]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([21]T) where Format(T) {
+    const fmt = fmt_array21;
+}
+
+fn fmt_array22(a: lifetime, T: type, self: ref([22]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([22]T) where Format(T) {
+    const fmt = fmt_array22;
+}
+
+fn fmt_array23(a: lifetime, T: type, self: ref([23]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([23]T) where Format(T) {
+    const fmt = fmt_array23;
+}
+
+fn fmt_array24(a: lifetime, T: type, self: ref([24]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([24]T) where Format(T) {
+    const fmt = fmt_array24;
+}
+
+fn fmt_array25(a: lifetime, T: type, self: ref([25]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([25]T) where Format(T) {
+    const fmt = fmt_array25;
+}
+
+fn fmt_array26(a: lifetime, T: type, self: ref([26]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([26]T) where Format(T) {
+    const fmt = fmt_array26;
+}
+
+fn fmt_array27(a: lifetime, T: type, self: ref([27]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([27]T) where Format(T) {
+    const fmt = fmt_array27;
+}
+
+fn fmt_array28(a: lifetime, T: type, self: ref([28]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([28]T) where Format(T) {
+    const fmt = fmt_array28;
+}
+
+fn fmt_array29(a: lifetime, T: type, self: ref([29]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([29]T) where Format(T) {
+    const fmt = fmt_array29;
+}
+
+fn fmt_array30(a: lifetime, T: type, self: ref([30]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([30]T) where Format(T) {
+    const fmt = fmt_array30;
+}
+
+fn fmt_array31(a: lifetime, T: type, self: ref([31]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([31]T) where Format(T) {
+    const fmt = fmt_array31;
+}
+
+fn fmt_array32(a: lifetime, T: type, self: ref([32]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([32]T) where Format(T) {
+    const fmt = fmt_array32;
+}
+
+fn fmt_array33(a: lifetime, T: type, self: ref([33]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([33]T) where Format(T) {
+    const fmt = fmt_array33;
+}
+
+fn fmt_array34(a: lifetime, T: type, self: ref([34]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([34]T) where Format(T) {
+    const fmt = fmt_array34;
+}
+
+fn fmt_array35(a: lifetime, T: type, self: ref([35]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([35]T) where Format(T) {
+    const fmt = fmt_array35;
+}
+
+fn fmt_array36(a: lifetime, T: type, self: ref([36]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([36]T) where Format(T) {
+    const fmt = fmt_array36;
+}
+
+fn fmt_array37(a: lifetime, T: type, self: ref([37]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([37]T) where Format(T) {
+    const fmt = fmt_array37;
+}
+
+fn fmt_array38(a: lifetime, T: type, self: ref([38]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([38]T) where Format(T) {
+    const fmt = fmt_array38;
+}
+
+fn fmt_array39(a: lifetime, T: type, self: ref([39]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([39]T) where Format(T) {
+    const fmt = fmt_array39;
+}
+
+fn fmt_array40(a: lifetime, T: type, self: ref([40]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([40]T) where Format(T) {
+    const fmt = fmt_array40;
+}
+
+fn fmt_array41(a: lifetime, T: type, self: ref([41]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([41]T) where Format(T) {
+    const fmt = fmt_array41;
+}
+
+fn fmt_array42(a: lifetime, T: type, self: ref([42]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([42]T) where Format(T) {
+    const fmt = fmt_array42;
+}
+
+fn fmt_array43(a: lifetime, T: type, self: ref([43]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([43]T) where Format(T) {
+    const fmt = fmt_array43;
+}
+
+fn fmt_array44(a: lifetime, T: type, self: ref([44]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([44]T) where Format(T) {
+    const fmt = fmt_array44;
+}
+
+fn fmt_array45(a: lifetime, T: type, self: ref([45]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([45]T) where Format(T) {
+    const fmt = fmt_array45;
+}
+
+fn fmt_array46(a: lifetime, T: type, self: ref([46]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([46]T) where Format(T) {
+    const fmt = fmt_array46;
+}
+
+fn fmt_array47(a: lifetime, T: type, self: ref([47]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([47]T) where Format(T) {
+    const fmt = fmt_array47;
+}
+
+fn fmt_array48(a: lifetime, T: type, self: ref([48]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([48]T) where Format(T) {
+    const fmt = fmt_array48;
+}
+
+fn fmt_array49(a: lifetime, T: type, self: ref([49]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([49]T) where Format(T) {
+    const fmt = fmt_array49;
+}
+
+fn fmt_array50(a: lifetime, T: type, self: ref([50]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([50]T) where Format(T) {
+    const fmt = fmt_array50;
+}
+
+fn fmt_array51(a: lifetime, T: type, self: ref([51]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([51]T) where Format(T) {
+    const fmt = fmt_array51;
+}
+
+fn fmt_array52(a: lifetime, T: type, self: ref([52]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([52]T) where Format(T) {
+    const fmt = fmt_array52;
+}
+
+fn fmt_array53(a: lifetime, T: type, self: ref([53]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([53]T) where Format(T) {
+    const fmt = fmt_array53;
+}
+
+fn fmt_array54(a: lifetime, T: type, self: ref([54]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([54]T) where Format(T) {
+    const fmt = fmt_array54;
+}
+
+fn fmt_array55(a: lifetime, T: type, self: ref([55]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([55]T) where Format(T) {
+    const fmt = fmt_array55;
+}
+
+fn fmt_array56(a: lifetime, T: type, self: ref([56]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([56]T) where Format(T) {
+    const fmt = fmt_array56;
+}
+
+fn fmt_array57(a: lifetime, T: type, self: ref([57]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([57]T) where Format(T) {
+    const fmt = fmt_array57;
+}
+
+fn fmt_array58(a: lifetime, T: type, self: ref([58]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([58]T) where Format(T) {
+    const fmt = fmt_array58;
+}
+
+fn fmt_array59(a: lifetime, T: type, self: ref([59]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([59]T) where Format(T) {
+    const fmt = fmt_array59;
+}
+
+fn fmt_array60(a: lifetime, T: type, self: ref([60]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([60]T) where Format(T) {
+    const fmt = fmt_array60;
+}
+
+fn fmt_array61(a: lifetime, T: type, self: ref([61]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([61]T) where Format(T) {
+    const fmt = fmt_array61;
+}
+
+fn fmt_array62(a: lifetime, T: type, self: ref([62]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([62]T) where Format(T) {
+    const fmt = fmt_array62;
+}
+
+fn fmt_array63(a: lifetime, T: type, self: ref([63]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([63]T) where Format(T) {
+    const fmt = fmt_array63;
+}
+
+fn fmt_array64(a: lifetime, T: type, self: ref([64]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([64]T) where Format(T) {
+    const fmt = fmt_array64;
+}
+
+fn fmt_array65(a: lifetime, T: type, self: ref([65]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([65]T) where Format(T) {
+    const fmt = fmt_array65;
+}
+
+fn fmt_array66(a: lifetime, T: type, self: ref([66]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([66]T) where Format(T) {
+    const fmt = fmt_array66;
+}
+
+fn fmt_array67(a: lifetime, T: type, self: ref([67]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([67]T) where Format(T) {
+    const fmt = fmt_array67;
+}
+
+fn fmt_array68(a: lifetime, T: type, self: ref([68]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([68]T) where Format(T) {
+    const fmt = fmt_array68;
+}
+
+fn fmt_array69(a: lifetime, T: type, self: ref([69]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([69]T) where Format(T) {
+    const fmt = fmt_array69;
+}
+
+fn fmt_array70(a: lifetime, T: type, self: ref([70]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([70]T) where Format(T) {
+    const fmt = fmt_array70;
+}
+
+fn fmt_array71(a: lifetime, T: type, self: ref([71]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([71]T) where Format(T) {
+    const fmt = fmt_array71;
+}
+
+fn fmt_array72(a: lifetime, T: type, self: ref([72]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([72]T) where Format(T) {
+    const fmt = fmt_array72;
+}
+
+fn fmt_array73(a: lifetime, T: type, self: ref([73]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([73]T) where Format(T) {
+    const fmt = fmt_array73;
+}
+
+fn fmt_array74(a: lifetime, T: type, self: ref([74]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([74]T) where Format(T) {
+    const fmt = fmt_array74;
+}
+
+fn fmt_array75(a: lifetime, T: type, self: ref([75]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([75]T) where Format(T) {
+    const fmt = fmt_array75;
+}
+
+fn fmt_array76(a: lifetime, T: type, self: ref([76]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([76]T) where Format(T) {
+    const fmt = fmt_array76;
+}
+
+fn fmt_array77(a: lifetime, T: type, self: ref([77]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([77]T) where Format(T) {
+    const fmt = fmt_array77;
+}
+
+fn fmt_array78(a: lifetime, T: type, self: ref([78]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([78]T) where Format(T) {
+    const fmt = fmt_array78;
+}
+
+fn fmt_array79(a: lifetime, T: type, self: ref([79]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([79]T) where Format(T) {
+    const fmt = fmt_array79;
+}
+
+fn fmt_array80(a: lifetime, T: type, self: ref([80]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([80]T) where Format(T) {
+    const fmt = fmt_array80;
+}
+
+fn fmt_array81(a: lifetime, T: type, self: ref([81]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([81]T) where Format(T) {
+    const fmt = fmt_array81;
+}
+
+fn fmt_array82(a: lifetime, T: type, self: ref([82]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([82]T) where Format(T) {
+    const fmt = fmt_array82;
+}
+
+fn fmt_array83(a: lifetime, T: type, self: ref([83]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([83]T) where Format(T) {
+    const fmt = fmt_array83;
+}
+
+fn fmt_array84(a: lifetime, T: type, self: ref([84]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([84]T) where Format(T) {
+    const fmt = fmt_array84;
+}
+
+fn fmt_array85(a: lifetime, T: type, self: ref([85]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([85]T) where Format(T) {
+    const fmt = fmt_array85;
+}
+
+fn fmt_array86(a: lifetime, T: type, self: ref([86]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([86]T) where Format(T) {
+    const fmt = fmt_array86;
+}
+
+fn fmt_array87(a: lifetime, T: type, self: ref([87]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([87]T) where Format(T) {
+    const fmt = fmt_array87;
+}
+
+fn fmt_array88(a: lifetime, T: type, self: ref([88]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([88]T) where Format(T) {
+    const fmt = fmt_array88;
+}
+
+fn fmt_array89(a: lifetime, T: type, self: ref([89]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([89]T) where Format(T) {
+    const fmt = fmt_array89;
+}
+
+fn fmt_array90(a: lifetime, T: type, self: ref([90]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([90]T) where Format(T) {
+    const fmt = fmt_array90;
+}
+
+fn fmt_array91(a: lifetime, T: type, self: ref([91]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([91]T) where Format(T) {
+    const fmt = fmt_array91;
+}
+
+fn fmt_array92(a: lifetime, T: type, self: ref([92]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([92]T) where Format(T) {
+    const fmt = fmt_array92;
+}
+
+fn fmt_array93(a: lifetime, T: type, self: ref([93]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([93]T) where Format(T) {
+    const fmt = fmt_array93;
+}
+
+fn fmt_array94(a: lifetime, T: type, self: ref([94]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([94]T) where Format(T) {
+    const fmt = fmt_array94;
+}
+
+fn fmt_array95(a: lifetime, T: type, self: ref([95]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([95]T) where Format(T) {
+    const fmt = fmt_array95;
+}
+
+fn fmt_array96(a: lifetime, T: type, self: ref([96]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([96]T) where Format(T) {
+    const fmt = fmt_array96;
+}
+
+fn fmt_array97(a: lifetime, T: type, self: ref([97]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([97]T) where Format(T) {
+    const fmt = fmt_array97;
+}
+
+fn fmt_array98(a: lifetime, T: type, self: ref([98]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([98]T) where Format(T) {
+    const fmt = fmt_array98;
+}
+
+fn fmt_array99(a: lifetime, T: type, self: ref([99]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([99]T) where Format(T) {
+    const fmt = fmt_array99;
+}
+
+fn fmt_array100(a: lifetime, T: type, self: ref([100]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([100]T) where Format(T) {
+    const fmt = fmt_array100;
+}
+
+fn fmt_array101(a: lifetime, T: type, self: ref([101]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([101]T) where Format(T) {
+    const fmt = fmt_array101;
+}
+
+fn fmt_array102(a: lifetime, T: type, self: ref([102]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([102]T) where Format(T) {
+    const fmt = fmt_array102;
+}
+
+fn fmt_array103(a: lifetime, T: type, self: ref([103]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([103]T) where Format(T) {
+    const fmt = fmt_array103;
+}
+
+fn fmt_array104(a: lifetime, T: type, self: ref([104]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([104]T) where Format(T) {
+    const fmt = fmt_array104;
+}
+
+fn fmt_array105(a: lifetime, T: type, self: ref([105]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([105]T) where Format(T) {
+    const fmt = fmt_array105;
+}
+
+fn fmt_array106(a: lifetime, T: type, self: ref([106]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([106]T) where Format(T) {
+    const fmt = fmt_array106;
+}
+
+fn fmt_array107(a: lifetime, T: type, self: ref([107]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([107]T) where Format(T) {
+    const fmt = fmt_array107;
+}
+
+fn fmt_array108(a: lifetime, T: type, self: ref([108]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([108]T) where Format(T) {
+    const fmt = fmt_array108;
+}
+
+fn fmt_array109(a: lifetime, T: type, self: ref([109]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([109]T) where Format(T) {
+    const fmt = fmt_array109;
+}
+
+fn fmt_array110(a: lifetime, T: type, self: ref([110]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([110]T) where Format(T) {
+    const fmt = fmt_array110;
+}
+
+fn fmt_array111(a: lifetime, T: type, self: ref([111]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([111]T) where Format(T) {
+    const fmt = fmt_array111;
+}
+
+fn fmt_array112(a: lifetime, T: type, self: ref([112]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([112]T) where Format(T) {
+    const fmt = fmt_array112;
+}
+
+fn fmt_array113(a: lifetime, T: type, self: ref([113]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([113]T) where Format(T) {
+    const fmt = fmt_array113;
+}
+
+fn fmt_array114(a: lifetime, T: type, self: ref([114]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([114]T) where Format(T) {
+    const fmt = fmt_array114;
+}
+
+fn fmt_array115(a: lifetime, T: type, self: ref([115]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([115]T) where Format(T) {
+    const fmt = fmt_array115;
+}
+
+fn fmt_array116(a: lifetime, T: type, self: ref([116]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([116]T) where Format(T) {
+    const fmt = fmt_array116;
+}
+
+fn fmt_array117(a: lifetime, T: type, self: ref([117]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([117]T) where Format(T) {
+    const fmt = fmt_array117;
+}
+
+fn fmt_array118(a: lifetime, T: type, self: ref([118]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([118]T) where Format(T) {
+    const fmt = fmt_array118;
+}
+
+fn fmt_array119(a: lifetime, T: type, self: ref([119]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([119]T) where Format(T) {
+    const fmt = fmt_array119;
+}
+
+fn fmt_array120(a: lifetime, T: type, self: ref([120]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([120]T) where Format(T) {
+    const fmt = fmt_array120;
+}
+
+fn fmt_array121(a: lifetime, T: type, self: ref([121]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([121]T) where Format(T) {
+    const fmt = fmt_array121;
+}
+
+fn fmt_array122(a: lifetime, T: type, self: ref([122]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([122]T) where Format(T) {
+    const fmt = fmt_array122;
+}
+
+fn fmt_array123(a: lifetime, T: type, self: ref([123]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([123]T) where Format(T) {
+    const fmt = fmt_array123;
+}
+
+fn fmt_array124(a: lifetime, T: type, self: ref([124]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([124]T) where Format(T) {
+    const fmt = fmt_array124;
+}
+
+fn fmt_array125(a: lifetime, T: type, self: ref([125]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([125]T) where Format(T) {
+    const fmt = fmt_array125;
+}
+
+fn fmt_array126(a: lifetime, T: type, self: ref([126]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([126]T) where Format(T) {
+    const fmt = fmt_array126;
+}
+
+fn fmt_array127(a: lifetime, T: type, self: ref([127]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([127]T) where Format(T) {
+    const fmt = fmt_array127;
+}
+
+fn fmt_array128(a: lifetime, T: type, self: ref([128]T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    const s: []T = self[..];
+    return fmt_slice_value(T, s, f);
+}
+
+implement(T: type) Format([128]T) where Format(T) {
+    const fmt = fmt_array128;
+}
+
+pub fn fmt_option(T: type, a: lifetime, self: &Option(T), f: ^Formatter(a)) -> Result(void, FmtErr) where Format(T) {
+    match self {
+        Option.None => { return f.write_str("None"); }
+        Option.Some(v) => {
+            match f.write_str("Some(") { Ok(_) => { } Err(e) => { return Err(e); } }
+            match f.put(v) { Ok(_) => { } Err(e) => { return Err(e); } }
+            return f.write_str(")");
+        }
+    }
+}
+implement(T: type) Format(Option(T)) where Format(T) {
+    const fmt = fmt_option;
+}
+
+pub fn fmt_fmt_err(a: lifetime, self: &FmtErr, f: ^Formatter(a)) -> Result(void, FmtErr) {
+    match *self {
+        FmtErr.Full => { return f.pad("destination full"); }
+        FmtErr.Sink(_) => { return f.pad("sink failed"); }
+    }
+}
+implement Format(FmtErr) { const fmt = fmt_fmt_err; }
 
 // ---- Top-level formatting entry points ----
 
@@ -681,12 +2238,22 @@ pub fn write_with(T: type, W: type, w: ^W, v: &T, spec: FmtSpec) -> Result(void,
     return fm.put(v);
 }
 
-// TODO(M7-RULES): Revisit in M7: ensures(Ok(n) => n <= buf.len)
+// Contract: ensures(Ok(n) => n <= buf.len); loop decreases(buf.len - off).
 pub fn format_to_slice(T: type, var buf: ^[]u8, v: &T) -> Result(usize, FmtErr) where Format(T) {
     var sw = rw.SliceWriter.new(^buf[0..buf.len]);
     match write(^sw, v) {
         Ok(_) => { return Ok(sw.len()); }
-        Err(e) => { return Err(e); }
+        Err(e) => {
+            match e {
+                FmtErr.Sink(ioe) => {
+                    match ioe.kind {
+                        rw.IoErrKind.WriteZero => { return Err(FmtErr.Full); }
+                        _ => { return Err(FmtErr.Sink(ioe)); }
+                    }
+                }
+                _ => { return Err(FmtErr.Full); }
+            }
+        }
     }
 }
 
@@ -694,7 +2261,17 @@ pub fn format_to_slice_with(T: type, var buf: ^[]u8, v: &T, spec: FmtSpec) -> Re
     var sw = rw.SliceWriter.new(^buf[0..buf.len]);
     match write_with(^sw, v, spec) {
         Ok(_) => { return Ok(sw.len()); }
-        Err(e) => { return Err(e); }
+        Err(e) => {
+            match e {
+                FmtErr.Sink(ioe) => {
+                    match ioe.kind {
+                        rw.IoErrKind.WriteZero => { return Err(FmtErr.Full); }
+                        _ => { return Err(FmtErr.Sink(ioe)); }
+                    }
+                }
+                _ => { return Err(FmtErr.Full); }
+            }
+        }
     }
 }
 

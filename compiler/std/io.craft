@@ -662,7 +662,7 @@ pub fn Printer.arg_width(T: type, self: ^Printer, v: ref(T), width: i32, spec: f
     var s: fmt.FmtSpec = spec;
     if width < 0 {
         s.width = (0 - width) as usize;
-        s.align = fmt.Align.Left;
+        s.align = Some(fmt.Align.Left);
         s.zero = false;
     } else {
         s.width = width as usize;
@@ -675,7 +675,7 @@ pub fn fprintf_write_with_width(T: type, W: type, w: ^W, v: ref(T), width: i32,
     var s: fmt.FmtSpec = spec;
     if width < 0 {
         s.width = (0 - width) as usize;
-        s.align = fmt.Align.Left;
+        s.align = Some(fmt.Align.Left);
         s.zero = false;
     } else {
         s.width = width as usize;
@@ -691,7 +691,12 @@ pub fn fprintf_write_byte(W: type, w: ^W, b: u8) -> void where rw.Writer(W) {
 fn fmt_to_ioerr(e: fmt.FmtErr) -> rw.IoErr {
     match e {
         fmt.FmtErr.Full => { return rw.IoErr { kind: rw.IoErrKind.WriteZero, os: 0 }; }
-        fmt.FmtErr.Sink(ioe) => { return ioe; }
+        _ => {
+            match e {
+                fmt.FmtErr.Sink(ioe) => { return ioe; }
+                _ => { return rw.IoErr { kind: rw.IoErrKind.Other, os: 0 }; }
+            }
+        }
     }
 }
 
@@ -921,8 +926,8 @@ comptime fn printf_build(fmt_str: str, xs: []expr, pn: token, w: token,
             }
         }
 
-        const fill_tok: token = if zero_f && !left { quote { '0' } } else { quote { ' ' } };
-        const align_tok: token = if left { quote { fmt.Align.Left } } else { quote { fmt.Align.Right } };
+        const fill_tok: token = quote { ' ' };
+        const align_tok: token = if left { quote { Option.Some(fmt.Align.Left) } } else if zero_f { quote { Option.None } } else { quote { Option.Some(fmt.Align.Right) } };
         const plus_tok: token = if plus_f { quote { true } } else { quote { false } };
         const alt_tok: token = if alt_f { quote { true } } else { quote { false } };
         const zero_tok: token = if zero_f && !left { quote { true } } else { quote { false } };
