@@ -1,25 +1,26 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This file MUST be reviewed, audited (especially two-count refcount overflow,
-// Acquire/Release fencing on Arc.drop, and Drop of payload vs control block),
-// and runtime-tested once M6/M8/M9 land.
+// Reviewed and audited: two-count overflow traps at usize.max, Acquire/Release
+// fencing on Arc drops and CAS loops, payload drop before control-block free,
+// and GC-carrying payload storage (box/free dispatch to the GC binding's traced
+// uncollected storage, dropping zeroes the payload slot for surviving weaks).
 //
 // Spec:         spec/lib/rc.md, spec/memory.md §2
-// Bindings:     std/atomic (thread binding for Arc/ArcWeak)
-// Revisit for:  M6/M9 runtime & TSan tests; M7 note on E513 interior mutability.
+// Bindings:     std/atomic (thread binding for Arc/ArcWeak); GC binding only
+//               for an Rc/Arc whose T is GC-carrying (box/free lowering).
+// Revisit for:  M9 TSan tests; M7 note on E513 interior mutability.
 //
 // REVISIT-M7-RULES:
 //   - Two-count invariant: strong >= 1 => weak >= 1 (implicit weak ref held by
 //     all strong refs combined); payload dropped on strong == 0; control block
-//     freed on weak == 0; overflow trap on strong == usize.max.
+//     freed on weak == 0; overflow trap on count == usize.max.
 //   - Per spec/rules.md §C.5 (E513): Rc/Arc are excluded from `by proof`.
 // ============================================================================
 
 use atomic = include(std/atomic.craft);
 
 extern "C" {
-    fn sc_rt_alloc(n: usize, elem_size: usize) -> ptr void;
-    fn sc_rt_free(p: ptr void) -> void;
+    fn memset(p: ptr void, v: i32, n: usize) -> ptr void;
 }
 
 struct RcBox(T: type) {
@@ -50,17 +51,56 @@ pub struct ArcWeak(T: type) {
     box_ptr: ptr ArcBox(T),
 }
 
+// ---- shared helpers ----
+
+// Box/free lower to calloc/free or, when the boxed type is GC-carrying, to
+// the GC binding's traced uncollected allocation and release.
+fn rc_box_free(T: type, p: ptr RcBox(T)) -> void {
+    unsafe { free(p as own(RcBox(T))); }
+}
+
+fn arc_box_free(T: type, p: ptr ArcBox(T)) -> void {
+    unsafe { free(p as own(ArcBox(T))); }
+}
+
+// Zero a dropped or moved-out payload slot so a surviving Weak keeps no
+// pointer into T's resources (spec/language.md §11.4).
+fn zero_slot(T: type, p: ptr T) -> void {
+    unsafe { memset(p as ptr void, 0, sizeof(T)); }
+}
+
+// Address of the box's payload slot. A plain `&box.value` would auto-deref
+// when T is itself an owner/gc handle, so derive the C struct offset instead.
+fn rc_value_ptr(T: type, bp: ptr RcBox(T)) -> ptr T {
+    const al: usize = alignof(T);
+    var off: usize = sizeof(usize) * 2;
+    if al > 1 {
+        const rem: usize = off % al;
+        if rem != 0 { off = off + (al - rem); }
+    }
+    unsafe { return ((bp as ptr u8) + off) as ptr T; }
+}
+
+fn arc_value_ptr(T: type, bp: ptr ArcBox(T)) -> ptr T {
+    const al: usize = alignof(T);
+    var off: usize = sizeof(atomic.Atomic(usize)) * 2;
+    if al > 1 {
+        const rem: usize = off % al;
+        if rem != 0 { off = off + (al - rem); }
+    }
+    unsafe { return ((bp as ptr u8) + off) as ptr T; }
+}
+
 // ---- Rc(T) ----
 
 pub fn Rc(T: type).try_new(v: T) -> Result(Rc(T), T) {
-    unsafe {
-        const raw: ptr void = sc_rt_alloc(1, sizeof(RcBox(T)));
-        if raw == null { return Err(v); }
-        const bp: ptr RcBox(T) = raw as ptr RcBox(T);
-        (*bp).strong = 1;
-        (*bp).weak = 1;
-        (*bp).value = v;
-        return Ok(Rc { box_ptr: bp });
+    var bres: Result(own(RcBox(T)), RcBox(T)) =
+        try_box(RcBox(T) { strong: 1, weak: 1, value: v });
+    match bres {
+        Ok(p) => {
+            unsafe { return Ok(Rc { box_ptr: p as ptr RcBox(T) }); }
+        }
+        Err(RcBox { strong: _, weak: _, value: ev }) => { return Err(ev); }
     }
 }
 
@@ -72,7 +112,7 @@ pub fn Rc(T: type).new(v: T) -> Rc(T) {
 }
 
 pub fn Rc(T: type).get(a: lifetime, self: ref(a, Rc(T))) -> ref(a, T) {
-    unsafe { return &(*self.box_ptr).value; }
+    unsafe { return rc_value_ptr(T, self.box_ptr) as ref(a, T); }
 }
 
 pub fn Rc(T: type).strong_count(self: &Rc(T)) -> usize {
@@ -110,12 +150,13 @@ pub fn Rc(T: type).try_unwrap(var self: Rc(T)) -> Result(T, Rc(T)) {
         const bp: ptr RcBox(T) = self.box_ptr;
         if bp == null { return Err(self); }
         if (*bp).strong != 1 { return Err(self); }
-        const vp: ptr T = (&(*bp).value as ptr const T) as ptr T;
+        const vp: ptr T = rc_value_ptr(T, bp);
         const v: T = volatile_read(vp);
+        zero_slot(T, vp);
         (*bp).strong = 0;
         (*bp).weak = (*bp).weak - 1;
         if (*bp).weak == 0 {
-            sc_rt_free(bp as ptr void);
+            rc_box_free(T, bp);
         }
         self.box_ptr = null;
         return Ok(v);
@@ -125,13 +166,15 @@ pub fn Rc(T: type).try_unwrap(var self: Rc(T)) -> Result(T, Rc(T)) {
 pub fn rc_drop(T: type, self: ^Rc(T)) -> void {
     unsafe {
         if self.box_ptr == null { return; }
-        (*self.box_ptr).strong = (*self.box_ptr).strong - 1;
-        if (*self.box_ptr).strong == 0 {
-            const vp: ptr T = (&(*self.box_ptr).value as ptr const T) as ptr T;
+        const bp: ptr RcBox(T) = self.box_ptr;
+        (*bp).strong = (*bp).strong - 1;
+        if (*bp).strong == 0 {
+            const vp: ptr T = rc_value_ptr(T, bp);
             drop(*vp);
-            (*self.box_ptr).weak = (*self.box_ptr).weak - 1;
-            if (*self.box_ptr).weak == 0 {
-                sc_rt_free(self.box_ptr as ptr void);
+            zero_slot(T, vp);
+            (*bp).weak = (*bp).weak - 1;
+            if (*bp).weak == 0 {
+                rc_box_free(T, bp);
             }
         }
         self.box_ptr = null;
@@ -183,7 +226,7 @@ pub fn weak_drop(T: type, self: ^Weak(T)) -> void {
         if self.box_ptr == null { return; }
         (*self.box_ptr).weak = (*self.box_ptr).weak - 1;
         if (*self.box_ptr).weak == 0 {
-            sc_rt_free(self.box_ptr as ptr void);
+            rc_box_free(T, self.box_ptr);
         }
         self.box_ptr = null;
     }
@@ -196,14 +239,17 @@ implement(T: type) Drop(Weak(T)) {
 // ---- Arc(T) ----
 
 pub fn Arc(T: type).try_new(v: T) -> Result(Arc(T), T) {
-    unsafe {
-        const raw: ptr void = sc_rt_alloc(1, sizeof(ArcBox(T)));
-        if raw == null { return Err(v); }
-        const bp: ptr ArcBox(T) = raw as ptr ArcBox(T);
-        (*bp).strong = atomic.Atomic.new(1 as usize);
-        (*bp).weak = atomic.Atomic.new(1 as usize);
-        (*bp).value = v;
-        return Ok(Arc { box_ptr: bp });
+    var bres: Result(own(ArcBox(T)), ArcBox(T)) =
+        try_box(ArcBox(T) {
+            strong: atomic.Atomic.new(1 as usize),
+            weak: atomic.Atomic.new(1 as usize),
+            value: v,
+        });
+    match bres {
+        Ok(p) => {
+            unsafe { return Ok(Arc { box_ptr: p as ptr ArcBox(T) }); }
+        }
+        Err(ArcBox { strong: _, weak: _, value: ev }) => { return Err(ev); }
     }
 }
 
@@ -215,7 +261,7 @@ pub fn Arc(T: type).new(v: T) -> Arc(T) {
 }
 
 pub fn Arc(T: type).get(a: lifetime, self: ref(a, Arc(T))) -> ref(a, T) {
-    unsafe { return &(*self.box_ptr).value; }
+    unsafe { return arc_value_ptr(T, self.box_ptr) as ref(a, T); }
 }
 
 pub fn Arc(T: type).strong_count(self: &Arc(T)) -> usize {
@@ -228,21 +274,33 @@ pub fn Arc(T: type).ptr_eq(self: &Arc(T), other: &Arc(T)) -> bool {
 
 pub fn Arc(T: type).clone(self: &Arc(T)) -> Arc(T) {
     unsafe {
-        const prev: usize = (*self.box_ptr).strong.fetch_add(1 as usize, atomic.Ordering.Relaxed);
-        if prev >= (usize.max_value() / 2) {
-            trap("Arc.clone: strong count overflow");
+        const bp: ptr ArcBox(T) = self.box_ptr;
+        var cur: usize = (*bp).strong.load(atomic.Ordering.Relaxed);
+        while true {
+            if cur == usize.max_value() {
+                trap("Arc.clone: strong count overflow");
+            }
+            match (*bp).strong.cas(cur, cur + 1, atomic.Ordering.Relaxed, atomic.Ordering.Relaxed) {
+                Ok(_) => { return Arc { box_ptr: bp }; }
+                Err(actual) => { cur = actual; }
+            }
         }
-        return Arc { box_ptr: self.box_ptr };
     }
 }
 
 pub fn Arc(T: type).downgrade(self: &Arc(T)) -> ArcWeak(T) {
     unsafe {
-        const prev: usize = (*self.box_ptr).weak.fetch_add(1 as usize, atomic.Ordering.Relaxed);
-        if prev >= (usize.max_value() / 2) {
-            trap("Arc.downgrade: weak count overflow");
+        const bp: ptr ArcBox(T) = self.box_ptr;
+        var cur: usize = (*bp).weak.load(atomic.Ordering.Relaxed);
+        while true {
+            if cur == usize.max_value() {
+                trap("Arc.downgrade: weak count overflow");
+            }
+            match (*bp).weak.cas(cur, cur + 1, atomic.Ordering.Relaxed, atomic.Ordering.Relaxed) {
+                Ok(_) => { return ArcWeak { box_ptr: bp }; }
+                Err(actual) => { cur = actual; }
+            }
         }
-        return ArcWeak { box_ptr: self.box_ptr };
     }
 }
 
@@ -253,12 +311,13 @@ pub fn Arc(T: type).try_unwrap(var self: Arc(T)) -> Result(T, Arc(T)) {
         match (*bp).strong.cas(1 as usize, 0 as usize, atomic.Ordering.AcqRel, atomic.Ordering.Relaxed) {
             Err(_) => { return Err(self); }
             Ok(_) => {
-                const vp: ptr T = (&(*bp).value as ptr const T) as ptr T;
+                const vp: ptr T = arc_value_ptr(T, bp);
                 const v: T = volatile_read(vp);
+                zero_slot(T, vp);
                 const wprev: usize = (*bp).weak.fetch_sub(1 as usize, atomic.Ordering.Release);
                 if wprev == 1 {
                     atomic.fence(atomic.Ordering.Acquire);
-                    sc_rt_free(bp as ptr void);
+                    arc_box_free(T, bp);
                 }
                 self.box_ptr = null;
                 return Ok(v);
@@ -270,15 +329,17 @@ pub fn Arc(T: type).try_unwrap(var self: Arc(T)) -> Result(T, Arc(T)) {
 pub fn arc_drop(T: type, self: ^Arc(T)) -> void {
     unsafe {
         if self.box_ptr == null { return; }
-        const prev: usize = (*self.box_ptr).strong.fetch_sub(1 as usize, atomic.Ordering.Release);
+        const bp: ptr ArcBox(T) = self.box_ptr;
+        const prev: usize = (*bp).strong.fetch_sub(1 as usize, atomic.Ordering.Release);
         if prev == 1 {
             atomic.fence(atomic.Ordering.Acquire);
-            const vp: ptr T = (&(*self.box_ptr).value as ptr const T) as ptr T;
+            const vp: ptr T = arc_value_ptr(T, bp);
             drop(*vp);
-            const wprev: usize = (*self.box_ptr).weak.fetch_sub(1 as usize, atomic.Ordering.Release);
+            zero_slot(T, vp);
+            const wprev: usize = (*bp).weak.fetch_sub(1 as usize, atomic.Ordering.Release);
             if wprev == 1 {
                 atomic.fence(atomic.Ordering.Acquire);
-                sc_rt_free(self.box_ptr as ptr void);
+                arc_box_free(T, bp);
             }
         }
         self.box_ptr = null;
@@ -303,24 +364,31 @@ pub fn ArcWeak(T: type).strong_count(self: &ArcWeak(T)) -> usize {
 pub fn ArcWeak(T: type).clone(self: &ArcWeak(T)) -> ArcWeak(T) {
     if self.box_ptr == null { return ArcWeak.empty(); }
     unsafe {
-        const prev: usize = (*self.box_ptr).weak.fetch_add(1 as usize, atomic.Ordering.Relaxed);
-        if prev >= (usize.max_value() / 2) {
-            trap("ArcWeak.clone: weak count overflow");
+        const bp: ptr ArcBox(T) = self.box_ptr;
+        var cur: usize = (*bp).weak.load(atomic.Ordering.Relaxed);
+        while true {
+            if cur == usize.max_value() {
+                trap("ArcWeak.clone: weak count overflow");
+            }
+            match (*bp).weak.cas(cur, cur + 1, atomic.Ordering.Relaxed, atomic.Ordering.Relaxed) {
+                Ok(_) => { return ArcWeak { box_ptr: bp }; }
+                Err(actual) => { cur = actual; }
+            }
         }
-        return ArcWeak { box_ptr: self.box_ptr };
     }
 }
 
 pub fn ArcWeak(T: type).upgrade(self: &ArcWeak(T)) -> Option(Arc(T)) {
     if self.box_ptr == null { return None; }
     unsafe {
-        var cur: usize = (*self.box_ptr).strong.load(atomic.Ordering.Relaxed);
+        const bp: ptr ArcBox(T) = self.box_ptr;
+        var cur: usize = (*bp).strong.load(atomic.Ordering.Relaxed);
         while cur > 0 {
-            if cur >= (usize.max_value() / 2) {
+            if cur == usize.max_value() {
                 trap("ArcWeak.upgrade: strong count overflow");
             }
-            match (*self.box_ptr).strong.cas(cur, cur + 1, atomic.Ordering.Acquire, atomic.Ordering.Relaxed) {
-                Ok(_) => { return Some(Arc { box_ptr: self.box_ptr }); }
+            match (*bp).strong.cas(cur, cur + 1, atomic.Ordering.Acquire, atomic.Ordering.Relaxed) {
+                Ok(_) => { return Some(Arc { box_ptr: bp }); }
                 Err(actual) => { cur = actual; }
             }
         }
@@ -331,10 +399,11 @@ pub fn ArcWeak(T: type).upgrade(self: &ArcWeak(T)) -> Option(Arc(T)) {
 pub fn arc_weak_drop(T: type, self: ^ArcWeak(T)) -> void {
     unsafe {
         if self.box_ptr == null { return; }
-        const wprev: usize = (*self.box_ptr).weak.fetch_sub(1 as usize, atomic.Ordering.Release);
+        const bp: ptr ArcBox(T) = self.box_ptr;
+        const wprev: usize = (*bp).weak.fetch_sub(1 as usize, atomic.Ordering.Release);
         if wprev == 1 {
             atomic.fence(atomic.Ordering.Acquire);
-            sc_rt_free(self.box_ptr as ptr void);
+            arc_box_free(T, bp);
         }
         self.box_ptr = null;
     }

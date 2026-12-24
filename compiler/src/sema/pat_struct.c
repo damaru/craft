@@ -108,6 +108,7 @@ static void check_field_pat(PatCx *cx, HirPat *kid, const Type *ft) {
 
     sub.scrut = ft ? ft : ty_err(cx->tc->tctx);
     sub.refutable = false;
+    sub.payload_bind = true;
     (void)pat_check(&sub, kid);
     if (sub.refutable)
         cx->refutable = true;

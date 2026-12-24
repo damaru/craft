@@ -373,7 +373,6 @@ static void drop_adt_body(Emit *e, const Type *ty, const char *place) {
     const TyHost *h = drop_host(e);
     uint32_t flags = (h && h->flags) ? h->flags(h->self, ty->decl, NULL) : 0;
 
-    (void)emit_drop_sat(e, ty, place);
     if (h && (flags & ADF_STRUCT) && !(flags & ADF_HELD) &&
         h->nfields && h->field && h->field_name) {
         uint32_t n = h->nfields(h->self, ty), i;
@@ -483,6 +482,7 @@ static void drop_build_helper(Emit *e, DropHelper *h) {
     e->org = NULL;
     cw_printf(e->cw, CW_DATA, "static void %s(%s *sc_p)\n{\n",
               h->name, h->ctype);
+    cw_printf(e->cw, CW_DATA, "    (void)sc_p;\n");
     drop_adt_body(e, h->ty, "(*sc_p)");
     cw_printf(e->cw, CW_DATA, "}\n");
     h->state = 2;
@@ -547,8 +547,14 @@ static void drop_inner(Emit *e, Type *t, const char *place) {
             elem = mono_ty(e->mono, elem);
         if (elem && drop_needs(e, elem, 0))
             drop_inner(e, (Type *)elem, pointee);
-        cw_include(e->cw, "stdlib.h", true);
-        drop_printf(e, "free((void *)(%s));", place);
+        if (em_is_gc_carrying(e, elem)) {
+            cw_include(e->cw, "craft_gc.h", false);
+            sumry_note_cap(e, CAP_GC);
+            drop_printf(e, "sc_gc_free_traced((void *)(%s));", place);
+        } else {
+            cw_include(e->cw, "stdlib.h", true);
+            drop_printf(e, "free((void *)(%s));", place);
+        }
         return;
     }
     if (ty && ty->kind == TY_ARRAY && ty->elem && drop_needs(e, ty->elem, 0)) {
@@ -582,6 +588,24 @@ static void drop_inner(Emit *e, Type *t, const char *place) {
         if (any)
             return;
     }
+    {
+        const TyHost *h = drop_host(e);
+        uint32_t flags = (h && h->flags && ty && ty->decl)
+                             ? h->flags(h->self, ty->decl, NULL) : 0;
+
+        if (h && ty && ty->kind == TY_ADT && (flags & ADF_HAS_DROP) &&
+            emit_drop_sat(e, ty, em_fmt(e, "(%s)", place))) {
+            const char *hn;
+
+            if (!drop_needs(e, ty, 0))
+                return;
+            hn = drop_helper(e, ty);
+            if (!hn)
+                goto fallback;
+            drop_printf(e, "%s(&(%s));", hn, place);
+            return;
+        }
+    }
     if (ty && ty->kind == TY_ADT) {
         const char *hn;
 
@@ -598,8 +622,8 @@ fallback:
     drop_printf(e, "(void)0; /* drop */");
 }
 
-void emit_drop(Emit *e, Type *t, const char *place) {
-    drop_inner(e, t, place);
+void emit_drop(Emit *e, const Type *t, const char *place) {
+    drop_inner(e, (Type *)t, place);
     drop_drain(e);
 }
 
@@ -632,7 +656,7 @@ static bool emit_rv_box(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     const SirOperand *op;
     unsigned line = 1, col = 1;
     uint32_t n;
-    bool zeroed;
+    bool zeroed, traced;
 
     if (!e || !e->cw || !dst || !rv)
         return false;
@@ -651,13 +675,22 @@ static bool emit_rv_box(Emit *e, const SirPlace *dst, const SirRvalue *rv) {
     val = (!zeroed && op) ? emit_operand_text(e, op) : NULL;
     if (!zeroed && !val)
         return false;
-    (void)pointee;
-    cw_include(e->cw, "stdlib.h", true);
+    traced = lv_rvalue_traced(rv) || em_is_gc_carrying(e, pointee);
+    if (traced) {
+        cw_include(e->cw, "craft_gc.h", false);
+        sumry_note_cap(e, CAP_GC);
+    } else {
+        cw_include(e->cw, "stdlib.h", true);
+    }
     cw_include(e->cw, "craft_trap.h", false);
     em_line_col(e, &line, &col);
     n = e->ntmp++;
     em_printf(e, "{");
-    em_printf(e, "%s sc_bx%u = (%s)calloc(1, sizeof(*sc_bx%u));", ct, n, ct, n);
+    if (traced)
+        em_printf(e, "%s sc_bx%u = (%s)sc_gc_try_alloc_traced(sizeof(*sc_bx%u));",
+                  ct, n, ct, n);
+    else
+        em_printf(e, "%s sc_bx%u = (%s)calloc(1, sizeof(*sc_bx%u));", ct, n, ct, n);
     em_printf(e, "if (sc_bx%u == 0) sc_trap(%s, %uu, %uu, SC_TRAP_ALLOC);",
               n, em_file(e), line, col);
     if (!zeroed)

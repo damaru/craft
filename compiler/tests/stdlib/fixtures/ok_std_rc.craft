@@ -1,0 +1,273 @@
+// Focused runtime coverage for std/rc: Rc/Weak/Arc/ArcWeak ownership,
+// clone/ptr_eq, weak upgrade/drop, try_unwrap, payload drops, and
+// GC-carrying payload storage through the GC binding.
+use rc = include(std/rc.craft);
+
+struct DropProbe {
+    hits: ptr i32,
+}
+
+fn drop_probe(self: ^DropProbe) -> void {
+    unsafe { *self.hits = *self.hits + 1; }
+}
+
+implement Drop(DropProbe) {
+    const drop = drop_probe;
+}
+
+fn main() -> i32 {
+    // ---- Rc(i32): new, get, clone, strong_count, ptr_eq ----
+    const r1 = rc.Rc(i32).new(7);
+    if r1.get() != 7 { return 1; }
+    if r1.strong_count() != 1 { return 2; }
+    const r2 = r1.clone();
+    if r1.strong_count() != 2 || r2.strong_count() != 2 { return 3; }
+    if !r1.ptr_eq(&r2) { return 4; }
+    const r3 = rc.Rc(i32).new(7);
+    if r1.ptr_eq(&r3) { return 5; }
+    drop(r3);
+
+    // ---- Weak: downgrade, strong_count, upgrade, clone, empty ----
+    const w1 = r1.downgrade();
+    if w1.strong_count() != 2 { return 6; }
+    const w2 = w1.clone();
+    if w1.strong_count() != 2 { return 7; }
+    match w1.upgrade() {
+        Some(u) => {
+            if u.get() != 7 || u.strong_count() != 3 { return 8; }
+        }
+        None => { return 9; }
+    }
+    // The upgraded handle above was dropped at the end of its arm.
+    if r1.strong_count() != 2 { return 10; }
+
+    drop(r1);
+    if w1.strong_count() != 1 || r2.strong_count() != 1 { return 11; }
+    drop(r2);
+    if w1.strong_count() != 0 || w2.strong_count() != 0 { return 12; }
+    match w1.upgrade() {
+        Some(_) => { return 13; }
+        None => { }
+    }
+    match w2.clone().upgrade() {
+        Some(_) => { return 14; }
+        None => { }
+    }
+    drop(w1);
+    // w2 still owns a weak count on the block; dropping it releases the block.
+    drop(w2);
+
+    const ew: rc.Weak(i32) = rc.Weak(i32).empty();
+    if ew.strong_count() != 0 { return 15; }
+    match ew.upgrade() {
+        Some(_) => { return 16; }
+        None => { }
+    }
+    const ew2 = ew.clone();
+    if ew2.strong_count() != 0 { return 17; }
+    drop(ew);
+    drop(ew2);
+
+    // ---- Rc.try_new / Arc.try_new success paths ----
+    match rc.Rc(i32).try_new(8) {
+        Ok(r) => { if r.get() != 8 || r.strong_count() != 1 { return 67; } }
+        Err(_) => { return 68; }
+    }
+    match rc.Arc(i32).try_new(9) {
+        Ok(a) => { if a.get() != 9 || a.strong_count() != 1 { return 69; } }
+        Err(_) => { return 70; }
+    }
+
+    // ---- Rc.try_unwrap: failure returns the handle; success moves T out ----
+    const ru = rc.Rc(i32).new(11);
+    const ru2 = ru.clone();
+    match ru.try_unwrap() {
+        Ok(_) => { return 18; }
+        Err(still) => {
+            if still.get() != 11 || still.strong_count() != 2 { return 19; }
+            drop(still);
+        }
+    }
+    drop(ru2);
+
+    var ruw = rc.Rc(i32).new(12);
+    const ruw_weak = ruw.downgrade();
+    match ruw.try_unwrap() {
+        Ok(v) => { if v != 12 { return 20; } }
+        Err(_) => { return 21; }
+    }
+    if ruw_weak.strong_count() != 0 { return 22; }
+    match ruw_weak.upgrade() {
+        Some(_) => { return 23; }
+        None => { }
+    }
+    drop(ruw_weak);
+
+    // ---- Rc payload Drop: dropped once at strong == 0, not by Weak ----
+    var rc_hits: i32 = 0;
+    {
+        const rp = rc.Rc(DropProbe).new(DropProbe { hits: ^rc_hits as ptr i32 });
+        const rp2 = rp.clone();
+        const rpw = rp.downgrade();
+        drop(rp);
+        if rc_hits != 0 { return 24; }
+        drop(rp2);
+        if rc_hits != 1 { return 25; }
+        if rpw.strong_count() != 0 { return 26; }
+        match rpw.upgrade() {
+            Some(_) => { return 27; }
+            None => { }
+        }
+        drop(rpw);
+    }
+    if rc_hits != 1 { return 28; }
+
+    // ---- Arc(i32): clone, strong_count, ptr_eq, ArcWeak ----
+    const a1 = rc.Arc(i32).new(21);
+    if a1.get() != 21 || a1.strong_count() != 1 { return 29; }
+    const a2 = a1.clone();
+    if a1.strong_count() != 2 || !a1.ptr_eq(&a2) { return 30; }
+    const a3 = rc.Arc(i32).new(21);
+    if a1.ptr_eq(&a3) { return 31; }
+    drop(a3);
+    const aw1 = a1.downgrade();
+    if aw1.strong_count() != 2 { return 32; }
+    const aw2 = aw1.clone();
+    match aw1.upgrade() {
+        Some(u) => {
+            if u.get() != 21 || u.strong_count() != 3 { return 33; }
+        }
+        None => { return 34; }
+    }
+    drop(a1);
+    drop(a2);
+    if aw1.strong_count() != 0 || aw2.strong_count() != 0 { return 35; }
+    match aw1.upgrade() {
+        Some(_) => { return 36; }
+        None => { }
+    }
+    drop(aw1);
+    drop(aw2);
+
+    const eaw: rc.ArcWeak(i32) = rc.ArcWeak(i32).empty();
+    if eaw.strong_count() != 0 { return 37; }
+    match eaw.upgrade() {
+        Some(_) => { return 38; }
+        None => { }
+    }
+    drop(eaw);
+    drop(eaw.clone());
+
+    // ---- Arc.try_unwrap: failure and success with surviving weak ----
+    const au = rc.Arc(i32).new(22);
+    const au2 = au.clone();
+    match au.try_unwrap() {
+        Ok(_) => { return 39; }
+        Err(still) => {
+            if still.get() != 22 || still.strong_count() != 2 { return 40; }
+            drop(still);
+        }
+    }
+    drop(au2);
+
+    var auw = rc.Arc(i32).new(23);
+    const auw_weak = auw.downgrade();
+    match auw.try_unwrap() {
+        Ok(v) => { if v != 23 { return 41; } }
+        Err(_) => { return 42; }
+    }
+    if auw_weak.strong_count() != 0 { return 43; }
+    match auw_weak.upgrade() {
+        Some(_) => { return 44; }
+        None => { }
+    }
+    drop(auw_weak);
+
+    // ---- Arc payload Drop and ArcWeak keeping only the block alive ----
+    var arc_hits: i32 = 0;
+    {
+        const ap = rc.Arc(DropProbe).new(DropProbe { hits: ^arc_hits as ptr i32 });
+        const ap2 = ap.clone();
+        const apw = ap.downgrade();
+        drop(ap);
+        if arc_hits != 0 { return 45; }
+        drop(ap2);
+        if arc_hits != 1 { return 46; }
+        if apw.strong_count() != 0 { return 47; }
+        match apw.upgrade() {
+            Some(_) => { return 48; }
+            None => { }
+        }
+        drop(apw);
+    }
+    if arc_hits != 1 { return 49; }
+
+    // ---- GC-carrying payloads use traced storage and honour weak semantics ----
+    const g: gc(i32) = gc.new(31);
+    const rg = rc.Rc(gc(i32)).new(g);
+    if rg.strong_count() != 1 { return 50; }
+    const rg_slot = rg.get();
+    const rg_inner = *rg_slot;
+    if *rg_inner != 31 { return 71; }
+    const rg2 = rg.clone();
+    const rgw = rg.downgrade();
+    if rgw.strong_count() != 2 { return 51; }
+    match rgw.upgrade() {
+        Some(u) => { if u.strong_count() != 3 { return 52; } }
+        None => { return 53; }
+    }
+    drop(rg);
+    drop(rg2);
+    if rgw.strong_count() != 0 { return 54; }
+    match rgw.upgrade() {
+        Some(_) => { return 55; }
+        None => { }
+    }
+    drop(rgw);
+
+    var rg_try = rc.Rc(gc(i32)).new(gc.new(32));
+    const rg_try_w = rg_try.downgrade();
+    match rg_try.try_unwrap() {
+        Ok(gv) => { if *gv != 32 { return 56; } }
+        Err(_) => { return 57; }
+    }
+    match rg_try_w.upgrade() {
+        Some(_) => { return 58; }
+        None => { }
+    }
+    drop(rg_try_w);
+
+    const ag = rc.Arc(gc(i32)).new(gc.new(33));
+    const ag_slot = ag.get();
+    const ag_inner = *ag_slot;
+    if *ag_inner != 33 { return 72; }
+    const ag2 = ag.clone();
+    const agw = ag.downgrade();
+    if agw.strong_count() != 2 { return 59; }
+    match agw.upgrade() {
+        Some(u) => { if u.strong_count() != 3 { return 60; } }
+        None => { return 61; }
+    }
+    drop(ag);
+    drop(ag2);
+    if agw.strong_count() != 0 { return 62; }
+    match agw.upgrade() {
+        Some(_) => { return 63; }
+        None => { }
+    }
+    drop(agw);
+
+    var ag_try = rc.Arc(gc(i32)).new(gc.new(34));
+    const ag_try_w = ag_try.downgrade();
+    match ag_try.try_unwrap() {
+        Ok(gv) => { if *gv != 34 { return 64; } }
+        Err(_) => { return 65; }
+    }
+    match ag_try_w.upgrade() {
+        Some(_) => { return 66; }
+        None => { }
+    }
+    drop(ag_try_w);
+
+    return 0;
+}

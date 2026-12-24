@@ -188,7 +188,7 @@ static const Type *pat_tuple(PatCx *cx, HirPat *p, const Type *base) {
         const Type *kt = base->kind == TY_TUPLE && i < base->n
                              ? base->kids[i]
                              : ty_err(tc->tctx);
-        PatCx kid = { tc, kt, cx->mode, false, binds };
+        PatCx kid = { tc, kt, cx->mode, false, false, binds };
         const Type *ct = pat_check(&kid, p->kids[i]);
 
         if (kid.refutable || (ct && ct->kind == TY_ERR))
@@ -257,10 +257,18 @@ const Type *pat_check(PatCx *cx, HirPat *p) {
         rg = raw->rg;
         base = peel_borrow(raw);
     } else if (mode == BM_VALUE && raw->kind == TY_OWN) {
-        (void)tc_err(tc, p->pos, E_300,
-                     "cannot match an owned value; match &x or ^x");
-        bad = true;
-        base = raw->elem;
+        /* A variant/struct payload binding of own(T) moves the owner into
+           its binder (or drops it for `_`), as in `match r { Ok(p) => ...
+           }` for a Result(own(T), T).  An owned value matched directly is
+           not destructured; match through `&x` or `^x` instead. */
+        if (!cx->payload_bind || (p->kind != HP_BIND && p->kind != HP_WILD)) {
+            (void)tc_err(tc, p->pos, E_300,
+                         "cannot match an owned value; match &x or ^x");
+            bad = true;
+            base = raw->elem;
+        } else {
+            base = raw;
+        }
     }
     cx->scrut = base;
     cx->mode = mode;

@@ -776,10 +776,19 @@ bool emit_sir_stmt(Emit *e, const SirStmt *s) {
         return emit_stmt_storage(e, s);
     case ST_FREE: {
         const SirPlace *pl = lv_stmt_place(s);
+        const Type *pt = pl ? emitx_place_type(e, pl) : NULL;
         const char *ex = emitx_place(e, pl);
 
-        cw_include(e->cw, "stdlib.h", true);
-        cw_printf(e->cw, CW_FUNCS, "free((void *)%s);\n", ex ? ex : "0");
+        if (pt && pt->kind == TY_OWN && pt->elem &&
+            em_is_gc_carrying(e, pt->elem)) {
+            cw_include(e->cw, "craft_gc.h", false);
+            sumry_note_cap(e, CAP_GC);
+            cw_printf(e->cw, CW_FUNCS, "sc_gc_free_traced((void *)%s);\n",
+                      ex ? ex : "0");
+        } else {
+            cw_include(e->cw, "stdlib.h", true);
+            cw_printf(e->cw, CW_FUNCS, "free((void *)%s);\n", ex ? ex : "0");
+        }
         return true;
     }
     case ST_CONSUME:

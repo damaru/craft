@@ -58,6 +58,6 @@ void lower_register_const_init(ConstInitFn fn);
 
 void emit_printf(Emit *e, const char *fmt, ...);
 const char *emit_type_name(Emit *e, Type *t);
-void emit_drop(Emit *e, Type *t, const char *place);
+void emit_drop(Emit *e, const Type *t, const char *place);
 
 #endif

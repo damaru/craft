@@ -190,6 +190,7 @@ bool em_is_ptr(const Type *t);
 bool em_is_void(const Type *t);
 bool em_is_aggregate(const Type *t);
 bool em_interior_mut(Emit *e, const Type *t);
+bool em_is_gc_carrying(const Emit *e, const Type *t);
 bool em_is_plain_enum(Emit *e, const Type *t);
 Type *em_enum_underlying(Emit *e, const Type *enum_ty);
 

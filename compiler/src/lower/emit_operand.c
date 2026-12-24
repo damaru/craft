@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "ct/value.h"
+#include "sema/traits.h"
 
 /* ---- arena formatting and output ---- */
 
@@ -253,6 +254,26 @@ bool em_interior_mut(Emit *e, const Type *t) {
     if (!e || !e->tv || !e->tv->interior_mut || !t)
         return false;
     return e->tv->interior_mut(e->tv->cx, t);
+}
+
+bool em_is_gc_carrying(const Emit *e, const Type *t) {
+    const Type *mt;
+    TyCtx *tc;
+
+    if (!e || !t)
+        return false;
+    mt = em_ty(e, t);
+    mt = ty_prune(mt);
+    if (!mt)
+        return false;
+    if (e->tv && e->tv->gc_carrying)
+        return e->tv->gc_carrying(e->tv->cx, mt);
+    tc = e->tc ? e->tc : e->tctx;
+    if (!tc && e->cw)
+        tc = cw_tyctx(e->cw);
+    if (!tc)
+        return false;
+    return ty_is_gc_carrying(tc, mt);
 }
 
 bool em_is_plain_enum(Emit *e, const Type *t) {

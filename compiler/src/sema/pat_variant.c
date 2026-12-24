@@ -64,6 +64,7 @@ static const Type *check_sub(PatCx *cx, HirPat *kid, const Type *ty) {
         return ty;
     sub.scrut = ty;
     sub.refutable = false;
+    sub.payload_bind = true;
     r = pat_check(&sub, kid);
     if (!kid->ty)
         kid->ty = r ? r : ty_err(cx->tc->tctx);

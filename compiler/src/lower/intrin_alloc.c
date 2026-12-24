@@ -28,12 +28,18 @@ static const Type *alloc_elem_ty(Emit *e, const SirCall *c, bool from_elem) {
 
     if (!e || !c)
         return NULL;
-    if (lv_call_ntargs(c) > 0)
+    if (lv_call_ntargs(c) > 0) {
         t = lv_call_targ(c, 0);
+        if (t)
+            t = em_ty(e, t);
+        if (t && ty_prune(t)->kind == TY_ERR)
+            t = NULL;
+    }
     if (!t && lv_call_nargs(c) > 0) {
         const SirOperand *a = lv_call_arg(c, 0);
-        const Type *at = a ? ty_prune(lv_operand_ty(a)) : NULL;
+        const Type *at = a ? em_ty(e, lv_operand_ty(a)) : NULL;
 
+        at = at ? ty_prune(at) : NULL;
         if (from_elem)
             t = (at && (at->kind == TY_OWN || at->kind == TY_GC)) ? at->elem
                                                                   : at;
@@ -76,6 +82,17 @@ static void alloc_fail(Emit *e) {
         e->failed = true;
 }
 
+/* GC-carrying pointees allocate and release through the GC binding's traced
+   uncollected storage (spec/language.md §11.4). */
+static bool alloc_traced(Emit *e, const Type *elem) {
+    return em_is_gc_carrying(e, elem);
+}
+
+static void alloc_gc_note(Emit *e) {
+    cw_include(e->cw, "craft_gc.h", false);
+    sumry_note_cap(e, CAP_GC);
+}
+
 static bool alloc_is_array(const Type *t) {
     t = ty_prune(t);
     return t && t->kind == TY_ARRAY;
@@ -97,6 +114,7 @@ void intrin_alloc_box(Emit *e, const SirCall *c, const char *dst) {
     const char *val, *ct;
     unsigned line = 1, col = 1;
     uint32_t n;
+    bool traced;
 
     if (!e || !e->cw || !c || !dst) {
         alloc_fail(e);
@@ -110,13 +128,21 @@ void intrin_alloc_box(Emit *e, const SirCall *c, const char *dst) {
         alloc_fail(e);
         return;
     }
-    cw_include(e->cw, "stdlib.h", true);
+    traced = alloc_traced(e, elem);
+    if (traced)
+        alloc_gc_note(e);
+    else
+        cw_include(e->cw, "stdlib.h", true);
     cw_include(e->cw, "craft_trap.h", false);
     em_line_col(e, &line, &col);
     n = e->ntmp++;
     em_printf(e, "{");
-    em_printf(e, "%s sc_bx%u = (%s)calloc(1, sizeof(*sc_bx%u));", ct, n, ct,
-              n);
+    if (traced)
+        em_printf(e, "%s sc_bx%u = (%s)sc_gc_try_alloc_traced(sizeof(*sc_bx%u));",
+                  ct, n, ct, n);
+    else
+        em_printf(e, "%s sc_bx%u = (%s)calloc(1, sizeof(*sc_bx%u));", ct, n,
+                  ct, n);
     em_printf(e, "if (sc_bx%u == 0) sc_trap(%s, %uu, %uu, SC_TRAP_ALLOC);", n,
               em_file(e), line, col);
     em_printf(e, "*sc_bx%u = %s;", n, val);
@@ -129,6 +155,7 @@ void intrin_alloc_box_zeroed(Emit *e, const SirCall *c, const char *dst) {
     const char *ct;
     unsigned line = 1, col = 1;
     uint32_t n;
+    bool traced;
 
     if (!e || !e->cw || !c || !dst) {
         alloc_fail(e);
@@ -140,13 +167,21 @@ void intrin_alloc_box_zeroed(Emit *e, const SirCall *c, const char *dst) {
         alloc_fail(e);
         return;
     }
-    cw_include(e->cw, "stdlib.h", true);
+    traced = alloc_traced(e, elem);
+    if (traced)
+        alloc_gc_note(e);
+    else
+        cw_include(e->cw, "stdlib.h", true);
     cw_include(e->cw, "craft_trap.h", false);
     em_line_col(e, &line, &col);
     n = e->ntmp++;
     em_printf(e, "{");
-    em_printf(e, "%s sc_bx%u = (%s)calloc(1, sizeof(*sc_bx%u));", ct, n, ct,
-              n);
+    if (traced)
+        em_printf(e, "%s sc_bx%u = (%s)sc_gc_try_alloc_traced(sizeof(*sc_bx%u));",
+                  ct, n, ct, n);
+    else
+        em_printf(e, "%s sc_bx%u = (%s)calloc(1, sizeof(*sc_bx%u));", ct, n,
+                  ct, n);
     em_printf(e, "if (sc_bx%u == 0) sc_trap(%s, %uu, %uu, SC_TRAP_ALLOC);", n,
               em_file(e), line, col);
     em_printf(e, "%s = sc_bx%u;", dst, n);
@@ -158,6 +193,7 @@ void intrin_alloc_try_box(Emit *e, const SirCall *c, const char *dst) {
     const SirOperand *arg;
     const char *val, *ct;
     uint32_t n;
+    bool traced;
 
     if (!e || !e->cw || !c || !dst) {
         alloc_fail(e);
@@ -171,14 +207,22 @@ void intrin_alloc_try_box(Emit *e, const SirCall *c, const char *dst) {
         alloc_fail(e);
         return;
     }
-    cw_include(e->cw, "stdlib.h", true);
+    traced = alloc_traced(e, elem);
+    if (traced)
+        alloc_gc_note(e);
+    else
+        cw_include(e->cw, "stdlib.h", true);
     n = e->ntmp++;
     /* The Result destination is already declared by its defining place;
        write its Ok/Err arms directly so no separate Result type spelling is
        needed here. Prelude Result declares Ok = 0 and Err = 1. */
     em_printf(e, "{");
-    em_printf(e, "%s sc_bx%u = (%s)calloc(1, sizeof(*sc_bx%u));", ct, n, ct,
-              n);
+    if (traced)
+        em_printf(e, "%s sc_bx%u = (%s)sc_gc_try_alloc_traced(sizeof(*sc_bx%u));",
+                  ct, n, ct, n);
+    else
+        em_printf(e, "%s sc_bx%u = (%s)calloc(1, sizeof(*sc_bx%u));", ct, n,
+                  ct, n);
     em_printf(e, "if (sc_bx%u == 0) { %s.tag = (uint8_t)1; "
                  "%s.payload.Err = %s; }",
               n, dst, dst, val);
@@ -193,6 +237,7 @@ void intrin_alloc_try_box_zeroed(Emit *e, const SirCall *c,
     const Type *elem;
     const char *ct;
     uint32_t n;
+    bool traced;
 
     if (!e || !e->cw || !c || !dst) {
         alloc_fail(e);
@@ -204,12 +249,20 @@ void intrin_alloc_try_box_zeroed(Emit *e, const SirCall *c,
         alloc_fail(e);
         return;
     }
-    cw_include(e->cw, "stdlib.h", true);
+    traced = alloc_traced(e, elem);
+    if (traced)
+        alloc_gc_note(e);
+    else
+        cw_include(e->cw, "stdlib.h", true);
     n = e->ntmp++;
     /* Option dest: None = 0, Some = 1 (prelude core.craft). */
     em_printf(e, "{");
-    em_printf(e, "%s sc_bx%u = (%s)calloc(1, sizeof(*sc_bx%u));", ct, n, ct,
-              n);
+    if (traced)
+        em_printf(e, "%s sc_bx%u = (%s)sc_gc_try_alloc_traced(sizeof(*sc_bx%u));",
+                  ct, n, ct, n);
+    else
+        em_printf(e, "%s sc_bx%u = (%s)calloc(1, sizeof(*sc_bx%u));", ct, n,
+                  ct, n);
     em_printf(e, "if (sc_bx%u == 0) { %s.tag = (uint8_t)0; }", n, dst);
     em_printf(e, "else { %s.tag = (uint8_t)1; %s.payload.Some = sc_bx%u; }",
               dst, dst, n);
@@ -218,6 +271,7 @@ void intrin_alloc_try_box_zeroed(Emit *e, const SirCall *c,
 
 void intrin_alloc_free(Emit *e, const SirCall *c, const char *dst) {
     const SirOperand *arg;
+    const Type *elem;
     const char *ex = NULL;
 
     (void)dst;
@@ -228,6 +282,12 @@ void intrin_alloc_free(Emit *e, const SirCall *c, const char *dst) {
     arg = lv_call_nargs(c) > 0 ? lv_call_arg(c, 0) : NULL;
     if (arg)
         ex = emit_operand_text(e, arg);
+    elem = alloc_elem_ty(e, c, true);
+    if (alloc_traced(e, elem)) {
+        alloc_gc_note(e);
+        em_printf(e, "sc_gc_free_traced((void *)%s);", ex ? ex : "0");
+        return;
+    }
     cw_include(e->cw, "stdlib.h", true);
     em_printf(e, "free((void *)%s);", ex ? ex : "0");
 }
@@ -238,6 +298,7 @@ void intrin_alloc_unbox(Emit *e, const SirCall *c, const char *dst) {
     const char *ptr, *decl;
     char tmp[32];
     uint32_t n;
+    bool traced;
 
     if (!e || !e->cw || !c || !dst) {
         alloc_fail(e);
@@ -257,10 +318,17 @@ void intrin_alloc_unbox(Emit *e, const SirCall *c, const char *dst) {
         alloc_fail(e);
         return;
     }
-    cw_include(e->cw, "stdlib.h", true);
+    traced = alloc_traced(e, elem);
+    if (traced)
+        alloc_gc_note(e);
+    else
+        cw_include(e->cw, "stdlib.h", true);
     em_printf(e, "{");
     em_printf(e, "%s = *%s;", decl, ptr);
-    em_printf(e, "free((void *)%s);", ptr);
+    if (traced)
+        em_printf(e, "sc_gc_free_traced((void *)%s);", ptr);
+    else
+        em_printf(e, "free((void *)%s);", ptr);
     em_printf(e, "%s = %s;", dst, tmp);
     em_printf(e, "}");
 }
@@ -398,6 +466,7 @@ void intrin_gc_from_box(Emit *e, const SirCall *c, const char *dst) {
     const char *ptr, *decl, *indecl;
     char tmp[32], itmp[32];
     uint32_t n;
+    bool traced;
 
     if (!e || !e->cw || !c) {
         alloc_fail(e);
@@ -423,6 +492,7 @@ void intrin_gc_from_box(Emit *e, const SirCall *c, const char *dst) {
     sumry_note_cap(e, CAP_GC);
     cw_include(e->cw, "craft_gc.h", false);
     cw_include(e->cw, "stdlib.h", true);
+    traced = alloc_traced(e, elem);
     em_printf(e, "{");
     em_printf(e, "%s = %s;", indecl, ptr);
     em_printf(e, "%s = sc_gc_alloc(sizeof(*%s));", decl, tmp);
@@ -432,7 +502,10 @@ void intrin_gc_from_box(Emit *e, const SirCall *c, const char *dst) {
     } else {
         em_printf(e, "*%s = *%s;", tmp, itmp);
     }
-    em_printf(e, "free((void *)%s);", itmp);
+    if (traced)
+        em_printf(e, "sc_gc_free_traced((void *)%s);", itmp);
+    else
+        em_printf(e, "free((void *)%s);", itmp);
     if (dst)
         em_printf(e, "%s = %s;", dst, tmp);
     else

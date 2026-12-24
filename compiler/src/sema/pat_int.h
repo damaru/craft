@@ -99,6 +99,7 @@ typedef struct PatCx {
     const Type *scrut;            /* type expected at this pattern position */
     BindMode mode;                /* binding mode peeled from scrut */
     bool refutable;               /* a literal, variant or range can fail */
+    bool payload_bind;            /* directly under a variant/struct payload */
     PatBinds *binds;              /* collected binders, owned by the caller */
 } PatCx;
 
