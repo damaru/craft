@@ -1,0 +1,130 @@
+// Runtime test for the complete std/time surface: Duration parse/format,
+// SystemTime/DateTime conversions and RFC-3339, clocks, and errors.
+use t = include(std/time.craft);
+use text = include(std/str.craft);
+use hash = include(std/hash.craft);
+
+fn parse_err_code(r: Result(t.Duration, t.TimeErr)) -> i32 {
+    match r {
+        Ok(_) => { return 0; }
+        Err(e) => {
+            match e {
+                t.TimeErr.Syntax(p) => { return 1 + (p as i32); }
+                t.TimeErr.OutOfRange => { return -2; }
+                t.TimeErr.InvalidDate => { return -3; }
+            }
+        }
+    }
+}
+
+fn main() -> i32 {
+    const d = t.Duration.new(3, 500000000) or else { return 1; };
+    if d.as_secs() != 3 || d.subsec_nanos() != 500000000 { return 2; }
+    const dfs = text.String.format(&d);
+    if dfs.as_str() != "3.5s" { return 3; }
+    const dp = t.Duration.parse("3.5s") or else { return 4; };
+    if dp.as_secs() != 3 || dp.subsec_nanos() != 500000000 { return 5; }
+    const dfull_d = t.Duration.parse("1h2m3.5s") or else { return 6; };
+    const dfull = text.String.format(&dfull_d);
+    if dfull.as_str() != "1h2m3.5s" { return 7; }
+    const drev = t.Duration.parse("1s500ms250us125ns") or else { return 8; };
+    if drev.as_secs() != 1 || drev.subsec_nanos() != 500250125 { return 9; }
+    const dfrac = t.Duration.from_secs_f64(1.25) or else { return 10; };
+    if dfrac.as_secs() != 1 || dfrac.subsec_nanos() != 250000000 { return 11; }
+    match t.Duration.from_secs_f64(-0.1) { Some(_) => { return 12; } None => { } }
+    if dfrac.as_secs_f64() != 1.25 { return 13; }
+    const dzn = t.Duration.from_ns(1500000001);
+    if dzn.as_ms() != 1500 || dzn.as_ms_ceil() != 1501 { return 14; }
+    match dzn.as_ns() {
+        Some(v) => { if v != 1500000001 { return 15; } }
+        None => { return 16; }
+    }
+    if t.MAX.as_ms() != u64.max_value() || t.MAX.as_ms_ceil() != u64.max_value() { return 17; }
+    match t.MAX.as_ns() { Some(_) => { return 18; } None => { } }
+    if parse_err_code(t.Duration.parse("")) < 1 { return 19; }
+    if parse_err_code(t.Duration.parse("1.5m")) < 1 { return 20; }
+    if parse_err_code(t.Duration.parse("1m2")) < 1 { return 21; }
+    if parse_err_code(t.Duration.parse("-1s")) < 1 { return 22; }
+    if parse_err_code(t.Duration.parse("18446744073709551615h")) != -2 { return 23; }
+
+    var sw: text.String = text.String.new();
+    d.write(^sw) or else { return 24; };
+    if sw.as_str() != "3.5s" { return 25; }
+
+    // SystemTime and RFC-3339.
+    const st = t.SystemTime.from_unix(1700000000, 123456789) or else { return 26; };
+    if st.unix_secs() != 1700000000 || st.unix_ms() != 1700000000123 { return 27; }
+    const neg = t.SystemTime.from_unix(-1, 500000000) or else { return 28; };
+    if neg.unix_ms() != -500 { return 29; }
+    const dt = st.to_utc() or else { return 30; };
+    if dt.year != 2023 || dt.month != 11 || dt.day != 14 || dt.hour != 22 || dt.minute != 13 || dt.second != 20 { return 31; }
+    var s1: text.String = text.String.new();
+    dt.write_rfc3339(^s1, 3) or else { return 32; };
+    if s1.as_str() != "2023-11-14T22:13:20.123Z" { return 33; }
+    const s2 = text.String.format(&dt);
+    if s2.as_str() != "2023-11-14T22:13:20.123456789Z" { return 34; }
+    const s3 = text.String.format(&st);
+    if s3.as_str() != "2023-11-14T22:13:20.123456789Z" { return 35; }
+    var s4: text.String = text.String.new();
+    st.write_rfc3339(^s4, 0) or else { return 36; };
+    if s4.as_str() != "2023-11-14T22:13:20Z" { return 37; }
+
+    const p1 = t.DateTime.parse_rfc3339("2024-02-29T12:34:56.1234567899+02:30") or else { return 38; };
+    if p1.year != 2024 || p1.month != 2 || p1.day != 29 || p1.offset_min != 150 || p1.nanos != 123456789 { return 39; }
+    const p2 = p1.to_system_time() or else { return 40; };
+    if p2.unix_secs() != 1709201096 { return 41; }
+    const p3 = p2.to_utc() or else { return 42; };
+    if p3.hour != 10 || p3.minute != 4 || p3.second != 56 { return 43; }
+    const leap = t.DateTime.parse_rfc3339("2016-12-31T23:59:60.5Z") or else { return 44; };
+    if leap.second != 59 || leap.nanos != 500000000 { return 45; }
+    match t.DateTime.parse_rfc3339("2016-12-31 23:59:59Z") { Ok(_) => { return 46; } Err(_) => { } }
+    match t.DateTime.parse_rfc3339("2024-02-30T00:00:00Z") {
+        Ok(_) => { return 47; }
+        Err(e) => { match e { t.TimeErr.InvalidDate => { } _ => { return 48; } } }
+    }
+    if t.is_leap_year(2024) == false || t.is_leap_year(1900) || !t.is_leap_year(2000) { return 49; }
+    if t.days_in_month(2024, 2) != 29 || t.days_in_month(2023, 4) != 30 { return 50; }
+    const ep = t.UNIX_EPOCH.to_utc() or else { return 51; };
+    if ep.weekday() != 3 || ep.day_of_year() != 1 { return 52; }
+    const off = ep.with_offset(-300) or else { return 53; };
+    if off.year != 1969 || off.month != 12 || off.day != 31 || off.hour != 19 || off.offset_min != -300 { return 54; }
+    const off2 = off.with_offset(0) or else { return 55; };
+    if off2.year != 1970 || off2.day != 1 || off2.hour != 0 { return 56; }
+
+    const a = t.SystemTime.from_unix(10, 0) or else { return 57; };
+    const b = t.SystemTime.from_unix(9, 500000000) or else { return 58; };
+    const diff = a.duration_since(b) or else { return 59; };
+    if diff.as_ms() != 500 { return 60; }
+    match b.duration_since(a) {
+        Err(e) => { if e.gap.as_ms() != 500 { return 61; } }
+        Ok(_) => { return 62; }
+    }
+    const add = a.checked_add(t.Duration.from_secs(5)) or else { return 63; };
+    if add.unix_secs() != 15 { return 64; }
+    const sub = a.checked_sub(t.Duration.from_secs(5)) or else { return 65; };
+    if sub.unix_secs() != 5 { return 66; }
+
+    // Clocks and binding-backed helpers.
+    const i0 = t.Instant.now();
+    const i1 = t.Instant.now();
+    if i0.duration_since(i1) > t.ZERO { return 67; }
+    const _ = i0.elapsed();
+    const _ = i1.checked_add(t.Duration.from_ms(1));
+    const _ = i1.checked_sub(t.Duration.from_ms(1));
+    const _ = t.SystemTime.now().local_offset_min();
+    match t.cpu_time() { Some(_) => { } None => { return 68; } }
+    match t.wall_resolution().as_ns() { Some(v) => { if v == 0 { return 69; } } None => { } }
+    var h1 = hash.SipHash24.new(1, 2);
+    const dsame = t.Duration.from_ms(1500);
+    const dsame2 = t.Duration.parse("1s500ms") or else { return 70; };
+    dsame.hash(^h1);
+    dsame2.hash(^h1);
+    const hv = h1.finish();
+    if hv == 0 { return 71; }
+    var hs1 = hash.SipHash24.new(1, 2);
+    var hs2 = hash.SipHash24.new(1, 2);
+    st.hash(^hs1);
+    dsame.hash(^hs2);
+    const _ = hs2.finish();
+    return 0;
+}

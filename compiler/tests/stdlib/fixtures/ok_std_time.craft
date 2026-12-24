@@ -12,18 +12,18 @@ pub fn main() -> i32 {
     if d.as_nanos() != 1500000000 { return 5; }
 
     const d2 = t.Duration.from_ms(250);
-    const sum = d.checked_add(&d2) or else { return 6; };
+    const sum = d.checked_add(d2) or else { return 6; };
     if sum.as_ms() != 1750 { return 7; }
-    const diff = sum.checked_sub(&d) or else { return 8; };
+    const diff = sum.checked_sub(d) or else { return 8; };
     if diff.as_ms() != 250 { return 9; }
     const too_much = t.Duration.from_ms(1);
-    const sub_ok = d2.checked_sub(&too_much) or else { return 10; };
+    const sub_ok = d2.checked_sub(too_much) or else { return 10; };
     if sub_ok.as_ms() != 249 { return 11; }
-    match t.ZERO.checked_sub(&too_much) { Some(_) => { return 12; } None => { } }
+    match t.ZERO.checked_sub(too_much) { Some(_) => { return 12; } None => { } }
     if t.ZERO.is_zero() == false { return 13; }
     if !t.ZERO.is_zero() { return 12; }
-    if t.ZERO.sat_sub(&too_much).is_zero() == false { return 13; }
-    if !t.ZERO.sat_sub(&too_much).is_zero() { return 14; }
+    if t.ZERO.sat_sub(too_much).is_zero() == false { return 13; }
+    if !t.ZERO.sat_sub(too_much).is_zero() { return 14; }
     if t.MAX.as_secs() < 100 { return 15; }
 
     // From nanos with a fractional millisecond rounds up only for as_ms_ceil.
@@ -53,8 +53,8 @@ pub fn main() -> i32 {
     // Binding-backed clocks: call both and check basic invariants.
     const i0 = t.Instant.now();
     const i1 = t.Instant.now();
-    const _ = i0.duration_since(&i1);
-    const _ = i1.duration_since(&i0);
+    const _ = i0.duration_since(i1);
+    const _ = i1.duration_since(i0);
     const wall = t.SystemTime.now();
     if wall.unix_secs() <= 0 { return 33; }
     const _ = t.cpu_time();

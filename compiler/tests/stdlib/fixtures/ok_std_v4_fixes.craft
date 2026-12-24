@@ -123,19 +123,19 @@ fn test_fs_time_path_str_math_hash_log() -> i32 {
     // time: Duration checked_mul / checked_div / checked_add overflow / DateTime
     const d1 = time.Duration.from_millis(1500);
     match d1.checked_mul(3) {
-        Some(dm) => { if dm.secs != 4 || dm.nanos != 500000000 { return 43; } }
+        Some(dm) => { if dm.as_secs() != 4 || dm.subsec_nanos() != 500000000 { return 43; } }
         None => { return 44; }
     }
     const d2 = time.Duration.from_secs(1);
     match d2.checked_div(2) {
-        Some(dd) => { if dd.secs != 0 || dd.nanos != 500000000 { return 45; } }
+        Some(dd) => { if dd.as_secs() != 0 || dd.subsec_nanos() != 500000000 { return 45; } }
         None => { return 46; }
     }
     const dt = time.DateTime {
         year: 1970, month: 1, day: 1,
         hour: 0, minute: 0, second: 0, nanos: 0, offset_min: 0
     };
-    if dt.weekday() != 4 || dt.day_of_year() != 1 { return 47; }
+    if dt.weekday() != 3 || dt.day_of_year() != 1 { return 47; }
     match dt.to_system_time() {
         Ok(st) => { if st.unix_secs() != 0 { return 48; } }
         Err(_) => { return 49; }
