@@ -1,0 +1,501 @@
+// Focused runtime test for spec/lib/fs.md alignment: OpenOptions validation,
+// Metadata timestamps, unsafe raw handles, flush no-op, seek/set_len/clone,
+// error kinds, symlink metadata, canonicalize, copy permissions, directory
+// iteration/errors, TempDir entropy/disarm/drop, and NUL-path rejection.
+use fs = include(std/fs.craft);
+use rw = include(std/rw.craft);
+use path = include(std/path.craft);
+use text = include(std/str.craft);
+use time = include(std/time.craft);
+use io = cinclude("stdio.h");
+use u = cinclude("unistd.h");
+
+fn under(root: str, name: str) -> text.String {
+    return path.join(root, name);
+}
+
+fn is_kind(e: rw.IoErr, k: rw.IoErrKind) -> bool {
+    return e.kind == k;
+}
+
+fn main() -> i32 {
+    var root_td: fs.TempDir = fs.TempDir.create("align") or else (e) { const _ = e; return 1; };
+    const root_s: text.String = text.String.from_str(root_td.path());
+    const root: str = root_s.as_str();
+
+    // ---- OpenOptions defaults and validation ----
+    const oo = fs.OpenOptions.new();
+    if oo.read || oo.write || oo.append || oo.truncate || oo.create || oo.create_new || oo.mode != 0 {
+        return 2;
+    }
+    const ro = fs.OpenOptions.read_only();
+    if !ro.read || ro.write || ro.append || ro.truncate || ro.create || ro.create_new || ro.mode != 0 {
+        return 3;
+    }
+    const cw = fs.OpenOptions.create_write();
+    if cw.read || !cw.write || cw.append || !cw.truncate || !cw.create || cw.create_new || cw.mode != 0 {
+        return 4;
+    }
+    const opt_path = under(root, "opt.txt");
+    match fs.File.open_with(opt_path.as_str(), fs.OpenOptions.new()) {
+        Ok(f) => { drop(f); return 5; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 6; } }
+    }
+    var bad: fs.OpenOptions = fs.OpenOptions.new();
+    bad.read = true;
+    bad.truncate = true;
+    match fs.File.open_with(opt_path.as_str(), bad) {
+        Ok(f) => { drop(f); return 7; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 8; } }
+    }
+    bad = fs.OpenOptions.new();
+    bad.append = true;
+    bad.truncate = true;
+    match fs.File.open_with(opt_path.as_str(), bad) {
+        Ok(f) => { drop(f); return 9; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 10; } }
+    }
+    bad = fs.OpenOptions.new();
+    bad.create_new = true;
+    match fs.File.open_with(opt_path.as_str(), bad) {
+        Ok(f) => { drop(f); return 11; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 12; } }
+    }
+
+    // Custom create mode (0o600).
+    var copt: fs.OpenOptions = fs.OpenOptions.new();
+    copt.write = true;
+    copt.create = true;
+    copt.mode = 384;
+    var hello: [5]u8 = [104, 101, 108, 108, 111];
+    var optf: fs.File = fs.File.open_with(opt_path.as_str(), copt) or else (e) { const _ = e; return 13; };
+    match optf.write(hello[0..5]) {
+        Ok(n) => { if n != 5 { return 14; } }
+        Err(_) => { return 15; }
+    }
+    match optf.close() {
+        Ok(_) => { }
+        Err(_) => { return 16; }
+    }
+    match fs.metadata(opt_path.as_str()) {
+        Ok(m) => {
+            if m.len != 5 || m.kind != fs.FileKind.File { return 17; }
+            if (m.perm.mode & 511) != 384 { return 18; }
+            match m.modified {
+                Some(t) => { if t.unix_secs() <= 0 { return 19; } }
+                None => { return 20; }
+            }
+            match m.accessed {
+                Some(_) => { }
+                None => { return 21; }
+            }
+            match m.created {
+                Some(_) => { }
+                None => { }
+            }
+        }
+        Err(_) => { return 22; }
+    }
+
+    // create_new rejects existing files and symlinks (atomic, no follow).
+    match fs.File.open(opt_path.as_str()) {
+        Ok(f0) => {
+            var f: fs.File = f0;
+            match f.read(^hello[0..5]) {
+                Ok(n) => { if n != 5 || hello[0] != 104 { return 23; } }
+                Err(_) => { return 24; }
+            }
+        }
+        Err(_) => { return 25; }
+    }
+    match fs.File.create_new(opt_path.as_str()) {
+        Ok(f) => { drop(f); return 26; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.AlreadyExists) { return 27; } }
+    }
+    const dangling = under(root, "dangling");
+    const missing_target = under(root, "no_such_target");
+    fs.symlink(missing_target.as_str(), dangling.as_str()) or else (e) { const _ = e; return 28; };
+    match fs.File.create_new(dangling.as_str()) {
+        Ok(f) => { drop(f); return 29; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.AlreadyExists) { return 30; } }
+    }
+    if fs.exists(missing_target.as_str()) { return 31; }
+
+    // ---- append mode and seek ----
+    const app_path = under(root, "append.txt");
+    var appf: fs.File = fs.File.create(app_path.as_str()) or else (e) { const _ = e; return 32; };
+    var ab: [2]u8 = [97, 98];
+    match appf.write(ab[0..2]) { Ok(n) => { if n != 2 { return 33; } } Err(_) => { return 34; } }
+    match appf.close() { Ok(_) => { } Err(_) => { return 35; } }
+    var aopt: fs.OpenOptions = fs.OpenOptions.new();
+    aopt.append = true;
+    aopt.create = true;
+    var appf2: fs.File = fs.File.open_with(app_path.as_str(), aopt) or else (e) { const _ = e; return 36; };
+    var cd: [2]u8 = [99, 100];
+    match appf2.write(cd[0..2]) { Ok(n) => { if n != 2 { return 37; } } Err(_) => { return 38; } }
+    match appf2.seek(fs.SeekFrom.Start(0)) {
+        Ok(p) => { if p != 0 { return 39; } }
+        Err(_) => { return 40; }
+    }
+    var ef: [2]u8 = [101, 102];
+    match appf2.write(ef[0..2]) { Ok(n) => { if n != 2 { return 41; } } Err(_) => { return 42; } }
+    match appf2.close() { Ok(_) => { } Err(_) => { return 43; } }
+    var rd: fs.File = fs.File.open(app_path.as_str()) or else (e) { const _ = e; return 44; };
+    var six: [6]u8;
+    match rd.read(^six[0..6]) {
+        Ok(n) => {
+            if n != 6 { return 45; }
+            if six[0] != 97 || six[1] != 98 || six[2] != 99 || six[3] != 100 || six[4] != 101 || six[5] != 102 {
+                return 46;
+            }
+        }
+        Err(_) => { return 47; }
+    }
+    match rd.seek(fs.SeekFrom.Start(2)) {
+        Ok(p) => { if p != 2 { return 48; } }
+        Err(_) => { return 49; }
+    }
+    var one: [1]u8;
+    match rd.read(^one[0..1]) { Ok(n) => { if n != 1 || one[0] != 99 { return 50; } } Err(_) => { return 51; } }
+    match rd.seek(fs.SeekFrom.Current(1)) {
+        Ok(p) => { if p != 4 { return 52; } }
+        Err(_) => { return 53; }
+    }
+    match rd.read(^one[0..1]) { Ok(n) => { if n != 1 || one[0] != 101 { return 54; } } Err(_) => { return 55; } }
+    match rd.seek(fs.SeekFrom.End(-2)) {
+        Ok(p) => { if p != 4 { return 56; } }
+        Err(_) => { return 57; }
+    }
+    match rd.seek(fs.SeekFrom.Start(7)) {
+        Ok(p) => { if p != 7 { return 58; } }
+        Err(_) => { return 59; }
+    }
+    match rd.read(^one[0..1]) { Ok(n) => { if n != 0 { return 60; } } Err(_) => { return 61; } }
+    match rd.seek(fs.SeekFrom.Current(-10)) {
+        Ok(_) => { return 62; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 63; } }
+    }
+    match rd.seek(fs.SeekFrom.End(-100)) {
+        Ok(_) => { return 64; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 65; } }
+    }
+    const huge: u64 = 9223372036854775808;
+    match rd.seek(fs.SeekFrom.Start(huge)) {
+        Ok(_) => { return 66; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 67; } }
+    }
+    match rd.metadata() {
+        Ok(m) => {
+            if m.len != 6 || m.kind != fs.FileKind.File { return 68; }
+            match m.modified { Some(_) => { } None => { return 69; } }
+            match m.accessed { Some(_) => { } None => { return 70; } }
+        }
+        Err(_) => { return 71; }
+    }
+    match rd.close() { Ok(_) => { } Err(_) => { return 72; } }
+
+    // ---- set_len / flush / sync_data / write_at ----
+    const len_path = under(root, "len.txt");
+    var lopt: fs.OpenOptions = fs.OpenOptions.new();
+    lopt.read = true;
+    lopt.write = true;
+    lopt.create = true;
+    lopt.truncate = true;
+    var lf: fs.File = fs.File.open_with(len_path.as_str(), lopt) or else (e) { const _ = e; return 73; };
+    match lf.write(hello[0..5]) { Ok(n) => { if n != 5 { return 74; } } Err(_) => { return 75; } }
+    match lf.flush() { Ok(_) => { } Err(_) => { return 76; } }
+    match lf.sync_data() { Ok(_) => { } Err(_) => { return 77; } }
+    match lf.set_len(2) { Ok(_) => { } Err(_) => { return 78; } }
+    match lf.len() { Ok(n) => { if n != 2 { return 79; } } Err(_) => { return 80; } }
+    match lf.set_len(8) { Ok(_) => { } Err(_) => { return 81; } }
+    match lf.len() { Ok(n) => { if n != 8 { return 82; } } Err(_) => { return 83; } }
+    var zbyte: [1]u8 = [255];
+    match lf.read_at(^zbyte[0..1], 7) {
+        Ok(n) => { if n != 1 || zbyte[0] != 0 { return 84; } }
+        Err(_) => { return 85; }
+    }
+    var xy: [2]u8 = [120, 121];
+    match lf.write_at(xy[0..2], 3) { Ok(n) => { if n != 2 { return 86; } } Err(_) => { return 87; } }
+    match lf.sync_all() { Ok(_) => { } Err(_) => { return 88; } }
+    match lf.metadata() {
+        Ok(m) => { if m.len != 8 { return 89; } }
+        Err(_) => { return 90; }
+    }
+    match lf.close() { Ok(_) => { } Err(_) => { return 91; } }
+
+    // ---- try_clone shares the cursor ----
+    var cf: fs.File = fs.File.open(app_path.as_str()) or else (e) { const _ = e; return 92; };
+    var cg: fs.File = cf.try_clone() or else (e) { const _ = e; return 93; };
+    match cf.read(^one[0..1]) { Ok(n) => { if n != 1 || one[0] != 97 { return 94; } } Err(_) => { return 95; } }
+    match cg.read(^one[0..1]) { Ok(n) => { if n != 1 || one[0] != 98 { return 96; } } Err(_) => { return 97; } }
+    match cf.read(^one[0..1]) { Ok(n) => { if n != 1 || one[0] != 99 { return 98; } } Err(_) => { return 99; } }
+    match cg.close() { Ok(_) => { } Err(_) => { return 100; } }
+    match cf.close() { Ok(_) => { } Err(_) => { return 101; } }
+
+    // ---- raw handles and Drop closing ----
+    const raw_path = under(root, "raw.txt");
+    var rf: fs.File = fs.File.create(raw_path.as_str()) or else (e) { const _ = e; return 102; };
+    match rf.write(hello[0..5]) { Ok(n) => { if n != 5 { return 103; } } Err(_) => { return 104; } }
+    const rh: isize = unsafe { rf.as_raw() };
+    if rh < 0 { return 105; }
+    var dupfd: c_int = 0;
+    unsafe { dupfd = u.dup(rh as c_int); }
+    if dupfd < 0 { return 106; }
+    var gf: fs.File = unsafe { fs.File.from_raw(dupfd as isize) };
+    if unsafe { gf.as_raw() } != (dupfd as isize) { return 107; }
+    var bang: [1]u8 = [33];
+    match gf.write(bang[0..1]) { Ok(n) => { if n != 1 { return 108; } } Err(_) => { return 109; } }
+    match gf.close() { Ok(_) => { } Err(_) => { return 110; } }
+    match rf.close() { Ok(_) => { } Err(_) => { return 111; } }
+    match fs.metadata(raw_path.as_str()) {
+        Ok(m) => { if m.len != 6 { return 112; } }
+        Err(_) => { return 113; }
+    }
+    const drop_path = under(root, "dropfd.txt");
+    var df: fs.File = fs.File.create(drop_path.as_str()) or else (e) { const _ = e; return 114; };
+    const dh: isize = unsafe { df.as_raw() };
+    drop(df);
+    var dup_after: c_int = 0;
+    unsafe { dup_after = u.dup(dh as c_int); }
+    if dup_after >= 0 {
+        unsafe { const _ = u.close(dup_after); }
+        return 115;
+    }
+    var neg: fs.File = unsafe { fs.File.from_raw(-1) };
+    drop(neg);
+
+    // ---- symlink metadata, read_link, canonicalize, rename ----
+    const target = under(root, "target.txt");
+    const link = under(root, "link.txt");
+    var tf: fs.File = fs.File.create(target.as_str()) or else (e) { const _ = e; return 116; };
+    match tf.write(ab[0..2]) { Ok(n) => { if n != 2 { return 117; } } Err(_) => { return 118; } }
+    match tf.close() { Ok(_) => { } Err(_) => { return 119; } }
+    fs.symlink(target.as_str(), link.as_str()) or else (e) { const _ = e; return 120; };
+    match fs.metadata(link.as_str()) {
+        Ok(m) => { if m.kind != fs.FileKind.File { return 121; } }
+        Err(_) => { return 122; }
+    }
+    match fs.symlink_metadata(link.as_str()) {
+        Ok(m) => { if m.kind != fs.FileKind.Symlink { return 123; } }
+        Err(_) => { return 124; }
+    }
+    match fs.read_link(link.as_str()) {
+        Ok(t) => { if !text.equal(t.as_str(), target.as_str()) { return 125; } }
+        Err(_) => { return 126; }
+    }
+    match fs.canonicalize(link.as_str()) {
+        Ok(a) => {
+            match fs.canonicalize(target.as_str()) {
+                Ok(b) => { if !text.equal(a.as_str(), b.as_str()) { return 127; } }
+                Err(_) => { return 128; }
+            }
+        }
+        Err(_) => { return 129; }
+    }
+    match fs.canonicalize(under(root, "absent").as_str()) {
+        Ok(_) => { return 130; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.NotFound) { return 131; } }
+    }
+    const renamed = under(root, "renamed.txt");
+    fs.rename(target.as_str(), renamed.as_str()) or else (e) { const _ = e; return 132; };
+    if fs.exists(target.as_str()) || !fs.exists(renamed.as_str()) { return 133; }
+    // remove_file on symlink unlinks the link, leaving its target untouched.
+    fs.remove_file(link.as_str()) or else (e) { const _ = e; return 134; };
+    if !fs.exists(renamed.as_str()) { return 135; }
+
+    // ---- copy preserves permission bits ----
+    const srcp = under(root, "perms_src");
+    const dstp = under(root, "perms_dst");
+    var pf: fs.File = fs.File.create(srcp.as_str()) or else (e) { const _ = e; return 136; };
+    var cdata: [4]u8 = [99, 111, 112, 121];
+    match pf.write(cdata[0..4]) { Ok(n) => { if n != 4 { return 137; } } Err(_) => { return 138; } }
+    match pf.close() { Ok(_) => { } Err(_) => { return 139; } }
+    fs.set_permissions(srcp.as_str(), fs.Permissions { mode: 416 }) or else (e) { const _ = e; return 140; };
+    match fs.copy(srcp.as_str(), dstp.as_str()) {
+        Ok(n) => { if n != 4 { return 141; } }
+        Err(_) => { return 142; }
+    }
+    match fs.metadata(dstp.as_str()) {
+        Ok(m) => {
+            if m.len != 4 || (m.perm.mode & 511) != 416 { return 143; }
+        }
+        Err(_) => { return 144; }
+    }
+
+    // ---- mkdir / mkdir_all / remove_dir / remove_dir_all ----
+    const d1 = under(root, "d1");
+    fs.mkdir(d1.as_str()) or else (e) { const _ = e; return 145; };
+    match fs.mkdir(d1.as_str()) {
+        Ok(_) => { return 146; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.AlreadyExists) { return 147; } }
+    }
+    const deep = under(root, "a/b/c");
+    match fs.mkdir(deep.as_str()) {
+        Ok(_) => { return 148; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.NotFound) { return 149; } }
+    }
+    fs.mkdir_all(deep.as_str()) or else (e) { const _ = e; return 150; };
+    fs.mkdir_all(deep.as_str()) or else (e) { const _ = e; return 151; };
+    const block = under(root, "block");
+    var bf: fs.File = fs.File.create(block.as_str()) or else (e) { const _ = e; return 152; };
+    match bf.close() { Ok(_) => { } Err(_) => { return 153; } }
+    match fs.mkdir_all(block.as_str()) {
+        Ok(_) => { return 154; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.AlreadyExists) { return 155; } }
+    }
+    const nonempty = under(root, "nonempty");
+    fs.mkdir(nonempty.as_str()) or else (e) { const _ = e; return 156; };
+    const child = under(nonempty.as_str(), "child.txt");
+    var chf: fs.File = fs.File.create(child.as_str()) or else (e) { const _ = e; return 157; };
+    match chf.close() { Ok(_) => { } Err(_) => { return 158; } }
+    match fs.remove_dir(nonempty.as_str()) {
+        Ok(_) => { return 159; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.DirectoryNotEmpty) { return 160; } }
+    }
+    fs.remove_file(child.as_str()) or else (e) { const _ = e; return 161; };
+    fs.remove_dir(nonempty.as_str()) or else (e) { const _ = e; return 162; };
+    match fs.remove_dir(nonempty.as_str()) {
+        Ok(_) => { return 163; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.NotFound) { return 164; } }
+    }
+    fs.remove_dir_all(under(root, "a").as_str()) or else (e) { const _ = e; return 165; };
+
+    // remove_dir_all does not follow a symlink inside the tree.
+    const tree = under(root, "tree");
+    const outside = under(root, "outside.txt");
+    fs.mkdir(tree.as_str()) or else (e) { const _ = e; return 166; };
+    var of: fs.File = fs.File.create(outside.as_str()) or else (e) { const _ = e; return 167; };
+    match of.close() { Ok(_) => { } Err(_) => { return 168; } }
+    fs.symlink(outside.as_str(), under(root, "tree/outlink").as_str()) or else (e) { const _ = e; return 169; };
+    fs.remove_dir_all(tree.as_str()) or else (e) { const _ = e; return 170; };
+    if !fs.exists(outside.as_str()) { return 171; }
+
+    // ---- try_exists sees NotDirectory as absent; NUL paths are InvalidInput ----
+    const under_file = under(block.as_str(), "child");
+    match fs.try_exists(under_file.as_str()) {
+        Ok(y) => { if y { return 172; } }
+        Err(_) => { return 173; }
+    }
+    if fs.exists(under_file.as_str()) { return 174; }
+    var badp: text.String = text.String.new();
+    badp.push_str(root);
+    badp.push_byte(47);
+    badp.push_str("nul");
+    badp.push_byte(0);
+    badp.push_byte(120);
+    match fs.File.open(badp.as_str()) {
+        Ok(f) => { drop(f); return 175; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 176; } }
+    }
+    match fs.metadata(badp.as_str()) {
+        Ok(_) => { return 177; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 178; } }
+    }
+    match fs.try_exists(badp.as_str()) {
+        Ok(_) => { return 179; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 180; } }
+    }
+    match fs.mkdir(badp.as_str()) {
+        Ok(_) => { return 181; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 182; } }
+    }
+
+    // ---- list_dir sorting and ReadDir iteration/errors ----
+    const sortdir = under(root, "sort");
+    fs.mkdir(sortdir.as_str()) or else (e) { const _ = e; return 183; };
+    const n_b = under(sortdir.as_str(), "b.txt");
+    const n_a = under(sortdir.as_str(), "a.txt");
+    const n_c = under(sortdir.as_str(), "c.txt");
+    var s1: fs.File = fs.File.create(n_b.as_str()) or else (e) { const _ = e; return 184; };
+    match s1.close() { Ok(_) => { } Err(_) => { return 185; } }
+    var s2: fs.File = fs.File.create(n_a.as_str()) or else (e) { const _ = e; return 186; };
+    match s2.close() { Ok(_) => { } Err(_) => { return 187; } }
+    var s3: fs.File = fs.File.create(n_c.as_str()) or else (e) { const _ = e; return 188; };
+    match s3.close() { Ok(_) => { } Err(_) => { return 189; } }
+    match fs.list_dir(sortdir.as_str()) {
+        Ok(entries) => {
+            if entries.len() != 3 { return 190; }
+            const e0 = entries.get_ref(0);
+            const e1 = entries.get_ref(1);
+            const e2 = entries.get_ref(2);
+            if !text.equal(e0.name.as_str(), "a.txt")
+                || !text.equal(e1.name.as_str(), "b.txt")
+                || !text.equal(e2.name.as_str(), "c.txt") { return 191; }
+            if !text.equal(e0.path.as_str(), n_a.as_str())
+                || !text.equal(e1.path.as_str(), n_b.as_str())
+                || !text.equal(e2.path.as_str(), n_c.as_str()) { return 192; }
+            if e0.kind != fs.FileKind.File || e1.kind != fs.FileKind.File || e2.kind != fs.FileKind.File {
+                return 193;
+            }
+        }
+        Err(_) => { return 194; }
+    }
+    var rd2: fs.ReadDir = fs.read_dir(sortdir.as_str()) or else (e) { const _ = e; return 195; };
+    var nseen: usize = 0;
+    while true {
+        match rd2.next() {
+            None => { break; }
+            Some(item) => {
+                match item {
+                    Ok(ent) => {
+                        if ent.name.as_str().len != 5 { return 196; }
+                        if ent.kind != fs.FileKind.File { return 197; }
+                        nseen = nseen + 1;
+                    }
+                    Err(_) => { return 198; }
+                }
+            }
+        }
+    }
+    if nseen != 3 { return 199; }
+    match fs.read_dir(block.as_str()) {
+        Ok(r) => { drop(r); return 200; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.NotDirectory) { return 201; } }
+    }
+    match fs.File.create(sortdir.as_str()) {
+        Ok(f) => { drop(f); return 202; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.IsDirectory) { return 203; } }
+    }
+
+    // ---- TempDir: prefix validation, uniqueness, into_path, drop ----
+    match fs.TempDir.create("bad/name") {
+        Ok(t) => { drop(t); return 204; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 205; } }
+    }
+    match fs.TempDir.create("bad\\name") {
+        Ok(t) => { drop(t); return 206; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 207; } }
+    }
+    var pbad: text.String = text.String.new();
+    pbad.push_str("bad");
+    pbad.push_byte(0);
+    match fs.TempDir.create(pbad.as_str()) {
+        Ok(t) => { drop(t); return 208; }
+        Err(e) => { if !is_kind(e, rw.IoErrKind.InvalidInput) { return 209; } }
+    }
+    var t1: fs.TempDir = fs.TempDir.create("uniq") or else (e) { const _ = e; return 210; };
+    var t2: fs.TempDir = fs.TempDir.create("uniq") or else (e) { const _ = e; return 211; };
+    if text.equal(t1.path(), t2.path()) { return 212; }
+    match fs.metadata(t1.path()) {
+        Ok(m) => { if m.kind != fs.FileKind.Dir { return 213; } }
+        Err(_) => { return 214; }
+    }
+    var t3: fs.TempDir = fs.TempDir.create("into") or else (e) { const _ = e; return 215; };
+    const intop: path.PathBuf = t3.into_path();
+    if !fs.exists(intop.as_str()) { return 216; }
+    fs.remove_dir(intop.as_str()) or else (e) { const _ = e; return 217; };
+    var removed_s: text.String = text.String.new();
+    {
+        var t4: fs.TempDir = fs.TempDir.create("drop") or else (e) { const _ = e; return 218; };
+        removed_s = text.String.from_str(t4.path());
+    }
+    if fs.exists(removed_s.as_str()) { return 219; }
+    {
+        var t5: fs.TempDir = fs.TempDir.create("ignored") or else (e) { const _ = e; return 220; };
+        const p5: text.String = text.String.from_str(t5.path());
+        fs.remove_dir(p5.as_str()) or else (e) { const _ = e; return 221; };
+    }
+
+    unsafe { io.printf("fs align ok\n"); }
+    return 0;
+}
