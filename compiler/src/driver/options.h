@@ -58,6 +58,7 @@ typedef struct {
     const char *test_filter;     /* --filter=SUBSTR */
     bool test_list;              /* --list */
     bool test_no_isolate;        /* --no-isolate */
+    uint64_t test_timeout_ms;    /* --test-timeout=MS (0 = no limit) */
     /* proof */
     const char *require;         /* --require=proved|tested|assumed */
     uint64_t test_seed;          /* --test-seed=N */

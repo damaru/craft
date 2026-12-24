@@ -1,29 +1,108 @@
-// Runtime test for std/test: spec-named check/require helpers and seed().
+// Runtime test for std/test: macros, Location capture, non-fatal failure
+// recording, TAP report, runner options, seed(), skip/fail and require paths.
 use t = include(std/test.craft);
 use meta = include(std/meta.craft);
+use target = include(std/target.craft);
 
-pub fn main() -> i32 {
-    const at = meta.Location { file: "ok_std_test.craft", line: 1, col: 1 };
-    if !t.check_at(true, "ok", at) { return 1; }
-    if t.check_at(false, "bad", at) { return 2; }
-    if !t.expect_near(1.0, 1.0000001, 0.001) { return 3; }
-    if t.expect_near(1.0, 3.0, 0.5) { return 4; }
-    if t.seed() == 0 { return 5; }
-
-    t.require(true, "must hold");
-    t.require_eq(i32, &1, &1);
-    t.require_ne(i32, &1, &2);
-    t.require_str_eq("abc", "abc");
+fn case_pass() -> void {
+    if !t.expect(1 + 1 == 2, "one plus one") { trap("expect false"); }
+    if !t.expect_eq(3, 3) { trap("expect_eq false"); }
+    if !t.expect_ne(3, 4) { trap("expect_ne false"); }
+    if !t.expect_str_eq("abc", "abc") { trap("expect_str_eq false"); }
     const a: [3]u8 = [1, 2, 3];
     const b: [3]u8 = [1, 2, 3];
+    if !t.expect_bytes_eq(a[..], b[..]) { trap("expect_bytes_eq false"); }
+    if !t.expect_near(1.0, 1.0000001, 0.001) { trap("expect_near false"); }
+    const no: Option(i32) = None;
+    if !t.expect_none(no) { trap("expect_none false"); }
+    t.require(true, "must hold");
+    t.require_eq(1, 1);
+    t.require_ne(1, 2);
+    t.require_str_eq("abc", "abc");
     t.require_bytes_eq(a[..], b[..]);
     t.require_near(2.0, 2.0001, 0.01);
-
     const s: Option(i32) = Some(9);
-    if t.require_some(i32, s) != 9 { return 6; }
+    if t.require_some(s) != 9 { trap("require_some"); }
     const r: Result(i32, i32) = Ok(4);
-    if t.require_ok(i32, i32, r) != 4 { return 7; }
+    if t.require_ok(r) != 4 { trap("require_ok"); }
     const e: Result(i32, i32) = Err(5);
-    if t.require_err(i32, i32, e) != 5 { return 8; }
+    if t.require_err(e) != 5 { trap("require_err"); }
+}
+
+fn case_fail() -> void {
+    const a: [3]u8 = [1, 2, 3];
+    const b: [3]u8 = [1, 2, 4];
+    if t.expect(false, "first failed") { trap("expect returned true"); }
+    if t.expect_eq(3, 4) { trap("expect_eq returned true"); }
+    if t.expect_str_eq("abc", "abd") { trap("expect_str_eq returned true"); }
+    if t.expect_bytes_eq(a[..], b[..]) { trap("expect_bytes_eq returned true"); }
+    if t.expect_near(1.0, 2.0, 0.1) { trap("expect_near returned true"); }
+    const some: Option(i32) = Some(1);
+    if t.expect_none(some) { trap("expect_none returned true"); }
+    t.fail("explicit failure");
+}
+
+fn case_skip() -> void {
+    t.skip("optional test skipped");
+}
+
+fn case_direct() -> void {
+    const at = meta.Location { file: "ok_std_test.craft", line: 42, col: 7 };
+    if !t.check_at(true, "ok", at) { trap("check_at true"); }
+    const five: i32 = 5;
+    const six: i32 = 6;
+    if !t.check_eq_at(&five, &five, at) { trap("check_eq_at true"); }
+    if !t.check_ne_at(&five, &six, at) { trap("check_ne_at true"); }
+    if !t.check_str_eq_at("ab", "ab", at) { trap("check_str_eq_at true"); }
+    const a: [2]u8 = [7, 8];
+    const b: [2]u8 = [7, 8];
+    if !t.check_bytes_eq_at(a[..], b[..], at) { trap("check_bytes_eq_at true"); }
+    if !t.check_near_at(1.5, 1.5, 0.0, at) { trap("check_near_at true"); }
+    const no: Option(i32) = None;
+    if !t.check_none_at(no, at) { trap("check_none_at true"); }
+}
+
+fn main() -> i32 {
+    const def = t.default_opts();
+    if def.list_only { return 1; }
+    if def.isolate != target.HAS_PROCESS { return 2; }
+    if def.seed != 0x5AFEC0DE5AFEC0DE { return 3; }
+    match def.filter { Some(_) => { return 4; } None => { } }
+    match def.timeout_ms { Some(_) => { return 5; } None => { } }
+    if t.seed() != 0x5AFEC0DE5AFEC0DE { return 6; }
+
+    const pass_cases: [1]t.TestCase = [
+        t.TestCase { name: "pass_case", file: "ok_std_test.craft", line: 7, run: case_pass },
+    ];
+    const direct_cases: [1]t.TestCase = [
+        t.TestCase { name: "direct_case", file: "ok_std_test.craft", line: 46, run: case_direct },
+    ];
+    const fail_cases: [1]t.TestCase = [
+        t.TestCase { name: "fail_case", file: "ok_std_test.craft", line: 24, run: case_fail },
+    ];
+    const skip_cases: [2]t.TestCase = [
+        t.TestCase { name: "pass_case", file: "ok_std_test.craft", line: 7, run: case_pass },
+        t.TestCase { name: "skip_case", file: "ok_std_test.craft", line: 38, run: case_skip },
+    ];
+
+    if t.run_all(pass_cases[..], t.default_opts()) != 0 { return 7; }
+    if t.run_all(direct_cases[..], t.default_opts()) != 0 { return 8; }
+    if t.run_all(fail_cases[..], t.default_opts()) != 1 { return 9; }
+    if t.run_all(skip_cases[..], t.default_opts()) != 0 { return 10; }
+
+    var filt = t.default_opts();
+    filt.filter = Some("skip");
+    if t.run_all(skip_cases[..], filt) != 0 { return 11; }
+    var list = t.default_opts();
+    list.list_only = true;
+    if t.run_all(skip_cases[..], list) != 0 { return 12; }
+    var none = t.default_opts();
+    none.filter = Some("does-not-exist");
+    if t.run_all(pass_cases[..], none) != 2 { return 13; }
+
+    var seeded = t.default_opts();
+    seeded.seed = 12345;
+    if t.run_all(pass_cases[..], seeded) != 0 { return 14; }
+    if t.seed() != 12345 { return 15; }
     return 0;
 }

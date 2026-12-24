@@ -34,7 +34,15 @@ typedef struct LowerOpts {
     struct CheckCx *chk;
 } LowerOpts;
 
-typedef struct { const char *name; Type *ty; bool pub; } CExport;
+typedef struct {
+    const char *name;
+    Type *ty;
+    bool pub;
+    const char *src_name;   /* source test name, for craft test's table */
+    const char *file;       /* source file shown in failure locations */
+    uint32_t line;
+    bool is_test;
+} CExport;
 
 typedef struct LowerOut {
     Cw *cw;

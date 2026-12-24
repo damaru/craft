@@ -271,6 +271,10 @@ static int collect_inputs(const BuildRunCtx *ctx, const BuildPlan *plan,
        freestanding and referenced directly by generated units. */
     add_archive(in, paths, "num", NULL);
 
+    /* std/test's assertion bridge and seed() are provided by the test
+       runtime; static archives pull only the referenced functions. */
+    add_archive(in, paths, "testrun", NULL);
+
     /* The trap archive is always on the line: static archives pull in only
        referenced members, so programs without traps link nothing. */
     add_archive(in, paths, "trap", NULL);

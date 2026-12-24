@@ -22,6 +22,7 @@
 
 #include "base/codes.h"
 #include "base/intern.h"
+#include "base/srcmap.h"
 #include "driver/sumry.h"
 #include "lower/consts.h"
 #include "lower/ctype.h"
@@ -843,13 +844,27 @@ static bool emit_body(Emit *e, const HirDef *fn, const SirBody *b,
     return !e->failed;
 }
 
-static bool add_export(UnitExport *exps, size_t cap, size_t *n,
-                       const char *name, Type *ty, bool pub) {
+static bool add_export(Emit *e, UnitExport *exps, size_t cap, size_t *n,
+                       const char *name, Type *ty, bool pub, const HirDef *def) {
+    CExport *r;
     if (!exps || !n || *n >= cap || !name || !*name)
         return false;
-    exps[*n].rec.name = name;
-    exps[*n].rec.ty = ty;
-    exps[*n].rec.pub = pub;
+    r = &exps[*n].rec;
+    r->name = name;
+    r->ty = ty;
+    r->pub = pub;
+    r->src_name = NULL;
+    r->file = NULL;
+    r->line = 0;
+    r->is_test = false;
+    if (e && def && lv_def_is_test(def)) {
+        Sema *s = emitx_sema(e);
+        const char *dp = display_path_of(e, lv_s_unit_hir(e->u));
+        r->is_test = true;
+        r->src_name = sym_text(e, lv_def_name(def));
+        r->file = dp ? dp : "";
+        r->line = (s && s->map) ? srcmap_linecol(s->map, lv_def_pos(def)).line : 0;
+    }
     exps[*n].set = true;
     (*n)++;
     return true;
@@ -927,9 +942,9 @@ static bool emit_statics(Emit *e, UnitExport *exps, size_t cap, size_t *nexp) {
         if (lv_def_flags(d) & (DF_PUB | DF_EXPORT_C)) {
             const char *cname = name_def(e, d);
 
-            (void)add_export(exps, cap, nexp, cname,
+            (void)add_export(e, exps, cap, nexp, cname,
                              (Type *)lv_def_type(d),
-                             (lv_def_flags(d) & DF_PUB) != 0);
+                             (lv_def_flags(d) & DF_PUB) != 0, d);
         }
     }
     return true;
@@ -960,9 +975,9 @@ static bool emit_roots_phase(Emit *e, UnitBody *ents, uint32_t n,
         if (!emit_body(e, u->def, u->body, cname, is_static))
             return false;
         if (!is_static)
-            (void)add_export(exps, cap, nexp, cname,
+            (void)add_export(e, exps, cap, nexp, cname,
                              (Type *)lv_def_type(u->def),
-                             (lv_def_flags(u->def) & DF_PUB) != 0);
+                             (lv_def_flags(u->def) & DF_PUB) != 0, u->def);
     }
     return true;
 }

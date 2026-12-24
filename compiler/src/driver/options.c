@@ -278,6 +278,18 @@ static bool opt_require(Options *o, const char *arg, FILE *err) {
     return true;
 }
 
+static bool opt_test_timeout(Options *o, const char *arg, FILE *err) {
+    uint64_t v = 0;
+    if (!opt_u64(arg, &v, "--test-timeout", err))
+        return false;
+    if (v == 0) {
+        fprintf(err, "craft: error: --test-timeout must be greater than zero\n");
+        return false;
+    }
+    o->test_timeout_ms = v;
+    return true;
+}
+
 static bool opt_test_seed(Options *o, const char *arg, FILE *err) {
     if (!opt_u64(arg, &o->test_seed, "--test-seed", err))
         return false;
@@ -514,6 +526,7 @@ static const OptRow opt_table[] = {
     { "--filter", true, opt_test_filter, "run only tests whose name contains SUBSTR" },
     { "--list", false, opt_test_list, "list tests without running them" },
     { "--no-isolate", false, opt_test_no_isolate, "run tests in-process without fork isolation" },
+    { "--test-timeout", true, opt_test_timeout, "per-test timeout in milliseconds for `craft test`" },
     { "--emit", true, opt_emit_name, "select the code emitter" },
     { "--emit-c", false, opt_emit_c, "emit C and keep it" },
     { "--emit-only", false, opt_emit_only, "write the generated C without invoking the C compiler" },

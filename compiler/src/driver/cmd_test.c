@@ -1,6 +1,7 @@
 #include "cmd_sema.h"
 
 #include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,9 +9,20 @@
 #include <unistd.h>
 
 #include "driver/ccdrv.h"
+#include "driver/build.h"
 #include "driver/paths.h"
 #include "driver/unit_pipe.h"
 #include "sema/fsutil.h"
+
+int cmd_test_build_objects(Session *s, const char *out_dir,
+                           char ***paths_out, size_t *n_out);
+
+typedef struct TestEnt {
+    char *cname;
+    char *name;
+    char *file;
+    uint32_t line;
+} TestEnt;
 
 /* dyn `craft test` CLI driver (spec/lib/test.md §6.4-§6.5).
  * Compiles the unit in --test-mode, generates a TAP 13 harness using
@@ -79,10 +91,10 @@ int cmd_test(Session *s) {
     const char *out_dir;
     char *harness_c = NULL, *bin_path = NULL;
     char *inc_rt = NULL;
-    const char **tnames = NULL;
+    TestEnt *tests = NULL;
     size_t ntests = 0, i;
     FILE *hf;
-    char *argv[24];
+    char *argv[512];
     size_t ac = 0;
     CcRun r;
     int rc;
@@ -123,13 +135,18 @@ int cmd_test(Session *s) {
     }
 
     if (uout.nexports > 0 && uout.exports) {
-        tnames = xcalloc(uout.nexports, sizeof *tnames);
+        tests = xcalloc(uout.nexports, sizeof *tests);
         for (i = 0; i < uout.nexports; i++) {
-            const char *nm = uout.exports[i].name;
+            const CExport *ex = &uout.exports[i];
+            const char *nm = ex->name;
 
-            if (!nm || !*nm || uout.exports[i].pub || strcmp(nm, "main") == 0)
+            if (!nm || !*nm || !ex->is_test)
                 continue;
-            tnames[ntests++] = nm;
+            tests[ntests].cname = dup_s(nm);
+            tests[ntests].name = dup_s(ex->src_name ? ex->src_name : nm);
+            tests[ntests].file = dup_s(ex->file ? ex->file : "");
+            tests[ntests].line = ex->line;
+            ntests++;
         }
     }
 
@@ -138,7 +155,7 @@ int cmd_test(Session *s) {
     hf = fopen(harness_c, "wb");
     if (!hf) {
         fprintf(stderr, "craft: error: test: cannot write %s\n", harness_c);
-        free(tnames);
+        free(tests);
         free(harness_c);
         free(bin_path);
         paths_free(&paths);
@@ -147,16 +164,18 @@ int cmd_test(Session *s) {
     fputs("#include \"craft_testrun.h\"\n", hf);
     fputs("void sc_program_init(int argc, char **argv) { (void)argc; (void)argv; }\n", hf);
     for (i = 0; i < ntests; i++)
-        fprintf(hf, "extern void %s(void);\n", tnames[i]);
+        fprintf(hf, "extern void %s(void);\n", tests[i].cname);
     fputs("int main(void) {\n", hf);
     if (ntests == 0) {
-        fputs("    static const sc_test_case cases[1] = {{0, 0}};\n", hf);
+        fputs("    static const sc_test_case cases[1] = {{0, 0, 0, 0}};\n", hf);
     } else {
         fputs("    static const sc_test_case cases[] = {\n", hf);
         for (i = 0; i < ntests; i++) {
             fputs("        { ", hf);
-            write_c_escaped(hf, tnames[i]);
-            fprintf(hf, ", %s },\n", tnames[i]);
+            write_c_escaped(hf, tests[i].name);
+            fputs(", ", hf);
+            write_c_escaped(hf, tests[i].file);
+            fprintf(hf, ", %uu, %s },\n", (unsigned)tests[i].line, tests[i].cname);
         }
         fputs("    };\n", hf);
     }
@@ -169,36 +188,85 @@ int cmd_test(Session *s) {
     fputs(";\n", hf);
     fprintf(hf, "    opts.list_only = %d;\n", o->test_list ? 1 : 0);
     fprintf(hf, "    opts.no_isolate = %d;\n", o->test_no_isolate ? 1 : 0);
-    fputs("    opts.timeout_ms = 0;\n", hf);
+    fprintf(hf, "    opts.timeout_ms = %lluULL;\n", (unsigned long long)o->test_timeout_ms);
+    fprintf(hf, "    opts.seed = %lluULL;\n",
+            (unsigned long long)(o->test_seed_set ? o->test_seed : UINT64_C(0x5AFEC0DE5AFEC0DE)));
     fprintf(hf, "    return sc_test_run_all(cases, %zu, &opts);\n", ntests);
     fputs("}\n", hf);
     fclose(hf);
 
-    argv[ac++] = dup_s(test_cc(o));
-    argv[ac++] = dup_s("-std=c99");
-    if (paths.rt_include) {
-        inc_rt = xmalloc(strlen(paths.rt_include) + 3);
-        sprintf(inc_rt, "-I%s", paths.rt_include);
-        argv[ac++] = inc_rt;
-    }
-    argv[ac++] = dup_s(uout.c_path);
-    argv[ac++] = dup_s(harness_c);
+    /* Compile the test unit and every imported unit in test mode to
+       objects, then link them with the generated TAP harness. */
     {
-        static const char *const libs[] = {
-            "libsc_testrun.a", "libsc_trap.a", "libsc_platform.a", "libsc_mem.a"
-        };
-        for (i = 0; i < sizeof libs / sizeof libs[0]; i++) {
-            char *lp = paths.rt_lib ? fs_join(paths.rt_lib, libs[i]) : NULL;
+        char **objs = NULL;
+        size_t nobjs = 0, oi;
+        char *hobj = fs_join(out_dir, "sc_test_main.o");
+        char **hargv = xcalloc(16, sizeof *hargv);
+        size_t hac = 0;
 
-            if (lp && fs_is_regular(lp))
-                argv[ac++] = lp;
-            else
-                free(lp);
+        hargv[hac++] = dup_s(test_cc(o));
+        hargv[hac++] = dup_s("-std=c99");
+        if (paths.rt_include) {
+            inc_rt = xmalloc(strlen(paths.rt_include) + 3);
+            sprintf(inc_rt, "-I%s", paths.rt_include);
+            hargv[hac++] = inc_rt;
+            inc_rt = NULL;
         }
+        hargv[hac++] = dup_s("-c");
+        hargv[hac++] = dup_s(harness_c);
+        hargv[hac++] = dup_s("-o");
+        hargv[hac++] = dup_s(hobj);
+        hargv[hac] = NULL;
+        memset(&r, 0, sizeof r);
+        if (cc_run(hargv, &r) != 0) {
+            if (r.err && r.nerr) fputs(r.err, stderr);
+            free(r.out); free(r.err);
+            for (i = 0; i < hac; i++) free(hargv[i]);
+            free(hargv);
+            free(hobj);
+            rc = 2;
+            goto done;
+        }
+        free(r.out); free(r.err);
+        for (i = 0; i < hac; i++) free(hargv[i]);
+        free(hargv);
+
+        rc = cmd_test_build_objects(s, out_dir, &objs, &nobjs);
+        if (rc != 0) {
+            free(hobj);
+            goto done;
+        }
+        argv[ac++] = dup_s(test_cc(o));
+        argv[ac++] = dup_s("-std=c99");
+        argv[ac++] = dup_s(hobj);
+        for (oi = 0; oi < nobjs; oi++)
+            argv[ac++] = dup_s(objs[oi]);
+        {
+            static const char *const libs[] = {
+                "libsc_thread_single.a", "libsc_json.a", "libsc_dyn.a",
+                "libsc_gc_boehm.a", "libsc_os_posix.a", "libsc_thread_single.a",
+                "libsc_num.a", "libsc_math_core.a", "libsc_math_exact.a",
+                "libsc_math_system.a", "libsc_testrun.a", "libsc_trap.a",
+                "libsc_platform.a", "libsc_mem.a"
+            };
+            for (i = 0; i < sizeof libs / sizeof libs[0]; i++) {
+                char *lp = paths.rt_lib ? fs_join(paths.rt_lib, libs[i]) : NULL;
+                if (lp && fs_is_regular(lp))
+                    argv[ac++] = lp;
+                else
+                    free(lp);
+            }
+        }
+        argv[ac++] = dup_s("-lm");
+        argv[ac++] = dup_s("-lgc");
+        argv[ac++] = dup_s("-lpthread");
+        argv[ac++] = dup_s("-o");
+        argv[ac++] = dup_s(bin_path);
+        argv[ac] = NULL;
+        for (oi = 0; oi < nobjs; oi++) free(objs[oi]);
+        free(objs);
+        free(hobj);
     }
-    argv[ac++] = dup_s("-o");
-    argv[ac++] = dup_s(bin_path);
-    argv[ac] = NULL;
 
     memset(&r, 0, sizeof r);
     rc = cc_run(argv, &r);
@@ -214,7 +282,16 @@ int cmd_test(Session *s) {
     free(r.err);
     for (i = 0; i < ac; i++)
         free(argv[i]);
-    free(tnames);
+done:
+    unit_out_free(&uout);
+    if (tests) {
+        for (i = 0; i < ntests; i++) {
+            free(tests[i].cname);
+            free(tests[i].name);
+            free(tests[i].file);
+        }
+    }
+    free(tests);
     free(harness_c);
     free(bin_path);
     paths_free(&paths);

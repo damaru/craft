@@ -1,18 +1,35 @@
 // ============================================================================
-// STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This module was drafted during the M6 stdlib prototype pass and MUST be
-// reviewed, audited against spec/lib/test.md, and runtime-tested once M7/M8 land.
+// STATUS: RUNTIME-TESTED — verified with `craft check`, `craft test`, and
+// compiler/tests/stdlib/ok_std_test.sh.
 //
-// REVISIT-M7-RULES: none
-//   - Test harness API (recoverable test expectations, distinct from std/assert
-//     traps and distinct from M7 `by test(D)` property/law testing).
+// Spec:         spec/lib/test.md
+// Bindings:     std/rw, std/io, std/fmt, std/meta, std/target
+//
+// REVISIT-M7-RULES:
+//   - Assertions record non-fatal failures in a fixed 2048-byte record and
+//     never unwind; fatal require/fail paths record before trapping.
+//   - The runner's TAP output and exit status follow spec/lib/test.md §6.5.
+//
+// Assertion macros capture the call-site Location and record non-fatal
+// failures in a fixed 2048-byte per-test record (shared with the C test-runner
+// bridge for `craft test`).  The runner reports TAP 13 records and supports
+// filtering, listing, the default seed, and the timeout option.
 // ============================================================================
 
-use rw = include(std/rw.craft);
-use text = include(std/str.craft);
-use vec = include(std/vec.craft);
-use io = include(std/io.craft);
+use target = include(std/target.craft);
 use meta = include(std/meta.craft);
+use fmt = include(std/fmt.craft);
+use rw = include(std/rw.craft);
+use io = include(std/io.craft);
+
+extern "C" {
+    fn sc_test_record(file: ptr const u8, file_len: usize, line: u32,
+                      msg: ptr const u8, msg_len: usize) -> void;
+    fn sc_test_skip_record(reason: ptr const u8, reason_len: usize) -> void;
+    fn sc_test_is_active() -> c_int;
+    fn sc_test_seed_get() -> u64;
+    fn sc_test_seed_set(seed: u64) -> void;
+}
 
 pub enum Outcome {
     Passed,
@@ -24,371 +41,888 @@ pub enum Outcome {
 
 pub struct Failure {
     pub at: meta.Location,
-    pub msg: text.String,
+    pub msg: str,
 }
-
-pub struct TestCtx {
-    failures: vec.Vec(Failure),
-    skipped: bool,
-    skip_reason: text.String,
-}
-
-pub fn TestCtx.new() -> TestCtx {
-    return TestCtx {
-        failures: vec.Vec.new(),
-        skipped: false,
-        skip_reason: text.String.new(),
-    };
-}
-
-pub fn TestCtx.failed(self: &TestCtx) -> bool {
-    return self.failures.len() > 0;
-}
-
-pub fn TestCtx.failure_count(self: &TestCtx) -> usize {
-    return self.failures.len();
-}
-
-pub fn TestCtx.outcome(self: &TestCtx) -> Outcome {
-    if self.failures.len() > 0 { return Outcome.Failed; }
-    if self.skipped { return Outcome.Skipped; }
-    return Outcome.Passed;
-}
-
-pub fn TestCtx.fail_at(self: ^TestCtx, msg: str, at: meta.Location) -> void {
-    self.failures.push(Failure {
-        at: at,
-        msg: text.String.from_str(msg),
-    });
-}
-
-pub fn TestCtx.skip(self: ^TestCtx, reason: str) -> void {
-    self.skipped = true;
-    self.skip_reason = text.String.from_str(reason);
-}
-
-// ---- Recoverable expectations ----
-
-pub fn expect_at(ctx: ^TestCtx, cond: bool, msg: str, at: meta.Location) -> bool {
-    if !cond {
-        ctx.fail_at(msg, at);
-        return false;
-    }
-    return true;
-}
-
-pub fn expect(ctx: ^TestCtx, cond: bool) -> bool {
-    return expect_at(ctx, cond, "expectation failed", meta.Location { file: "", line: 0, col: 0 });
-}
-
-pub fn expect_msg(ctx: ^TestCtx, cond: bool, msg: str) -> bool {
-    return expect_at(ctx, cond, msg, meta.Location { file: "", line: 0, col: 0 });
-}
-
-pub fn expect_eq(T: type, ctx: ^TestCtx, got: T, want: T) -> bool where PartialEq(T) {
-    if !(got == want) {
-        ctx.fail_at("expect_eq failed", meta.Location { file: "", line: 0, col: 0 });
-        return false;
-    }
-    return true;
-}
-
-pub fn expect_ne(T: type, ctx: ^TestCtx, got: T, want: T) -> bool where PartialEq(T) {
-    if got == want {
-        ctx.fail_at("expect_ne failed", meta.Location { file: "", line: 0, col: 0 });
-        return false;
-    }
-    return true;
-}
-
-pub fn expect_str_eq(ctx: ^TestCtx, got: str, want: str) -> bool {
-    if got.len != want.len {
-        ctx.fail_at("expect_str_eq: length mismatch", meta.Location { file: "", line: 0, col: 0 });
-        return false;
-    }
-    var i: usize = 0;
-    while i < got.len {
-        if got[i] != want[i] {
-            ctx.fail_at("expect_str_eq: byte mismatch", meta.Location { file: "", line: 0, col: 0 });
-            return false;
-        }
-        i = i + 1;
-    }
-    return true;
-}
-
-pub fn expect_bytes_eq(ctx: ^TestCtx, got: []u8, want: []u8) -> bool {
-    if got.len != want.len {
-        ctx.fail_at("expect_bytes_eq: length mismatch", meta.Location { file: "", line: 0, col: 0 });
-        return false;
-    }
-    var i: usize = 0;
-    while i < got.len {
-        if got[i] != want[i] {
-            ctx.fail_at("expect_bytes_eq: byte mismatch", meta.Location { file: "", line: 0, col: 0 });
-            return false;
-        }
-        i = i + 1;
-    }
-    return true;
-}
-
-pub fn expect_ok(T: type, E: type, ctx: ^TestCtx, r: Result(T, E)) -> bool {
-    match r {
-        Ok(_) => { return true; }
-        Err(_) => {
-            ctx.fail_at("expect_ok: got Err", meta.Location { file: "", line: 0, col: 0 });
-            return false;
-        }
-    }
-}
-
-pub fn expect_err(T: type, E: type, ctx: ^TestCtx, r: Result(T, E)) -> bool {
-    match r {
-        Err(_) => { return true; }
-        Ok(_) => {
-            ctx.fail_at("expect_err: got Ok", meta.Location { file: "", line: 0, col: 0 });
-            return false;
-        }
-    }
-}
-
-pub fn expect_some(T: type, ctx: ^TestCtx, o: Option(T)) -> bool {
-    match o {
-        Some(_) => { return true; }
-        None => {
-            ctx.fail_at("expect_some: got None", meta.Location { file: "", line: 0, col: 0 });
-            return false;
-        }
-    }
-}
-
-pub fn expect_none(T: type, ctx: ^TestCtx, o: Option(T)) -> bool {
-    match o {
-        None => { return true; }
-        Some(_) => {
-            ctx.fail_at("expect_none: got Some", meta.Location { file: "", line: 0, col: 0 });
-            return false;
-        }
-    }
-}
-
-// ---- Spec-named check/require/fail/skip helpers (P2) ----
-
-pub fn check_at(cond: bool, msg: str, at: meta.Location) -> bool {
-    const _ = at;
-    if !cond {
-        return false;
-    }
-    return true;
-}
-
-pub fn check_eq_at(T: type, got: &T, want: &T, at: meta.Location) -> bool where PartialEq(T) {
-    const _ = at;
-    if !(got == want) { return false; }
-    return true;
-}
-
-pub fn expect_near(got: f64, want: f64, eps: f64) -> bool {
-    if got != got || want != want { return false; }
-    var d: f64 = got - want;
-    if d < 0.0 { d = 0.0 - d; }
-    return d <= eps;
-}
-
-pub fn fail(msg: str) -> void {
-    trap(msg);
-}
-
-pub fn skip(reason: str) -> void {
-    const _ = reason;
-}
-
-pub fn require(cond: bool, msg: str) -> void {
-    if !cond { trap(msg); }
-}
-
-pub fn require_eq(T: type, got: &T, want: &T) -> void where PartialEq(T) {
-    if !(got == want) { trap("require_eq failed"); }
-}
-
-pub fn require_ne(T: type, got: &T, want: &T) -> void where PartialEq(T) {
-    if got == want { trap("require_ne failed"); }
-}
-
-pub fn require_str_eq(got: str, want: str) -> void {
-    if got.len != want.len { trap("require_str_eq failed"); }
-    var i: usize = 0;
-    while i < got.len {
-        if got[i] != want[i] { trap("require_str_eq failed"); }
-        i = i + 1;
-    }
-}
-
-pub fn require_bytes_eq(got: []u8, want: []u8) -> void {
-    if got.len != want.len { trap("require_bytes_eq failed"); }
-    var i: usize = 0;
-    while i < got.len {
-        if got[i] != want[i] { trap("require_bytes_eq failed"); }
-        i = i + 1;
-    }
-}
-
-pub fn require_near(got: f64, want: f64, eps: f64) -> void {
-    if !expect_near(got, want, eps) { trap("require_near failed"); }
-}
-
-pub fn require_some(T: type, o: Option(T)) -> T {
-    match o {
-        Some(v) => { return v; }
-        None => { trap("require_some failed"); }
-    }
-}
-
-pub fn require_ok(T: type, E: type, r: Result(T, E)) -> T {
-    match r {
-        Ok(v) => { return v; }
-        Err(_) => { trap("require_ok failed"); }
-    }
-}
-
-pub fn require_err(T: type, E: type, r: Result(T, E)) -> E {
-    match r {
-        Ok(_) => { trap("require_err failed"); }
-        Err(e) => { return e; }
-    }
-}
-
-var CURRENT_SEED: u64 = 6556893787928215774;
-
-pub fn seed() -> u64 {
-    unsafe { return CURRENT_SEED; }
-}
-
-// ---- Reporting ----
 
 pub struct TestCase {
     pub name: str(static),
     pub file: str(static),
     pub line: u32,
-    pub run: (^TestCtx) -> void,
+    pub run: () -> void,
 }
 
 pub struct RunOpts {
+    pub filter: Option(str),
     pub list_only: bool,
+    pub isolate: bool,
+    pub timeout_ms: Option(u64),
     pub seed: u64,
 }
 
-const DEFAULT_SEED: u64 = 6556893787928215774;
+const DEFAULT_SEED: u64 = 0x5AFEC0DE5AFEC0DE;
+const REC_BUF_CAP: usize = 2048;
+const REC_MAX_FAILS: usize = 64;
+const REC_SKIP_CAP: usize = 512;
+
+var REC_BUF: [REC_BUF_CAP]u8;
+var REC_FAILS: [REC_MAX_FAILS]Failure;
+var REC_N: usize = 0;
+var REC_LEN: usize = 0;
+var REC_MORE: usize = 0;
+var REC_ACTIVE: bool = false;
+var REC_SKIPPED: bool = false;
+var REC_SKIP_BUF: [REC_SKIP_CAP]u8;
+var REC_SKIP_LEN: usize = 0;
+var REPORT_N: usize = 0;
+
+fn rec_reset() -> void {
+    unsafe {
+        REC_N = 0;
+        REC_LEN = 0;
+        REC_MORE = 0;
+        REC_ACTIVE = false;
+        REC_SKIPPED = false;
+        REC_SKIP_LEN = 0;
+    }
+}
+
+fn rec_store(msg: str, at: meta.Location) -> void {
+    unsafe {
+        if REC_N >= REC_MAX_FAILS {
+            REC_MORE = REC_MORE + 1;
+            return;
+        }
+        var avail: usize = REC_BUF_CAP - REC_LEN;
+        if avail == 0 {
+            REC_MORE = REC_MORE + 1;
+            return;
+        }
+        var n: usize = msg.len;
+        var trunc: bool = false;
+        if n > avail {
+            n = avail;
+            trunc = true;
+        }
+        var use_n: usize = n;
+        if trunc {
+            if n <= 3 {
+                REC_MORE = REC_MORE + 1;
+                return;
+            }
+            use_n = n - 3;
+        }
+        var i: usize = 0;
+        while i < use_n {
+            REC_BUF[REC_LEN + i] = msg[i];
+            i = i + 1;
+        }
+        if trunc {
+            REC_BUF[REC_LEN + use_n] = 46;
+            REC_BUF[REC_LEN + use_n + 1] = 46;
+            REC_BUF[REC_LEN + use_n + 2] = 46;
+            use_n = use_n + 3;
+        }
+        const off: usize = REC_LEN;
+        REC_LEN = REC_LEN + use_n;
+        REC_FAILS[REC_N] = Failure {
+            at: at,
+            msg: str.from_bytes(REC_BUF[off..off + use_n]),
+        };
+        REC_N = REC_N + 1;
+    }
+}
+
+fn record_failure_at(msg: str, at: meta.Location) -> void {
+    const c_active: c_int = unsafe { sc_test_is_active() };
+    var craft_active: bool = false;
+    unsafe { craft_active = REC_ACTIVE; }
+    if craft_active {
+        rec_store(msg, at);
+    }
+    if c_active != 0 {
+        unsafe {
+            sc_test_record(raw_ptr(at.file) as ptr const u8, at.file.len,
+                           at.line, raw_ptr(msg) as ptr const u8, msg.len);
+        }
+    }
+    if !craft_active && c_active == 0 {
+        trap(msg);
+    }
+}
+
+fn record_skip_at(reason: str, at: meta.Location) -> void {
+    const _ = at;
+    const c_active: c_int = unsafe { sc_test_is_active() };
+    var craft_active: bool = false;
+    unsafe { craft_active = REC_ACTIVE; }
+    if craft_active {
+        unsafe {
+            REC_SKIPPED = true;
+            var n: usize = reason.len;
+            if n > REC_SKIP_CAP { n = REC_SKIP_CAP; }
+            var i: usize = 0;
+            while i < n {
+                REC_SKIP_BUF[i] = reason[i];
+                i = i + 1;
+            }
+            REC_SKIP_LEN = n;
+        }
+    }
+    if c_active != 0 {
+        unsafe {
+            sc_test_skip_record(raw_ptr(reason) as ptr const u8, reason.len);
+        }
+    }
+}
+
+fn format_loc_at(buf: ^[]u8, n_in: usize) -> usize {
+    var n: usize = n_in;
+    if n >= buf.len {
+        if n > 3 {
+            n = buf.len;
+            buf[n - 3] = 46;
+            buf[n - 2] = 46;
+            buf[n - 1] = 46;
+        }
+        return n;
+    }
+    return n;
+}
+
+fn finish_msg(buf: ^[]u8, n_in: usize, at: meta.Location) -> void {
+    const n: usize = format_loc_at(buf, n_in);
+    record_failure_at(str.from_bytes(buf[0..n]), at);
+}
+
+// ---- Public at-forms (also used by the macros) ----
+
+pub fn check_at(cond: bool, msg: str, at: meta.Location) -> bool {
+    if cond { return true; }
+    record_failure_at(msg, at);
+    return false;
+}
+
+pub fn check_eq_at(T: type, got: &T, want: &T, at: meta.Location) -> bool
+    where PartialEq(T), fmt.Format(T) {
+    if PartialEq.equals(got, want) { return true; }
+    var buf: [768]u8;
+    var sw = rw.SliceWriter.new(^buf[0..768]);
+    {
+        var fm = fmt.Formatter.new(^sw);
+        const _ = fm.write_str("expected ");
+        const _ = fm.put(want);
+        const _ = fm.write_str(", got ");
+        const _ = fm.put(got);
+    }
+    finish_msg(^buf[0..768], sw.len(), at);
+    return false;
+}
+
+pub fn check_ne_at(T: type, got: &T, want: &T, at: meta.Location) -> bool
+    where PartialEq(T), fmt.Format(T) {
+    if !PartialEq.equals(got, want) { return true; }
+    var buf: [768]u8;
+    var sw = rw.SliceWriter.new(^buf[0..768]);
+    {
+        var fm = fmt.Formatter.new(^sw);
+        const _ = fm.write_str("expected values to differ, both were ");
+        const _ = fm.put(got);
+    }
+    finish_msg(^buf[0..768], sw.len(), at);
+    return false;
+}
+
+fn bytes_equal(a: []u8, b: []u8) -> bool {
+    if a.len != b.len { return false; }
+    var i: usize = 0;
+    while i < a.len {
+        if a[i] != b[i] { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+pub fn check_str_eq_at(got: str, want: str, at: meta.Location) -> bool {
+    if got.len != want.len {
+        var buf: [768]u8;
+        var sw = rw.SliceWriter.new(^buf[0..768]);
+        {
+            var fm = fmt.Formatter.new(^sw);
+            const glen: usize = got.len;
+            const wlen: usize = want.len;
+            const _ = fm.write_str("string lengths differ: got ");
+            const _ = fm.put(&glen);
+            const _ = fm.write_str(", want ");
+            const _ = fm.put(&wlen);
+        }
+        finish_msg(^buf[0..768], sw.len(), at);
+        return false;
+    }
+    var diff: usize = got.len;
+    var i: usize = 0;
+    while i < got.len {
+        if got[i] != want[i] {
+            diff = i;
+            break;
+        }
+        i = i + 1;
+    }
+    if diff == got.len { return true; }
+    var buf: [768]u8;
+    var sw = rw.SliceWriter.new(^buf[0..768]);
+    {
+        var fm = fmt.Formatter.new(^sw);
+        const gb: u8 = got[diff];
+        const wb: u8 = want[diff];
+        const _ = fm.write_str("strings differ at byte ");
+        const _ = fm.put(&diff);
+        const _ = fm.write_str(": got ");
+        const _ = fm.put(&gb);
+        const _ = fm.write_str(", want ");
+        const _ = fm.put(&wb);
+    }
+    finish_msg(^buf[0..768], sw.len(), at);
+    return false;
+}
+
+pub fn check_bytes_eq_at(got: []u8, want: []u8, at: meta.Location) -> bool {
+    if bytes_equal(got, want) { return true; }
+    if got.len != want.len {
+        var buf: [768]u8;
+        var sw = rw.SliceWriter.new(^buf[0..768]);
+        {
+            var fm = fmt.Formatter.new(^sw);
+            const glen: usize = got.len;
+            const wlen: usize = want.len;
+            const _ = fm.write_str("byte lengths differ: got ");
+            const _ = fm.put(&glen);
+            const _ = fm.write_str(", want ");
+            const _ = fm.put(&wlen);
+        }
+        finish_msg(^buf[0..768], sw.len(), at);
+        return false;
+    }
+    var diff: usize = got.len;
+    var i: usize = 0;
+    while i < got.len {
+        if got[i] != want[i] {
+            diff = i;
+            break;
+        }
+        i = i + 1;
+    }
+    var buf: [768]u8;
+    var sw = rw.SliceWriter.new(^buf[0..768]);
+    {
+        var fm = fmt.Formatter.new(^sw);
+        const gb: u8 = got[diff];
+        const wb: u8 = want[diff];
+        const _ = fm.write_str("bytes differ at index ");
+        const _ = fm.put(&diff);
+        const _ = fm.write_str(": got ");
+        const _ = fm.put(&gb);
+        const _ = fm.write_str(", want ");
+        const _ = fm.put(&wb);
+    }
+    finish_msg(^buf[0..768], sw.len(), at);
+    return false;
+}
+
+pub fn check_near_at(got: f64, want: f64, eps: f64, at: meta.Location) -> bool {
+    var ok: bool = false;
+    if got == got && want == want {
+        var d: f64 = got - want;
+        if d < 0.0 { d = 0.0 - d; }
+        ok = d <= eps;
+    }
+    if ok { return true; }
+    var buf: [768]u8;
+    var sw = rw.SliceWriter.new(^buf[0..768]);
+    {
+        var fm = fmt.Formatter.new(^sw);
+        const _ = fm.write_str("expected ");
+        const _ = fm.put(&want);
+        const _ = fm.write_str(" +/- ");
+        const _ = fm.put(&eps);
+        const _ = fm.write_str(", got ");
+        const _ = fm.put(&got);
+    }
+    finish_msg(^buf[0..768], sw.len(), at);
+    return false;
+}
+
+pub fn check_none_at(T: type, o: Option(T), at: meta.Location) -> bool {
+    match o {
+        Option.None => { return true; }
+        Option.Some(_) => {
+            record_failure_at("expected None, got Some", at);
+            return false;
+        }
+    }
+}
+
+pub fn fail_at(msg: str, at: meta.Location) -> void {
+    record_failure_at(msg, at);
+}
+
+pub fn skip_at(reason: str, at: meta.Location) -> void {
+    record_skip_at(reason, at);
+}
+
+pub fn require_at(cond: bool, msg: str, at: meta.Location) -> void {
+    if cond { return; }
+    record_failure_at(msg, at);
+    trap(msg);
+}
+
+pub fn require_eq_at(T: type, got: &T, want: &T, at: meta.Location) -> void
+    where PartialEq(T), fmt.Format(T) {
+    if !check_eq_at(T, got, want, at) { trap("require_eq failed"); }
+}
+
+pub fn require_ne_at(T: type, got: &T, want: &T, at: meta.Location) -> void
+    where PartialEq(T), fmt.Format(T) {
+    if !check_ne_at(T, got, want, at) { trap("require_ne failed"); }
+}
+
+pub fn require_str_eq_at(got: str, want: str, at: meta.Location) -> void {
+    if !check_str_eq_at(got, want, at) { trap("require_str_eq failed"); }
+}
+
+pub fn require_bytes_eq_at(got: []u8, want: []u8, at: meta.Location) -> void {
+    if !check_bytes_eq_at(got, want, at) { trap("require_bytes_eq failed"); }
+}
+
+pub fn require_near_at(got: f64, want: f64, eps: f64, at: meta.Location) -> void {
+    if !check_near_at(got, want, eps, at) { trap("require_near failed"); }
+}
+
+pub fn require_some_at(T: type, o: Option(T), at: meta.Location) -> T {
+    match o {
+        Option.Some(v) => { return v; }
+        Option.None => {
+            record_failure_at("require_some: got None", at);
+            trap("require_some failed");
+        }
+    }
+}
+
+pub fn require_ok_at(T: type, E: type, r: Result(T, E), at: meta.Location) -> T {
+    match r {
+        Ok(v) => { return v; }
+        Err(_) => {
+            record_failure_at("require_ok: got Err", at);
+            trap("require_ok failed");
+        }
+    }
+}
+
+pub fn require_err_at(T: type, E: type, r: Result(T, E), at: meta.Location) -> E {
+    match r {
+        Err(e) => { return e; }
+        Ok(_) => {
+            record_failure_at("require_err: got Ok", at);
+            trap("require_err failed");
+        }
+    }
+}
+
+// ---- Assertion macros (capture the call-site Location) ----
+
+pub comptime fn expect(cond: expr, msg: expr) -> expr {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __cond = $cond;
+            const __msg = $msg;
+            check_at(__cond, __msg,
+                     meta.Location { file: $__file_v, line: $__line_v, col: $__col_v })
+        }
+    };
+}
+
+pub comptime fn expect_eq(got: expr, want: expr) -> expr {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __got = $got;
+            const __want = $want;
+            check_eq_at(&__got, &__want,
+                        meta.Location { file: $__file_v, line: $__line_v, col: $__col_v })
+        }
+    };
+}
+
+pub comptime fn expect_ne(got: expr, want: expr) -> expr {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __got = $got;
+            const __want = $want;
+            check_ne_at(&__got, &__want,
+                        meta.Location { file: $__file_v, line: $__line_v, col: $__col_v })
+        }
+    };
+}
+
+pub comptime fn expect_str_eq(got: expr, want: expr) -> expr {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __got = $got;
+            const __want = $want;
+            check_str_eq_at(__got, __want,
+                            meta.Location { file: $__file_v, line: $__line_v, col: $__col_v })
+        }
+    };
+}
+
+pub comptime fn expect_bytes_eq(got: expr, want: expr) -> expr {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __got = $got;
+            const __want = $want;
+            check_bytes_eq_at(__got, __want,
+                              meta.Location { file: $__file_v, line: $__line_v, col: $__col_v })
+        }
+    };
+}
+
+pub comptime fn expect_near(got: expr, want: expr, eps: expr) -> expr {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __got = $got;
+            const __want = $want;
+            const __eps = $eps;
+            check_near_at(__got, __want, __eps,
+                          meta.Location { file: $__file_v, line: $__line_v, col: $__col_v })
+        }
+    };
+}
+
+pub comptime fn expect_none(o: expr) -> expr {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __o = $o;
+            check_none_at(__o,
+                          meta.Location { file: $__file_v, line: $__line_v, col: $__col_v })
+        }
+    };
+}
+
+pub comptime fn require(cond: expr, msg: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __cond = $cond;
+            const __msg = $msg;
+            require_at(__cond, __msg,
+                       meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+        }
+    };
+}
+
+pub comptime fn require_eq(got: expr, want: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __got = $got;
+            const __want = $want;
+            require_eq_at(&__got, &__want,
+                          meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+        }
+    };
+}
+
+pub comptime fn require_ne(got: expr, want: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __got = $got;
+            const __want = $want;
+            require_ne_at(&__got, &__want,
+                          meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+        }
+    };
+}
+
+pub comptime fn require_str_eq(got: expr, want: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __got = $got;
+            const __want = $want;
+            require_str_eq_at(__got, __want,
+                              meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+        }
+    };
+}
+
+pub comptime fn require_bytes_eq(got: expr, want: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __got = $got;
+            const __want = $want;
+            require_bytes_eq_at(__got, __want,
+                                meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+        }
+    };
+}
+
+pub comptime fn require_near(got: expr, want: expr, eps: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __got = $got;
+            const __want = $want;
+            const __eps = $eps;
+            require_near_at(__got, __want, __eps,
+                            meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+        }
+    };
+}
+
+pub comptime fn require_some(o: expr) -> expr {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __o = $o;
+            require_some_at(__o,
+                            meta.Location { file: $__file_v, line: $__line_v, col: $__col_v })
+        }
+    };
+}
+
+pub comptime fn require_ok(r: expr) -> expr {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __r = $r;
+            require_ok_at(__r,
+                          meta.Location { file: $__file_v, line: $__line_v, col: $__col_v })
+        }
+    };
+}
+
+pub comptime fn require_err(r: expr) -> expr {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __r = $r;
+            require_err_at(__r,
+                           meta.Location { file: $__file_v, line: $__line_v, col: $__col_v })
+        }
+    };
+}
+
+pub comptime fn fail(msg: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __msg = $msg;
+            fail_at(__msg,
+                    meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+        }
+    };
+}
+
+pub comptime fn skip(reason: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            const __reason = $reason;
+            skip_at(__reason,
+                    meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+        }
+    };
+}
+
+// ---- Options, seed and reporting ----
 
 pub fn default_opts() -> RunOpts {
-    return RunOpts { list_only: false, seed: DEFAULT_SEED };
+    return RunOpts {
+        filter: None,
+        list_only: false,
+        isolate: target.HAS_PROCESS,
+        timeout_ms: None,
+        seed: DEFAULT_SEED,
+    };
 }
 
-pub fn report(name: str, outcome: Outcome, ctx: &TestCtx) -> void {
-    var out: io.Stdout = io.stdout();
-    match outcome {
-        Outcome.Passed  => { const _ = rw.write_str(^out, "ok   "); }
-        Outcome.Failed  => { const _ = rw.write_str(^out, "FAIL "); }
-        Outcome.Skipped => { const _ = rw.write_str(^out, "skip "); }
-        Outcome.Crashed => { const _ = rw.write_str(^out, "CRSH "); }
-        Outcome.NotRun  => { const _ = rw.write_str(^out, "---- "); }
-    }
-    const _ = rw.write_str(^out, name);
-    const _ = rw.write_str(^out, "\n");
-    const n: usize = ctx.failures.len();
-    var i: usize = 0;
-    while i < n {
-        const f: &Failure = ctx.failures.get_ref(i);
-        const _ = rw.write_str(^out, "  # ");
-        if f.at.file.len > 0 {
-            const _ = rw.write_str(^out, f.at.file);
-            const _ = rw.write_str(^out, ": ");
-        }
-        const _ = rw.write_str(^out, f.msg.as_str());
-        const _ = rw.write_str(^out, "\n");
-        i = i + 1;
-    }
+pub fn seed() -> u64 {
+    unsafe { return sc_test_seed_get(); }
 }
 
-fn push_usize(out: ^text.String, v: usize) -> void {
-    var digits: [20]u8;
+fn write_usize(w: mut(io.Stdout), v: usize) -> void {
+    var tmp: [20]u8;
+    var out: [20]u8;
     var n: usize = 0;
     var x: usize = v;
-    if x == 0 { out.push_byte(48); return; }
-    while x > 0 {
-        digits[n] = ((x % 10) + 48) as u8;
-        n = n + 1;
-        x = x / 10;
+    if x == 0 {
+        out[0] = 48;
+        n = 1;
+    } else {
+        while x > 0 {
+            tmp[n] = ((x % 10) + 48) as u8;
+            n = n + 1;
+            x = x / 10;
+        }
+        var i: usize = 0;
+        while i < n {
+            out[i] = tmp[n - 1 - i];
+            i = i + 1;
+        }
     }
-    while n > 0 {
-        n = n - 1;
-        out.push_byte(digits[n]);
+    const _ = rw.write_str(w, str.from_bytes(out[0..n]));
+}
+
+fn write_u32(w: mut(io.Stdout), v: u32) -> void {
+    write_usize(w, v as usize);
+}
+
+fn write_out(w: mut(io.Stdout), s: str) -> void {
+    const _ = rw.write_str(w, s);
+}
+
+pub fn report(name: str, outcome: Outcome, fs: []Failure, w: mut(io.Stdout)) -> void {
+    unsafe { REPORT_N = REPORT_N + 1; }
+    var idx: usize = 0;
+    unsafe { idx = REPORT_N; }
+    match outcome {
+        Outcome.Passed => {
+            write_out(w, "ok ");
+            write_usize(w, idx);
+            write_out(w, " - ");
+            write_out(w, name);
+            write_out(w, "\n");
+        }
+        Outcome.Skipped => {
+            write_out(w, "ok ");
+            write_usize(w, idx);
+            write_out(w, " - ");
+            write_out(w, name);
+            write_out(w, " # SKIP");
+            var slen: usize = 0;
+            unsafe { slen = REC_SKIP_LEN; }
+            if slen > 0 {
+                write_out(w, " ");
+                unsafe { write_out(w, str.from_bytes(REC_SKIP_BUF[0..slen])); }
+            }
+            write_out(w, "\n");
+        }
+        Outcome.Failed => {
+            write_out(w, "not ok ");
+            write_usize(w, idx);
+            write_out(w, " - ");
+            write_out(w, name);
+            write_out(w, "\n");
+            var i: usize = 0;
+            while i < fs.len {
+                const f: Failure = fs[i];
+                write_out(w, "# ");
+                write_out(w, f.at.file);
+                write_out(w, ":");
+                write_u32(w, f.at.line);
+                write_out(w, ": ");
+                write_out(w, f.msg);
+                write_out(w, "\n");
+                i = i + 1;
+            }
+        }
+        Outcome.Crashed => {
+            write_out(w, "not ok ");
+            write_usize(w, idx);
+            write_out(w, " - ");
+            write_out(w, name);
+            write_out(w, "\n");
+            var i: usize = 0;
+            while i < fs.len {
+                const f: Failure = fs[i];
+                write_out(w, "# ");
+                write_out(w, f.at.file);
+                write_out(w, ":");
+                write_u32(w, f.at.line);
+                write_out(w, ": ");
+                write_out(w, f.msg);
+                write_out(w, "\n");
+                i = i + 1;
+            }
+            if fs.len == 0 { write_out(w, "# crashed\n"); }
+        }
+        Outcome.NotRun => {
+            write_out(w, "not ok ");
+            write_usize(w, idx);
+            write_out(w, " - ");
+            write_out(w, name);
+            write_out(w, " # NOT RUN\n");
+        }
+    }
+    const _ = w.flush();
+}
+
+fn contains(hay: str, needle: str) -> bool {
+    if needle.len == 0 { return true; }
+    if hay.len < needle.len { return false; }
+    var i: usize = 0;
+    while i + needle.len <= hay.len {
+        var j: usize = 0;
+        var ok: bool = true;
+        while j < needle.len {
+            if hay[i + j] != needle[j] {
+                ok = false;
+                break;
+            }
+            j = j + 1;
+        }
+        if ok { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+fn selected(name: str, filter: Option(str)) -> bool {
+    match filter {
+        Some(f) => { return contains(name, f); }
+        None => { return true; }
     }
 }
 
-pub fn report_tap(idx: usize, name: str, outcome: Outcome, ctx: &TestCtx) -> void {
-    var line: text.String = text.String.new();
-    match outcome {
-        Outcome.Passed  => { line.push_str("ok "); }
-        Outcome.Failed  => { line.push_str("not ok "); }
-        Outcome.Skipped => { line.push_str("ok "); }
-        Outcome.Crashed => { line.push_str("not ok "); }
-        Outcome.NotRun  => { line.push_str("not ok "); }
-    }
-    push_usize(^line, idx);
-    line.push_str(" - ");
-    line.push_str(name);
-    if outcome == Outcome.Skipped {
-        line.push_str(" # SKIP ");
-        line.push_str(ctx.skip_reason.as_str());
-    } else if outcome == Outcome.Crashed {
-        line.push_str(" # CRASHED");
-    }
-    io.println(line.as_str());
-    const n: usize = ctx.failures.len();
-    var i: usize = 0;
-    while i < n {
-        const f: &Failure = ctx.failures.get_ref(i);
-        var fline: text.String = text.String.from_str("  # ");
-        if f.at.file.len > 0 {
-            fline.push_str(f.at.file);
-            fline.push_str(": ");
-        }
-        fline.push_str(f.msg.as_str());
-        io.println(fline.as_str());
-        i = i + 1;
+fn has_filter(filter: Option(str)) -> bool {
+    match filter {
+        Some(f) => { return f.len > 0; }
+        None => { return false; }
     }
 }
 
 pub fn run_all(cases: []TestCase, opts: RunOpts) -> i32 {
-    unsafe { CURRENT_SEED = opts.seed; }
-    if !opts.list_only {
-        io.println("TAP version 13");
-        var plan: text.String = text.String.from_str("1..");
-        push_usize(^plan, cases.len);
-        io.println(plan.as_str());
+    match opts.timeout_ms {
+        Some(0) => { trap("test timeout must be greater than zero"); }
+        _ => { }
     }
-    var failed: usize = 0;
+    unsafe { sc_test_seed_set(opts.seed); }
+    var total: usize = 0;
     var i: usize = 0;
     while i < cases.len {
+        if selected(cases[i].name, opts.filter) {
+            total = total + 1;
+        }
+        i = i + 1;
+    }
+    const filtered: bool = has_filter(opts.filter);
+    if opts.list_only {
+        i = 0;
+        while i < cases.len {
+            if selected(cases[i].name, opts.filter) {
+                io.println(cases[i].name);
+            }
+            i = i + 1;
+        }
+        if filtered && total == 0 { return 2; }
+        return 0;
+    }
+
+    var out: io.Stdout = io.stdout();
+    unsafe { REPORT_N = 0; }
+    write_out(^out, "TAP version 13\n1..");
+    write_usize(^out, total);
+    write_out(^out, "\n");
+    if filtered && total == 0 {
+        write_out(^out, "# passed 0, failed 0, crashed 0, skipped 0, not run 0\n");
+        const _ = out.flush();
+        return 2;
+    }
+
+    var passed: usize = 0;
+    var failed: usize = 0;
+    var skipped: usize = 0;
+    i = 0;
+    while i < cases.len {
         const tc: TestCase = cases[i];
-        if opts.list_only {
-            io.println(tc.name);
-        } else {
-            var ctx: TestCtx = TestCtx.new();
-            const f: (^TestCtx) -> void = tc.run;
-            f(^ctx);
-            const oc: Outcome = ctx.outcome();
-            report_tap(i + 1, tc.name, oc, &ctx);
-            match oc {
-                Outcome.Failed  => { failed = failed + 1; }
-                Outcome.Crashed => { failed = failed + 1; }
-                _ => { }
+        if selected(tc.name, opts.filter) {
+            rec_reset();
+            unsafe { REC_ACTIVE = true; }
+            const f: () -> void = tc.run;
+            f();
+            unsafe { REC_ACTIVE = false; }
+            var oc: Outcome = Outcome.Passed;
+            var nfail: usize = 0;
+            var nmore: usize = 0;
+            var was_skipped: bool = false;
+            unsafe {
+                nfail = REC_N;
+                nmore = REC_MORE;
+                was_skipped = REC_SKIPPED;
+            }
+            if nfail > 0 {
+                oc = Outcome.Failed;
+            } else if was_skipped {
+                oc = Outcome.Skipped;
+            }
+            const fs: []Failure = unsafe { REC_FAILS[0..nfail] };
+            report(tc.name, oc, fs, ^out);
+            if oc == Outcome.Failed {
+                failed = failed + 1;
+                if nmore > 0 {
+                    write_out(^out, "# ... and ");
+                    write_usize(^out, nmore);
+                    write_out(^out, " more\n");
+                }
+            } else if oc == Outcome.Skipped {
+                skipped = skipped + 1;
+            } else {
+                passed = passed + 1;
             }
         }
         i = i + 1;
     }
+    write_out(^out, "# passed ");
+    write_usize(^out, passed);
+    write_out(^out, ", failed ");
+    write_usize(^out, failed);
+    write_out(^out, ", crashed 0, skipped ");
+    write_usize(^out, skipped);
+    write_out(^out, ", not run 0\n");
+    const _ = out.flush();
     if failed > 0 { return 1; }
     return 0;
 }

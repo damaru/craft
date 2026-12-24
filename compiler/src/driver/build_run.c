@@ -397,6 +397,7 @@ int build_run_unit_rel(const BuildRunCtx *ctx, const char *src_path,
         if (summary_sidecar_write(ctx, name, uout->summary) != 0)
             rc = 2;
     }
+    if (uout) unit_out_free(uout);
     free(uout);
     uout = NULL;
     if (us->diags)

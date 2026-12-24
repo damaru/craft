@@ -42,6 +42,7 @@ int unit_compile_with(Session *s, FileId root, const char *unit_name,
                       bool write_iface, UnitOut *out);
 int unit_compile_rel(Session *s, FileId root, const char *unit_name,
                      const char *unit_rel, bool write_iface, UnitOut *out);
+void unit_out_free(UnitOut *out);
 
 /* Run the check and lowering stages on an already loaded unit and write the
    C outputs when an output directory or --emit-c asked for them. Used by

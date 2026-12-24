@@ -257,6 +257,8 @@ bool emit_fn_is_main(Emit *e, const HirDef *fn) {
 
     if (!fn || fn->kind != DK_FN || fn->parent)
         return false;
+    if (e && e->test_mode)
+        return false; /* test mode compiles main but the harness owns main */
     s = fn->name;
     nm = tc && s ? tyctx_sym_str(tc, s) : (s ? intern_str_any(s) : NULL);
     return nm && strcmp(nm, "main") == 0;

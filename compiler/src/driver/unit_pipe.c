@@ -628,6 +628,30 @@ static int apply_injects_local(Sema *sema, const Options *o, HirUnit *u) {
 
 int iface_write_atomic(Sema *s, const HirUnit *u, const char *path);
 
+static char *up_strdup(const char *s) {
+    size_t n = s ? strlen(s) + 1u : 1u;
+    char *p = xmalloc(n);
+    if (s) memcpy(p, s, n);
+    else p[0] = '\0';
+    return p;
+}
+
+void unit_out_free(UnitOut *out) {
+    size_t i;
+    CExport *ex;
+    if (!out || !out->exports) return;
+    ex = (CExport *)out->exports;
+    for (i = 0; i < out->nexports; i++) {
+        free((void *)ex[i].name);
+        free((void *)ex[i].src_name);
+        free((void *)ex[i].file);
+    }
+    free(ex);
+    out->exports = NULL;
+    out->nexports = 0;
+}
+
+
 int unit_compile(Session *s, FileId root, UnitOut *out) {
     return unit_compile_with(s, root, NULL, false, out);
 }
@@ -771,6 +795,23 @@ int unit_compile_rel(Session *s, FileId root, const char *unit_name,
     }
     if (diags_count(sema->diags, SEV_ERROR) > 0 || rc == 0)
         diags_print(sema->diags, o->json ? stdout : stderr, o->json);
+    if (rc == 0 && out && out->exports && out->nexports > 0) {
+        CExport *cp = xcalloc(out->nexports, sizeof *cp);
+        size_t ei;
+        for (ei = 0; ei < out->nexports; ei++) {
+            cp[ei] = out->exports[ei];
+            cp[ei].name = up_strdup(out->exports[ei].name);
+            cp[ei].src_name = out->exports[ei].src_name
+                            ? up_strdup(out->exports[ei].src_name) : NULL;
+            cp[ei].file = out->exports[ei].file
+                        ? up_strdup(out->exports[ei].file) : NULL;
+            cp[ei].ty = NULL; /* Type lives in Sema; callers use names/flags. */
+        }
+        out->exports = cp;
+    } else if (out && rc != 0) {
+        out->exports = NULL;
+        out->nexports = 0;
+    }
     sema_free(sema);
     paths_free(&paths);
     if (have_cc) {

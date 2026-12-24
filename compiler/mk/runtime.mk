@@ -221,7 +221,8 @@ test-rt-os: $(RT_OS_BINS)
 LIBSC := $(B)/libcraft.a
 RT_NATIVE_SRC := runtime/craft_bounds.c runtime/craft_platform.c \
                  runtime/craft_poll.c runtime/craft_rt.c runtime/craft_str.c \
-                 $(sort $(wildcard runtime/num/*.c))
+                 $(sort $(wildcard runtime/num/*.c)) \
+                 runtime/testrun/sc_testrun.c
 RT_NATIVE_MATH_SRC := $(sort $(wildcard runtime/math/core/*.c) \
                               $(wildcard runtime/math/exact/*.c))
 RT_NATIVE_OBJ := $(patsubst runtime/%.c,$(B)/rt-native/%.o,$(RT_NATIVE_SRC)) \

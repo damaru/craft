@@ -411,6 +411,142 @@ static int build_library(const Options *o, const BuildPlan *plan,
     return st == 0 ? 0 : 2;
 }
 
+
+/* Compile every unit in the test closure in test mode to objects under
+   OUT_DIR.  `craft test` uses this to link the generated TAP harness with
+   std/test and other imported units (spec/lib/test.md §6.5).  The returned
+   paths are heap-owned and freed by the caller. */
+int cmd_test_build_objects(Session *s, const char *out_dir,
+                           char ***paths_out, size_t *n_out) {
+    const Options *o = s ? s->opt : NULL;
+    SemaOpts so;
+    Paths paths;
+    Sema *sema;
+    HirUnit *u = NULL;
+    TargetCfg tcfg;
+    BuildPlan *plan = NULL;
+    BuildSummaries collect;
+    BuildRunCtx ctx;
+    CcInfo cci;
+    Options bopt;
+    int rc = 1;
+    size_t i, n, outn = 0;
+    char **outv = NULL;
+
+    if (paths_out) *paths_out = NULL;
+    if (n_out) *n_out = 0;
+    if (!o || !o->nfiles || !paths_find(o->argv0, &paths))
+        return 2;
+    if (cmd_target_cfg(o, &tcfg) != 0) {
+        paths_free(&paths);
+        return 2;
+    }
+    if (cmd_cc_flags_check(s, &tcfg) != 0) {
+        target_free(&tcfg);
+        paths_free(&paths);
+        return 2;
+    }
+    memset(&so, 0, sizeof so);
+    so.json = o->json;
+    so.incdirs = o->incdirs;
+    so.nincdirs = (uint32_t)o->nincdirs;
+    so.cc = o->cc;
+    so.cflags = o->cc_flags;
+    so.ncflags = (uint32_t)o->ncc_flags;
+    so.defs = o->defs;
+    so.ndefs = (uint32_t)o->ndefs;
+    so.undefs = o->undefs;
+    so.nundefs = (uint32_t)o->nundefs;
+    so.std_dir = (o->std_dir && o->std_dir[0]) ? o->std_dir : paths.std_dir;
+    so.out_dir = o->sci_dir;
+    so.fuel = o->fuel;
+    so.ct_eval_depth = (uint32_t)o->ct_eval_depth;
+    so.ct_nodes = o->ct_nodes;
+    so.no_rebuild = o->no_rebuild;
+    so.force = o->force;
+    so.test_mode = true;
+    so.trace_io = o->trace_io;
+    so.embed_allow = o->embed_allow;
+    so.nembed_allow = (uint32_t)o->nembed_allow;
+    so.embed_max = o->embed_max;
+    so.tcfg = &tcfg;
+    sci_m6_register();
+    sema = sema_new(&so);
+    (void)srcmap_add(sema->map, "<command line>", "", 0);
+    (void)prelude_load(sema);
+    rc = front_end(sema, o->files[0], &u);
+    diags_print(sema->diags, o->json ? stdout : stderr, o->json);
+    if (rc != 0) { rc = rc == 2 ? 2 : 1; goto done; }
+    plan = build_plan_new(sema, o->files[0]);
+    if (!plan) { rc = 1; goto done; }
+    if (build_plan_count(plan) > 64) { rc = 2; goto done; }
+    bopt = *o;
+    bopt.test_mode = true;
+    bopt.out_dir = (char *)out_dir;
+    bopt.build_dir = (char *)out_dir;
+    bopt.emit_c = false;
+    bopt.emit_only = false;
+    bopt.keep_c = true;
+    memset(&cci, 0, sizeof cci);
+    bopt.cc = build_cc(o);
+    if (!cc_probe(bopt.cc, &cci, sema->diags)) {
+        diags_print(sema->diags, o->json ? stdout : stderr, o->json);
+        rc = 2;
+        goto done;
+    }
+    memset(&collect, 0, sizeof collect);
+    collect.a = arena_new();
+    memset(&ctx, 0, sizeof ctx);
+    ctx.opt = &bopt;
+    ctx.cfg = &tcfg;
+    ctx.cc = &cci;
+    ctx.paths = &paths;
+    ctx.collect = &collect;
+    rc = build_run_plan(&ctx, plan);
+    arena_free(collect.a);
+    if (rc != 0)
+        goto done;
+    n = build_plan_count(plan);
+    outv = xcalloc(n * 2 + 1, sizeof *outv);
+    for (i = 0; i < n; i++) {
+        const char *nm;
+        char *op, *sp;
+        if (build_plan_skip(plan, i))
+            continue;
+        nm = build_plan_name(plan, i);
+        if (!nm || !*nm)
+            continue;
+        op = build_unit_path(&bopt, nm, ".o");
+        if (fs_is_regular(op))
+            outv[outn++] = op;
+        else
+            free(op);
+        sp = build_unit_path(&bopt, nm, ".strict.o");
+        if (fs_is_regular(sp))
+            outv[outn++] = sp;
+        else
+            free(sp);
+    }
+    rc = 0;
+done:
+    if (rc == 0 && paths_out) {
+        *paths_out = outv;
+        if (n_out) *n_out = outn;
+        outv = NULL;
+    } else {
+        for (i = 0; i < outn; i++) free(outv[i]);
+        free(outv);
+    }
+    if (plan) build_plan_free(plan);
+    if (sema) sema_free(sema);
+    free(cci.path);
+    free(cci.name);
+    free(cci.version);
+    target_free(&tcfg);
+    paths_free(&paths);
+    return rc;
+}
+
 int cmd_build_legacy(Session *s);
 
 static bool use_legacy_build(const Options *o) {

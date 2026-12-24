@@ -254,7 +254,9 @@ static const char *mangle_def(Emit *e, const struct HirDef *d, const Inst *in) {
 
     if (!d)
         return "";
-    if (exact_def(d))
+    if (exact_def(d) &&
+        !(e && e->o && e->o->test_mode && d->kind == DK_FN &&
+          strcmp(def_text(e, d), "main") == 0))
         return name_exact(d);
     if (!a) {
         if (exact_def(d))
@@ -268,6 +270,22 @@ static const char *mangle_def(Emit *e, const struct HirDef *d, const Inst *in) {
     nm = def_text(e, d);
     if (!nm || !nm[0])
         nm = "anon";
+    if (d->kind == DK_TEST) {
+        char *safe = arena_alloc(a, strlen(nm) + 32);
+        size_t i = 0, o = 0;
+        if (safe) {
+            for (i = 0; nm[i] && o < 48; i++) {
+                unsigned char c = (unsigned char)nm[i];
+                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                    (c >= '0' && c <= '9') || c == '_')
+                    safe[o++] = (char)c;
+                else
+                    safe[o++] = '_';
+            }
+            snprintf(safe + o, strlen(nm) + 32 - o, "_%u", (unsigned)d->pos.off);
+            nm = safe;
+        }
+    }
     if (d->kind == DK_METHOD) {
         const char *rt = method_recv_text(e, d);
 
