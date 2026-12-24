@@ -1,0 +1,17 @@
+// Runtime test for issue 8: BufReader.read_line on stdin returns a complete
+// line without waiting for EOF/8 KiB.
+use io = include(std/io.craft);
+use rw = include(std/rw.craft);
+use vec = include(std/vec.craft);
+
+fn main() -> i32 {
+    var br = io.BufReader.new(io.stdin());
+    var line: vec.Vec(u8) = vec.Vec.new();
+    match br.read_line(^line) {
+        Ok(n) => {
+            io.println(n);
+            return if n == 6 { 0 } else { 1 };
+        }
+        Err(_) => { return 2; }
+    }
+}

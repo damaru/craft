@@ -46,11 +46,25 @@ pub fn stderr() -> Stderr { return Stderr { }; }
 pub fn Stdin.read(self: ^Stdin, buf: ^[]u8) -> Result(usize, rw.IoErr) {
     const _ = self;
     const ncap: usize = buf.len;
+    if ncap == 0 { return Ok(0); }
     var n: usize = 0;
     var bad: c_int = 0;
+    // Read through fgetc rather than a bulk fread: C fread keeps issuing
+    // reads until it fills the requested count, which blocks on a canonical
+    // TTY after Enter.  fgetc returns as soon as one byte is available, and
+    // stopping at a newline also lets a BufReader.read_line prompt return
+    // while the terminal stays open.
     unsafe {
-        n = cstdio.fread(raw_ptr(buf) as ptr void, 1, ncap, cstdio.stdin);
-        if n < ncap { bad = cstdio.ferror(cstdio.stdin); }
+        while n < ncap {
+            const ch: c_int = cstdio.fgetc(cstdio.stdin);
+            if ch < 0 {
+                bad = cstdio.ferror(cstdio.stdin);
+                break;
+            }
+            buf[n] = ch as u8;
+            n = n + 1;
+            if ch == 10 { break; }
+        }
     }
     if bad != 0 {
         unsafe { return Err(rw.IoErr.from_errno(sc_errno_get())); }
