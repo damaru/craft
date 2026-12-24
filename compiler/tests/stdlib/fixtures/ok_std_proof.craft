@@ -1,4 +1,6 @@
-// Runtime smoke test for std/proof: its descriptor names and verdict tags.
+// Runtime smoke test for the std/proof checker-name descriptor scaffold.
+// The module deliberately exports no local verdict enum; checker tactics use
+// the compiler-built-in verdict once Goal/verdict checker dispatch lands.
 use p = include(std/proof.craft);
 
 fn streq(a: str, b: str) -> bool {
@@ -11,9 +13,15 @@ fn streq(a: str, b: str) -> bool {
     return true;
 }
 
+const RING_NAME: str(static) = "std/proof.ring";
+const CALC_NAME: str(static) = "std/proof.calc";
+const RING_DESC: str(static) = p.ring_name();
+const CALC_DESC: str(static) = p.calc_name();
+
 pub fn main() -> i32 {
-    if !streq(p.ring_name(), "std/proof.ring") { return 1; }
-    if !streq(p.calc_name(), "std/proof.calc") { return 2; }
-    if p.VerdictKind.Pass != p.VerdictKind.Pass { return 3; }
+    if !streq(RING_DESC, RING_NAME) || !streq(p.ring_name(), RING_NAME) { return 1; }
+    if !streq(CALC_DESC, CALC_NAME) || !streq(p.calc_name(), CALC_NAME) { return 2; }
+    if p.ring_name().len != 14 || p.calc_name().len != 14 { return 3; }
+    if !streq(p.ring_name(), p.ring_name()) { return 4; }
     return 0;
 }
