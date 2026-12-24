@@ -57,6 +57,12 @@ pub const F32_MIN_POSITIVE: f32 = 1.17549435e-38;
 pub const F32_MIN_SUBNORMAL: f32 = 1e-45;
 pub const F32_EPSILON: f32 = 1.1920929e-7;
 
+// Correctly rounded degree/radian conversion constants (spec Accuracy).
+const DEG_TO_RAD_F64: f64 = 0.017453292519943295;
+const DEG_TO_RAD_F32: f32 = 0.01745329238474369049072265625;
+const RAD_TO_DEG_F64: f64 = 57.29577951308232;
+const RAD_TO_DEG_F32: f32 = 57.295780181884765625;
+
 // Legacy spellings kept for source compatibility with the draft module.
 pub const LN2: f64 = LN_2;
 pub const SQRT2: f64 = SQRT_2;
@@ -269,7 +275,7 @@ pragma(inline)
 pub fn hypotf(x: f32, y: f32) -> f32 { return libm.call_hypotf(x, y); }
 pragma(inline)
 pub fn powf(x: f32, y: f32) -> f32 { return libm.call_powf(x, y); }
-pub fn powif(x: f32, n: i32) -> f32 { return pow(x as f64, n as f64) as f32; }
+pub fn powif(x: f32, n: i32) -> f32 { return powf(x, n as f32); }
 pragma(inline)
 pub fn expf(x: f32) -> f32 { return libm.call_expf(x); }
 pragma(inline)
@@ -314,8 +320,8 @@ pub fn acosh(x: f64) -> f64 { return libm.call_acosh(x); }
 pragma(inline)
 pub fn atanh(x: f64) -> f64 { return libm.call_atanh(x); }
 pub fn sin_cos(x: f64) -> (f64, f64) { return (sin(x), cos(x)); }
-pub fn to_radians(deg: f64) -> f64 { return deg * (PI / 180.0); }
-pub fn to_degrees(rad: f64) -> f64 { return rad * (180.0 / PI); }
+pub fn to_radians(deg: f64) -> f64 { return deg * DEG_TO_RAD_F64; }
+pub fn to_degrees(rad: f64) -> f64 { return rad * RAD_TO_DEG_F64; }
 pragma(inline)
 pub fn sinf(x: f32) -> f32 { return libm.call_sinf(x); }
 pragma(inline)
@@ -343,8 +349,8 @@ pub fn acoshf(x: f32) -> f32 { return libm.call_acoshf(x); }
 pragma(inline)
 pub fn atanhf(x: f32) -> f32 { return libm.call_atanhf(x); }
 pub fn sin_cosf(x: f32) -> (f32, f32) { return (sinf(x), cosf(x)); }
-pub fn to_radiansf(deg: f32) -> f32 { return deg * (PI_F32 / 180.0); }
-pub fn to_degreesf(rad: f32) -> f32 { return rad * (180.0 / PI_F32); }
+pub fn to_radiansf(deg: f32) -> f32 { return deg * DEG_TO_RAD_F32; }
+pub fn to_degreesf(rad: f32) -> f32 { return rad * RAD_TO_DEG_F32; }
 
 // ---- Deterministic Q203 reductions (8 interleaved accumulators + tree) ----
 

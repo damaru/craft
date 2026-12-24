@@ -160,7 +160,8 @@ fn test_fs_time_path_str_math_hash_log() -> i32 {
 
     // math.F32_MIN_POSITIVE & powif
     if !math.is_normalf(math.F32_MIN_POSITIVE) { return 55; }
-    if math.powif(-1.0 as f32, 16777217) != (-1.0 as f32) { return 56; }
+    // powif is a direct f32/powf operation: n rounds to 16777216.0f (even), so (-1)^even = +1.
+    if math.powif(-1.0 as f32, 16777217) != (1.0 as f32) { return 56; }
 
     // hash: prefix-free str
     var h1 = hash.SipHash24.new(1, 2);

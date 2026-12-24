@@ -1,0 +1,86 @@
+// Focused math correctness checks, run under both the system and core-math
+// bindings: powif f32 operand semantics, exact constants, exact-operation
+// edges, atan2 signed zeros, and pow Annex F cases.
+use m = include(std/math.craft);
+use target = include(std/target.craft);
+
+pub fn main() -> i32 {
+    // powif computes in f32: the i32 exponent rounds to f32 before powf.
+    if m.powif(-1.0 as f32, 16777217) != (1.0 as f32) { return 1; }
+    if m.powif(-1.0 as f32, 3) != (-1.0 as f32) { return 2; }
+    if m.powif(2.0 as f32, 10) != (1024.0 as f32) { return 3; }
+
+    // Degree/radian constants are rounded once in the operand type.
+    if m.to_bitsf(m.to_radiansf(180.0 as f32)) != m.to_bitsf(m.PI_F32) { return 4; }
+    if m.to_bitsf(m.to_degreesf(m.PI_F32)) != (0x43340000 as u32) { return 5; }
+    if m.to_bits(m.to_degrees(m.to_radians(180.0))) != m.to_bits(180.0) { return 6; }
+    if m.to_bits(m.to_radians(1.0)) != (0x3f91df46a2529d39 as u64) { return 40; }
+    if m.to_bits(m.to_degrees(1.0)) != (0x404ca5dc1a63c1f8 as u64) { return 41; }
+    if m.to_bitsf(m.to_radiansf(1.0 as f32)) != (0x3c8efa35 as u32) { return 42; }
+    if m.to_bitsf(m.to_degreesf(1.0 as f32)) != (0x42652ee1 as u32) { return 43; }
+
+    // round_even is ties-to-even and preserves the result zero sign.
+    if m.round_even(2.5) != 2.0 || m.round_even(3.5) != 4.0 { return 7; }
+    if m.round_even(-2.5) != -2.0 || !m.is_sign_negative(m.round_even(-0.5)) { return 8; }
+    if m.round_evenf(2.5 as f32) != (2.0 as f32) { return 9; }
+    if m.round_evenf(-0.5 as f32) != (0.0 as f32) || !m.is_sign_negativef(m.round_evenf(-0.5 as f32)) { return 10; }
+
+    // frexp fixes the zero/infinity/NaN exponent to 0 (not platform libm's C99 gap).
+    const fz = m.frexp(0.0);
+    if fz.0 != 0.0 || fz.1 != 0 { return 11; }
+    const fnan = m.frexp(m.NAN);
+    if !m.is_nan(fnan.0) || fnan.1 != 0 { return 12; }
+    const fi = m.frexp(m.NEG_INFINITY);
+    if !m.is_inf(fi.0) || fi.1 != 0 { return 13; }
+    const fs = m.frexp(6.0);
+    if fs.0 != 0.75 || fs.1 != 3 { return 14; }
+
+    // modf and fmod exact edges.
+    const mp = m.modf(m.INFINITY);
+    if !m.is_inf(mp.1) || mp.0 != 0.0 { return 15; }
+    const mn = m.modf(m.NEG_INFINITY);
+    if !m.is_inf(mn.1) || mn.0 != 0.0 || !m.is_sign_negative(mn.0) { return 16; }
+    if m.fmod(2.0, m.INFINITY) != 2.0 { return 17; }
+    if !m.is_nan(m.fmod(2.0, 0.0)) { return 18; }
+
+    // fmin/fmax NaN and signed-zero rules.
+    if m.fmin(m.NAN, 2.0) != 2.0 || m.fmax(2.0, m.NAN) != 2.0 { return 19; }
+    if !m.is_sign_negative(m.fmin(-0.0, 0.0)) || m.is_sign_negative(m.fmax(-0.0, 0.0)) { return 20; }
+
+    // fma is correctly rounded (not overflowing the intermediate).
+    if m.fma(1e308, 2.0, -1e308) != 1e308 { return 21; }
+    if !m.is_nan(m.fma(0.0, m.INFINITY, m.NAN)) { return 22; }
+    if m.ldexp(1.0, 5000) != m.INFINITY || m.ldexp(1.0, -5000) != 0.0 { return 23; }
+
+    // atan2 follows signs of zeros.
+    if m.atan2(0.0, -0.0) != m.PI { return 24; }
+    if m.atan2(-0.0, -0.0) != -m.PI { return 25; }
+    if !m.is_sign_negative(m.atan2(-0.0, 0.0)) { return 26; }
+    if m.atan2(-0.0, -1.0) != -m.PI || m.atan2(-0.0, 1.0) != 0.0 { return 27; }
+    const af = m.atan2f(-0.0 as f32, -0.0 as f32);
+    if af != -m.PI_F32 { return 28; }
+    const afz = m.atan2f(-0.0 as f32, 0.0 as f32);
+    if afz != (0.0 as f32) || !m.is_sign_negativef(afz) { return 29; }
+
+    // pow Annex F special cases, including signed zero and infinite exponents.
+    const pn1 = m.pow(-0.0, -1.0);
+    if !m.is_inf(pn1) || !m.is_sign_negative(pn1) { return 30; }
+    const pn2 = m.pow(-0.0, -2.0);
+    if !m.is_inf(pn2) || m.is_sign_negative(pn2) { return 31; }
+    const pz1 = m.pow(-0.0, 3.0);
+    if pz1 != 0.0 || !m.is_sign_negative(pz1) { return 32; }
+    const pz2 = m.pow(-0.0, 2.0);
+    if pz2 != 0.0 || m.is_sign_negative(pz2) { return 33; }
+    if m.pow(-1.0, m.INFINITY) != 1.0 || m.pow(-1.0, m.NEG_INFINITY) != 1.0 { return 34; }
+    if !m.is_nan(m.pow(0.0, m.NAN)) || m.pow(m.NAN, 0.0) != 1.0 || m.pow(1.0, m.NAN) != 1.0 { return 35; }
+    if m.pow(-2.0, m.INFINITY) != m.INFINITY || m.pow(-2.0, m.NEG_INFINITY) != 0.0 { return 36; }
+    if !m.is_nan(m.pow(-2.0, 0.5)) || m.pow(-2.0, 3.0) != -8.0 { return 37; }
+    if m.pow(-0.0, m.NEG_INFINITY) != m.INFINITY || m.pow(-0.0, m.INFINITY) != 0.0 { return 38; }
+
+    // A hard f32 rounding input: the correctly rounded value is 0x430be8fb.
+    // The system binding may return a platform libm neighbour (within 1 ULP).
+    if !target.MATH_BINDING_SYSTEM {
+        if m.to_bitsf(m.expf(4.941 as f32)) != (0x430be8fb as u32) { return 39; }
+    }
+    return 0;
+}

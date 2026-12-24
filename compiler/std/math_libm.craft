@@ -1,252 +1,265 @@
-// System libm forwarders.
+// ============================================================================
+// STATUS: RUNTIME-TESTED — selected under --math-binding=system.
+// Spec:         spec/lib/math.md, spec/bindings.md §5
+// Bindings:     system math binding (sc_math_* thin libm forwarders)
+//
+// The system binding still calls only the sc_math_NAME / sc_math_NAMEf ABI
+// (spec/bindings.md §5.2). libsc_math_system.a forwards the 46 transcendentals
+// to the platform libm, while libsc_math_exact.a supplies the exact operations
+// shared with the core-math binding; generated code never names raw libm
+// symbols or bypasses the exact archive.
+// ============================================================================
+
 extern "C" {
-    fn sin(x: f64) -> f64;
-    fn cos(x: f64) -> f64;
-    fn tan(x: f64) -> f64;
-    fn asin(x: f64) -> f64;
-    fn acos(x: f64) -> f64;
-    fn atan(x: f64) -> f64;
-    fn sinh(x: f64) -> f64;
-    fn cosh(x: f64) -> f64;
-    fn tanh(x: f64) -> f64;
-    fn asinh(x: f64) -> f64;
-    fn acosh(x: f64) -> f64;
-    fn atanh(x: f64) -> f64;
-    fn exp(x: f64) -> f64;
-    fn exp2(x: f64) -> f64;
-    fn expm1(x: f64) -> f64;
-    fn log(x: f64) -> f64;
-    fn log2(x: f64) -> f64;
-    fn log10(x: f64) -> f64;
-    fn log1p(x: f64) -> f64;
-    fn cbrt(x: f64) -> f64;
-    fn sqrt(x: f64) -> f64;
-    fn fabs(x: f64) -> f64;
-    fn floor(x: f64) -> f64;
-    fn ceil(x: f64) -> f64;
-    fn trunc(x: f64) -> f64;
-    fn round(x: f64) -> f64;
-    fn nearbyint(x: f64) -> f64;
-    fn atan2(x: f64, y: f64) -> f64;
-    fn hypot(x: f64, y: f64) -> f64;
-    fn pow(x: f64, y: f64) -> f64;
-    fn copysign(x: f64, y: f64) -> f64;
-    fn fmod(x: f64, y: f64) -> f64;
-    fn fmin(x: f64, y: f64) -> f64;
-    fn fmax(x: f64, y: f64) -> f64;
-    fn fma(x: f64, y: f64, z: f64) -> f64;
-    fn ldexp(x: f64, e: c_int) -> f64;
-    fn frexp(x: f64, e: ptr c_int) -> f64;
-    fn modf(x: f64, i: ptr f64) -> f64;
-    fn sinf(x: f32) -> f32;
-    fn cosf(x: f32) -> f32;
-    fn tanf(x: f32) -> f32;
-    fn asinf(x: f32) -> f32;
-    fn acosf(x: f32) -> f32;
-    fn atanf(x: f32) -> f32;
-    fn sinhf(x: f32) -> f32;
-    fn coshf(x: f32) -> f32;
-    fn tanhf(x: f32) -> f32;
-    fn asinhf(x: f32) -> f32;
-    fn acoshf(x: f32) -> f32;
-    fn atanhf(x: f32) -> f32;
-    fn expf(x: f32) -> f32;
-    fn exp2f(x: f32) -> f32;
-    fn expm1f(x: f32) -> f32;
-    fn logf(x: f32) -> f32;
-    fn log2f(x: f32) -> f32;
-    fn log10f(x: f32) -> f32;
-    fn log1pf(x: f32) -> f32;
-    fn cbrtf(x: f32) -> f32;
-    fn sqrtf(x: f32) -> f32;
-    fn fabsf(x: f32) -> f32;
-    fn floorf(x: f32) -> f32;
-    fn ceilf(x: f32) -> f32;
-    fn truncf(x: f32) -> f32;
-    fn roundf(x: f32) -> f32;
-    fn nearbyintf(x: f32) -> f32;
-    fn atan2f(x: f32, y: f32) -> f32;
-    fn hypotf(x: f32, y: f32) -> f32;
-    fn powf(x: f32, y: f32) -> f32;
-    fn copysignf(x: f32, y: f32) -> f32;
-    fn fmodf(x: f32, y: f32) -> f32;
-    fn fminf(x: f32, y: f32) -> f32;
-    fn fmaxf(x: f32, y: f32) -> f32;
-    fn fmaf(x: f32, y: f32, z: f32) -> f32;
-    fn ldexpf(x: f32, e: c_int) -> f32;
-    fn frexpf(x: f32, e: ptr c_int) -> f32;
-    fn modff(x: f32, i: ptr f32) -> f32;
+    fn sc_math_sin(x: f64) -> f64;
+    fn sc_math_cos(x: f64) -> f64;
+    fn sc_math_tan(x: f64) -> f64;
+    fn sc_math_asin(x: f64) -> f64;
+    fn sc_math_acos(x: f64) -> f64;
+    fn sc_math_atan(x: f64) -> f64;
+    fn sc_math_atan2(y: f64, x: f64) -> f64;
+    fn sc_math_sinh(x: f64) -> f64;
+    fn sc_math_cosh(x: f64) -> f64;
+    fn sc_math_tanh(x: f64) -> f64;
+    fn sc_math_asinh(x: f64) -> f64;
+    fn sc_math_acosh(x: f64) -> f64;
+    fn sc_math_atanh(x: f64) -> f64;
+    fn sc_math_exp(x: f64) -> f64;
+    fn sc_math_exp2(x: f64) -> f64;
+    fn sc_math_expm1(x: f64) -> f64;
+    fn sc_math_log(x: f64) -> f64;
+    fn sc_math_log2(x: f64) -> f64;
+    fn sc_math_log10(x: f64) -> f64;
+    fn sc_math_log1p(x: f64) -> f64;
+    fn sc_math_pow(x: f64, y: f64) -> f64;
+    fn sc_math_cbrt(x: f64) -> f64;
+    fn sc_math_hypot(x: f64, y: f64) -> f64;
+    fn sc_math_sqrt(x: f64) -> f64;
+    fn sc_math_fabs(x: f64) -> f64;
+    fn sc_math_copysign(x: f64, y: f64) -> f64;
+    fn sc_math_floor(x: f64) -> f64;
+    fn sc_math_ceil(x: f64) -> f64;
+    fn sc_math_trunc(x: f64) -> f64;
+    fn sc_math_round(x: f64) -> f64;
+    fn sc_math_round_even(x: f64) -> f64;
+    fn sc_math_fmod(x: f64, y: f64) -> f64;
+    fn sc_math_fmin(x: f64, y: f64) -> f64;
+    fn sc_math_fmax(x: f64, y: f64) -> f64;
+    fn sc_math_fma(a: f64, b: f64, c: f64) -> f64;
+    fn sc_math_ldexp(x: f64, e: c_int) -> f64;
+    fn sc_math_frexp(x: f64, e: ptr c_int) -> f64;
+    fn sc_math_modf(x: f64, i: ptr f64) -> f64;
+
+    fn sc_math_sinf(x: f32) -> f32;
+    fn sc_math_cosf(x: f32) -> f32;
+    fn sc_math_tanf(x: f32) -> f32;
+    fn sc_math_asinf(x: f32) -> f32;
+    fn sc_math_acosf(x: f32) -> f32;
+    fn sc_math_atanf(x: f32) -> f32;
+    fn sc_math_atan2f(y: f32, x: f32) -> f32;
+    fn sc_math_sinhf(x: f32) -> f32;
+    fn sc_math_coshf(x: f32) -> f32;
+    fn sc_math_tanhf(x: f32) -> f32;
+    fn sc_math_asinhf(x: f32) -> f32;
+    fn sc_math_acoshf(x: f32) -> f32;
+    fn sc_math_atanhf(x: f32) -> f32;
+    fn sc_math_expf(x: f32) -> f32;
+    fn sc_math_exp2f(x: f32) -> f32;
+    fn sc_math_expm1f(x: f32) -> f32;
+    fn sc_math_logf(x: f32) -> f32;
+    fn sc_math_log2f(x: f32) -> f32;
+    fn sc_math_log10f(x: f32) -> f32;
+    fn sc_math_log1pf(x: f32) -> f32;
+    fn sc_math_powf(x: f32, y: f32) -> f32;
+    fn sc_math_cbrtf(x: f32) -> f32;
+    fn sc_math_hypotf(x: f32, y: f32) -> f32;
+    fn sc_math_sqrtf(x: f32) -> f32;
+    fn sc_math_fabsf(x: f32) -> f32;
+    fn sc_math_copysignf(x: f32, y: f32) -> f32;
+    fn sc_math_floorf(x: f32) -> f32;
+    fn sc_math_ceilf(x: f32) -> f32;
+    fn sc_math_truncf(x: f32) -> f32;
+    fn sc_math_roundf(x: f32) -> f32;
+    fn sc_math_round_evenf(x: f32) -> f32;
+    fn sc_math_fmodf(x: f32, y: f32) -> f32;
+    fn sc_math_fminf(x: f32, y: f32) -> f32;
+    fn sc_math_fmaxf(x: f32, y: f32) -> f32;
+    fn sc_math_fmaf(a: f32, b: f32, c: f32) -> f32;
+    fn sc_math_ldexpf(x: f32, e: c_int) -> f32;
+    fn sc_math_frexpf(x: f32, e: ptr c_int) -> f32;
+    fn sc_math_modff(x: f32, i: ptr f32) -> f32;
 }
 
 pragma(inline)
-pub fn call_sin(x: f64) -> f64 { unsafe { return sin(x); } }
+pub fn call_sin(x: f64) -> f64 { unsafe { return sc_math_sin(x); } }
 pragma(inline)
-pub fn call_cos(x: f64) -> f64 { unsafe { return cos(x); } }
+pub fn call_cos(x: f64) -> f64 { unsafe { return sc_math_cos(x); } }
 pragma(inline)
-pub fn call_tan(x: f64) -> f64 { unsafe { return tan(x); } }
+pub fn call_tan(x: f64) -> f64 { unsafe { return sc_math_tan(x); } }
 pragma(inline)
-pub fn call_asin(x: f64) -> f64 { unsafe { return asin(x); } }
+pub fn call_asin(x: f64) -> f64 { unsafe { return sc_math_asin(x); } }
 pragma(inline)
-pub fn call_acos(x: f64) -> f64 { unsafe { return acos(x); } }
+pub fn call_acos(x: f64) -> f64 { unsafe { return sc_math_acos(x); } }
 pragma(inline)
-pub fn call_atan(x: f64) -> f64 { unsafe { return atan(x); } }
+pub fn call_atan(x: f64) -> f64 { unsafe { return sc_math_atan(x); } }
 pragma(inline)
-pub fn call_sinh(x: f64) -> f64 { unsafe { return sinh(x); } }
+pub fn call_atan2(y: f64, x: f64) -> f64 { unsafe { return sc_math_atan2(y, x); } }
 pragma(inline)
-pub fn call_cosh(x: f64) -> f64 { unsafe { return cosh(x); } }
+pub fn call_sinh(x: f64) -> f64 { unsafe { return sc_math_sinh(x); } }
 pragma(inline)
-pub fn call_tanh(x: f64) -> f64 { unsafe { return tanh(x); } }
+pub fn call_cosh(x: f64) -> f64 { unsafe { return sc_math_cosh(x); } }
 pragma(inline)
-pub fn call_asinh(x: f64) -> f64 { unsafe { return asinh(x); } }
+pub fn call_tanh(x: f64) -> f64 { unsafe { return sc_math_tanh(x); } }
 pragma(inline)
-pub fn call_acosh(x: f64) -> f64 { unsafe { return acosh(x); } }
+pub fn call_asinh(x: f64) -> f64 { unsafe { return sc_math_asinh(x); } }
 pragma(inline)
-pub fn call_atanh(x: f64) -> f64 { unsafe { return atanh(x); } }
+pub fn call_acosh(x: f64) -> f64 { unsafe { return sc_math_acosh(x); } }
 pragma(inline)
-pub fn call_exp(x: f64) -> f64 { unsafe { return exp(x); } }
+pub fn call_atanh(x: f64) -> f64 { unsafe { return sc_math_atanh(x); } }
 pragma(inline)
-pub fn call_exp2(x: f64) -> f64 { unsafe { return exp2(x); } }
+pub fn call_exp(x: f64) -> f64 { unsafe { return sc_math_exp(x); } }
 pragma(inline)
-pub fn call_expm1(x: f64) -> f64 { unsafe { return expm1(x); } }
+pub fn call_exp2(x: f64) -> f64 { unsafe { return sc_math_exp2(x); } }
 pragma(inline)
-pub fn call_log(x: f64) -> f64 { unsafe { return log(x); } }
+pub fn call_expm1(x: f64) -> f64 { unsafe { return sc_math_expm1(x); } }
 pragma(inline)
-pub fn call_log2(x: f64) -> f64 { unsafe { return log2(x); } }
+pub fn call_log(x: f64) -> f64 { unsafe { return sc_math_log(x); } }
 pragma(inline)
-pub fn call_log10(x: f64) -> f64 { unsafe { return log10(x); } }
+pub fn call_log2(x: f64) -> f64 { unsafe { return sc_math_log2(x); } }
 pragma(inline)
-pub fn call_log1p(x: f64) -> f64 { unsafe { return log1p(x); } }
+pub fn call_log10(x: f64) -> f64 { unsafe { return sc_math_log10(x); } }
 pragma(inline)
-pub fn call_cbrt(x: f64) -> f64 { unsafe { return cbrt(x); } }
+pub fn call_log1p(x: f64) -> f64 { unsafe { return sc_math_log1p(x); } }
 pragma(inline)
-pub fn call_sqrt(x: f64) -> f64 { unsafe { return sqrt(x); } }
+pub fn call_pow(x: f64, y: f64) -> f64 { unsafe { return sc_math_pow(x, y); } }
 pragma(inline)
-pub fn call_fabs(x: f64) -> f64 { unsafe { return fabs(x); } }
+pub fn call_cbrt(x: f64) -> f64 { unsafe { return sc_math_cbrt(x); } }
 pragma(inline)
-pub fn call_floor(x: f64) -> f64 { unsafe { return floor(x); } }
+pub fn call_hypot(x: f64, y: f64) -> f64 { unsafe { return sc_math_hypot(x, y); } }
 pragma(inline)
-pub fn call_ceil(x: f64) -> f64 { unsafe { return ceil(x); } }
+pub fn call_sqrt(x: f64) -> f64 { unsafe { return sc_math_sqrt(x); } }
 pragma(inline)
-pub fn call_trunc(x: f64) -> f64 { unsafe { return trunc(x); } }
+pub fn call_fabs(x: f64) -> f64 { unsafe { return sc_math_fabs(x); } }
 pragma(inline)
-pub fn call_round(x: f64) -> f64 { unsafe { return round(x); } }
+pub fn call_copysign(x: f64, y: f64) -> f64 { unsafe { return sc_math_copysign(x, y); } }
 pragma(inline)
-pub fn call_round_even(x: f64) -> f64 { unsafe { return nearbyint(x); } }
+pub fn call_floor(x: f64) -> f64 { unsafe { return sc_math_floor(x); } }
 pragma(inline)
-pub fn call_atan2(x: f64, y: f64) -> f64 { unsafe { return atan2(x, y); } }
+pub fn call_ceil(x: f64) -> f64 { unsafe { return sc_math_ceil(x); } }
 pragma(inline)
-pub fn call_hypot(x: f64, y: f64) -> f64 { unsafe { return hypot(x, y); } }
+pub fn call_trunc(x: f64) -> f64 { unsafe { return sc_math_trunc(x); } }
 pragma(inline)
-pub fn call_pow(x: f64, y: f64) -> f64 { unsafe { return pow(x, y); } }
+pub fn call_round(x: f64) -> f64 { unsafe { return sc_math_round(x); } }
 pragma(inline)
-pub fn call_copysign(x: f64, y: f64) -> f64 { unsafe { return copysign(x, y); } }
+pub fn call_round_even(x: f64) -> f64 { unsafe { return sc_math_round_even(x); } }
 pragma(inline)
-pub fn call_fmod(x: f64, y: f64) -> f64 { unsafe { return fmod(x, y); } }
+pub fn call_fmod(x: f64, y: f64) -> f64 { unsafe { return sc_math_fmod(x, y); } }
 pragma(inline)
-pub fn call_fmin(x: f64, y: f64) -> f64 { unsafe { return fmin(x, y); } }
+pub fn call_fmin(x: f64, y: f64) -> f64 { unsafe { return sc_math_fmin(x, y); } }
 pragma(inline)
-pub fn call_fmax(x: f64, y: f64) -> f64 { unsafe { return fmax(x, y); } }
+pub fn call_fmax(x: f64, y: f64) -> f64 { unsafe { return sc_math_fmax(x, y); } }
 pragma(inline)
-pub fn call_fma(x: f64, y: f64, z: f64) -> f64 { unsafe { return fma(x, y, z); } }
+pub fn call_fma(a: f64, b: f64, c: f64) -> f64 { unsafe { return sc_math_fma(a, b, c); } }
 pragma(inline)
-pub fn call_ldexp(x: f64, e: i32) -> f64 { unsafe { return ldexp(x, e as c_int); } }
+pub fn call_ldexp(x: f64, e: i32) -> f64 { unsafe { return sc_math_ldexp(x, e as c_int); } }
 pub fn call_frexp(x: f64) -> (f64, i32) {
     var e: c_int = 0;
     unsafe {
-        const m: f64 = frexp(x, ^e as ptr c_int);
+        const m: f64 = sc_math_frexp(x, ^e as ptr c_int);
         return (m, e as i32);
     }
 }
 pub fn call_modf(x: f64) -> (f64, f64) {
     var ip: f64 = 0.0;
     unsafe {
-        const fp: f64 = modf(x, ^ip as ptr f64);
+        const fp: f64 = sc_math_modf(x, ^ip as ptr f64);
         return (fp, ip);
     }
 }
+
 pragma(inline)
-pub fn call_sinf(x: f32) -> f32 { unsafe { return sinf(x); } }
+pub fn call_sinf(x: f32) -> f32 { unsafe { return sc_math_sinf(x); } }
 pragma(inline)
-pub fn call_cosf(x: f32) -> f32 { unsafe { return cosf(x); } }
+pub fn call_cosf(x: f32) -> f32 { unsafe { return sc_math_cosf(x); } }
 pragma(inline)
-pub fn call_tanf(x: f32) -> f32 { unsafe { return tanf(x); } }
+pub fn call_tanf(x: f32) -> f32 { unsafe { return sc_math_tanf(x); } }
 pragma(inline)
-pub fn call_asinf(x: f32) -> f32 { unsafe { return asinf(x); } }
+pub fn call_asinf(x: f32) -> f32 { unsafe { return sc_math_asinf(x); } }
 pragma(inline)
-pub fn call_acosf(x: f32) -> f32 { unsafe { return acosf(x); } }
+pub fn call_acosf(x: f32) -> f32 { unsafe { return sc_math_acosf(x); } }
 pragma(inline)
-pub fn call_atanf(x: f32) -> f32 { unsafe { return atanf(x); } }
+pub fn call_atanf(x: f32) -> f32 { unsafe { return sc_math_atanf(x); } }
 pragma(inline)
-pub fn call_sinhf(x: f32) -> f32 { unsafe { return sinhf(x); } }
+pub fn call_atan2f(y: f32, x: f32) -> f32 { unsafe { return sc_math_atan2f(y, x); } }
 pragma(inline)
-pub fn call_coshf(x: f32) -> f32 { unsafe { return coshf(x); } }
+pub fn call_sinhf(x: f32) -> f32 { unsafe { return sc_math_sinhf(x); } }
 pragma(inline)
-pub fn call_tanhf(x: f32) -> f32 { unsafe { return tanhf(x); } }
+pub fn call_coshf(x: f32) -> f32 { unsafe { return sc_math_coshf(x); } }
 pragma(inline)
-pub fn call_asinhf(x: f32) -> f32 { unsafe { return asinhf(x); } }
+pub fn call_tanhf(x: f32) -> f32 { unsafe { return sc_math_tanhf(x); } }
 pragma(inline)
-pub fn call_acoshf(x: f32) -> f32 { unsafe { return acoshf(x); } }
+pub fn call_asinhf(x: f32) -> f32 { unsafe { return sc_math_asinhf(x); } }
 pragma(inline)
-pub fn call_atanhf(x: f32) -> f32 { unsafe { return atanhf(x); } }
+pub fn call_acoshf(x: f32) -> f32 { unsafe { return sc_math_acoshf(x); } }
 pragma(inline)
-pub fn call_expf(x: f32) -> f32 { unsafe { return expf(x); } }
+pub fn call_atanhf(x: f32) -> f32 { unsafe { return sc_math_atanhf(x); } }
 pragma(inline)
-pub fn call_exp2f(x: f32) -> f32 { unsafe { return exp2f(x); } }
+pub fn call_expf(x: f32) -> f32 { unsafe { return sc_math_expf(x); } }
 pragma(inline)
-pub fn call_expm1f(x: f32) -> f32 { unsafe { return expm1f(x); } }
+pub fn call_exp2f(x: f32) -> f32 { unsafe { return sc_math_exp2f(x); } }
 pragma(inline)
-pub fn call_logf(x: f32) -> f32 { unsafe { return logf(x); } }
+pub fn call_expm1f(x: f32) -> f32 { unsafe { return sc_math_expm1f(x); } }
 pragma(inline)
-pub fn call_log2f(x: f32) -> f32 { unsafe { return log2f(x); } }
+pub fn call_logf(x: f32) -> f32 { unsafe { return sc_math_logf(x); } }
 pragma(inline)
-pub fn call_log10f(x: f32) -> f32 { unsafe { return log10f(x); } }
+pub fn call_log2f(x: f32) -> f32 { unsafe { return sc_math_log2f(x); } }
 pragma(inline)
-pub fn call_log1pf(x: f32) -> f32 { unsafe { return log1pf(x); } }
+pub fn call_log10f(x: f32) -> f32 { unsafe { return sc_math_log10f(x); } }
 pragma(inline)
-pub fn call_cbrtf(x: f32) -> f32 { unsafe { return cbrtf(x); } }
+pub fn call_log1pf(x: f32) -> f32 { unsafe { return sc_math_log1pf(x); } }
 pragma(inline)
-pub fn call_sqrtf(x: f32) -> f32 { unsafe { return sqrtf(x); } }
+pub fn call_powf(x: f32, y: f32) -> f32 { unsafe { return sc_math_powf(x, y); } }
 pragma(inline)
-pub fn call_fabsf(x: f32) -> f32 { unsafe { return fabsf(x); } }
+pub fn call_cbrtf(x: f32) -> f32 { unsafe { return sc_math_cbrtf(x); } }
 pragma(inline)
-pub fn call_floorf(x: f32) -> f32 { unsafe { return floorf(x); } }
+pub fn call_hypotf(x: f32, y: f32) -> f32 { unsafe { return sc_math_hypotf(x, y); } }
 pragma(inline)
-pub fn call_ceilf(x: f32) -> f32 { unsafe { return ceilf(x); } }
+pub fn call_sqrtf(x: f32) -> f32 { unsafe { return sc_math_sqrtf(x); } }
 pragma(inline)
-pub fn call_truncf(x: f32) -> f32 { unsafe { return truncf(x); } }
+pub fn call_fabsf(x: f32) -> f32 { unsafe { return sc_math_fabsf(x); } }
 pragma(inline)
-pub fn call_roundf(x: f32) -> f32 { unsafe { return roundf(x); } }
+pub fn call_copysignf(x: f32, y: f32) -> f32 { unsafe { return sc_math_copysignf(x, y); } }
 pragma(inline)
-pub fn call_round_evenf(x: f32) -> f32 { unsafe { return nearbyintf(x); } }
+pub fn call_floorf(x: f32) -> f32 { unsafe { return sc_math_floorf(x); } }
 pragma(inline)
-pub fn call_atan2f(x: f32, y: f32) -> f32 { unsafe { return atan2f(x, y); } }
+pub fn call_ceilf(x: f32) -> f32 { unsafe { return sc_math_ceilf(x); } }
 pragma(inline)
-pub fn call_hypotf(x: f32, y: f32) -> f32 { unsafe { return hypotf(x, y); } }
+pub fn call_truncf(x: f32) -> f32 { unsafe { return sc_math_truncf(x); } }
 pragma(inline)
-pub fn call_powf(x: f32, y: f32) -> f32 { unsafe { return powf(x, y); } }
+pub fn call_roundf(x: f32) -> f32 { unsafe { return sc_math_roundf(x); } }
 pragma(inline)
-pub fn call_copysignf(x: f32, y: f32) -> f32 { unsafe { return copysignf(x, y); } }
+pub fn call_round_evenf(x: f32) -> f32 { unsafe { return sc_math_round_evenf(x); } }
 pragma(inline)
-pub fn call_fmodf(x: f32, y: f32) -> f32 { unsafe { return fmodf(x, y); } }
+pub fn call_fmodf(x: f32, y: f32) -> f32 { unsafe { return sc_math_fmodf(x, y); } }
 pragma(inline)
-pub fn call_fminf(x: f32, y: f32) -> f32 { unsafe { return fminf(x, y); } }
+pub fn call_fminf(x: f32, y: f32) -> f32 { unsafe { return sc_math_fminf(x, y); } }
 pragma(inline)
-pub fn call_fmaxf(x: f32, y: f32) -> f32 { unsafe { return fmaxf(x, y); } }
+pub fn call_fmaxf(x: f32, y: f32) -> f32 { unsafe { return sc_math_fmaxf(x, y); } }
 pragma(inline)
-pub fn call_fmaf(x: f32, y: f32, z: f32) -> f32 { unsafe { return fmaf(x, y, z); } }
+pub fn call_fmaf(a: f32, b: f32, c: f32) -> f32 { unsafe { return sc_math_fmaf(a, b, c); } }
 pragma(inline)
-pub fn call_ldexpf(x: f32, e: i32) -> f32 { unsafe { return ldexpf(x, e as c_int); } }
+pub fn call_ldexpf(x: f32, e: i32) -> f32 { unsafe { return sc_math_ldexpf(x, e as c_int); } }
 pub fn call_frexpf(x: f32) -> (f32, i32) {
     var e: c_int = 0;
     unsafe {
-        const m: f32 = frexpf(x, ^e as ptr c_int);
+        const m: f32 = sc_math_frexpf(x, ^e as ptr c_int);
         return (m, e as i32);
     }
 }
 pub fn call_modff(x: f32) -> (f32, f32) {
     var ip: f32 = 0.0;
     unsafe {
-        const fp: f32 = modff(x, ^ip as ptr f32);
+        const fp: f32 = sc_math_modff(x, ^ip as ptr f32);
         return (fp, ip);
     }
 }

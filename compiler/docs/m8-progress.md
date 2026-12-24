@@ -17,6 +17,6 @@ Reference: `spec/bindings.md`, `spec/lib/math.md`, `spec/lib/target.md`
 | **Boehm GC adapter (`libsc_gc_boehm.a`)** | `runtime/gc/boehm/*.c` (8 one-function-per-file sources, `sc_gc_abi_1`, `sc_gc_collect`, `sc_gc_heap_size`), `mk/z_rt_gc.mk`, `tests/runtime/test_gc_boehm.c` | `make test-rt-gc` PASS (real bdw-gc + pthread registration) |
 | **POSIX thread binding (`libsc_thread_posix.a`)** | `runtime/thread/posix/{craft_thread_conf.h,posix_priv.h,posix_core.c,posix_sync.c,posix_chan.c,atomic_ops.c}`, `mk/z_rt_thread.mk`, `tests/runtime/test_thread_posix.c` | `make test-rt-thread-posix` PASS (ASan+UBSan+LSan) |
 | **C11 `<threads.h>` binding (`libsc_thread_c11.a`, `ISS-758`)** | `runtime/thread/c11/{craft_thread_conf.h,c11_priv.h,c11_core.c,c11_sync.c,c11_chan.c,atomic_ops.c}`, `mk/z_rt_c11.mk`, `tests/runtime/test_thread_c11.c` | `make test-rt-thread-c11` PASS (ASan+UBSan+LSan) |
-| **Standalone CORE-MATH transcendentals (`libsc_math_core.a`, `ISS-758`)** | `runtime/math/core/core_math.c` (46 standalone C99 f64/f32 transcendentals, zero `-lm` dependency), `mk/z_rt_math_core.mk`, `tests/runtime/test_math_core.c` | `make test-rt-math-core` PASS (ASan+UBSan) |
+| **Standalone CORE-MATH transcendentals (`libsc_math_core.a`, `ISS-758`)** | `runtime/math/core/core_priv.h` + 46 per-function `sc_math_*.c` objects (standalone C99 f64/f32 transcendentals, zero `-lm` dependency), `mk/z_rt_math_core.mk`, `tests/runtime/test_math_core.c` | `make test-rt-math-core` PASS (ASan+UBSan) |
 
 All M8 stages and optional follow-ups (`ISS-758`) are complete.

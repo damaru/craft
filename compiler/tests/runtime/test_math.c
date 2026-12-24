@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <fenv.h>
 
 #include "craft_math.h"
 
@@ -155,10 +156,41 @@ static void test_system_forwarders(void) {
     eq32("powf", sc_math_powf(2.0f, 10.0f), powf(2.0f, 10.0f));
 }
 
+static void test_round_mode_and_edges(void) {
+    int e = -1;
+    double ip = 0.0, fp;
+
+    assert(sc_math_frexp(0.0, &e) == 0.0 && e == 0);
+    assert(sc_math_frexp(-0.0, &e) == -0.0 && e == 0);
+    assert(sc_math_frexp(INFINITY, &e) == INFINITY && e == 0);
+    assert(sc_math_frexp(-INFINITY, &e) == -INFINITY && e == 0);
+    assert(isnan(sc_math_frexp(NAN, &e)) && e == 0);
+
+    fp = sc_math_modf(INFINITY, &ip);
+    assert(fp == 0.0 && ip == INFINITY && !signbit(fp));
+    fp = sc_math_modf(-INFINITY, &ip);
+    assert(fp == -0.0 && ip == -INFINITY && signbit(fp));
+    assert(sc_math_fmod(2.0, INFINITY) == 2.0);
+    assert(isnan(sc_math_fmod(2.0, 0.0)));
+    assert(f64_bits(sc_math_fmin(-0.0, 0.0)) == f64_bits(-0.0));
+    assert(f64_bits(sc_math_fmax(-0.0, 0.0)) == f64_bits(0.0));
+    assert(sc_math_fmin(NAN, 2.0) == 2.0);
+    assert(sc_math_fmax(2.0, NAN) == 2.0);
+    assert(sc_math_fma(1e308, 2.0, -1e308) == 1e308);
+
+    /* round_even is exact ties-to-even independent of the FPU rounding mode. */
+    assert(fesetround(FE_UPWARD) == 0);
+    eq64("round_even-up-2.5", sc_math_round_even(2.5), 2.0);
+    eq64("round_even-up--2.5", sc_math_round_even(-2.5), -2.0);
+    eq32("round_evenf-up-2.5", sc_math_round_evenf(2.5f), 2.0f);
+    assert(fesetround(FE_TONEAREST) == 0);
+}
+
 int main(void) {
     test_exact_f64();
     test_exact_f32();
     test_system_forwarders();
+    test_round_mode_and_edges();
     puts("PASS test_math");
     return 0;
 }

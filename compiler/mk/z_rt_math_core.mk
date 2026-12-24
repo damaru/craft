@@ -11,7 +11,7 @@ endif
 $(RT_SAN)/test_math_core: tests/runtime/test_math_core.c $(RT_SAN)/libsc_math_core.a
 	@mkdir -p $(@D)
 	$(CC) $(RT_SANFLAGS) -ffp-contract=off -fno-builtin $(RT_INC) $< \
-	    $(RT_SAN)/libsc_math_core.a -o $@
+	    $(RT_SAN)/libsc_math_core.a -lm -o $@
 
 .PHONY: test-rt-math-core
 test-rt-math-core: $(RT_SAN)/test_math_core
