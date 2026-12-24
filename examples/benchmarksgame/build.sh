@@ -29,7 +29,6 @@ done
 
 for src in "$ROOT"/craft/*.craft; do
   name=$(basename "$src" .craft)
-  [ "$name" = bench_util ] && continue
   echo "craft $name"
   mkdir -p "$OUT/craft-obj/$name"
   "$CRAFT" build --target "$TARGET" --release \

@@ -1,7 +1,8 @@
 // n-body port of the C version by Christoph Bauer.
-use bench = include(./bench_util.craft);
 use io = include(std/io.craft);
 use math = include(std/math.craft);
+use num = include(std/num.craft);
+use os = include(std/os.craft);
 
 const PI: f64 = 3.141592653589793;
 const SOLAR_MASS: f64 = 4.0 * PI * PI;
@@ -90,8 +91,22 @@ fn offset_momentum(bodies: ^[5]Planet, nbodies: usize) -> void {
     bodies[0] = b0;
 }
 
+fn arg_i32(default_v: i32) -> i32 {
+    const args: os.Args = os.args();
+    if args.len() <= 1 { return default_v; }
+    match args.get(1) {
+        Some(s) => {
+            match num.parse_i32(s) {
+                Ok(v) => { return v; }
+                Err(_) => { return default_v; }
+            }
+        }
+        None => { return default_v; }
+    }
+}
+
 fn main() -> i32 {
-    const n: i32 = bench.arg_i32(0);
+    const n: i32 = arg_i32(0);
     var bodies: [5]Planet;
     bodies[0] = Planet {
         x: 0.0, y: 0.0, z: 0.0,

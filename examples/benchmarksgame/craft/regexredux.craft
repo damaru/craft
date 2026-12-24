@@ -1,7 +1,6 @@
 // regex-redux port of the portable C version in ../c/regexredux.c.
 // A small regex engine implements the fixed patterns without external deps:
 // literals, '.', character classes, '*', and '|'.
-use bench = include(./bench_util.craft);
 use io = include(std/io.craft);
 use vec = include(std/vec.craft);
 

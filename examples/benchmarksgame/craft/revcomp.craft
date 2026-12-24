@@ -1,5 +1,4 @@
 // reverse-complement port of the simple C version by Bob W.
-use bench = include(./bench_util.craft);
 use io = include(std/io.craft);
 use vec = include(std/vec.craft);
 
