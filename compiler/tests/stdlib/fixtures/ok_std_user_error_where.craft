@@ -1,8 +1,6 @@
 // q: Q93
 // p14: the user error type used through a `where Error(T)` function that
-// calls `e.message()`.  Checked here; the build is blocked on generic
-// function lowering (no monomorphiser yet, ISS-701) so the script runs
-// `craft check` on this fixture only.
+// calls `e.message()`.
 use error = include(std/error.craft);
 use c = cinclude("string.h");
 

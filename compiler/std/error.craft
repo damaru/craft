@@ -7,11 +7,14 @@
 // §13.4).  C `errno` is a macro and cannot be named from Craft, so the shim
 // in compiler/runtime/craft_platform.{c,h} evaluates it in C.
 //
-// The `errno` codes are the C99 values of the platform (ISS-695): there is no
-// target capability or C-macro probe that exposes EDOM, ERANGE and EILSEQ to
-// Craft yet, so the Linux/macOS values (also the BSD ones) are written out.
-// `Errno.message` returns the four static strings of the spec and never calls
-// `strerror` or allocates.
+// The `errno` codes are the C99 values of the platform.  EDOM and ERANGE are
+// 33 and 34 on every hosted OS family supported here; EILSEQ differs by OS
+// (Linux 84, macOS 92, FreeBSD 86, NetBSD 85, OpenBSD 84, Windows/UCRT 42),
+// so it is selected from `std/target.OS` with `when` (SI-040).  `Errno.message`
+// returns the four static strings of the spec and never calls `strerror` or
+// allocates.
+
+use target = include(std/target.craft);
 
 pub protocol Error(T: type) {
     fn message(a: lifetime, self: ref(a, T)) -> str(a);
@@ -26,10 +29,27 @@ extern "C" {
     fn sc_errno_set(v: c_int) -> void;
 }
 
-// C99 errno codes of the hosted targets (Linux and macOS/BSD agree; ISS-695).
+// C99 errno codes common to the supported hosted targets.
 const ERRNO_EDOM: c_int = 33;
 const ERRNO_ERANGE: c_int = 34;
-const ERRNO_EILSEQ: c_int = 84;
+
+// EILSEQ is platform-dependent.  std/target.OS is a compile-time constant, so
+// `when` folds this to one return per build target.
+fn errno_eilseq() -> c_int {
+    when (target.OS == target.Os.Macos) {
+        return 92;
+    } else when (target.OS == target.Os.Freebsd) {
+        return 86;
+    } else when (target.OS == target.Os.Netbsd) {
+        return 85;
+    } else when (target.OS == target.Os.Windows) {
+        return 42;
+    } else {
+        // Linux asm-generic (x86_64, aarch64, arm32), OpenBSD, and the
+        // default for freestanding/other targets.
+        return 84;
+    }
+}
 
 pub fn errno() -> c_int {
     unsafe {
@@ -57,14 +77,16 @@ pub fn Errno.message(a: lifetime, self: ref(a, Errno)) -> str(a) {
     if self.code == ERRNO_ERANGE {
         return "result out of range";
     }
-    if self.code == ERRNO_EILSEQ {
+    if self.code == errno_eilseq() {
         return "illegal byte sequence";
     }
     return "system error";
 }
 
 // Cancelled is a prelude type, so its `Error` implementation is written here
-// (spec/lib/error.md §Requirements, rules.md H.3 place 1).
+// (spec/lib/error.md §Requirements, rules.md H.3 place 1).  The bound function
+// is `pub` so that dispatch from another unit lowers to a visible call; it is
+// the implementation helper for `Error(Cancelled)`, not a separate API.
 pub fn cancelled_message(a: lifetime, self: ref(a, Cancelled)) -> str(a) {
     return "cancelled";
 }
@@ -74,7 +96,8 @@ implement Error(Cancelled) { const message = cancelled_message; }
 implement Error(Errno) { const message = Errno.message; }
 
 // `Error(own(T))` forwards to the pointee (L-error-4).  It has no head type,
-// so it is legal only in the unit that declares `Error`.
+// so it is legal only in the unit that declares `Error`.  Like
+// `cancelled_message`, the bound function is `pub` for cross-unit dispatch.
 pub fn own_message(T: type, a: lifetime, self: ref(a, own(T))) -> str(a) where Error(T) {
     return Error.message(&**self);
 }

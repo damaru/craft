@@ -592,10 +592,22 @@ Spec: `spec/lib/error.md` names `sc_errno_get`/`sc_errno_set` and the C99
 Reading implemented: the two shim functions live in
 `compiler/runtime/craft_platform.{c,h}` (not a binding header: no capability
 macro, always available), are built into `libcraft.a` by the runtime glob and
-tested in `tests/unit/test_rt.c`. `std/error.craft` writes the Linux/macOS/BSD
-errno values (33, 34, 84) as private constants and uses no `strerror` or
-allocation; a target with different values needs a `c_errno` target field or
-shim accessors.
+tested in `tests/unit/test_rt.c`. `std/error.craft` uses the common C99
+`EDOM` = 33 and `ERANGE` = 34 and selects `EILSEQ` from `std/target.OS` with
+`when` (Linux/OpenBSD 84, macOS 92, FreeBSD 86, NetBSD 85, Windows/UCRT 42;
+freestanding/other fall back to 84), so `std/error` imports `std/target`, a
+compiler-provided intrinsic unit with no runtime or allocator dependency. It
+uses no `strerror` or allocation.
+
+The bound implementation helpers `cancelled_message` and `own_message` stay
+`pub`: cross-unit dispatch lowers to a visible named function (a private
+helper fails method lookup with E204, and an inline function literal in the
+`implement` does not lower across units). They are documented in the source
+as implementation helpers. `tests/stdlib/ok_std_error.sh` covers errno round
+trips (zero, negative, large), `EDOM`/`ERANGE`/platform `EILSEQ`/unknown
+messages, `Error` dispatch for `Errno`, `Cancelled` and a user error,
+cross-target builds exercising each OS `EILSEQ` branch, and a check-only
+`Error(own(Errno))` fixture (see SI-042).
 
 ## SI-041. Toolchain std units with runtime definitions, and imported protocol signatures
 
@@ -633,6 +645,15 @@ Reading implemented: P1's shipped units are non-generic except the checked
 `method.c` implementation lookup fix) but a call to it fails at build with
 `E600-slice: call to generic function ... is not lowered yet`. The stdlib
 fixture for that form is check-only until M6.
+
+Update from the `std/error` survey: ordinary `where Error(T)` generic calls
+now build and run (`ok_std_user_error_where`), but a by-value `own(T)` generic
+parameter still miscompiles: for `fn is_ilseq(F: type, f: F)` instantiated
+with `F = own(Errno)`, `&f` lowers to a `T**` cast of the `T*` parameter
+instead of a pointer to a box slot, so `Error(own(Errno))` dispatch and
+`ErrFrom(own(ErrObj), own(Errno))` check but segfault at run time. The
+`std/error` own-error fixture (`ok_std_error_own.craft`) is therefore
+check-only until that lowering is fixed.
 
 ## SI-043. Writes through an exclusive slice view
 

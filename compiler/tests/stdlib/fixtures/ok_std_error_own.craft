@@ -1,0 +1,30 @@
+// q: Q93 Q128
+// std/error: Error(own(T)) dispatch and a ? conversion from an owned error
+// (ErrFrom(own(ErrObj), own(Errno))).  Checked only with `craft check`: the
+// generic lowering currently miscompiles `&f` for a by-value own(T) parameter
+// (SI-042), so the fixture documents the checked contract without running it.
+use err = include(std/error.craft);
+use cerrobj = include(std/errobj.craft);
+use cerr = cinclude("errno.h");
+
+fn is_ilseq(F: type, f: F) -> bool where err.Error(F) {
+    return (&f).message() == "illegal byte sequence";
+}
+
+fn boxed() -> Result(i32, own(err.Errno)) {
+    return Err(box(err.Errno { code: cerr.EILSEQ }));
+}
+
+fn wrapped() -> Result(i32, own(cerrobj.ErrObj)) {
+    const v = boxed()?;
+    return Ok(v);
+}
+
+fn main() -> i32 {
+    const o: own(err.Errno) = box(err.Errno { code: cerr.EILSEQ });
+    if !is_ilseq(own(err.Errno), o) { return 1; }
+    match &wrapped() {
+        Ok(_) => { return 2; }
+        Err(_) => { return 0; }
+    }
+}

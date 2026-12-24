@@ -1,28 +1,84 @@
 // q: Q93 Q126
-// std/error (p11/p14): the errno wrappers and Errno.message for the three
-// C99 codes and an unknown one; no allocation and no strerror.
+// std/error (p11/p14): errno/set_errno round trips, Errno.current and
+// Errno.message for the C99 codes (using the platform's errno.h values) and
+// an unknown code, plus Error protocol dispatch for Errno, Cancelled and a
+// user error.  No allocation and no strerror.
 use err = include(std/error.craft);
-use c = cinclude("string.h");
+use cerr = cinclude("errno.h");
 
-fn streq(a: str, b: str) -> bool {
-    return unsafe { c.strcmp(a, b) == 0 };
+enum UserErr { Bad }
+
+fn UserErr.message(a: lifetime, self: ref(a, UserErr)) -> str(a) {
+    return "user error";
+}
+
+implement err.Error(UserErr) { const message = UserErr.message; }
+
+fn describe(T: type, e: ref(T)) -> str where err.Error(T) {
+    return e.message();
 }
 
 fn main() -> i32 {
+    // errno/set_errno round trips: zero, negative and large values.
     err.set_errno(0);
     if err.errno() != 0 { return 1; }
-    if !streq(err.Errno.current().message(), "no error") { return 2; }
-    err.set_errno(33);
-    if err.Errno.current().code != 33 { return 3; }
-    if !streq(err.Errno.current().message(), "domain error") { return 4; }
-    err.set_errno(34);
-    if !streq(err.Errno.current().message(), "result out of range") { return 5; }
-    err.set_errno(84);
-    if !streq(err.Errno.current().message(), "illegal byte sequence") { return 6; }
     err.set_errno(404);
-    if err.errno() != 404 { return 7; }
-    if !streq(err.Errno.current().message(), "system error") { return 8; }
+    if err.errno() != 404 { return 2; }
+    err.set_errno(-5);
+    if err.errno() != -5 { return 3; }
+    err.set_errno(1000000);
+    if err.errno() != 1000000 { return 4; }
+
+    // Zero/default Errno, Copy and the Error(Errno) implementation.
+    const zero: err.Errno = err.Errno { code: 0 };
+    const zero_copy: err.Errno = zero;
+    if zero_copy.code != 0 || zero.code != 0 { return 5; }
+    if zero.message() != "no error" { return 6; }
+    if describe(err.Errno, &zero) != "no error" { return 7; }
+    if err.Error.message(&zero) != "no error" { return 8; }
+
+    err.set_errno(cerr.EDOM);
+    const edom: err.Errno = err.Errno.current();
+    if edom.code != cerr.EDOM { return 9; }
+    if edom.message() != "domain error" { return 10; }
+    if describe(err.Errno, &edom) != "domain error" { return 11; }
+
+    err.set_errno(cerr.ERANGE);
+    const erange: err.Errno = err.Errno.current();
+    if erange.code != cerr.ERANGE { return 12; }
+    if erange.message() != "result out of range" { return 13; }
+    if describe(err.Errno, &erange) != "result out of range" { return 14; }
+
+    // The platform's EILSEQ value (std/error selects it from the target OS).
+    err.set_errno(cerr.EILSEQ);
+    const eilseq: err.Errno = err.Errno.current();
+    if eilseq.code != cerr.EILSEQ { return 15; }
+    if eilseq.message() != "illegal byte sequence" { return 16; }
+    if describe(err.Errno, &eilseq) != "illegal byte sequence" { return 17; }
+
+    err.set_errno(404);
+    const unknown: err.Errno = err.Errno.current();
+    if unknown.code != 404 { return 18; }
+    if unknown.message() != "system error" { return 19; }
+    if describe(err.Errno, &unknown) != "system error" { return 20; }
+
+    // Error(Cancelled): method, qualified protocol call and generic dispatch.
+    const c: Cancelled = Cancelled {};
+    if c.message() != "cancelled" { return 21; }
+    if err.Error.message(&c) != "cancelled" { return 22; }
+    if describe(Cancelled, &c) != "cancelled" { return 23; }
+
+    // A user error implementing Error dispatches the same way.
+    const u: UserErr = UserErr.Bad;
+    if u.message() != "user error" { return 24; }
+    if describe(UserErr, &u) != "user error" { return 25; }
+
+    // Zeroable: an uninitialized Errno is the zero/no-error value.
+    var z: err.Errno;
+    if z.code != 0 { return 26; }
+    if describe(err.Errno, &z) != "no error" { return 27; }
+
     err.set_errno(0);
-    if err.errno() != 0 { return 9; }
+    if err.errno() != 0 { return 28; }
     return 0;
 }

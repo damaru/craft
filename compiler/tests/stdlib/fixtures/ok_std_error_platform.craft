@@ -1,0 +1,34 @@
+// q: Q93 Q126
+// std/error platform EILSEQ table: built under several target OS
+// configurations by ok_std_error.sh, checking that Errno.message recognizes
+// this OS's EILSEQ value and rejects another OS's value as "system error".
+use err = include(std/error.craft);
+use target = include(std/target.craft);
+
+fn expected_eilseq() -> c_int {
+    when (target.OS == target.Os.Macos) {
+        return 92;
+    } else when (target.OS == target.Os.Freebsd) {
+        return 86;
+    } else when (target.OS == target.Os.Netbsd) {
+        return 85;
+    } else when (target.OS == target.Os.Windows) {
+        return 42;
+    } else {
+        return 84;
+    }
+}
+
+fn other_eilseq(code: c_int) -> c_int {
+    if code == 84 { return 92; }
+    return 84;
+}
+
+fn main() -> i32 {
+    const code: c_int = expected_eilseq();
+    const e: err.Errno = err.Errno { code: code };
+    if e.message() != "illegal byte sequence" { return 1; }
+    const other: err.Errno = err.Errno { code: other_eilseq(code) };
+    if other.message() != "system error" { return 2; }
+    return 0;
+}
