@@ -58,6 +58,8 @@
 #include "sema/iface_inline.h"
 #include "sema/sema.h"
 #include "sema/tc.h"
+#include "sema/tcfg.h"
+#include "sir/intrin.h"
 #include "sir/sirbuild.h"
 #include "vec.h"
 
@@ -444,6 +446,32 @@ static Arena *cx_arena(const CheckCx *cx) {
     return NULL;
 }
 
+static void check_body_target_caps(CheckCx *cx, const SirBody *b) {
+    uint32_t bi, ci;
+
+    if (!cx || !b || !cx->sema || !cx->sema->opts.tcfg ||
+        cx->sema->opts.tcfg->c_setjmp)
+        return;
+    for (bi = 0; bi < b->nblocks; bi++) {
+        const SirTerm *t = &b->blocks[bi].term;
+
+        if (!t || t->kind != TM_CALL || t->u.call.callee.kind != CL_INTRINSIC)
+            continue;
+        if (t->u.call.callee.intrinsic == (uint16_t)IN_SETJMP ||
+            t->u.call.callee.intrinsic == (uint16_t)IN_LONGJMP) {
+            const char *nm = t->u.call.callee.intrinsic == (uint16_t)IN_SETJMP
+                                 ? "setjmp" : "longjmp";
+
+            diag_add(cx->diags, SEV_ERROR, E_214, t->org.pos,
+                     "use of '%s' requires target capability 'c_setjmp', which is disabled in this target",
+                     nm);
+        }
+    }
+    for (ci = 0; ci < b->nclosures; ci++)
+        if (b->closures && b->closures[ci])
+            check_body_target_caps(cx, b->closures[ci]);
+}
+
 int check_unit(CheckCx *cx, const struct HirUnit *u, SirUnit *out) {
     DefVec defs = { 0 };
     SirBody **bodies = NULL;
@@ -493,6 +521,7 @@ int check_unit(CheckCx *cx, const struct HirUnit *u, SirUnit *out) {
         bodies[out->nbodies] = body;
         facts[out->nbodies] = bf;
         out->nbodies++;
+        check_body_target_caps(cx, body);
     }
 
     {

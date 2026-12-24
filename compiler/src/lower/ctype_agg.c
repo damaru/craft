@@ -396,6 +396,8 @@ static bool cty_layout(Cw *w, const Type *t, Layout *out, int depth) {
     }
 }
 
+static bool is_jmpbuf_adt(Cw *w, const Type *t);
+
 void cty_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
     const Type *p = t ? ty_prune(t) : NULL;
     const TyHost *h = host_of(w);
@@ -407,6 +409,8 @@ void cty_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
     uint32_t i, nv, v;
 
     if (!w || !p || !cn || !tc || !h)
+        return;
+    if (p->kind == TY_ADT && is_jmpbuf_adt(w, p))
         return;
     slen = strlen(cn) + 64;
     expr = arena_alloc(cw_arena(w), slen);
@@ -547,6 +551,25 @@ static void put_record_attr(Cw *w, const Type *t, char *buf, size_t cap) {
         snprintf(buf, cap, " __attribute__((packed))");
     else
         snprintf(buf, cap, " __attribute__((aligned(%" PRIu64 ")))", al);
+}
+
+static bool is_jmpbuf_adt(Cw *w, const Type *t) {
+    TyCtx *tc = cw_tyctx(w);
+    const TyHost *h = tc ? tyctx_host(tc) : NULL;
+    Sym nm;
+    const char *s;
+
+    if (!h || !h->name || !t || t->kind != TY_ADT || !t->decl)
+        return false;
+    nm = h->name(h->self, t->decl);
+    s = nm ? tyctx_sym_str(tc, nm) : NULL;
+    return s && strcmp(s, "JmpBuf") == 0;
+}
+
+static bool emit_jmpbuf(Cw *w, const char *tag) {
+    cw_include(w, "setjmp.h", true);
+    cw_printf(w, CW_TYPES, "struct %s { jmp_buf b; };\n", tag);
+    return true;
 }
 
 static bool emit_struct(Cw *w, const Type *t, const char *tag, bool is_union) {
@@ -742,8 +765,11 @@ static bool emit_adt_body(Cw *w, const Type *t, const char *tag) {
         cw_printf(w, CW_TYPES, "struct %s { uint8_t _dummy; };\n", tag);
         return true;
     }
-    if (f & ADF_STRUCT)
+    if (f & ADF_STRUCT) {
+        if (is_jmpbuf_adt(w, t))
+            return emit_jmpbuf(w, tag);
         return emit_struct(w, t, tag, false);
+    }
     if (f & ADF_UNION)
         return emit_struct(w, t, tag, true);
     if (f & ADF_ENUM) {

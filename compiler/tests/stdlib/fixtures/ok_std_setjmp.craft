@@ -1,0 +1,26 @@
+// Runtime test for the real std/setjmp module: JmpBuf storage and a
+// setjmp/longjmp round trip.
+use sj = include(std/setjmp.craft);
+
+fn jump(jb: &sj.JmpBuf) -> void {
+    unsafe { sj.longjmp(jb, 7); }
+}
+
+fn run() -> i32 {
+    var jb: sj.JmpBuf;
+    var stage: i32 = 0;
+    unsafe {
+        match sj.setjmp(^jb) {
+            0 => {
+                stage = 2;
+                jump(&jb);
+                return 1;
+            }
+            _ => { return stage * 10 + 1; }
+        }
+    }
+}
+
+fn main() -> i32 {
+    return if run() == 21 { 0 } else { 2 };
+}

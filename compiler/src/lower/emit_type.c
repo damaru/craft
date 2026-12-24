@@ -249,13 +249,29 @@ static void put_record_attr(EmitCx *cx, const Type *t, Sb *b) {
     sb_puts(b, "))");
 }
 
+static bool emit_record_is_jmpbuf(EmitCx *cx, const Type *t) {
+    const TyHost *h = host_of(cx);
+    Sym nm;
+    const char *s;
+
+    if (!h || !h->name || !t || t->kind != TY_ADT || !t->decl)
+        return false;
+    nm = h->name(h->self, t->decl);
+    s = nm ? sym_of(cx, nm) : NULL;
+    return s && strcmp(s, "JmpBuf") == 0;
+}
+
 static bool emit_record(EmitCx *cx, const Type *t, const char *tag, bool is_union) {
     const TyHost *h = host_of(cx);
     uint32_t n = (h && h->nfields) ? h->nfields(h->self, t) : 0;
     uint32_t i;
     Sb b;
 
-
+    if (!is_union && emit_record_is_jmpbuf(cx, t)) {
+        cw_include(cx->w, "setjmp.h", true);
+        cw_printf(cx->w, CW_TYPES, "struct %s { jmp_buf b; };\n", tag);
+        return true;
+    }
     b = (Sb){ 0 };
     sb_printf(&b, "%s %s {\n", is_union ? "union" : "struct", tag);
     /* Q68 / §4.3a: C99 has no empty struct, so a struct with no fields lowers

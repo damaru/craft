@@ -757,6 +757,19 @@ static void check_offset(Cw *w, const char *cn, const char *field, uint64_t off)
     cw_layout_chk(w, LC_OFFSET, expr, off, what);
 }
 
+static bool layout_is_jmpbuf(Cw *w, const Type *t) {
+    TyCtx *tc = cw_tyctx(w);
+    const TyHost *h = tc ? tyctx_host(tc) : NULL;
+    Sym nm;
+    const char *s;
+
+    if (!h || !h->name || !t || t->kind != TY_ADT || !t->decl)
+        return false;
+    nm = h->name(h->self, t->decl);
+    s = nm ? tyctx_sym_str(tc, nm) : NULL;
+    return s && strcmp(s, "JmpBuf") == 0;
+}
+
 void ctype_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
     const LayoutModel *m = model_of(w);
     TyCtx *tc = cw_tyctx(w);
@@ -767,6 +780,8 @@ void ctype_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
     uint32_t i;
 
     if (w == NULL || t == NULL || m == NULL || tc == NULL)
+        return;
+    if (layout_is_jmpbuf(w, t))
         return;
     ops = tc_layout_ops(tc);
     if (!layout_type(m, ops, t, cw_arena(w), &l))

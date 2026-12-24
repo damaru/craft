@@ -358,6 +358,24 @@ static bool body_calls_fn(const SirBody *b, const HirDef *fn) {
     return false;
 }
 
+static bool body_calls_setjmp(const SirBody *b) {
+    uint32_t bi;
+
+    if (!b)
+        return false;
+    for (bi = 0; bi < b->nblocks; bi++) {
+        const SirTerm *t = &b->blocks[bi].term;
+
+        if (t && t->kind == TM_CALL && t->u.call.callee.kind == CL_INTRINSIC &&
+            t->u.call.callee.intrinsic == IN_SETJMP)
+            return true;
+    }
+    for (bi = 0; bi < b->nclosures; bi++)
+        if (b->closures && b->closures[bi] && body_calls_setjmp(b->closures[bi]))
+            return true;
+    return false;
+}
+
 static const char *fn_signature(Emit *e, const HirDef *fn, const SirBody *b,
                                 const char *cname, bool is_static) {
     const char *name = emit_fn_is_main(e, fn) ? "main" : fn_cname(e, fn, b, cname);
@@ -385,9 +403,11 @@ static const char *fn_signature(Emit *e, const HirDef *fn, const SirBody *b,
                       is_static
                           ? ((entry || (attrs && attrs[0]))
                                  ? "static "
-                                 : ((b && !body_calls_fn(b, fn))
-                                        ? "static SC_ALWAYS_INLINE "
-                                        : "static inline "))
+                                 : (body_calls_setjmp(b)
+                                        ? "static "
+                                        : ((b && !body_calls_fn(b, fn))
+                                               ? "static SC_ALWAYS_INLINE "
+                                               : "static inline ")))
                           : "",
                       attr_txt, ret, name, params);
     }
@@ -434,7 +454,12 @@ static bool is_jmpbuf_ty(Emit *e, const Type *t) {
     Sym nm;
     const char *s;
 
-    if (!e || !t || t->kind != TY_ADT || !t->decl)
+    if (!e || !t)
+        return false;
+    t = ty_prune(t);
+    while (t && (t->kind == TY_PTR || t->kind == TY_REF || t->kind == TY_MUT))
+        t = ty_prune(t->elem);
+    if (!t || t->kind != TY_ADT || !t->decl)
         return false;
     tc = e->tctx ? e->tctx : (e->tc ? e->tc : (e->cw ? cw_tyctx(e->cw) : NULL));
     if (!tc)

@@ -624,8 +624,8 @@ bool emit_call_intrinsic(Emit *e, const SirTerm *t) {
     case IN_GET_UNCHECKED:   intrin_mem_get_unchecked(e, t, dst); return true;
     case IN_GET_UNCHECKED_MUT: intrin_mem_get_unchecked_mut(e, t, dst); return true;
     case IN_RAW_PTR:         intrin_mem_raw_ptr(e, t, dst); return true;
-    case IN_SETJMP:          intrin_setjmp_emit(e, t, dst); return true;
-    case IN_LONGJMP:         intrin_longjmp_emit(e, t, dst); return true;
+    case IN_SETJMP:          sumry_note_cap(e, CAP_C_SETJMP); intrin_setjmp_emit(e, t, dst); return true;
+    case IN_LONGJMP:         sumry_note_cap(e, CAP_C_SETJMP); intrin_longjmp_emit(e, t, dst); return true;
     case IN_ASM:             intrin_asm_emit(e, t, dst); return true;
     case IN_VEC_METHOD:      intrin_vec_method_emit(e, t, dst); return true;
     case IN_VEC_LOAD_UNCHECKED: intrin_vec_load_unchecked_emit(e, t, dst); return true;
