@@ -36,6 +36,7 @@ pub struct PollEvent {
     pub closed: bool,
 }
 
+pragma(non_exhaustive)
 pub enum PollErrKind {
     NotFound,
     NoSpace,
@@ -48,6 +49,7 @@ pub struct PollErr {
     pub os: i32,
 }
 
+pragma(no_copy)
 pub struct Poller {
     fds: [256]PollFd,
     tokens: [256]u64,
@@ -149,7 +151,11 @@ pub fn Poller.wait(self: ^Poller, out: ^[]PollEvent, timeout_ms: Option(u64)) ->
     }
     var rc: i32 = 0;
     unsafe {
-        rc = sc_poll_wait((&local_fds[0]) as ptr PollFd, self.count, ms) as i32;
+        if self.count == 0 {
+            rc = sc_poll_wait(0 as ptr PollFd, 0, ms) as i32;
+        } else {
+            rc = sc_poll_wait((&local_fds[0]) as ptr PollFd, self.count, ms) as i32;
+        }
     }
     ci = 0;
     while ci < self.count {
