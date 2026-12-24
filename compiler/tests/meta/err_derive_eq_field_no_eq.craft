@@ -1,0 +1,9 @@
+// expect: E505
+// derive_eq requires Eq(F) for every field, not just PartialEq(F).
+use derive = include("../../std/derive.craft");
+pub struct OnlyPartial { pub x: i32 }
+fn OnlyPartial.equals(a: ref(OnlyPartial), b: ref(OnlyPartial)) -> bool { return a.x == b.x; }
+implement PartialEq(OnlyPartial) { const equals = OnlyPartial.equals; }
+pub struct S { pub o: OnlyPartial }
+derive.derive_eq(S);
+fn main() -> i32 { return 0; }

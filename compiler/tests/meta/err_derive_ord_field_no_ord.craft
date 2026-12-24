@@ -1,0 +1,15 @@
+// expect: E505
+// derive_ord requires Ord(F) for every field.
+use derive = include("../../std/derive.craft");
+pub struct EOnly { pub x: i32 }
+fn EOnly.equals(a: ref(EOnly), b: ref(EOnly)) -> bool { return a.x == b.x; }
+implement PartialEq(EOnly) { const equals = EOnly.equals; }
+implement Eq(EOnly) {
+    theorem reflexive by test(sample(256));
+    theorem symmetric by test(sample(256));
+    theorem transitive by test(sample(256));
+}
+pub struct S { pub o: EOnly }
+derive.derive_eq(S);
+derive.derive_ord(S);
+fn main() -> i32 { return 0; }

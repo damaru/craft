@@ -6,7 +6,9 @@
 use meta = include(./meta.craft);
 use hash = include(./hash.craft);
 use fmt = include(./fmt.craft);
-use error = include(./error.craft);
+use errmod = include(./error.craft);
+use dyn = include(./dyn.craft);
+use target = include(./target.craft);
 
 // ---- requirements and primitive helpers -----------------------------------
 
@@ -90,19 +92,102 @@ pub fn hash_variant(H: type, tag: u32, h: ^H) -> void where hash.Hasher(H) {
     hash.Hash.hash(H, &tag, h);
 }
 
+// Field protocol checks: calling these generic helpers makes a missing field
+// implementation E505 at the generated quote (for derive_eq this also
+// rejects float fields, which implement PartialEq but never Eq).
+pub fn eq_field(F: type, a: ref(F), b: ref(F)) -> bool where Eq(F) {
+    return PartialEq.equals(a, b);
+}
+
+pub fn partial_eq_field(F: type, a: ref(F), b: ref(F)) -> bool where PartialEq(F) {
+    return PartialEq.equals(a, b);
+}
+
+pub fn ord_field_lt(F: type, a: ref(F), b: ref(F)) -> bool where Ord(F) {
+    return PartialOrd.lt(a, b);
+}
+
+// ---- derive_dyn helpers ----------------------------------------------------
+
+pub fn dyn_from_value(T: type, d: dyn.Dyn) -> Result(T, dyn.DynErr) where dyn.FromDyn(T) {
+    return T.from_dyn(d);
+}
+
+pub fn dyn_f32_to_f64(x: f32) -> f64 { return x as f64; }
+pub fn dyn_f64_to_f32(x: f64) -> f32 { return x as f32; }
+
+pub fn dyn_checked_u64(label: str(static), x: u64) -> i64 {
+    match i64.checked_from(u64, x) {
+        Some(v) => { return v; }
+        None => { dyn_overflow_u64(label, x); }
+    }
+}
+
+pub fn dyn_overflow_u64(label: str(static), x: u64) diverges {
+    var buf: [320]u8;
+    var n: usize = 0;
+    const prefix: str(static) = "derive_dyn: ";
+    var i: usize = 0;
+    while i < prefix.len {
+        buf[n] = prefix[i];
+        n = n + 1;
+        i = i + 1;
+    }
+    i = 0;
+    while i < label.len && n < 200 {
+        buf[n] = label[i];
+        n = n + 1;
+        i = i + 1;
+    }
+    const mid: str(static) = ": value ";
+    i = 0;
+    while i < mid.len {
+        buf[n] = mid[i];
+        n = n + 1;
+        i = i + 1;
+    }
+    var digits: [20]u8;
+    var d: usize = 0;
+    if x == 0 {
+        digits[0] = 48;
+        d = 1;
+    } else {
+        var v: u64 = x;
+        while v > 0 {
+            digits[d] = (48 as u8) + ((v % 10) as u8);
+            d = d + 1;
+            v = v / 10;
+        }
+    }
+    while d > 0 {
+        d = d - 1;
+        buf[n] = digits[d];
+        n = n + 1;
+    }
+    const tail: str(static) = " exceeds i64";
+    i = 0;
+    while i < tail.len {
+        buf[n] = tail[i];
+        n = n + 1;
+        i = i + 1;
+    }
+    trap(str.from_bytes(buf[0..n]));
+}
+
 // ---- generic parameter helpers --------------------------------------------
 
 comptime fn gdecls(T: type) -> meta.Tokens {
     var ts = meta.Tokens.new();
     for p in meta.params_of(T) {
-        const id: ident = p.id;
+        const id: ident = meta.ident(p.name);
         if p.kind == meta.ParamKind.Type {
             ts.push(quote { $id: type });
         } else if p.kind == meta.ParamKind.Lifetime {
             ts.push(quote { $id: lifetime });
         } else {
-            error(meta.concat("derive: const generic parameter ", p.name,
-                              " is not supported yet"));
+            // meta.Param carries no const value type; array lengths and
+            // generic const arguments accept the integer const unified here.
+            ts.push(quote { const $id: usize });
         }
     }
     return ts;
@@ -111,7 +196,7 @@ comptime fn gdecls(T: type) -> meta.Tokens {
 comptime fn targs(T: type) -> meta.Tokens {
     var ts = meta.Tokens.new();
     for p in meta.params_of(T) {
-        const id: ident = p.id;
+        const id: ident = meta.ident(p.name);
         ts.push(quote { $id });
     }
     return ts;
@@ -156,6 +241,42 @@ comptime fn bounds_eq(T: type) -> meta.Tokens {
             const id: ident = p.id;
             ts.push(quote { PartialEq($id) });
             ts.push(quote { Eq($id) });
+        }
+    }
+    return ts;
+}
+
+comptime fn bounds_ord(T: type) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for p in meta.type_params_of(T) {
+        if param_used(T, p) {
+            const id: ident = p.id;
+            ts.push(quote { PartialEq($id) });
+            ts.push(quote { Eq($id) });
+            ts.push(quote { PartialOrd($id) });
+            ts.push(quote { Ord($id) });
+        }
+    }
+    return ts;
+}
+
+comptime fn bounds_dyn_into(T: type) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for p in meta.type_params_of(T) {
+        if param_used(T, p) {
+            const id: ident = p.id;
+            ts.push(quote { dyn.IntoDyn($id) });
+        }
+    }
+    return ts;
+}
+
+comptime fn bounds_dyn_from(T: type) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for p in meta.type_params_of(T) {
+        if param_used(T, p) {
+            const id: ident = p.id;
+            ts.push(quote { dyn.FromDyn($id) });
         }
     }
     return ts;
@@ -217,24 +338,58 @@ comptime fn type_kind_ok(T: type, who: str) -> meta.TypeKind {
     return k;
 }
 
-// ---- body helpers ----------------------------------------------------------
-
-comptime fn eq_body_text(T: type) -> str(static) {
-    var s: str(static) = "";
-    for f in meta.fields_of(T) {
-        if s.len > 0 {
-            s = meta.concat(s, " && ");
-        }
-        s = meta.concat(s, "a.", f.name, " == b.", f.name);
-    }
-    if s.len == 0 {
-        s = "true";
-    }
-    return meta.concat("(a, b) -> bool => { return ", s, "; }");
+comptime fn bad_sample_kind(k: meta.TypeKind) -> bool {
+    return k == meta.TypeKind.Ptr || k == meta.TypeKind.Own ||
+           k == meta.TypeKind.Gc || k == meta.TypeKind.Fn ||
+           k == meta.TypeKind.DynRef || k == meta.TypeKind.DynMut ||
+           k == meta.TypeKind.DynOwn || k == meta.TypeKind.Union;
 }
 
-comptime fn enum_eq_arms(T: type, btok: ident) -> meta.Tokens {
+comptime fn check_sampleable(T: type, who: str) {
+    const tn = meta.type_name(T);
+    if meta.kind_of(T) == meta.TypeKind.Struct {
+        for f in meta.fields_of(T) {
+            const FT: type = f.ty;
+            if bad_sample_kind(meta.kind_of(FT)) {
+                error(meta.concat(who, ": ", tn, ".", f.name,
+                                  " has a field type that cannot be sampled; write the implementation by hand with an explicit mode"));
+            }
+        }
+    } else {
+        for v in meta.variants_of(T) {
+            var i: usize = 0;
+            while i < v.payload.len {
+                const FT: type = v.payload[i];
+                if bad_sample_kind(meta.kind_of(FT)) {
+                    error(meta.concat(who, ": ", tn, ".", v.name, "[", meta.to_text(i),
+                                      "] has a payload type that cannot be sampled; write the implementation by hand with an explicit mode"));
+                }
+                i = i + 1;
+            }
+        }
+    }
+}
+
+// ---- body helpers ----------------------------------------------------------
+
+comptime fn eq_body_stmts(T: type, atok: ident, btok: ident,
+                          require_eq: bool) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    for f in meta.fields_of(T) {
+        const fid: ident = f.id;
+        const FT: type = f.ty;
+        if require_eq {
+            ts.push(quote { if !eq_field(&$atok.$fid, &$btok.$fid) { return false; } });
+        } else {
+            ts.push(quote { if !partial_eq_field(&$atok.$fid, &$btok.$fid) { return false; } });
+        }
+    }
+    return ts;
+}
+
+comptime fn enum_eq_arms(T: type, btok: ident, require_eq: bool) -> meta.Tokens {
     var arms = meta.Tokens.new();
+    const nvs = meta.variants_of(T).len;
     for v in meta.variants_of(T) {
         const n = v.payload.len;
         var lb = meta.Tokens.new();
@@ -245,15 +400,20 @@ comptime fn enum_eq_arms(T: type, btok: ident) -> meta.Tokens {
             const base = meta.concat("_", v.name, "_", meta.to_text(i));
             const l = meta.ident(meta.concat("__l", base));
             const r = meta.ident(meta.concat("__r", base));
+            const FT: type = v.payload[i];
             lb.push(l);
             rb.push(r);
-            stmts.push(quote { if !($l == $r) { return false; } });
+            if require_eq {
+                stmts.push(quote { if !eq_field($l, $r) { return false; } });
+            } else {
+                stmts.push(quote { if !partial_eq_field($l, $r) { return false; } });
+            }
             i = i + 1;
         }
         {
             const pl = meta.variant_pattern(T, v.id, lb);
             const pr = meta.variant_pattern(T, v.id, rb);
-            if meta.variants_of(T).len > 1 {
+            if nvs > 1 {
                 arms.push(quote {
                     $pl => {
                         return match $btok {
@@ -276,12 +436,65 @@ comptime fn enum_eq_arms(T: type, btok: ident) -> meta.Tokens {
     return arms;
 }
 
-comptime fn hash_body_text(T: type) -> str(static) {
-    var s: str(static) = "";
-    for f in meta.fields_of(T) {
-        s = meta.concat(s, "hash_field(&x.", f.name, ", ^h); ");
+comptime fn enum_rank_arms(T: type) -> meta.Tokens {
+    var arms = meta.Tokens.new();
+    for v in meta.variants_of(T) {
+        var bs = meta.Tokens.new();
+        var i: usize = 0;
+        while i < v.payload.len {
+            bs.push(meta.ident(meta.concat("__rk_", v.name, "_", meta.to_text(i))));
+            i = i + 1;
+        }
+        const pat = meta.variant_pattern(T, v.id, bs);
+        const tag: usize = v.tag;
+        arms.push(quote { $pat => { return $tag; } });
     }
-    return meta.concat("(x, h) -> void => { ", s, "}");
+    return arms;
+}
+
+comptime fn enum_ord_lt_arms(T: type, atok: ident, btok: ident) -> meta.Tokens {
+    var arms = meta.Tokens.new();
+    const nvs = meta.variants_of(T).len;
+    for v in meta.variants_of(T) {
+        const n = v.payload.len;
+        var lb = meta.Tokens.new();
+        var rb = meta.Tokens.new();
+        var cmp = meta.Tokens.new();
+        var i: usize = 0;
+        while i < n {
+            const base = meta.concat("_", v.name, "_", meta.to_text(i));
+            const l = meta.ident(meta.concat("__ol", base));
+            const r = meta.ident(meta.concat("__or", base));
+            const FT: type = v.payload[i];
+            lb.push(l);
+            rb.push(r);
+            cmp.push(quote {
+                if !PartialEq.equals($l, $r) { return ord_field_lt($l, $r); }
+            });
+            i = i + 1;
+        }
+        const pl = meta.variant_pattern(T, v.id, lb);
+        const pr = meta.variant_pattern(T, v.id, rb);
+        if nvs > 1 {
+            arms.push(quote {
+                $pl => {
+                    return match $btok {
+                        $pr => { $cmp return false; }
+                        _ => { return false; }
+                    };
+                }
+            });
+        } else {
+            arms.push(quote {
+                $pl => {
+                    return match $btok {
+                        $pr => { $cmp return false; }
+                    };
+                }
+            });
+        }
+    }
+    return arms;
 }
 
 comptime fn enum_hash_arms(T: type, htok: ident) -> meta.Tokens {
@@ -419,24 +632,35 @@ comptime fn fmt_field_stmts(T: type, xtok: ident, ftok: ident) -> meta.Tokens {
 pub comptime fn derive_partial_eq(T: type) -> decl {
     const k = type_kind_ok(T, "derive_partial_eq");
     const name = meta.ident(meta.concat(meta.type_name(T), "_derived_eq"));
+    const atok = meta.ident("a");
+    const btok = meta.ident("b");
+    if k == meta.TypeKind.PlainEnum {
+        // A plain enum already has the compiler's PartialEq/Eq; writing it
+        // again is E506.
+        if meta.params_of(T).len != 0 {
+            const gd = gdecls(T);
+            const ta = targs(T);
+            return quote { implement($gd) PartialEq($T($ta)) { } };
+        }
+        return quote { implement PartialEq($T) { } };
+    }
     if meta.params_of(T).len != 0 {
         const gd = gdecls(T);
         const ta = targs(T);
         const bd = bounds_partial_eq(T);
         if k == meta.TypeKind.Struct {
-            const body = meta.parse(eq_body_text(T), meta.Cat.Expr);
+            const stmts = eq_body_stmts(T, atok, btok, false);
             return quote {
-                fn $name($gd, a: ref($T($ta)), b: ref($T($ta))) -> bool where $bd {
-                    return ($body)(a, b);
+                fn $name($gd, $atok: ref($T($ta)), $btok: ref($T($ta))) -> bool where $bd {
+                    $stmts
+                    return true;
                 }
                 implement($gd) PartialEq($T($ta)) where $bd {
                     const equals = $name;
                 }
             };
         }
-        const atok = meta.ident("a");
-        const btok = meta.ident("b");
-        const arms = enum_eq_arms(T, btok);
+        const arms = enum_eq_arms(T, btok, false);
         return quote {
             fn $name($gd, $atok: ref($T($ta)), $btok: ref($T($ta))) -> bool where $bd {
                 return match $atok {
@@ -449,19 +673,18 @@ pub comptime fn derive_partial_eq(T: type) -> decl {
         };
     }
     if k == meta.TypeKind.Struct {
-        const body = meta.parse(eq_body_text(T), meta.Cat.Expr);
+        const stmts = eq_body_stmts(T, atok, btok, false);
         return quote {
-            fn $name(a: ref($T), b: ref($T)) -> bool {
-                return ($body)(a, b);
+            fn $name($atok: ref($T), $btok: ref($T)) -> bool {
+                $stmts
+                return true;
             }
             implement PartialEq($T) {
                 const equals = $name;
             }
         };
     }
-    const atok = meta.ident("a");
-    const btok = meta.ident("b");
-    const arms = enum_eq_arms(T, btok);
+    const arms = enum_eq_arms(T, btok, false);
     return quote {
         fn $name($atok: ref($T), $btok: ref($T)) -> bool {
             return match $atok {
@@ -477,40 +700,50 @@ pub comptime fn derive_partial_eq(T: type) -> decl {
 pub comptime fn derive_eq(T: type) -> decl {
     const k = type_kind_ok(T, "derive_eq");
     const name = meta.ident(meta.concat(meta.type_name(T), "_derived_eq"));
+    const atok = meta.ident("a");
+    const btok = meta.ident("b");
+    if k == meta.TypeKind.PlainEnum {
+        // Compiler-provided PartialEq/Eq: one explicit E506 at the implement.
+        if meta.params_of(T).len != 0 {
+            const gd = gdecls(T);
+            const ta = targs(T);
+            return quote { implement($gd) PartialEq($T($ta)) { } };
+        }
+        return quote { implement PartialEq($T) { } };
+    }
+    check_sampleable(T, "derive_eq");
     if meta.params_of(T).len != 0 {
         const gd = gdecls(T);
         const ta = targs(T);
-        const b1 = bounds_partial_eq(T);
-        const b2 = bounds_eq(T);
+        const bd = bounds_eq(T);
         if k == meta.TypeKind.Struct {
-            const body = meta.parse(eq_body_text(T), meta.Cat.Expr);
+            const stmts = eq_body_stmts(T, atok, btok, true);
             return quote {
-                fn $name($gd, a: ref($T($ta)), b: ref($T($ta))) -> bool where $b1 {
-                    return ($body)(a, b);
+                fn $name($gd, $atok: ref($T($ta)), $btok: ref($T($ta))) -> bool where $bd {
+                    $stmts
+                    return true;
                 }
-                implement($gd) PartialEq($T($ta)) where $b1 {
+                implement($gd) PartialEq($T($ta)) where $bd {
                     const equals = $name;
                 }
-                implement($gd) Eq($T($ta)) where $b2 {
+                implement($gd) Eq($T($ta)) where $bd {
                     theorem reflexive by test(sample(256));
                     theorem symmetric by test(sample(256));
                     theorem transitive by test(sample(256));
                 }
             };
         }
-        const atok = meta.ident("a");
-        const btok = meta.ident("b");
-        const arms = enum_eq_arms(T, btok);
+        const arms = enum_eq_arms(T, btok, true);
         return quote {
-            fn $name($gd, $atok: ref($T($ta)), $btok: ref($T($ta))) -> bool where $b1 {
+            fn $name($gd, $atok: ref($T($ta)), $btok: ref($T($ta))) -> bool where $bd {
                 return match $atok {
                     $arms
                 };
             }
-            implement($gd) PartialEq($T($ta)) where $b1 {
+            implement($gd) PartialEq($T($ta)) where $bd {
                 const equals = $name;
             }
-            implement($gd) Eq($T($ta)) where $b2 {
+            implement($gd) Eq($T($ta)) where $bd {
                 theorem reflexive by test(sample(256));
                 theorem symmetric by test(sample(256));
                 theorem transitive by test(sample(256));
@@ -518,10 +751,11 @@ pub comptime fn derive_eq(T: type) -> decl {
         };
     }
     if k == meta.TypeKind.Struct {
-        const body = meta.parse(eq_body_text(T), meta.Cat.Expr);
+        const stmts = eq_body_stmts(T, atok, btok, true);
         return quote {
-            fn $name(a: ref($T), b: ref($T)) -> bool {
-                return ($body)(a, b);
+            fn $name($atok: ref($T), $btok: ref($T)) -> bool {
+                $stmts
+                return true;
             }
             implement PartialEq($T) {
                 const equals = $name;
@@ -533,9 +767,7 @@ pub comptime fn derive_eq(T: type) -> decl {
             }
         };
     }
-    const atok = meta.ident("a");
-    const btok = meta.ident("b");
-    const arms = enum_eq_arms(T, btok);
+    const arms = enum_eq_arms(T, btok, true);
     return quote {
         fn $name($atok: ref($T), $btok: ref($T)) -> bool {
             return match $atok {
@@ -553,10 +785,143 @@ pub comptime fn derive_eq(T: type) -> decl {
     };
 }
 
+// ---- derive: PartialOrd / Ord ---------------------------------------------
+
+pub comptime fn derive_ord(T: type) -> decl {
+    const k = type_kind_ok(T, "derive_ord");
+    check_sampleable(T, "derive_ord");
+    const tn = meta.type_name(T);
+    const lt_name = meta.ident(meta.concat(tn, "_derived_lt"));
+    const le_name = meta.ident(meta.concat(tn, "_derived_le"));
+    const rank_name = meta.ident(meta.concat(tn, "_derived_rank"));
+    const atok = meta.ident("a");
+    const btok = meta.ident("b");
+    if meta.params_of(T).len != 0 {
+        const gd = gdecls(T);
+        const ta = targs(T);
+        const bd = bounds_ord(T);
+        if k == meta.TypeKind.Struct {
+            var lt_stmts = meta.Tokens.new();
+            for f in meta.fields_of(T) {
+                const fid: ident = f.id;
+                const FT: type = f.ty;
+                lt_stmts.push(quote {
+                    if !PartialEq.equals(&$atok.$fid, &$btok.$fid) {
+                        return ord_field_lt(&$atok.$fid, &$btok.$fid);
+                    }
+                });
+            }
+            return quote {
+                fn $lt_name($gd, $atok: ref($T($ta)), $btok: ref($T($ta))) -> bool where $bd {
+                    $lt_stmts
+                    return false;
+                }
+                fn $le_name($gd, $atok: ref($T($ta)), $btok: ref($T($ta))) -> bool where $bd {
+                    return !$lt_name($ta, $btok, $atok);
+                }
+                implement($gd) PartialOrd($T($ta)) where $bd {
+                    const lt = $lt_name;
+                    const le = $le_name;
+                }
+                implement($gd) Ord($T($ta)) where $bd {
+                    theorem irreflexive by test(sample(256));
+                    theorem transitive by test(sample(256));
+                    theorem le_total by test(sample(256));
+                    theorem lt_equals by test(sample(256));
+                }
+            };
+        }
+        const ranks = enum_rank_arms(T);
+        const oarms = enum_ord_lt_arms(T, atok, btok);
+        return quote {
+            fn $rank_name($gd, x: ref($T($ta))) -> usize {
+                return match x { $ranks };
+            }
+            fn $lt_name($gd, $atok: ref($T($ta)), $btok: ref($T($ta))) -> bool where $bd {
+                const ra: usize = $rank_name($ta, $atok);
+                const rb: usize = $rank_name($ta, $btok);
+                if ra != rb { return ra < rb; }
+                return match $atok { $oarms };
+            }
+            fn $le_name($gd, $atok: ref($T($ta)), $btok: ref($T($ta))) -> bool where $bd {
+                return !$lt_name($ta, $btok, $atok);
+            }
+            implement($gd) PartialOrd($T($ta)) where $bd {
+                const lt = $lt_name;
+                const le = $le_name;
+            }
+            implement($gd) Ord($T($ta)) where $bd {
+                theorem irreflexive by test(sample(256));
+                theorem transitive by test(sample(256));
+                theorem le_total by test(sample(256));
+                theorem lt_equals by test(sample(256));
+            }
+        };
+    }
+    if k == meta.TypeKind.Struct {
+        var lt_stmts = meta.Tokens.new();
+        for f in meta.fields_of(T) {
+            const fid: ident = f.id;
+            const FT: type = f.ty;
+            lt_stmts.push(quote {
+                if !PartialEq.equals(&$atok.$fid, &$btok.$fid) {
+                    return ord_field_lt(&$atok.$fid, &$btok.$fid);
+                }
+            });
+        }
+        return quote {
+            fn $lt_name($atok: ref($T), $btok: ref($T)) -> bool {
+                $lt_stmts
+                return false;
+            }
+            fn $le_name($atok: ref($T), $btok: ref($T)) -> bool {
+                return !$lt_name($btok, $atok);
+            }
+            implement PartialOrd($T) {
+                const lt = $lt_name;
+                const le = $le_name;
+            }
+            implement Ord($T) {
+                theorem irreflexive by test(sample(256));
+                theorem transitive by test(sample(256));
+                theorem le_total by test(sample(256));
+                theorem lt_equals by test(sample(256));
+            }
+        };
+    }
+    const ranks = enum_rank_arms(T);
+    const oarms = enum_ord_lt_arms(T, atok, btok);
+    return quote {
+        fn $rank_name(x: ref($T)) -> usize {
+            return match x { $ranks };
+        }
+        fn $lt_name($atok: ref($T), $btok: ref($T)) -> bool {
+            const ra: usize = $rank_name($atok);
+            const rb: usize = $rank_name($btok);
+            if ra != rb { return ra < rb; }
+            return match $atok { $oarms };
+        }
+        fn $le_name($atok: ref($T), $btok: ref($T)) -> bool {
+            return !$lt_name($btok, $atok);
+        }
+        implement PartialOrd($T) {
+            const lt = $lt_name;
+            const le = $le_name;
+        }
+        implement Ord($T) {
+            theorem irreflexive by test(sample(256));
+            theorem transitive by test(sample(256));
+            theorem le_total by test(sample(256));
+            theorem lt_equals by test(sample(256));
+        }
+    };
+}
+
 // ---- derive: Hash ----------------------------------------------------------
 
 pub comptime fn derive_hash(T: type) -> decl {
     const k = type_kind_ok(T, "derive_hash");
+    check_sampleable(T, "derive_hash");
     const name = meta.ident(meta.concat(meta.type_name(T), "_derived_hash"));
     const Htok = meta.ident("H");
     const xtok = meta.ident("x");
@@ -838,6 +1203,850 @@ pub comptime fn derive_default(T: type) -> decl {
     }
 }
 
+// ---- derive: Dyn ----------------------------------------------------------
+
+pub fn dyn_into_value(T: type, x: T) -> dyn.Dyn where dyn.IntoDyn(T) {
+    return dyn.Dyn.from(T, x);
+}
+
+pub fn dyn_to_i64_i8(label: str(static), x: i8) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_i8(x: i64) -> Option(i8) {
+    match i8.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_i16(label: str(static), x: i16) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_i16(x: i64) -> Option(i16) {
+    match i16.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_i32(label: str(static), x: i32) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_i32(x: i64) -> Option(i32) {
+    match i32.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_i64(label: str(static), x: i64) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_i64(x: i64) -> Option(i64) {
+    match i64.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_isize(label: str(static), x: isize) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_isize(x: i64) -> Option(isize) {
+    match isize.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_u8(label: str(static), x: u8) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_u8(x: i64) -> Option(u8) {
+    match u8.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_u16(label: str(static), x: u16) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_u16(x: i64) -> Option(u16) {
+    match u16.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_u32(label: str(static), x: u32) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_u32(x: i64) -> Option(u32) {
+    match u32.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_u64(label: str(static), x: u64) -> i64 {
+    match i64.checked_from(u64, x) {
+        Some(v) => { return v; }
+        None => { dyn_overflow_u64(label, x as u64); }
+    }
+}
+
+pub fn dyn_from_i64_u64(x: i64) -> Option(u64) {
+    match u64.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_usize(label: str(static), x: usize) -> i64 {
+    match i64.checked_from(usize, x) {
+        Some(v) => { return v; }
+        None => { dyn_overflow_u64(label, x as u64); }
+    }
+}
+
+pub fn dyn_from_i64_usize(x: i64) -> Option(usize) {
+    match usize.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_c_char(label: str(static), x: c_char) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_c_char(x: i64) -> Option(c_char) {
+    match c_char.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_c_schar(label: str(static), x: c_schar) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_c_schar(x: i64) -> Option(c_schar) {
+    match c_schar.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_c_uchar(label: str(static), x: c_uchar) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_c_uchar(x: i64) -> Option(c_uchar) {
+    match c_uchar.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_c_short(label: str(static), x: c_short) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_c_short(x: i64) -> Option(c_short) {
+    match c_short.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_c_ushort(label: str(static), x: c_ushort) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_c_ushort(x: i64) -> Option(c_ushort) {
+    match c_ushort.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_c_int(label: str(static), x: c_int) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_c_int(x: i64) -> Option(c_int) {
+    match c_int.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_c_uint(label: str(static), x: c_uint) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_c_uint(x: i64) -> Option(c_uint) {
+    match c_uint.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_c_long(label: str(static), x: c_long) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_c_long(x: i64) -> Option(c_long) {
+    match c_long.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_c_ulong(label: str(static), x: c_ulong) -> i64 {
+    match i64.checked_from(c_ulong, x) {
+        Some(v) => { return v; }
+        None => { dyn_overflow_u64(label, x as u64); }
+    }
+}
+
+pub fn dyn_from_i64_c_ulong(x: i64) -> Option(c_ulong) {
+    match c_ulong.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_c_longlong(label: str(static), x: c_longlong) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_c_longlong(x: i64) -> Option(c_longlong) {
+    match c_longlong.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_c_ulonglong(label: str(static), x: c_ulonglong) -> i64 {
+    match i64.checked_from(c_ulonglong, x) {
+        Some(v) => { return v; }
+        None => { dyn_overflow_u64(label, x as u64); }
+    }
+}
+
+pub fn dyn_from_i64_c_ulonglong(x: i64) -> Option(c_ulonglong) {
+    match c_ulonglong.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+pub fn dyn_to_i64_c_ssize(label: str(static), x: c_ssize) -> i64 {
+    const _ = label;
+    return x as i64;
+}
+
+pub fn dyn_from_i64_c_ssize(x: i64) -> Option(c_ssize) {
+    match c_ssize.checked_from(i64, x) {
+        Some(v) => { return Some(v); }
+        None => { return None; }
+    }
+}
+
+comptime fn dyn_encode_set_expr(FT: type, v: ident, mtok: ident,
+                                key: str(static), label: str(static)) -> token {
+    const k = meta.kind_of(FT);
+    const tn = meta.type_name(FT);
+    if k == meta.TypeKind.Bool {
+        return quote { $mtok.set(dyn.Dyn.str_copy($key), dyn.Dyn.from_bool($v)); };
+    }
+    if k == meta.TypeKind.Int {
+        const hfn = meta.ident(meta.concat("dyn_to_i64_", tn));
+        return quote { $mtok.set(dyn.Dyn.str_copy($key), dyn.Dyn.from_i64($hfn($label, $v))); };
+    }
+    if k == meta.TypeKind.Float {
+        if tn == "f32" {
+            return quote { $mtok.set(dyn.Dyn.str_copy($key), dyn.Dyn.from_f64(dyn_f32_to_f64($v))); };
+        }
+        return quote { $mtok.set(dyn.Dyn.str_copy($key), dyn.Dyn.from_f64($v)); };
+    }
+    if k == meta.TypeKind.Str {
+        return quote { $mtok.set(dyn.Dyn.str_copy($key), dyn.Dyn.str_copy($v)); };
+    }
+    if tn == "Dyn" {
+        return quote { $mtok.set(dyn.Dyn.str_copy($key), $v); };
+    }
+    const FTL: type = FT;
+    return quote { $mtok.set(dyn.Dyn.str_copy($key), dyn_into_value($v)); };
+}
+
+comptime fn dyn_encode_set_field(FT: type, xtok: ident, fid: ident,
+                                 mtok: ident, key: str(static),
+                                 label: str(static)) -> token {
+    const k = meta.kind_of(FT);
+    const tn = meta.type_name(FT);
+    if k == meta.TypeKind.Bool {
+        return quote { $mtok.set(dyn.Dyn.str_copy($key), dyn.Dyn.from_bool($xtok.$fid)); };
+    }
+    if k == meta.TypeKind.Int {
+        const hfn = meta.ident(meta.concat("dyn_to_i64_", tn));
+        return quote { $mtok.set(dyn.Dyn.str_copy($key), dyn.Dyn.from_i64($hfn($label, $xtok.$fid))); };
+    }
+    if k == meta.TypeKind.Float {
+        if tn == "f32" {
+            return quote { $mtok.set(dyn.Dyn.str_copy($key), dyn.Dyn.from_f64(dyn_f32_to_f64($xtok.$fid))); };
+        }
+        return quote { $mtok.set(dyn.Dyn.str_copy($key), dyn.Dyn.from_f64($xtok.$fid)); };
+    }
+    if k == meta.TypeKind.Str {
+        return quote { $mtok.set(dyn.Dyn.str_copy($key), dyn.Dyn.str_copy($xtok.$fid)); };
+    }
+    if tn == "Dyn" {
+        return quote { $mtok.set(dyn.Dyn.str_copy($key), $xtok.$fid); };
+    }
+    const FTL: type = FT;
+    return quote { $mtok.set(dyn.Dyn.str_copy($key), dyn_into_value($xtok.$fid)); };
+}
+
+comptime fn dyn_decode_stmts(FT: type, raw: ident, out: ident,
+                             field_name: str(static), sfx: str(static)) -> meta.Tokens {
+    var ts = meta.Tokens.new();
+    const k = meta.kind_of(FT);
+    const tn = meta.type_name(FT);
+    if k == meta.TypeKind.Bool {
+        ts.push(quote {
+            const $out: bool = match $raw.try_as_bool() {
+                Some(v) => { v }
+                None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $field_name }); }
+            };
+        });
+        return ts;
+    }
+    if k == meta.TypeKind.Int {
+        const iv = meta.ident(meta.concat("__iv", sfx));
+        const hfn = meta.ident(meta.concat("dyn_from_i64_", tn));
+        const FT1: type = FT;
+        ts.push(quote {
+            const $iv: i64 = match $raw.try_as_i64() {
+                Some(v) => { v }
+                None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $field_name }); }
+            };
+        });
+        ts.push(quote {
+            const $out: $FT1 = match $hfn($iv) {
+                Some(v) => { v }
+                None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.OutOfRange, field: $field_name }); }
+            };
+        });
+        return ts;
+    }
+    if k == meta.TypeKind.Float {
+        const fv = meta.ident(meta.concat("__fv", sfx));
+        ts.push(quote {
+            const $fv: f64 = match $raw.try_to_f64() {
+                Some(v) => { v }
+                None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $field_name }); }
+            };
+        });
+        if tn == "f32" {
+            const FT1: type = FT;
+            ts.push(quote { const $out: $FT1 = dyn_f64_to_f32($fv); });
+        } else {
+            const FT1: type = FT;
+            ts.push(quote { const $out: $FT1 = $fv; });
+        }
+        return ts;
+    }
+    if k == meta.TypeKind.Str {
+        ts.push(quote {
+            const $out = match $raw.try_as_str() {
+                Some(v) => { v }
+                None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $field_name }); }
+            };
+        });
+        return ts;
+    }
+    if tn == "Dyn" {
+        ts.push(quote { const $out: dyn.Dyn = $raw; });
+        return ts;
+    }
+    const FT1: type = FT;
+    const FT2: type = FT;
+    ts.push(quote {
+        const $out: $FT1 = match dyn_from_value($FT2, $raw) {
+            Ok(v) => { v }
+            Err(e) => { return Err(e); }
+        };
+    });
+    return ts;
+}
+
+comptime fn dyn_into_enum_arms(T: type) -> meta.Tokens {
+    var arms = meta.Tokens.new();
+    const tn = meta.type_name(T);
+    for v in meta.variants_of(T) {
+        const n = v.payload.len;
+        var bs = meta.Tokens.new();
+        const vn: str(static) = v.name;
+        if n == 0 {
+            const pat = meta.variant_pattern(T, v.id, bs);
+            arms.push(quote { $pat => { return dyn.Dyn.str_copy($vn); } });
+            continue;
+        }
+        const mtok = meta.ident(meta.concat("__dynmap_", v.name));
+        var sets = meta.Tokens.new();
+        var i: usize = 0;
+        while i < n {
+            const b = meta.ident(meta.concat("__din_", v.name, "_", meta.to_text(i)));
+            const FT: type = v.payload[i];
+            const key: str(static) = meta.to_text(i);
+            const label: str(static) = meta.concat(tn, ".", v.name, "[", key, "]");
+            bs.push(b);
+            sets.push(dyn_encode_set_expr(FT, b, mtok, key, label));
+            i = i + 1;
+        }
+        const pat = meta.variant_pattern(T, v.id, bs);
+        arms.push(quote {
+            $pat => {
+                var $mtok: dyn.Dyn = dyn.Dyn.map();
+                $mtok.set(dyn.Dyn.str_copy("tag"), dyn.Dyn.str_copy($vn));
+                $sets
+                return $mtok;
+            }
+        });
+    }
+    return arms;
+}
+
+comptime fn dyn_into_struct_sets(T: type, xtok: ident, mtok: ident) -> meta.Tokens {
+    var sets = meta.Tokens.new();
+    const tn = meta.type_name(T);
+    for f in meta.fields_of(T) {
+        const fid: ident = f.id;
+        const FT: type = f.ty;
+        const key: str(static) = f.name;
+        const label: str(static) = meta.concat(tn, ".", f.name);
+        sets.push(dyn_encode_set_field(FT, xtok, fid, mtok, key, label));
+    }
+    return sets;
+}
+
+comptime fn dyn_from_struct_prefix(T: type, dtok: ident) -> meta.Tokens {
+    var pre = meta.Tokens.new();
+    const tn = meta.type_name(T);
+    pre.push(quote {
+        if $dtok.tag() != dyn.DynTag.Map {
+            return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $tn });
+        }
+    });
+    var idx: usize = 0;
+    for f in meta.fields_of(T) {
+        const FT: type = f.ty;
+        const key: str(static) = f.name;
+        const sfx: str(static) = meta.to_text(idx);
+        const raw = meta.ident(meta.concat("__raw_", sfx));
+        const out = meta.ident(meta.concat("__dv_", sfx));
+        pre.push(quote {
+            const $raw: dyn.Dyn = match $dtok.at(dyn.Dyn.str_copy($key)) {
+                Some(v) => { v }
+                None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.MissingField, field: $key }); }
+            };
+        });
+        pre.extend(dyn_decode_stmts(FT, raw, out, key, sfx));
+        idx = idx + 1;
+    }
+    return pre;
+}
+
+comptime fn dyn_from_plain_arms(T: type, svtok: ident) -> meta.Tokens {
+    var arms = meta.Tokens.new();
+    for v in meta.variants_of(T) {
+        const vexpr = meta.variant_expr(T, v.id);
+        const vn: str(static) = v.name;
+        arms.push(quote {
+            if $svtok == $vn {
+                const __ve: $T = $vexpr;
+                return Ok(__ve);
+            }
+        });
+    }
+    return arms;
+}
+
+comptime fn dyn_from_str_arms(T: type, svtok: ident) -> meta.Tokens {
+    var arms = meta.Tokens.new();
+    for v in meta.variants_of(T) {
+        if v.payload.len != 0 { continue; }
+        const vexpr = meta.variant_expr(T, v.id);
+        const vn: str(static) = v.name;
+        arms.push(quote {
+            if $svtok == $vn {
+                const __ve: $T = $vexpr;
+                return Ok(__ve);
+            }
+        });
+    }
+    return arms;
+}
+
+comptime fn dyn_from_map_arms(T: type, dtok: ident, tvtok: ident) -> meta.Tokens {
+    var arms = meta.Tokens.new();
+    for v in meta.variants_of(T) {
+        const n = v.payload.len;
+        if n == 0 { continue; }
+        var dec = meta.Tokens.new();
+        var args = meta.Tokens.new();
+        var i: usize = 0;
+        while i < n {
+            const FT: type = v.payload[i];
+            const key: str(static) = meta.to_text(i);
+            const sfx: str(static) = meta.concat(v.name, "_", key);
+            const raw = meta.ident(meta.concat("__mraw_", sfx));
+            const out = meta.ident(meta.concat("__mv_", sfx));
+            dec.push(quote {
+                const $raw: dyn.Dyn = match $dtok.at(dyn.Dyn.str_copy($key)) {
+                    Some(v) => { v }
+                    None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.MissingField, field: $key }); }
+                };
+            });
+            dec.extend(dyn_decode_stmts(FT, raw, out, key, sfx));
+            args.push(out);
+            i = i + 1;
+        }
+        const vexpr = meta.variant_expr(T, v.id);
+        const vn: str(static) = v.name;
+        arms.push(quote {
+            if $tvtok == $vn {
+                $dec
+                const __ve: $T = $vexpr($args);
+                return Ok(__ve);
+            }
+        });
+    }
+    return arms;
+}
+
+comptime fn dyn_has_payload(T: type) -> bool {
+    for v in meta.variants_of(T) {
+        if v.payload.len > 0 { return true; }
+    }
+    return false;
+}
+
+pub comptime fn derive_dyn(T: type) -> decl {
+    if !target.HAS_GC {
+        error(meta.concat("derive_dyn: ", meta.type_name(T),
+                          " requires a GC binding (target.HAS_GC is false)"));
+    }
+    const k = type_kind_ok(T, "derive_dyn");
+    const tn = meta.type_name(T);
+    const into_name = meta.ident(meta.concat(tn, "_derived_into_dyn"));
+    const from_name = meta.ident(meta.concat(tn, "_derived_from_dyn"));
+    const xtok = meta.ident("x");
+    const dtok = meta.ident("d");
+    if meta.params_of(T).len != 0 {
+        const gd = gdecls(T);
+        const ta = targs(T);
+        const bdi = bounds_dyn_into(T);
+        const bdf = bounds_dyn_from(T);
+        if k == meta.TypeKind.Struct {
+            const mtok = meta.ident("__dynmap");
+            const sets = dyn_into_struct_sets(T, xtok, mtok);
+            const pre = dyn_from_struct_prefix(T, dtok);
+            var inits = meta.Tokens.new();
+            var idx: usize = 0;
+            for f in meta.fields_of(T) {
+                const fid: ident = f.id;
+                const out = meta.ident(meta.concat("__dv_", meta.to_text(idx)));
+                inits.push(quote { $fid: $out });
+                idx = idx + 1;
+            }
+            if bdi.len() == 0 {
+                return quote {
+                    fn $into_name($gd, $xtok: $T($ta)) -> dyn.Dyn {
+                        var $mtok: dyn.Dyn = dyn.Dyn.map();
+                        $sets
+                        return $mtok;
+                    }
+                    fn $from_name($gd, $dtok: dyn.Dyn) -> Result(($T($ta)), dyn.DynErr) {
+                        $pre
+                        const __dyn_ok: $T($ta) = $T($ta) { $inits };
+                        return Ok(__dyn_ok);
+                    }
+                    implement($gd) dyn.IntoDyn($T($ta)) {
+                        const into_dyn = $into_name;
+                    }
+                    implement($gd) dyn.FromDyn($T($ta)) {
+                        const from_dyn = $from_name;
+                    }
+                };
+            }
+            return quote {
+                fn $into_name($gd, $xtok: $T($ta)) -> dyn.Dyn where $bdi {
+                    var $mtok: dyn.Dyn = dyn.Dyn.map();
+                    $sets
+                    return $mtok;
+                }
+                fn $from_name($gd, $dtok: dyn.Dyn) -> Result(($T($ta)), dyn.DynErr) where $bdf {
+                    $pre
+                    const __dyn_ok: $T($ta) = $T($ta) { $inits };
+                    return Ok(__dyn_ok);
+                }
+                implement($gd) dyn.IntoDyn($T($ta)) where $bdi {
+                    const into_dyn = $into_name;
+                }
+                implement($gd) dyn.FromDyn($T($ta)) where $bdf {
+                    const from_dyn = $from_name;
+                }
+            };
+        }
+        const iarms = dyn_into_enum_arms(T);
+        const hasp = dyn_has_payload(T);
+        const svtok = meta.ident("__sv");
+        const tvtok = meta.ident("__tv");
+        var str_arms = meta.Tokens.new();
+        var map_arms = meta.Tokens.new();
+        if !hasp {
+            str_arms = dyn_from_plain_arms(T, svtok);
+        } else {
+            str_arms = dyn_from_str_arms(T, svtok);
+            map_arms = dyn_from_map_arms(T, dtok, tvtok);
+        }
+        if !hasp {
+            if bdi.len() == 0 {
+                return quote {
+                    fn $into_name($gd, $xtok: $T($ta)) -> dyn.Dyn {
+                        match $xtok { $iarms }
+                    }
+                    fn $from_name($gd, $dtok: dyn.Dyn) -> Result(($T($ta)), dyn.DynErr) {
+                        const $svtok: str = match $dtok.try_as_str() {
+                            Some(v) => { v }
+                            None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $tn }); }
+                        };
+                        $str_arms
+                        return Err(dyn.DynErr { kind: dyn.DynErrKind.UnknownVariant, field: $tn });
+                    }
+                    implement($gd) dyn.IntoDyn($T($ta)) {
+                        const into_dyn = $into_name;
+                    }
+                    implement($gd) dyn.FromDyn($T($ta)) {
+                        const from_dyn = $from_name;
+                    }
+                };
+            }
+            return quote {
+                fn $into_name($gd, $xtok: $T($ta)) -> dyn.Dyn where $bdi {
+                    match $xtok { $iarms }
+                }
+                fn $from_name($gd, $dtok: dyn.Dyn) -> Result(($T($ta)), dyn.DynErr) where $bdf {
+                    const $svtok: str = match $dtok.try_as_str() {
+                        Some(v) => { v }
+                        None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $tn }); }
+                    };
+                    $str_arms
+                    return Err(dyn.DynErr { kind: dyn.DynErrKind.UnknownVariant, field: $tn });
+                }
+                implement($gd) dyn.IntoDyn($T($ta)) where $bdi {
+                    const into_dyn = $into_name;
+                }
+                implement($gd) dyn.FromDyn($T($ta)) where $bdf {
+                    const from_dyn = $from_name;
+                }
+            };
+        }
+        if bdi.len() == 0 {
+            return quote {
+                fn $into_name($gd, $xtok: $T($ta)) -> dyn.Dyn {
+                    match $xtok { $iarms }
+                }
+                fn $from_name($gd, $dtok: dyn.Dyn) -> Result(($T($ta)), dyn.DynErr) {
+                    if $dtok.tag() == dyn.DynTag.Str {
+                        const $svtok: str = match $dtok.try_as_str() {
+                            Some(v) => { v }
+                            None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $tn }); }
+                        };
+                        $str_arms
+                        return Err(dyn.DynErr { kind: dyn.DynErrKind.UnknownVariant, field: $tn });
+                    }
+                    if $dtok.tag() == dyn.DynTag.Map {
+                        const rawt: dyn.Dyn = match $dtok.at(dyn.Dyn.str_copy("tag")) {
+                            Some(v) => { v }
+                            None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.MissingField, field: "tag" }); }
+                        };
+                        const $tvtok: str = match rawt.try_as_str() {
+                            Some(v) => { v }
+                            None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $tn }); }
+                        };
+                        $map_arms
+                        return Err(dyn.DynErr { kind: dyn.DynErrKind.UnknownVariant, field: $tn });
+                    }
+                    return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $tn });
+                }
+                implement($gd) dyn.IntoDyn($T($ta)) {
+                    const into_dyn = $into_name;
+                }
+                implement($gd) dyn.FromDyn($T($ta)) {
+                    const from_dyn = $from_name;
+                }
+            };
+        }
+        return quote {
+            fn $into_name($gd, $xtok: $T($ta)) -> dyn.Dyn where $bdi {
+                match $xtok { $iarms }
+            }
+            fn $from_name($gd, $dtok: dyn.Dyn) -> Result(($T($ta)), dyn.DynErr) where $bdf {
+                if $dtok.tag() == dyn.DynTag.Str {
+                    const $svtok: str = match $dtok.try_as_str() {
+                        Some(v) => { v }
+                        None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $tn }); }
+                    };
+                    $str_arms
+                    return Err(dyn.DynErr { kind: dyn.DynErrKind.UnknownVariant, field: $tn });
+                }
+                if $dtok.tag() == dyn.DynTag.Map {
+                    const rawt: dyn.Dyn = match $dtok.at(dyn.Dyn.str_copy("tag")) {
+                        Some(v) => { v }
+                        None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.MissingField, field: "tag" }); }
+                    };
+                    const $tvtok: str = match rawt.try_as_str() {
+                        Some(v) => { v }
+                        None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $tn }); }
+                    };
+                    $map_arms
+                    return Err(dyn.DynErr { kind: dyn.DynErrKind.UnknownVariant, field: $tn });
+                }
+                return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $tn });
+            }
+            implement($gd) dyn.IntoDyn($T($ta)) where $bdi {
+                const into_dyn = $into_name;
+            }
+            implement($gd) dyn.FromDyn($T($ta)) where $bdf {
+                const from_dyn = $from_name;
+            }
+        };
+    }
+    if k == meta.TypeKind.Struct {
+        const mtok = meta.ident("__dynmap");
+        const sets = dyn_into_struct_sets(T, xtok, mtok);
+        const pre = dyn_from_struct_prefix(T, dtok);
+        var inits = meta.Tokens.new();
+        var idx: usize = 0;
+        for f in meta.fields_of(T) {
+            const fid: ident = f.id;
+            const out = meta.ident(meta.concat("__dv_", meta.to_text(idx)));
+            inits.push(quote { $fid: $out });
+            idx = idx + 1;
+        }
+        return quote {
+            fn $into_name($xtok: $T) -> dyn.Dyn {
+                var $mtok: dyn.Dyn = dyn.Dyn.map();
+                $sets
+                return $mtok;
+            }
+            fn $from_name($dtok: dyn.Dyn) -> Result($T, dyn.DynErr) {
+                $pre
+                return Ok($T { $inits });
+            }
+            implement dyn.IntoDyn($T) {
+                const into_dyn = $into_name;
+            }
+            implement dyn.FromDyn($T) {
+                const from_dyn = $from_name;
+            }
+        };
+    }
+    const iarms = dyn_into_enum_arms(T);
+    const hasp = dyn_has_payload(T);
+    const svtok = meta.ident("__sv");
+    const tvtok = meta.ident("__tv");
+    if !hasp {
+        const str_arms = dyn_from_plain_arms(T, svtok);
+        return quote {
+            fn $into_name($xtok: $T) -> dyn.Dyn {
+                match $xtok { $iarms }
+            }
+            fn $from_name($dtok: dyn.Dyn) -> Result($T, dyn.DynErr) {
+                const $svtok: str = match $dtok.try_as_str() {
+                    Some(v) => { v }
+                    None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $tn }); }
+                };
+                $str_arms
+                return Err(dyn.DynErr { kind: dyn.DynErrKind.UnknownVariant, field: $tn });
+            }
+            implement dyn.IntoDyn($T) {
+                const into_dyn = $into_name;
+            }
+            implement dyn.FromDyn($T) {
+                const from_dyn = $from_name;
+            }
+        };
+    }
+    const str_arms = dyn_from_str_arms(T, svtok);
+    const map_arms = dyn_from_map_arms(T, dtok, tvtok);
+    return quote {
+        fn $into_name($xtok: $T) -> dyn.Dyn {
+            match $xtok { $iarms }
+        }
+        fn $from_name($dtok: dyn.Dyn) -> Result($T, dyn.DynErr) {
+            if $dtok.tag() == dyn.DynTag.Str {
+                const $svtok: str = match $dtok.try_as_str() {
+                    Some(v) => { v }
+                    None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $tn }); }
+                };
+                $str_arms
+                return Err(dyn.DynErr { kind: dyn.DynErrKind.UnknownVariant, field: $tn });
+            }
+            if $dtok.tag() == dyn.DynTag.Map {
+                const rawt: dyn.Dyn = match $dtok.at(dyn.Dyn.str_copy("tag")) {
+                    Some(v) => { v }
+                    None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.MissingField, field: "tag" }); }
+                };
+                const $tvtok: str = match rawt.try_as_str() {
+                    Some(v) => { v }
+                    None => { return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $tn }); }
+                };
+                $map_arms
+                return Err(dyn.DynErr { kind: dyn.DynErrKind.UnknownVariant, field: $tn });
+            }
+            return Err(dyn.DynErr { kind: dyn.DynErrKind.WrongTag, field: $tn });
+        }
+        implement dyn.IntoDyn($T) {
+            const into_dyn = $into_name;
+        }
+        implement dyn.FromDyn($T) {
+            const from_dyn = $from_name;
+        }
+    };
+}
+
 // ---- derive: Error / ErrFrom ---------------------------------------------
 
 comptime fn payload_uses_params(T: type, P: type) -> bool {
@@ -853,7 +2062,7 @@ comptime fn payload_error_like(T: type, P: type) -> bool {
     if payload_uses_params(T, P) {
         return true;
     }
-    return meta.implements(P, "error.Error");
+    return meta.implements(P, "errmod.Error");
 }
 
 comptime fn payload_unique(T: type, v: meta.Variant) -> bool {
@@ -863,7 +2072,7 @@ comptime fn payload_unique(T: type, v: meta.Variant) -> bool {
     for w in meta.variants_of(T) {
         if w.payload.len == 1 {
             const Q: type = w.payload[0];
-            if meta.type_name(Q) == pn {
+            if meta.type_name(Q) == pn && Q == P {
                 count = count + 1;
             }
         }
@@ -896,7 +2105,7 @@ comptime fn bounds_error(T: type) -> meta.Tokens {
             }
         }
         if used {
-            ts.push(quote { error.Error($id) });
+            ts.push(quote { errmod.Error($id) });
         }
     }
     return ts;
@@ -913,7 +2122,7 @@ comptime fn error_msg_arms(T: type) -> meta.Tokens {
                 const b: ident = meta.ident(meta.concat("__err_", v.name));
                 binders.push(b);
                 const pat = meta.variant_pattern(T, v.id, binders);
-                arms.push(quote { $pat => { return error.Error.message($b); } });
+                arms.push(quote { $pat => { return errmod.Error.message($b); } });
                 continue;
             }
         }
@@ -946,12 +2155,12 @@ comptime fn errfrom_items(T: type) -> meta.Tokens {
             const ta = targs(T);
             if payload_uses_params(T, P) {
                 items.push(quote {
-                    fn $fname($gd, e: $P) -> $T($ta) where error.Error($P) {
+                    fn $fname($gd, e: $P) -> $T($ta) where errmod.Error($P) {
                         return $vexpr(e);
                     }
                 });
                 items.push(quote {
-                    implement($gd) ErrFrom($T($ta), $P) where error.Error($P) {
+                    implement($gd) ErrFrom($T($ta), $P) where errmod.Error($P) {
                         const from_err = $fname;
                     }
                 });
@@ -1012,7 +2221,7 @@ pub comptime fn derive_error(T: type) -> decl {
                 fn $name($gd, a: lifetime, $xtok: ref(a, $T($ta))) -> str(a) where $bd {
                     match $xtok { $arms }
                 }
-                implement($gd) error.Error($T($ta)) where $bd {
+                implement($gd) errmod.Error($T($ta)) where $bd {
                     const message = $name;
                 }
                 $items
@@ -1022,7 +2231,7 @@ pub comptime fn derive_error(T: type) -> decl {
             fn $name($gd, a: lifetime, $xtok: ref(a, $T($ta))) -> str(a) {
                 match $xtok { $arms }
             }
-            implement($gd) error.Error($T($ta)) {
+            implement($gd) errmod.Error($T($ta)) {
                 const message = $name;
             }
             $items
@@ -1032,7 +2241,7 @@ pub comptime fn derive_error(T: type) -> decl {
         fn $name(a: lifetime, $xtok: ref(a, $T)) -> str(a) {
             match $xtok { $arms }
         }
-        implement error.Error($T) {
+        implement errmod.Error($T) {
             const message = $name;
         }
         $items

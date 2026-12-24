@@ -2609,3 +2609,52 @@ live diagnostics via a temporary sibling file checked by `craft check
 hints and formatting are answered from a source token index. The staged
 `libcraft_syntax` C library plan remains a future implementation detail; the
 CLI behavior is independent of it.
+
+## SI-111. `std/derive` survey resolution: `derive_ord`, `derive_dyn`, field checks and proof gap
+
+Status: implemented 2026-12-24
+
+Spec: `spec/lib/derive.md` §§5.0-5.6, §6, §7.
+
+The derive implementation now exports `derive_ord` and `derive_dyn` beside the
+existing derives.  `derive_ord` writes `PartialOrd` + `Ord` (structs
+lexicographically, enums by declaration variant order then payload, generic
+bounds on used type parameters); it relies on the generated `implement Ord`
+for the `Eq(T)` E505 prerequisite and on `ord_field_lt` for per-field
+`Ord(F)` E505.  `derive_dyn` writes `IntoDyn`/`FromDyn`, checks
+`std/target.HAS_GC` (E601 without a GC binding), encodes structs as maps,
+payloadless variants as strings and payload variants as `{"tag": ..., "0": ...}`,
+uses checked i64 conversion for `u64`, `usize` and 64-bit unsigned C types
+(trapping with `derive_dyn: T.f: value N exceeds i64`), decodes with
+`Dyn.at`/`try_as_*`/`checked_from` `DynErr` results, and rejects missing
+`IntoDyn`/`FromDyn` field implementations with E505.
+
+`derive_eq` now uses `eq_field` (a generic `where Eq(F)` helper) so a field
+that lacks `Eq`, including `f64`, fails with E505 at the expansion; this is
+also why the helper remains a runtime no-op call in the generated body.
+`derive_partial_eq` keeps the PartialEq-only field protocol.  A plain enum
+takes one explicit compiler E506 on the generated `implement`.  Direct
+unsampleable field/payload kinds (ptr, own, gc, function, dyn object, union)
+stop at E601 with the hand-written-mode hint for derives that state laws.
+Generic type parameters get bounds only when `meta.uses_param` says a field
+mentions them; declaration `where` clauses are honoured through the compiler's
+implied bounds on the parameter type.
+
+Known limits (remaining gaps against §5):
+- `meta.Param` exposes no const value type, so `gdecls` emits const parameters
+  as `const N: usize`; generic const function lowering also mangles a const
+  argument as 0 in C (reproduced with a hand-written generic const function),
+  so `ok_derive_const_check.craft` is check-only and const generic derives are
+  not runtime-tested.
+- Lifetime parameters still cannot be spliced into a standalone generic
+  parameter fragment by `quote` (E200 on `lifetime`), so a lifetime-parameter
+  declaration derive is not supported yet.
+- Generated `Eq` proof defs and `lt_equals by proof` are not emitted:
+  `std/induct.craft` does not exist and the proof checker has no library proof
+  patterns yet.  Derived `Eq`/`Ord` laws stay `by test(sample(256))`; no
+  `by assume` is emitted.  When `std/induct` lands, the value-type
+  qualification and generated proof defs of §5.2/§5.2a can replace the test
+  modes.
+- `derive_error`/`derive_errfrom` uniqueness now compares both
+  `meta.type_name` and type identity (`Q == P`), fixing the duplicate-payload
+  E505 regression while retaining the old check.

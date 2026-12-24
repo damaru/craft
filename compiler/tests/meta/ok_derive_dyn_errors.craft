@@ -1,0 +1,42 @@
+// mode: run
+// exit: 0
+// derive_dyn: FromDyn returns the documented DynErr kinds and ignores extra keys.
+use derive = include("../../std/derive.craft");
+use d = include("../../std/dyn.craft");
+
+pub struct Point { pub x: i32, pub y: u64 }
+derive.derive_dyn(Point);
+pub enum Shape { Circle(i32), Empty }
+derive.derive_dyn(Shape);
+
+fn main() -> i32 {
+    var m = d.Dyn.map();
+    m.set(d.Dyn.str_copy("x"), d.Dyn.from_i64(5));
+    m.set(d.Dyn.str_copy("y"), d.Dyn.from_i64(6));
+    match Point.from_dyn(m) { Ok(p) => { if p.x != 5 || p.y != 6 { return 1; } } Err(_) => { return 2; } }
+    m.set(d.Dyn.str_copy("extra"), d.Dyn.from_i64(9));
+    match Point.from_dyn(m) { Ok(_) => { } Err(_) => { return 3; } }
+
+    var m2 = d.Dyn.map();
+    match Point.from_dyn(m2) { Ok(_) => { return 4; } Err(e) => { if e.kind != d.DynErrKind.MissingField { return 5; } } }
+    match Point.from_dyn(d.Dyn.from_i64(1)) { Ok(_) => { return 6; } Err(e) => { if e.kind != d.DynErrKind.WrongTag { return 7; } } }
+
+    var m3 = d.Dyn.map();
+    m3.set(d.Dyn.str_copy("x"), d.Dyn.from_i64(5));
+    m3.set(d.Dyn.str_copy("y"), d.Dyn.from_i64(-1));
+    match Point.from_dyn(m3) { Ok(_) => { return 8; } Err(e) => { if e.kind != d.DynErrKind.OutOfRange || e.field != "y" { return 9; } } }
+
+    match Shape.from_dyn(d.Dyn.str_copy("Nope")) { Ok(_) => { return 10; } Err(e) => { if e.kind != d.DynErrKind.UnknownVariant || e.field != "Shape" { return 11; } } }
+    match Shape.from_dyn(d.Dyn.from_i64(3)) { Ok(_) => { return 12; } Err(e) => { if e.kind != d.DynErrKind.WrongTag || e.field != "Shape" { return 13; } } }
+    match Shape.from_dyn(d.Dyn.map()) { Ok(_) => { return 14; } Err(e) => { if e.kind != d.DynErrKind.MissingField || e.field != "tag" { return 15; } } }
+
+    var sm = d.Dyn.map();
+    sm.set(d.Dyn.str_copy("tag"), d.Dyn.str_copy("Circle"));
+    match Shape.from_dyn(sm) { Ok(_) => { return 16; } Err(e) => { if e.kind != d.DynErrKind.MissingField { return 17; } } }
+
+    var sm2 = d.Dyn.map();
+    sm2.set(d.Dyn.str_copy("tag"), d.Dyn.str_copy("Circle"));
+    sm2.set(d.Dyn.str_copy("0"), d.Dyn.from_bool(true));
+    match Shape.from_dyn(sm2) { Ok(_) => { return 18; } Err(e) => { if e.kind != d.DynErrKind.WrongTag { return 19; } } }
+    return 0;
+}

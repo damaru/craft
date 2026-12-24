@@ -7,6 +7,7 @@
 
 #include "base/diag_int.h"
 #include "base/codes.h"
+#include "ct/ct.h"
 #include "sema/sema.h"
 
 /* Core HIR builders (the only producers of the HK_* nodes), the zonk pass
@@ -440,7 +441,7 @@ static void walk_item(Visit *v, HirDef *d) {
     case DK_CONST:
     case DK_VAR:
         walk_hty(v, d->as.cnst.ty);
-        if (!d->as.cnst.cval)
+        if (!d->as.cnst.cval && !ct_is_atomic_new_init(d->as.cnst.init))
             walk_expr(v, d->as.cnst.init);
         break;
     case DK_ALIAS:

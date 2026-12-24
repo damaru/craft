@@ -1,0 +1,11 @@
+// mode: check
+// Const generic parameter pass-through is checked only: generic const
+// function lowering currently emits the const argument as 0 in C (SI-111).
+use derive = include("../../std/derive.craft");
+
+pub struct Box(const N: u64) { pub v: i32 }
+derive.derive_eq(Box);
+derive.derive_ord(Box);
+derive.derive_dyn(Box);
+
+fn main() -> i32 { return 0; }

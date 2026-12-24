@@ -1,0 +1,6 @@
+// expect: E505
+// f64 implements PartialEq but never Eq, so derive_eq rejects it.
+use derive = include("../../std/derive.craft");
+pub struct F { pub x: f64 }
+derive.derive_eq(F);
+fn main() -> i32 { return 0; }

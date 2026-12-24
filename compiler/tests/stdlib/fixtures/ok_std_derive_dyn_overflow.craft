@@ -1,0 +1,11 @@
+// q: Q93
+// derive_dyn: an unsigned 64-bit field that does not fit i64 traps with the
+// field and value in the message.
+use derive = include(std/derive.craft);
+use d = include(std/dyn.craft);
+pub struct P { pub n: u64 }
+derive.derive_dyn(P);
+fn main() -> i32 {
+    const x = d.Dyn.from(P, P { n: 18446744073709551615 as u64 });
+    return x.tag() as i32;
+}

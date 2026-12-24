@@ -1,0 +1,17 @@
+// mode: run
+// exit: 0
+// derive_partial_eq accepts float fields (PartialEq but not Eq).
+use derive = include("../../std/derive.craft");
+
+pub struct F { pub x: f64, pub y: i32 }
+derive.derive_partial_eq(F);
+
+fn main() -> i32 {
+    const a = F { x: 1.5, y: 2 };
+    const b = F { x: 1.5, y: 2 };
+    const c = F { x: 1.5, y: 3 };
+    if !(a == b) { return 1; }
+    if a == c { return 2; }
+    if !(a != c) { return 3; }
+    return 0;
+}

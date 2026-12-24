@@ -1,0 +1,6 @@
+// expect: E505
+// derive_ord requires Eq(T) to exist first.
+use derive = include("../../std/derive.craft");
+pub struct P { pub x: i32 }
+derive.derive_ord(P);
+fn main() -> i32 { return 0; }

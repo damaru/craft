@@ -1,17 +1,23 @@
 // std/derive: structural derives built with std/meta and quotes.
 //
-// Item-level macro functions (`derive.derive_eq(Point);`) and the item
+// Item-level macro functions (`derive.derive_eq(Point);`,
+// `derive.derive_ord(Point);`, `derive.derive_dyn(Point);`, ...) and the item
 // attribute names of spec/proposals/item-and-derive-macros.md
 // (`derive(derive.Eq, derive.Hash) struct Point { ... }`) call the functions
 // below.  The implementations live in std/derive_impl so the aliases here do
-// not shadow the prelude requirements the generated quotes name.
+// not shadow the prelude requirements the generated quotes name.  Besides the
+// spec suite (`derive_eq`, `derive_partial_eq`, `derive_ord`, `derive_hash`,
+// `derive_format`, `derive_dyn`) this file keeps the proposal extensions
+// `derive_clone`, `derive_default`, `derive_error` and `derive_errfrom`.
 
 use impl = include(./derive_impl.craft);
 
 pub comptime fn derive_eq(T: type) -> decl { return impl.derive_eq(T); }
 pub comptime fn derive_partial_eq(T: type) -> decl { return impl.derive_partial_eq(T); }
+pub comptime fn derive_ord(T: type) -> decl { return impl.derive_ord(T); }
 pub comptime fn derive_hash(T: type) -> decl { return impl.derive_hash(T); }
 pub comptime fn derive_format(T: type) -> decl { return impl.derive_format(T); }
+pub comptime fn derive_dyn(T: type) -> decl { return impl.derive_dyn(T); }
 pub comptime fn derive_clone(T: type) -> decl { return impl.derive_clone(T); }
 pub comptime fn derive_default(T: type) -> decl { return impl.derive_default(T); }
 

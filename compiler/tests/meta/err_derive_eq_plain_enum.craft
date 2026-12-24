@@ -1,0 +1,6 @@
+// expect: E506
+// A plain enum already has compiler-provided PartialEq/Eq.
+use derive = include("../../std/derive.craft");
+enum Colour { Red, Green }
+derive.derive_eq(Colour);
+fn main() -> i32 { return 0; }

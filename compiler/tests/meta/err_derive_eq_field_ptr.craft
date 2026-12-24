@@ -1,0 +1,6 @@
+// expect: E601
+// A pointer field cannot be sampled for the generated laws.
+use derive = include("../../std/derive.craft");
+pub struct S { pub p: ptr(i32) }
+derive.derive_eq(S);
+fn main() -> i32 { return 0; }

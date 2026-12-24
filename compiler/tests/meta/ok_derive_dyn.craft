@@ -1,0 +1,86 @@
+// mode: run
+// exit: 0
+// derive_dyn: struct/enum encoding, all leaf kinds, nested type, Dyn field.
+use derive = include("../../std/derive.craft");
+use d = include("../../std/dyn.craft");
+
+pub struct Inner { pub a: i32 }
+derive.derive_dyn(Inner);
+
+pub struct All {
+    pub b: bool,
+    pub i: i8,
+    pub j: i64,
+    pub u: u64,
+    pub z: usize,
+    pub f: f32,
+    pub g: f64,
+    pub s: str,
+    pub inner: Inner,
+    pub raw: d.Dyn,
+}
+derive.derive_dyn(All);
+
+pub enum Shape { Circle(i32), Empty, Pair(i32, bool) }
+derive.derive_dyn(Shape);
+
+pub enum Colour { Red, Green, Blue }
+derive.derive_dyn(Colour);
+
+fn main() -> i32 {
+    var raw = d.Dyn.list();
+    raw.push(d.Dyn.from_i64(4));
+    const v = All {
+        b: true, i: -3, j: 12345678901, u: 99, z: 7, f: 1.5, g: 2.25,
+        s: "hello", inner: Inner { a: 5 }, raw: raw,
+    };
+    const dv: d.Dyn = d.Dyn.from(All, v);
+    if dv.tag() != d.DynTag.Map { return 1; }
+    match dv.at(d.Dyn.str_copy("u")) {
+        Some(x) => { if x.as_i64() != 99 { return 2; } }
+        None => { return 3; }
+    }
+    match All.from_dyn(dv) {
+        Ok(q) => {
+            if !q.b || q.i != -3 || q.j != 12345678901 { return 4; }
+            if q.u != 99 || q.z != 7 { return 5; }
+            if q.f != 1.5 || q.g != 2.25 { return 6; }
+            if q.s != "hello" { return 7; }
+            if q.inner.a != 5 { return 8; }
+            if q.raw.len() != 1 { return 9; }
+        }
+        Err(_) => { return 10; }
+    }
+
+    const e: d.Dyn = d.Dyn.from(Shape, Shape.Empty);
+    match Shape.from_dyn(e) {
+        Ok(x) => { match x { Shape.Empty => { } _ => { return 11; } } }
+        Err(_) => { return 12; }
+    }
+    const c: d.Dyn = d.Dyn.from(Shape, Shape.Circle(9));
+    match Shape.from_dyn(c) {
+        Ok(x) => {
+            match x {
+                Shape.Circle(n) => { if n != 9 { return 13; } }
+                _ => { return 14; }
+            }
+        }
+        Err(_) => { return 15; }
+    }
+    const pair: d.Dyn = d.Dyn.from(Shape, Shape.Pair(2, true));
+    match Shape.from_dyn(pair) {
+        Ok(x) => {
+            match x {
+                Shape.Pair(a, b) => { if a != 2 || !b { return 16; } }
+                _ => { return 17; }
+            }
+        }
+        Err(_) => { return 18; }
+    }
+    const lv: d.Dyn = d.Dyn.from(Colour, Colour.Green);
+    match Colour.from_dyn(lv) {
+        Ok(x) => { match x { Colour.Green => { } _ => { return 19; } } }
+        Err(_) => { return 20; }
+    }
+    return 0;
+}

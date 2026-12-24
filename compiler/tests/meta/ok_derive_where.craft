@@ -1,0 +1,40 @@
+// mode: run
+// exit: 0
+// A generic declaration's own `where` clause is honoured by the derived
+// implementations (via the implied bounds of its parameter type).
+use derive = include("../../std/derive.craft");
+
+protocol Q(T: type) { fn q(a: ref(T)) -> bool; }
+pub struct Cell(T: type) where Q(T) { pub v: T }
+derive.derive_eq(Cell);
+derive.derive_ord(Cell);
+
+pub struct W { pub x: i32 }
+fn W.q(a: ref(W)) -> bool { return a.x > 0; }
+implement Q(W) { const q = W.q; }
+fn W.equals(a: ref(W), b: ref(W)) -> bool { return a.x == b.x; }
+implement PartialEq(W) { const equals = W.equals; }
+implement Eq(W) {
+    theorem reflexive by test(sample(256));
+    theorem symmetric by test(sample(256));
+    theorem transitive by test(sample(256));
+}
+fn W.lt(a: ref(W), b: ref(W)) -> bool { return a.x < b.x; }
+fn W.le(a: ref(W), b: ref(W)) -> bool { return a.x <= b.x; }
+implement PartialOrd(W) { const lt = W.lt; const le = W.le; }
+implement Ord(W) {
+    theorem irreflexive by test(sample(256));
+    theorem transitive by test(sample(256));
+    theorem le_total by test(sample(256));
+    theorem lt_equals by test(sample(256));
+}
+
+fn main() -> i32 {
+    const a: Cell(W) = Cell(W) { v: W { x: 1 } };
+    const b: Cell(W) = Cell(W) { v: W { x: 2 } };
+    if !(a == a) { return 1; }
+    if a == b { return 2; }
+    if !(a < b) { return 3; }
+    if b <= a { return 4; }
+    return 0;
+}

@@ -1,0 +1,56 @@
+// mode: run
+// exit: 0
+// derive_ord: struct lexicographic order, tagged enum declaration order and
+// payload order, plain enum order, and a generic declaration.
+use derive = include("../../std/derive.craft");
+
+pub struct Point { pub x: i32, pub y: i32 }
+derive.derive_eq(Point);
+derive.derive_ord(Point);
+
+pub enum Shape { Circle(i32), Empty, Pair(i32, i32) }
+derive.derive_eq(Shape);
+derive.derive_ord(Shape);
+
+pub enum Colour { Red, Green, Blue }
+derive.derive_ord(Colour);
+
+pub struct Pair(A: type, B: type) { pub first: A, pub second: B }
+derive.derive_eq(Pair);
+derive.derive_ord(Pair);
+type PI = Pair(i32, i32);
+
+fn main() -> i32 {
+    const p1 = Point { x: 1, y: 2 };
+    const p2 = Point { x: 1, y: 3 };
+    const p3 = Point { x: 2, y: 0 };
+    if !(p1 < p2) { return 1; }
+    if p2 < p1 { return 2; }
+    if !(p2 <= p2) { return 3; }
+    if !(p1 <= p2) { return 4; }
+    if !(p3 > p1) { return 5; }
+    if !(p3 >= p1) { return 6; }
+    if p1 >= p2 { return 7; }
+
+    const c1 = Shape.Circle(1);
+    const c2 = Shape.Circle(2);
+    const e = Shape.Empty;
+    const d = Shape.Pair(1, 2);
+    if !(c1 < c2) { return 8; }
+    if !(c2 < e) { return 9; }
+    if !(e < d) { return 10; }
+    if !(c1 <= c1) { return 11; }
+    if c1 == c2 { return 12; }
+
+    if !(Colour.Red < Colour.Green) { return 13; }
+    if !(Colour.Green < Colour.Blue) { return 14; }
+    if Colour.Blue <= Colour.Red { return 15; }
+    if !(Colour.Blue <= Colour.Blue) { return 16; }
+
+    const a: PI = Pair { first: 1, second: 2 };
+    const b: PI = Pair { first: 1, second: 3 };
+    if !(a < b) { return 17; }
+    if !(a == a) { return 18; }
+    if b <= a { return 19; }
+    return 0;
+}

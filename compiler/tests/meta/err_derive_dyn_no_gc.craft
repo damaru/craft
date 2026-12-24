@@ -1,0 +1,7 @@
+// flags: --target=arm32-none
+// expect: E601
+// derive_dyn needs the GC binding (std/target.HAS_GC).
+use derive = include("../../std/derive.craft");
+pub struct P { pub x: i32 }
+derive.derive_dyn(P);
+fn main() -> i32 { return 0; }

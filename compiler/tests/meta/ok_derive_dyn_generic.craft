@@ -1,0 +1,25 @@
+// mode: run
+// exit: 0
+// derive_dyn on a generic declaration, instantiated with a leaf type that
+// std/dyn implements IntoDyn/FromDyn for.
+use derive = include("../../std/derive.craft");
+use d = include("../../std/dyn.craft");
+
+pub struct Pair(A: type) { pub first: A }
+derive.derive_dyn(Pair);
+type PB = Pair(bool);
+
+fn from_dyn_of(T: type, dv: d.Dyn) -> Result(T, d.DynErr) where d.FromDyn(T) {
+    return T.from_dyn(dv);
+}
+
+fn main() -> i32 {
+    const a: PB = Pair { first: true };
+    const dv: d.Dyn = d.Dyn.from(PB, a);
+    const r: Result(PB, d.DynErr) = from_dyn_of(PB, dv);
+    match r {
+        Ok(v) => { if v.first != true { return 1; } }
+        Err(_) => { return 2; }
+    }
+    return 0;
+}

@@ -16,7 +16,7 @@ derive.derive_eq(Point);          // grammar.md §2.1: a call to a comptime fn t
 derive.derive_hash(Point);
 ```
 
-It does not: derive `Copy`, `Zeroable`, `Send`, `Sync` or `Drop` (the compiler implements the first four, `rules.md` §G.4.0; `Drop` is hand-written), derive ordering protocols, add run-time reflection (design rule 5; `derive_dyn` produces direct conversion code, not a type table), or provide JSON text conversion (it composes with `std/json`, §10).
+It does not: derive `Copy`, `Zeroable`, `Send`, `Sync` or `Drop` (the compiler implements the first four, `rules.md` §G.4.0; `Drop` is hand-written), add run-time reflection (design rule 5; `derive_dyn` produces direct conversion code, not a type table), or provide JSON text conversion (it composes with `std/json`, §10).
 
 ## 2. Import
 
@@ -24,7 +24,7 @@ It does not: derive `Copy`, `Zeroable`, `Send`, `Sync` or `Drop` (the compiler i
 use derive = include(std/derive.craft);
 ```
 
-After the import: `derive.derive_eq`, `derive.derive_partial_eq`, `derive.derive_ord`, `derive.derive_hash`, `derive.derive_format`, `derive.derive_dyn`. `FromDyn`, `DynErr` and `DynErrKind` are in `std/dyn`, not here. Generated code names the modules it needs (`std/fmt`, `std/hash`, `std/dyn`, `std/induct`) by the definition-site resolution of quotes (`language.md` §3.5, Hygiene): the user's unit need not import them for the expansion to resolve. To write the resulting names (a `Hash` bound in a `where` clause, `fmt.Formatter` in a hand-written `fmt`), the user imports them as usual.
+After the import: `derive.derive_eq`, `derive.derive_partial_eq`, `derive.derive_ord`, `derive.derive_hash`, `derive.derive_format`, `derive.derive_dyn` (the implementation also exports the §5.6 `derive_error`/`derive_errfrom` and the proposal extensions `derive_clone`/`derive_default`). `FromDyn`, `DynErr` and `DynErrKind` are in `std/dyn`, not here. Generated code names the modules it needs (`std/fmt`, `std/hash`, `std/dyn`, `std/induct`) by the definition-site resolution of quotes (`language.md` §3.5, Hygiene): the user's unit need not import them for the expansion to resolve. To write the resulting names (a `Hash` bound in a `where` clause, `fmt.Formatter` in a hand-written `fmt`), the user imports them as usual.
 
 ## 3. Types
 
