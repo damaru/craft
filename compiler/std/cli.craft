@@ -4,6 +4,8 @@
 // Spec:         spec/lib/cli.md
 // Bindings:     none for the parser; parse_args/parse_or_exit use std/os and
 //               std/io (binding-backed per spec/lib/cli.md 9).
+//
+// REVISIT-M7-RULES: none (run-time parser; no static contracts).
 // ============================================================================
 
 use text = include(std/str.craft);
