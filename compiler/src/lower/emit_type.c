@@ -249,6 +249,16 @@ static void put_record_attr(EmitCx *cx, const Type *t, Sb *b) {
     sb_puts(b, "))");
 }
 
+static bool emit_record_atomic(EmitCx *cx, const Type *t, const char *tag) {
+    unsigned bits = 0;
+
+    if (!cx || !cx->w || !ctype_atomic_bits(cx->w, t, &bits))
+        return false;
+    cw_include(cx->w, "craft_thread.h", false);
+    cw_printf(cx->w, CW_TYPES, "struct %s {\n    sc_atomic%u_t val;\n};\n", tag, bits);
+    return true;
+}
+
 static bool emit_record_is_jmpbuf(EmitCx *cx, const Type *t) {
     const TyHost *h = host_of(cx);
     Sym nm;
@@ -478,8 +488,11 @@ static bool emit_one_def(EmitCx *cx, const Type *t) {
     if (h == NULL || tag == NULL)
         return false;
     flags = h->flags ? h->flags(h->self, t->decl, NULL) : 0;
-    if (flags & ADF_STRUCT)
+    if (flags & ADF_STRUCT) {
+        if (emit_record_atomic(cx, t, tag))
+            return true;
         return emit_record(cx, t, tag, false);
+    }
     if (flags & ADF_UNION)
         return emit_record(cx, t, tag, true);
     if (flags & ADF_ENUM)

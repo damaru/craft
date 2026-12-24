@@ -325,19 +325,17 @@ static int conc_ordering_pass(CheckCx *cx, SirBody *body) {
         }
 
         if (owner && strcmp(owner, "Atomic") == 0) {
+            /* A constant ordering that breaks a C11 rule is E318; a run-time
+               value is checked (and traps) by std/atomic itself. */
             if (strcmp(fn, "load") == 0 && tm->u.call.nargs >= 2) {
-                if (!resolve_const_ord(body, &tm->u.call.args[1], &ord)) {
-                    emit_e318(cx, tm->org.pos, "Atomic.load ordering must be a compile-time constant");
-                    errs++;
-                } else if (ord == 2 || ord == 3) {
+                if (resolve_const_ord(body, &tm->u.call.args[1], &ord) &&
+                    (ord == 2 || ord == 3)) {
                     emit_e318(cx, tm->org.pos, "Atomic.load forbids Release and AcqRel memory ordering");
                     errs++;
                 }
             } else if (strcmp(fn, "store") == 0 && tm->u.call.nargs >= 3) {
-                if (!resolve_const_ord(body, &tm->u.call.args[2], &ord)) {
-                    emit_e318(cx, tm->org.pos, "Atomic.store ordering must be a compile-time constant");
-                    errs++;
-                } else if (ord == 1 || ord == 3) {
+                if (resolve_const_ord(body, &tm->u.call.args[2], &ord) &&
+                    (ord == 1 || ord == 3)) {
                     emit_e318(cx, tm->org.pos, "Atomic.store forbids Acquire and AcqRel memory ordering");
                     errs++;
                 }
@@ -345,27 +343,18 @@ static int conc_ordering_pass(CheckCx *cx, SirBody *body) {
                        && tm->u.call.nargs >= 5) {
                 bool ok_c = resolve_const_ord(body, &tm->u.call.args[3], &ord);
                 bool fail_c = resolve_const_ord(body, &tm->u.call.args[4], &fail_ord);
-                if (!ok_c || !fail_c) {
-                    emit_e318(cx, tm->org.pos, "Atomic.cas memory orderings must be compile-time constants");
-                    errs++;
-                } else if (fail_ord == 2 || fail_ord == 3) {
+                if (fail_c && (fail_ord == 2 || fail_ord == 3)) {
                     emit_e318(cx, tm->org.pos, "Atomic.cas failure ordering forbids Release and AcqRel");
                     errs++;
-                } else if (fail_ord > ord) {
+                } else if (ok_c && fail_c && fail_ord > ord) {
                     emit_e318(cx, tm->org.pos, "Atomic.cas failure ordering cannot be stronger than success ordering");
                     errs++;
                 }
             }
-        } else if (strcmp(fn, "fence") == 0 && tm->u.call.nargs >= 1
-                   && owner && strcmp(owner, "Ordering") == 0) {
-            if (!resolve_const_ord(body, &tm->u.call.args[0], &ord)) {
-                emit_e318(cx, tm->org.pos, "atomic fence ordering must be a compile-time constant");
-                errs++;
-            } else if (ord == 0) {
-                emit_e318(cx, tm->org.pos, "atomic fence forbids Relaxed memory ordering");
-                errs++;
-            }
         }
+        /* `fence(Relaxed)` is a valid no-op (C11 atomic_thread_fence), and a
+           run-time ordering argument is checked by the binding/std/atomic;
+           nothing here is E318. */
     }
     return errs;
 }

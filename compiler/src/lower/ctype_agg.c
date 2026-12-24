@@ -286,7 +286,19 @@ static bool cty_layout(Cw *w, const Type *t, Layout *out, int depth) {
     }
     case TY_ADT: {
         uint32_t f = adt_flags(w, p);
+        unsigned abits = 0;
 
+        if (ctype_atomic_bits(w, p, &abits)) {
+            (void)abits;
+            if (m->max_align == 0)
+                return false;
+            out->size = m->max_align;
+            out->align = m->max_align;
+            out->off = arena_alloc(cw_arena(w), sizeof *out->off);
+            out->off[0] = 0;
+            out->n = 1;
+            return true;
+        }
         if (f & ADF_HELD) {
             out->size = 1;
             out->align = 1;
@@ -572,6 +584,16 @@ static bool emit_jmpbuf(Cw *w, const char *tag) {
     return true;
 }
 
+static bool emit_atomic_struct(Cw *w, const Type *t, const char *tag) {
+    unsigned bits = 0;
+
+    if (!w || !t || !tag || !ctype_atomic_bits(w, t, &bits))
+        return false;
+    cw_include(w, "craft_thread.h", false);
+    cw_printf(w, CW_TYPES, "struct %s {\n    sc_atomic%u_t val;\n};\n", tag, bits);
+    return true;
+}
+
 static bool emit_struct(Cw *w, const Type *t, const char *tag, bool is_union) {
     const TyHost *h = host_of(w);
     uint32_t n = (h && h->nfields) ? h->nfields(h->self, t) : 0;
@@ -766,6 +788,8 @@ static bool emit_adt_body(Cw *w, const Type *t, const char *tag) {
         return true;
     }
     if (f & ADF_STRUCT) {
+        if (emit_atomic_struct(w, t, tag))
+            return true;
         if (is_jmpbuf_adt(w, t))
             return emit_jmpbuf(w, tag);
         return emit_struct(w, t, tag, false);

@@ -1,5 +1,7 @@
 #include "sema/typer.h"
 
+#include <string.h>
+
 #include "sema/enum_under.h"
 #include "sema/types.h"
 
@@ -209,6 +211,25 @@ static bool lop_closure_owned(void *cx, const void *ty) {
     return t->kind == TY_OWN || t->kind == TY_GC;
 }
 
+/* `Atomic(T)` embeds the thread binding's opaque sc_atomicN_t storage
+   (spec/lib/atomic.md §9); the layout is the max-aligned storage union, not
+   the width-8 `val` field the source spells. */
+static bool lop_atomic_value(void *cx, const void *ty) {
+    const Type *t = prune(ty);
+    const TyHost *h;
+    Sym nm;
+    const char *s;
+
+    if (!t || t->kind != TY_ADT || !t->decl || t->n != 1 || !t->kids)
+        return false;
+    h = tyctx_host(cx);
+    if (!h || !h->name)
+        return false;
+    nm = h->name(h->self, t->decl);
+    s = nm ? tyctx_sym_str(cx, nm) : NULL;
+    return s && strcmp(s, "Atomic") == 0;
+}
+
 /* The entry points never vary; the context does, and every entry point gets it
    as `cx`. One mutable table with a shared `cx` made the adapter a
    last-caller-wins singleton: a second TyCtx rebound the table the first one
@@ -228,6 +249,7 @@ static const LayoutTypeOps ops_kind = {
     .pragmas = lop_pragmas,
     .align_req = lop_align_req,
     .closure_owned = lop_closure_owned,
+    .atomic_value = lop_atomic_value,
 };
 
 const LayoutTypeOps *tc_layout_ops(TyCtx *tc) {

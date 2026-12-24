@@ -1,6 +1,8 @@
 #include "ct_int.h"
 #include <string.h>
 
+#include "base/intern.h"
+#include "sema/hir_core.h"
 #include "sema/sema.h"
 #include "sema/resolve.h"
 
@@ -202,6 +204,105 @@ static bool static_const_check(Sema *s, const HirExpr *e, bool allow_float,
     }
 }
 
+static const HirExpr *unwrap_coerce(const HirExpr *e) {
+    while (e && e->kind == HK_COERCE) {
+        const HirCore *c = hir_core(e);
+
+        if (!c || c->kind != HK_COERCE || !c->u.coerce.operand)
+            break;
+        e = c->u.coerce.operand;
+    }
+    return e;
+}
+
+static bool sym_is(const HirDef *d, const char *want) {
+    const char *n;
+
+    if (!d || !d->name)
+        return false;
+    n = intern_str_any(d->name);
+    return n && strcmp(n, want) == 0;
+}
+
+static bool is_atomic_type_expr(const HirExpr *e) {
+    e = unwrap_coerce(e);
+    if (!e)
+        return false;
+    if (e->kind == HX_QUAL || e->kind == HX_DEF) {
+        if (sym_is(e->def, "Atomic"))
+            return true;
+        if (e->name) {
+            const char *n = intern_str_any(e->name);
+
+            if (n && strcmp(n, "Atomic") == 0)
+                return true;
+        }
+        return false;
+    }
+    if (e->kind == HX_CALL)
+        return is_atomic_type_expr(e->a);
+    return false;
+}
+
+/* `Atomic.new(c)` of std/atomic, recognised before typeck resolves the
+   method (the CT stage runs first). */
+bool ct_is_atomic_new_init(const HirExpr *e) {
+    const HirExpr *cal;
+
+    e = unwrap_coerce(e);
+    if (!e || e->kind != HX_CALL)
+        return false;
+    cal = e->a;
+    if (!cal || cal->kind != HX_MEMBER || !cal->name)
+        return false;
+    {
+        const char *nm = intern_str_any(cal->name);
+
+        if (!nm || strcmp(nm, "new") != 0)
+            return false;
+    }
+    return is_atomic_type_expr(cal->a);
+}
+
+static bool atomic_arg_value(Sema *s, CtCtx *cx, const HirExpr *init, const CtVal **out) {
+    const HirExpr *e = unwrap_coerce(init);
+    const HirExpr *arg;
+    const CtVal *v = NULL;
+    int rc;
+
+    if (!e || e->kind != HX_CALL || e->list.n != 1)
+        return false;
+    arg = e->list.v[0];
+    rc = ct_eval_expr_ct(cx, arg, &v);
+    if (rc != 0 || !v)
+        return false;
+    if (v->k != CV_INT && v->k != CV_BOOL)
+        return false;
+    if (out)
+        *out = v;
+    (void)s;
+    return true;
+}
+
+int ct_eval_const_scalar(Sema *s, const HirExpr *e, uint64_t *out) {
+    CtCtx *cx;
+    const CtVal *v = NULL;
+    int rc;
+
+    if (!s || !e || !out)
+        return 1;
+    cx = ct_ctx_new(s, NULL, NULL, UINT32_MAX);
+    rc = ct_eval_expr_ct(cx, e, &v);
+    if (rc == 0 && v && v->k == CV_INT)
+        *out = v->sgn ? (uint64_t)v->as.i : v->as.u;
+    else if (rc == 0 && v && v->k == CV_BOOL)
+        *out = v->as.b ? 1u : 0u;
+    else
+        rc = 1;
+    ct_ctx_free(cx);
+    return rc;
+}
+
 static uint64_t g_steps;
 static uint32_t g_consts;
 
@@ -247,6 +348,23 @@ int ct_eval_const(Sema *s, HirDef *cnst, const CtVal **out) {
             ct_ctx_free(cx);
             return 1;
         }
+    }
+    if (cnst->as.cnst.init && ct_is_atomic_new_init(cnst->as.cnst.init)) {
+        const CtVal *av = NULL;
+
+        if (atomic_arg_value(s, cx, cnst->as.cnst.init, &av)) {
+            cnst->state = DS_VALUE_DONE;
+            *out = NULL;
+            ct_ctx_free(cx);
+            return 0;
+        }
+        /* The argument is not a compile-time value: report it at the call,
+           like any other constant initializer that cannot be folded. */
+        sema_diag(s, SEV_ERROR, 511, cnst->as.cnst.init->pos, 0,
+                  "call has no compile-time value");
+        cnst->state = DS_ERROR;
+        ct_ctx_free(cx);
+        return 1;
     }
     {
         bool has_special = false;

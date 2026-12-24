@@ -34,6 +34,10 @@ const CtIntrinsic *ct_intrinsic_for(const HirUnit *, const char *name);
 typedef int (*CtIntrinsicFn)(CtCtx *, const CtCall *, struct CtVal *out);
 int  ct_register_intrinsic(const char *unit, const char *name, CtIntrinsicFn);
 int  ct_eval_u64(Sema *, const HirExpr *, uint64_t *out);
+/* Evaluate a compile-time scalar (CV_INT or CV_BOOL) to its unsigned bit
+   pattern, for constant initializers such as Atomic.new(c). */
+int  ct_eval_const_scalar(Sema *, const HirExpr *, uint64_t *out);
+bool ct_is_atomic_new_init(const HirExpr *e);
 void ct_stats(uint64_t *steps, uint32_t *consts);
 int  ct_eval_const(Sema *, HirDef *cnst, const struct CtVal **out);
 int  ct_call(Sema *, const HirDef *fn, const struct CtVal *args, uint32_t n, Pos at, struct CtVal *out);

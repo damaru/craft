@@ -757,6 +757,40 @@ static void check_offset(Cw *w, const char *cn, const char *field, uint64_t off)
     cw_layout_chk(w, LC_OFFSET, expr, off, what);
 }
 
+bool ctype_atomic_bits(Cw *w, const Type *t, unsigned *bits) {
+    TyCtx *tc = cw_tyctx(w);
+    const TyHost *h = tc ? tyctx_host(tc) : NULL;
+    const Type *p = t ? ty_prune(t) : NULL;
+    const Type *arg;
+    const LayoutTypeOps *ops;
+    const LayoutModel *m;
+    Sym nm;
+    const char *s;
+    Layout l;
+
+    if (bits)
+        *bits = 0;
+    if (!w || !tc || !h || !h->name || !p || p->kind != TY_ADT || !p->decl ||
+        p->n != 1 || !p->kids || !p->kids[0])
+        return false;
+    nm = h->name(h->self, p->decl);
+    s = nm ? tyctx_sym_str(tc, nm) : NULL;
+    if (!s || strcmp(s, "Atomic") != 0)
+        return false;
+    arg = ty_prune(p->kids[0]);
+    ops = tc_layout_ops(tc);
+    m = model_of(w);
+    if (!ops || !m || !layout_type(m, ops, arg, cw_arena(w), &l))
+        return false;
+    switch (l.size) {
+    case 1: if (bits) *bits = 8; return true;
+    case 2: if (bits) *bits = 16; return true;
+    case 4: if (bits) *bits = 32; return true;
+    case 8: if (bits) *bits = 64; return true;
+    default: return false;
+    }
+}
+
 static bool layout_is_jmpbuf(Cw *w, const Type *t) {
     TyCtx *tc = cw_tyctx(w);
     const TyHost *h = tc ? tyctx_host(tc) : NULL;

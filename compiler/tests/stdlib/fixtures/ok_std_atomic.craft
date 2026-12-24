@@ -1,0 +1,136 @@
+// Runtime coverage for std/atomic: constant Atomic.new initializers, every
+// width, signed/unsigned operations, bool logical fetch operations, Zeroable,
+// fence, is_lock_free, Send/Sync and cas success/failure.
+use atomic = include(std/atomic.craft);
+include(std/atomic.craft);
+
+const GLOBAL_ZERO: Atomic(u64) = Atomic.new(0);
+const GLOBAL_ONE: Atomic(bool) = Atomic.new(true);
+const GLOBAL_SMALL: Atomic(u16) = Atomic.new(7 as u16);
+const GLOBAL_NEG: Atomic(i32) = Atomic.new(-5);
+const GLOBAL_BIG: Atomic(u64) = Atomic.new(123456789 as u64);
+
+fn shareable(T: type) -> bool where Send(T), Sync(T) {
+    return true;
+}
+
+fn main() -> i32 {
+    // Constant constructors lower to SC_ATOMICN_INIT(v) static cells.
+    if GLOBAL_ZERO.load(Ordering.Acquire) != 0 { return 1; }
+    if !GLOBAL_ONE.load(Ordering.Relaxed) { return 2; }
+    if GLOBAL_SMALL.load(Ordering.SeqCst) != 7 { return 3; }
+    if GLOBAL_SMALL.fetch_add(2 as u16, Ordering.Relaxed) != 7 { return 4; }
+    if GLOBAL_SMALL.load(Ordering.Relaxed) != 9 { return 5; }
+    if GLOBAL_NEG.load(Ordering.Relaxed) != -5 { return 6; }
+    if GLOBAL_BIG.load(Ordering.Relaxed) != 123456789 as u64 { return 7; }
+    if !shareable(Atomic(u32)) { return 8; }
+
+    // Width 1: wrapping fetch_add/fetch_sub, store, swap, cas, bitwise ops.
+    var a8 = Atomic(u8).new(250 as u8);
+    if a8.load(Ordering.Acquire) != 250 as u8 { return 10; }
+    if a8.fetch_add(10 as u8, Ordering.Relaxed) != 250 as u8 { return 11; }
+    if a8.load(Ordering.Relaxed) != 4 as u8 { return 12; }
+    if a8.fetch_sub(5 as u8, Ordering.Relaxed) != 4 as u8 { return 13; }
+    if a8.load(Ordering.Relaxed) != 255 as u8 { return 14; }
+    a8.store(15 as u8, Ordering.Release);
+    if a8.swap(240 as u8, Ordering.AcqRel) != 15 as u8 { return 15; }
+    if a8.fetch_and(48 as u8, Ordering.Relaxed) != 240 as u8 { return 16; }
+    if a8.load(Ordering.Relaxed) != 48 as u8 { return 17; }
+    if a8.fetch_or(5 as u8, Ordering.Relaxed) != 48 as u8 { return 18; }
+    if a8.load(Ordering.Relaxed) != 53 as u8 { return 19; }
+    if a8.fetch_xor(15 as u8, Ordering.Relaxed) != 53 as u8 { return 20; }
+    if a8.load(Ordering.Relaxed) != 58 as u8 { return 21; }
+    match a8.cas(58 as u8, 9 as u8, Ordering.AcqRel, Ordering.Acquire) {
+        Ok(prev) => { if prev != 58 as u8 { return 22; } }
+        Err(_) => { return 23; }
+    }
+    if a8.load(Ordering.Relaxed) != 9 as u8 { return 24; }
+    match a8.cas(1 as u8, 2 as u8, Ordering.AcqRel, Ordering.Acquire) {
+        Ok(_) => { return 25; }
+        Err(cur) => { if cur != 9 as u8 { return 26; } }
+    }
+    if a8.load(Ordering.Relaxed) != 9 as u8 { return 27; }
+
+    // Signed width 1 and min/max across signed widths.
+    var s8 = Atomic(i8).new(-100 as i8);
+    if s8.fetch_add(-100 as i8, Ordering.Relaxed) != -100 as i8 { return 28; }
+    if s8.load(Ordering.Relaxed) != 56 as i8 { return 29; }
+    var s16 = Atomic(i16).new(5 as i16);
+    if s16.fetch_min(-2 as i16, Ordering.Release) != 5 as i16 { return 30; }
+    if s16.load(Ordering.Acquire) != -2 as i16 { return 31; }
+    if s16.fetch_max(9 as i16, Ordering.AcqRel) != -2 as i16 { return 32; }
+    if s16.load(Ordering.Relaxed) != 9 as i16 { return 33; }
+    var s32 = Atomic(i32).new(100);
+    if s32.fetch_sub(30, Ordering.Relaxed) != 100 { return 34; }
+    if s32.load(Ordering.Relaxed) != 70 { return 35; }
+    var s64 = Atomic(i64).new(-7 as i64);
+    if s64.fetch_add(-8 as i64, Ordering.Relaxed) != -7 as i64 { return 36; }
+    if s64.load(Ordering.Relaxed) != -15 as i64 { return 37; }
+
+    // Width 2/4/8 unsigned and core types.
+    var a16 = Atomic(u16).new(1000 as u16);
+    if a16.swap(2000 as u16, Ordering.Relaxed) != 1000 as u16 { return 40; }
+    var a32 = Atomic(u32).new(4000000000 as u32);
+    if a32.fetch_add(500000000 as u32, Ordering.Relaxed) != 4000000000 as u32 { return 41; }
+    if a32.load(Ordering.Relaxed) != 205032704 as u32 { return 42; } // wraps modulo 2^32
+    var a64 = Atomic(u64).new(18446744073709551610 as u64);
+    if a64.fetch_add(10 as u64, Ordering.Relaxed) != 18446744073709551610 as u64 { return 43; }
+    if a64.load(Ordering.Relaxed) != 4 as u64 { return 44; }
+
+    var us = Atomic(usize).new(3 as usize);
+    if us.fetch_add(4 as usize, Ordering.Relaxed) != 3 as usize { return 45; }
+    if us.load(Ordering.Relaxed) != 7 as usize { return 46; }
+    var isz = Atomic(isize).new(-3 as isize);
+    if isz.fetch_min(-9 as isize, Ordering.Relaxed) != -3 as isize { return 47; }
+    if isz.load(Ordering.Relaxed) != -9 as isize { return 48; }
+    var ci = Atomic(c_int).new(2 as c_int);
+    if ci.fetch_or(5 as c_int, Ordering.Relaxed) != 2 as c_int { return 49; }
+    if ci.load(Ordering.Relaxed) != 7 as c_int { return 50; }
+    var cu = Atomic(c_uint).new(12 as c_uint);
+    if cu.fetch_and(10 as c_uint, Ordering.Relaxed) != 12 as c_uint { return 51; }
+    if cu.load(Ordering.Relaxed) != 8 as c_uint { return 52; }
+
+    // Atomic(bool): logical fetch_and/fetch_or/fetch_xor and fetch_not.
+    var b = Atomic(bool).new(false);
+    if b.load(Ordering.Acquire) { return 60; }
+    if b.fetch_and(true, Ordering.Relaxed) { return 61; }
+    if b.load(Ordering.Relaxed) { return 62; }
+    if b.fetch_or(true, Ordering.AcqRel) { return 63; }
+    if !b.load(Ordering.Relaxed) { return 64; }
+    if !b.fetch_and(false, Ordering.Relaxed) { return 65; }
+    if b.load(Ordering.Relaxed) { return 66; }
+    if b.fetch_or(true, Ordering.Relaxed) { return 67; }
+    if !b.fetch_xor(true, Ordering.Relaxed) { return 68; }
+    if b.load(Ordering.Relaxed) { return 69; }
+    if b.fetch_not(Ordering.Relaxed) { return 70; }
+    if !b.load(Ordering.Relaxed) { return 71; }
+    if !b.swap(false, Ordering.Relaxed) { return 72; }
+    if b.load(Ordering.Relaxed) { return 73; }
+    match b.cas(false, true, Ordering.AcqRel, Ordering.Acquire) {
+        Ok(prev) => { if prev { return 74; } }
+        Err(_) => { return 75; }
+    }
+    if !b.load(Ordering.Relaxed) { return 76; }
+
+    // Zeroable: an uninitialized Atomic reads as zero.
+    var z: Atomic(u32);
+    if z.load(Ordering.Relaxed) != 0 { return 80; }
+
+    // Size queries for the storage cell and lock-free queries.
+    const sz8: usize = sizeof(Atomic(u8));
+    const sz16: usize = sizeof(Atomic(u16));
+    const sz32: usize = sizeof(Atomic(u32));
+    const sz64: usize = sizeof(Atomic(u64));
+    if sz8 == 0 || sz16 == 0 || sz32 == 0 || sz64 == 0 { return 81; }
+    const _ = Atomic(u8).is_lock_free();
+    const _ = Atomic(u16).is_lock_free();
+    const _ = Atomic(u32).is_lock_free();
+    const _ = Atomic(u64).is_lock_free();
+
+    fence(Ordering.Relaxed);
+    fence(Ordering.Acquire);
+    fence(Ordering.Release);
+    fence(Ordering.AcqRel);
+    fence(Ordering.SeqCst);
+    return 0;
+}

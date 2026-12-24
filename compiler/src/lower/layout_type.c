@@ -182,6 +182,18 @@ bool layout_type(const LayoutModel *m, const LayoutTypeOps *ops,
 
     if (m == NULL || ops == NULL || ops->kind == NULL || ty == NULL || out == NULL)
         return false;
+    if (ops->atomic_value && ops->atomic_value(ops->cx, ty)) {
+        /* One sc_atomicN_t member, whose union includes sc_max_align_t, so
+           its size and alignment are the target's max alignment. */
+        if (m->max_align == 0)
+            return false;
+        out->size = m->max_align;
+        out->align = m->max_align;
+        out->n = 1;
+        out->off = arena_alloc(a, sizeof *out->off);
+        out->off[0] = 0;
+        return true;
+    }
     k = ops->kind(ops->cx, ty);
     switch (k) {
     case LK_VOID:

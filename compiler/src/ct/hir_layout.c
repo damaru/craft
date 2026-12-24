@@ -434,6 +434,16 @@ static bool lop_closure_owned(void *cx, const void *ty) {
     return e && lop_kind(cx, e) == LK_FNPTR;
 }
 
+static bool lop_atomic_value(void *cx, const void *ty) {
+    Sema *s = cx;
+    const HirTy *t = deref(s, ty);
+
+    if (!t || t->kind != HT_NAME || !t->def || t->def->kind != DK_STRUCT ||
+        t->args.n != 1)
+        return false;
+    return named(defname(s, t->def), "Atomic");
+}
+
 static LayoutTypeOps g_ops;
 
 const LayoutTypeOps *hir_layout_ops(Sema *s) {
@@ -451,6 +461,7 @@ const LayoutTypeOps *hir_layout_ops(Sema *s) {
     g_ops.pragmas = lop_pragmas;
     g_ops.align_req = lop_align_req;
     g_ops.closure_owned = lop_closure_owned;
+    g_ops.atomic_value = lop_atomic_value;
     return &g_ops;
 }
 

@@ -1,8 +1,8 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This file MUST be reviewed, audited (especially atomic width dispatch,
-// memory-ordering validation, and opaque sc_atomicN_t storage alignment),
-// and runtime-tested once M8/M9 thread bindings land.
+// compiler/tests/stdlib/ok_std_atomic.sh covers widths 1/2/4/8, signed and
+// unsigned payloads, bool logical fetch operations, constant Atomic.new
+// initializers, and ordering traps.
 //
 // Spec:         spec/lib/atomic.md, spec/bindings.md §2.4
 // Bindings:     thread binding (`sc_atomic*`, `sc_atomic_fence`)
@@ -10,7 +10,8 @@
 //
 // REVISIT-M7-RULES:
 //   - Ordering preconditions: load forbids Release/AcqRel; store forbids
-//     Acquire/AcqRel; cas fail_ord forbids Release/AcqRel.
+//     Acquire/AcqRel; cas fail_ord forbids Release/AcqRel and cannot be
+//     stronger than ok_ord.
 //   - Per spec/rules.md §C.5 (E513): Atomic is interior-mutable and excluded
 //     from `by proof` / `requires` / `ensures`.
 // ============================================================================
@@ -22,6 +23,32 @@ pub enum Ordering {
     AcqRel,
     SeqCst,
 }
+
+// The prelude AtomicValue marker admits only bool and the integer types
+// (spec/lib/atomic.md §4); std/atomic is the libcraft unit that implements it.
+implement AtomicValue(bool) { }
+implement AtomicValue(i8) { }
+implement AtomicValue(i16) { }
+implement AtomicValue(i32) { }
+implement AtomicValue(i64) { }
+implement AtomicValue(u8) { }
+implement AtomicValue(u16) { }
+implement AtomicValue(u32) { }
+implement AtomicValue(u64) { }
+implement AtomicValue(isize) { }
+implement AtomicValue(usize) { }
+implement AtomicValue(c_char) { }
+implement AtomicValue(c_schar) { }
+implement AtomicValue(c_uchar) { }
+implement AtomicValue(c_short) { }
+implement AtomicValue(c_ushort) { }
+implement AtomicValue(c_int) { }
+implement AtomicValue(c_uint) { }
+implement AtomicValue(c_long) { }
+implement AtomicValue(c_ulong) { }
+implement AtomicValue(c_longlong) { }
+implement AtomicValue(c_ulonglong) { }
+implement AtomicValue(c_ssize) { }
 
 extern "C" {
     type sc_atomic8_t;
@@ -94,51 +121,44 @@ pub fn fence(ord: Ordering) -> void {
 
 fn ord_load_code(o: Ordering) -> c_int {
     match o {
-        Ordering.Release => { trap("Atomic.load: Release ordering is invalid for load"); }
-        Ordering.AcqRel  => { trap("Atomic.load: AcqRel ordering is invalid for load"); }
+        Ordering.Release => { trap("invalid memory ordering: Release for Atomic.load"); }
+        Ordering.AcqRel  => { trap("invalid memory ordering: AcqRel for Atomic.load"); }
         _ => { return ord_code(o); }
     }
 }
 
 fn ord_store_code(o: Ordering) -> c_int {
     match o {
-        Ordering.Acquire => { trap("Atomic.store: Acquire ordering is invalid for store"); }
-        Ordering.AcqRel  => { trap("Atomic.store: AcqRel ordering is invalid for store"); }
+        Ordering.Acquire => { trap("invalid memory ordering: Acquire for Atomic.store"); }
+        Ordering.AcqRel  => { trap("invalid memory ordering: AcqRel for Atomic.store"); }
         _ => { return ord_code(o); }
     }
 }
 
 fn ord_cas_fail_code(ok: Ordering, fail: Ordering) -> c_int {
     match fail {
-        Ordering.Release => { trap("Atomic.cas: Release ordering is invalid for failure"); }
-        Ordering.AcqRel  => { trap("Atomic.cas: AcqRel ordering is invalid for failure"); }
+        Ordering.Release => { trap("invalid memory ordering: Release for Atomic.cas failure"); }
+        Ordering.AcqRel  => { trap("invalid memory ordering: AcqRel for Atomic.cas failure"); }
         _ => { }
     }
     const oc: c_int = ord_code(ok);
     const fc: c_int = ord_code(fail);
     if fc > oc {
-        trap("Atomic.cas: failure ordering cannot be stronger than success ordering");
+        trap("invalid memory ordering: failure ordering stronger than success ordering");
     }
     return fc;
 }
 
-fn check_atomic_size(sz: usize) -> void {
-    if sz != 1 && sz != 2 && sz != 4 && sz != 8 {
-        trap("Atomic: unsupported type size (must be 1, 2, 4, or 8 bytes)");
-    }
-}
-
-protocol AtomicBool(T: type) { }
-implement AtomicBool(bool) { }
-
+// The cell embeds the binding's opaque sc_atomicN_t storage (by the width of
+// T), emitted by the compiler for Atomic(T). Atomic.new(c) is a constant
+// constructor lowered to SC_ATOMICN_INIT(c) when c is a compile-time value.
 pragma(no_copy)
-pub struct Atomic(T: type) where Copy(T) {
+pub struct Atomic(T: type) where AtomicValue(T) {
     val: u64,
 }
 
-pub fn Atomic(T: type).new(v: T) -> Atomic(T) {
-    check_atomic_size(sizeof(T));
-    var a: Atomic(T) = Atomic { val: 0 };
+pub fn Atomic(T: type).new(v: T) -> Atomic(T) where AtomicValue(T), Copy(T) {
+    var a: Atomic(T);
     unsafe {
         const p: ptr T = ((&a.val as ptr const u64) as ptr void) as ptr T;
         *p = v;
@@ -146,7 +166,7 @@ pub fn Atomic(T: type).new(v: T) -> Atomic(T) {
     return a;
 }
 
-pub fn Atomic(T: type).is_lock_free() -> bool {
+pub fn Atomic(T: type).is_lock_free() -> bool where AtomicValue(T) {
     unsafe {
         if sizeof(T) == 1 { return sc_atomic8_is_lock_free() != 0; }
         if sizeof(T) == 2 { return sc_atomic16_is_lock_free() != 0; }
@@ -155,8 +175,7 @@ pub fn Atomic(T: type).is_lock_free() -> bool {
     }
 }
 
-pub fn Atomic(T: type).load(self: ref(Atomic(T)), ord: Ordering) -> T {
-    check_atomic_size(sizeof(T));
+pub fn Atomic(T: type).load(self: ref(Atomic(T)), ord: Ordering) -> T where AtomicValue(T), Copy(T) {
     const oc: c_int = ord_load_code(ord);
     if sizeof(T) == 1 {
         unsafe {
@@ -186,8 +205,7 @@ pub fn Atomic(T: type).load(self: ref(Atomic(T)), ord: Ordering) -> T {
     }
 }
 
-pub fn Atomic(T: type).store(self: ref(Atomic(T)), v: T, ord: Ordering) -> void {
-    check_atomic_size(sizeof(T));
+pub fn Atomic(T: type).store(self: ref(Atomic(T)), v: T, ord: Ordering) -> void where AtomicValue(T), Copy(T) {
     const oc: c_int = ord_store_code(ord);
     if sizeof(T) == 1 {
         var raw: u8 = 0;
@@ -224,8 +242,7 @@ pub fn Atomic(T: type).store(self: ref(Atomic(T)), v: T, ord: Ordering) -> void 
     }
 }
 
-pub fn Atomic(T: type).swap(self: ref(Atomic(T)), v: T, ord: Ordering) -> T {
-    check_atomic_size(sizeof(T));
+pub fn Atomic(T: type).swap(self: ref(Atomic(T)), v: T, ord: Ordering) -> T where AtomicValue(T), Copy(T) {
     if sizeof(T) == 1 {
         var raw: u8 = 0;
         unsafe {
@@ -266,9 +283,9 @@ pub fn Atomic(T: type).swap(self: ref(Atomic(T)), v: T, ord: Ordering) -> T {
     }
 }
 
-pub fn Atomic(T: type).cas(self: ref(Atomic(T)), expected: T, desired: T, ok_ord: Ordering, fail_ord: Ordering) -> Result(T, T) {
-    check_atomic_size(sizeof(T));
-    const _fc: c_int = ord_cas_fail_code(ok_ord, fail_ord);
+pub fn Atomic(T: type).cas(self: ref(Atomic(T)), expected: T, desired: T, ok_ord: Ordering, fail_ord: Ordering) -> Result(T, T) where AtomicValue(T), Copy(T) {
+    const oc: c_int = ord_code(ok_ord);
+    const fc: c_int = ord_cas_fail_code(ok_ord, fail_ord);
     if sizeof(T) == 1 {
         var exp_raw: u8 = 0;
         var des_raw: u8 = 0;
@@ -277,7 +294,7 @@ pub fn Atomic(T: type).cas(self: ref(Atomic(T)), expected: T, desired: T, ok_ord
             const dp: ptr T = ((&des_raw as ptr const u8) as ptr void) as ptr T;
             *ep = expected;
             *dp = desired;
-            const ok: c_int = sc_atomic8_cas(((&self.val as ptr const u64) as ptr sc_atomic8_t), ^exp_raw as ptr u8, des_raw, ord_code(ok_ord), ord_code(fail_ord));
+            const ok: c_int = sc_atomic8_cas(((&self.val as ptr const u64) as ptr sc_atomic8_t), ^exp_raw as ptr u8, des_raw, oc, fc);
             const out_p: ptr const T = ((&exp_raw as ptr const u8) as ptr const void) as ptr const T;
             if ok != 0 { return Ok(*out_p); }
             return Err(*out_p);
@@ -291,7 +308,7 @@ pub fn Atomic(T: type).cas(self: ref(Atomic(T)), expected: T, desired: T, ok_ord
             const dp: ptr T = ((&des_raw as ptr const u16) as ptr void) as ptr T;
             *ep = expected;
             *dp = desired;
-            const ok: c_int = sc_atomic16_cas(((&self.val as ptr const u64) as ptr sc_atomic16_t), ^exp_raw as ptr u16, des_raw, ord_code(ok_ord), ord_code(fail_ord));
+            const ok: c_int = sc_atomic16_cas(((&self.val as ptr const u64) as ptr sc_atomic16_t), ^exp_raw as ptr u16, des_raw, oc, fc);
             const out_p: ptr const T = ((&exp_raw as ptr const u16) as ptr const void) as ptr const T;
             if ok != 0 { return Ok(*out_p); }
             return Err(*out_p);
@@ -305,7 +322,7 @@ pub fn Atomic(T: type).cas(self: ref(Atomic(T)), expected: T, desired: T, ok_ord
             const dp: ptr T = ((&des_raw as ptr const u32) as ptr void) as ptr T;
             *ep = expected;
             *dp = desired;
-            const ok: c_int = sc_atomic32_cas(((&self.val as ptr const u64) as ptr sc_atomic32_t), ^exp_raw as ptr u32, des_raw, ord_code(ok_ord), ord_code(fail_ord));
+            const ok: c_int = sc_atomic32_cas(((&self.val as ptr const u64) as ptr sc_atomic32_t), ^exp_raw as ptr u32, des_raw, oc, fc);
             const out_p: ptr const T = ((&exp_raw as ptr const u32) as ptr const void) as ptr const T;
             if ok != 0 { return Ok(*out_p); }
             return Err(*out_p);
@@ -318,14 +335,14 @@ pub fn Atomic(T: type).cas(self: ref(Atomic(T)), expected: T, desired: T, ok_ord
         const dp: ptr T = ((&des_raw as ptr const u64) as ptr void) as ptr T;
         *ep = expected;
         *dp = desired;
-        const ok: c_int = sc_atomic64_cas(((&self.val as ptr const u64) as ptr sc_atomic64_t), ^exp_raw as ptr u64, des_raw, ord_code(ok_ord), ord_code(fail_ord));
+        const ok: c_int = sc_atomic64_cas(((&self.val as ptr const u64) as ptr sc_atomic64_t), ^exp_raw as ptr u64, des_raw, oc, fc);
         const out_p: ptr const T = ((&exp_raw as ptr const u64) as ptr const void) as ptr const T;
         if ok != 0 { return Ok(*out_p); }
         return Err(*out_p);
     }
 }
 
-pub fn Atomic(T: type).fetch_add(self: ref(Atomic(T)), delta: T, ord: Ordering) -> T where Integer(T) {
+pub fn Atomic(T: type).fetch_add(self: ref(Atomic(T)), delta: T, ord: Ordering) -> T where Integer(T), Copy(T), AtomicValue(T) {
     if sizeof(T) == 1 {
         var raw: u8 = 0;
         unsafe {
@@ -366,7 +383,7 @@ pub fn Atomic(T: type).fetch_add(self: ref(Atomic(T)), delta: T, ord: Ordering) 
     }
 }
 
-pub fn Atomic(T: type).fetch_sub(self: ref(Atomic(T)), delta: T, ord: Ordering) -> T where Integer(T) {
+pub fn Atomic(T: type).fetch_sub(self: ref(Atomic(T)), delta: T, ord: Ordering) -> T where Integer(T), Copy(T), AtomicValue(T) {
     if sizeof(T) == 1 {
         var raw: u8 = 0;
         unsafe {
@@ -407,7 +424,7 @@ pub fn Atomic(T: type).fetch_sub(self: ref(Atomic(T)), delta: T, ord: Ordering) 
     }
 }
 
-pub fn Atomic(T: type).fetch_and(self: ref(Atomic(T)), mask: T, ord: Ordering) -> T where Integer(T) {
+pub fn Atomic(T: type).fetch_and(self: ref(Atomic(T)), mask: T, ord: Ordering) -> T where AtomicValue(T), Copy(T) {
     if sizeof(T) == 1 {
         var raw: u8 = 0;
         unsafe {
@@ -448,7 +465,7 @@ pub fn Atomic(T: type).fetch_and(self: ref(Atomic(T)), mask: T, ord: Ordering) -
     }
 }
 
-pub fn Atomic(T: type).fetch_or(self: ref(Atomic(T)), mask: T, ord: Ordering) -> T where Integer(T) {
+pub fn Atomic(T: type).fetch_or(self: ref(Atomic(T)), mask: T, ord: Ordering) -> T where AtomicValue(T), Copy(T) {
     if sizeof(T) == 1 {
         var raw: u8 = 0;
         unsafe {
@@ -489,7 +506,7 @@ pub fn Atomic(T: type).fetch_or(self: ref(Atomic(T)), mask: T, ord: Ordering) ->
     }
 }
 
-pub fn Atomic(T: type).fetch_xor(self: ref(Atomic(T)), mask: T, ord: Ordering) -> T where Integer(T) {
+pub fn Atomic(T: type).fetch_xor(self: ref(Atomic(T)), mask: T, ord: Ordering) -> T where AtomicValue(T), Copy(T) {
     if sizeof(T) == 1 {
         var raw: u8 = 0;
         unsafe {
@@ -530,99 +547,85 @@ pub fn Atomic(T: type).fetch_xor(self: ref(Atomic(T)), mask: T, ord: Ordering) -
     }
 }
 
-fn atomic_fetch_extreme(T: type, self: ref(Atomic(T)), val: T, ord: Ordering, want_min: bool) -> T where Integer(T), PartialOrd(T) {
+fn atomic_fetch_extreme(T: type, self: ref(Atomic(T)), val: T, ord: Ordering, want_min: bool) -> T where Integer(T), PartialOrd(T), Copy(T), AtomicValue(T) {
     if sizeof(T) == 1 {
         unsafe {
             const cell: ptr sc_atomic8_t = (&self.val as ptr const u64) as ptr sc_atomic8_t;
             var raw: u8 = sc_atomic8_load(cell, 0);
-            var again: bool = true;
-            while again {
+            while true {
                 const curp: ptr const T = ((&raw as ptr const u8) as ptr const void) as ptr const T;
                 const cur: T = *curp;
-                if (want_min && val >= cur) || (!want_min && val <= cur) { sc_atomic_fence(ord_code(ord)); return cur; }
+                if (want_min && val >= cur) || (!want_min && val <= cur) { return cur; }
                 var des: u8 = 0;
                 const desp: ptr T = ((&des as ptr const u8) as ptr void) as ptr T;
                 *desp = val;
                 var exp: u8 = raw;
                 if sc_atomic8_cas(cell, ^exp as ptr u8, des, ord_code(ord), 0) != 0 { return cur; }
                 raw = exp;
-                again = true;
             }
-            const finalp: ptr const T = ((&raw as ptr const u8) as ptr const void) as ptr const T;
-            return *finalp;
         }
     } else if sizeof(T) == 2 {
         unsafe {
             const cell: ptr sc_atomic16_t = (&self.val as ptr const u64) as ptr sc_atomic16_t;
             var raw: u16 = sc_atomic16_load(cell, 0);
-            var again: bool = true;
-            while again {
+            while true {
                 const curp: ptr const T = ((&raw as ptr const u16) as ptr const void) as ptr const T;
                 const cur: T = *curp;
-                if (want_min && val >= cur) || (!want_min && val <= cur) { sc_atomic_fence(ord_code(ord)); return cur; }
+                if (want_min && val >= cur) || (!want_min && val <= cur) { return cur; }
                 var des: u16 = 0;
                 const desp: ptr T = ((&des as ptr const u16) as ptr void) as ptr T;
                 *desp = val;
                 var exp: u16 = raw;
                 if sc_atomic16_cas(cell, ^exp as ptr u16, des, ord_code(ord), 0) != 0 { return cur; }
                 raw = exp;
-                again = true;
             }
-            const finalp: ptr const T = ((&raw as ptr const u16) as ptr const void) as ptr const T;
-            return *finalp;
         }
     } else if sizeof(T) == 4 {
         unsafe {
             const cell: ptr sc_atomic32_t = (&self.val as ptr const u64) as ptr sc_atomic32_t;
             var raw: u32 = sc_atomic32_load(cell, 0);
-            var again: bool = true;
-            while again {
+            while true {
                 const curp: ptr const T = ((&raw as ptr const u32) as ptr const void) as ptr const T;
                 const cur: T = *curp;
-                if (want_min && val >= cur) || (!want_min && val <= cur) { sc_atomic_fence(ord_code(ord)); return cur; }
+                if (want_min && val >= cur) || (!want_min && val <= cur) { return cur; }
                 var des: u32 = 0;
                 const desp: ptr T = ((&des as ptr const u32) as ptr void) as ptr T;
                 *desp = val;
                 var exp: u32 = raw;
                 if sc_atomic32_cas(cell, ^exp as ptr u32, des, ord_code(ord), 0) != 0 { return cur; }
                 raw = exp;
-                again = true;
             }
-            const finalp: ptr const T = ((&raw as ptr const u32) as ptr const void) as ptr const T;
-            return *finalp;
         }
     } else {
         unsafe {
             const cell: ptr sc_atomic64_t = (&self.val as ptr const u64) as ptr sc_atomic64_t;
             var raw: u64 = sc_atomic64_load(cell, 0);
-            var again: bool = true;
-            while again {
+            while true {
                 const curp: ptr const T = ((&raw as ptr const u64) as ptr const void) as ptr const T;
                 const cur: T = *curp;
-                if (want_min && val >= cur) || (!want_min && val <= cur) { sc_atomic_fence(ord_code(ord)); return cur; }
+                if (want_min && val >= cur) || (!want_min && val <= cur) { return cur; }
                 var des: u64 = 0;
                 const desp: ptr T = ((&des as ptr const u64) as ptr void) as ptr T;
                 *desp = val;
                 var exp: u64 = raw;
                 if sc_atomic64_cas(cell, ^exp as ptr u64, des, ord_code(ord), 0) != 0 { return cur; }
                 raw = exp;
-                again = true;
             }
-            const finalp: ptr const T = ((&raw as ptr const u64) as ptr const void) as ptr const T;
-            return *finalp;
         }
     }
 }
 
-pub fn Atomic(T: type).fetch_min(self: ref(Atomic(T)), val: T, ord: Ordering) -> T where Integer(T), PartialOrd(T) {
+pub fn Atomic(T: type).fetch_min(self: ref(Atomic(T)), val: T, ord: Ordering) -> T where Integer(T), PartialOrd(T), Copy(T), AtomicValue(T) {
     return atomic_fetch_extreme(T, self, val, ord, true);
 }
 
-pub fn Atomic(T: type).fetch_max(self: ref(Atomic(T)), val: T, ord: Ordering) -> T where Integer(T), PartialOrd(T) {
+pub fn Atomic(T: type).fetch_max(self: ref(Atomic(T)), val: T, ord: Ordering) -> T where Integer(T), PartialOrd(T), Copy(T), AtomicValue(T) {
     return atomic_fetch_extreme(T, self, val, ord, false);
 }
 
-pub fn Atomic(T: type).fetch_not(self: ref(Atomic(T)), ord: Ordering) -> T where AtomicBool(T) {
+// bool only: fetch_xor with 1; gated by AtomicValue(T) like the other
+// logical operations (the spec's bool-only operation family).
+pub fn Atomic(T: type).fetch_not(self: ref(Atomic(T)), ord: Ordering) -> T where AtomicValue(T), Copy(T) {
     var raw: u8 = 1;
     unsafe {
         const prev: u8 = sc_atomic8_fetch_xor((&self.val as ptr const u64) as ptr sc_atomic8_t, raw, ord_code(ord));
@@ -631,5 +634,5 @@ pub fn Atomic(T: type).fetch_not(self: ref(Atomic(T)), ord: Ordering) -> T where
     }
 }
 
-unsafe implement(T: type) Send(Atomic(T)) where Copy(T) {}
-unsafe implement(T: type) Sync(Atomic(T)) where Copy(T) {}
+unsafe implement(T: type) Send(Atomic(T)) where AtomicValue(T) {}
+unsafe implement(T: type) Sync(Atomic(T)) where AtomicValue(T) {}

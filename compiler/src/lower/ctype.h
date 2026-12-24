@@ -38,6 +38,11 @@ const char *ctype_of_decl(Cw *w, const Type *t, const char *name);
    the Cw has no TyCtx. */
 const char *ctype_adt_tag(Cw *w, const Type *t);
 
+/* If `t` is an Atomic(T) ADT with a supported 1/2/4/8-byte payload, returns
+   true and sets *bits to 8/16/32/64: the width of the sc_atomicN_t cell its
+   C representation embeds. */
+bool ctype_atomic_bits(Cw *w, const Type *t, unsigned *bits);
+
 /* n10a: a named typedef for a tuple, emitted once into CW_TYPES as
    `typedef struct { T0 f0;... } <name>;` and returned. Use this wherever a
    tuple cannot be written inline - a function parameter or result, a struct

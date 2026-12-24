@@ -1,0 +1,8 @@
+// expect: E505 line 6 col 12
+// Atomic(T) accepts only bool and the integer types (AtomicValue(T)).
+use atomic = include("../../std/atomic.craft");
+
+fn main() -> i32 {
+    var a: atomic.Atomic(f64);
+    return 0;
+}

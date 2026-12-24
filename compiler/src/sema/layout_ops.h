@@ -19,6 +19,7 @@ typedef struct LayoutTypeOps {
     uint32_t (*pragmas)(void *cx, const void *ty);                      /* LP_* */
     uint64_t (*align_req)(void *cx, const void *ty);                    /* pragma(align) value or 0 */
     bool (*closure_owned)(void *cx, const void *ty);                    /* true for own/gc closure (3 ptrs); NULL = 2 ptrs */
+    bool (*atomic_value)(void *cx, const void *ty);                     /* true for Atomic(T): sc_atomicN_t storage */
 } LayoutTypeOps;
 
 #endif

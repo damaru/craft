@@ -1,0 +1,12 @@
+// A run-time cas failure ordering stronger than success traps.
+use atomic = include(std/atomic.craft);
+
+fn bad_cas(ok: atomic.Ordering, fail: atomic.Ordering) -> Result(u32, u32) {
+    var a = atomic.Atomic(u32).new(1 as u32);
+    return a.cas(1 as u32, 2 as u32, ok, fail);
+}
+
+fn main() -> i32 {
+    const _ = bad_cas(atomic.Ordering.Relaxed, atomic.Ordering.Acquire);
+    return 0;
+}

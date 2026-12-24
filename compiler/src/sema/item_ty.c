@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "base/codes.h"
+#include "ct/ct.h"
 #include "sema/adt_host.h"
 #include "sema/prelude.h"
 #include "sema/sema.h"
@@ -420,8 +421,9 @@ static const Type *const_ty(Tc *tc, HirDef *it) {
                minimum ranges for c_int/c_uint/c_long. */
             if (it->as.cnst.init)
                 it->as.cnst.init->ty = t;
-        } else if (!it->as.cnst.cval ||
-            (!ty_bad && m3_typeable(it->as.cnst.init)))
+        } else if ((!it->as.cnst.cval ||
+                    (!ty_bad && m3_typeable(it->as.cnst.init))) &&
+                   !ct_is_atomic_new_init(it->as.cnst.init))
             init_check(tc, it, t);
         /* A CT-only initialiser is left entirely to the CT stage: typing it
            here reports E308 on `u8.max_value` and E300 on `eval(x)`, which
