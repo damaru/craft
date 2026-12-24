@@ -1,8 +1,21 @@
-// std/convert: standard value-conversion requirements (`From`, `TryFrom`).
+// ============================================================================
+// STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
+// compiler/tests/stdlib/ok_std_convert.sh covers `From`, `TryFrom`, the `?`
+// ErrFrom-over-From precedence, and the `?` From fallback; the sugar
+// conformance tests cover missing-implementation and orphan-rule diagnostics.
+//
+// Spec:         spec/lib/convert.md, spec/errors.md §2.2
+// Bindings:     none (Tier 1, no allocator)
+//
+// REVISIT-M7-RULES:
+//   - none (protocol declarations only; no functions, contracts, or laws).
+// ============================================================================
+
+// std/convert: standard value-conversion protocols (`From`, `TryFrom`).
 //
 // `?` first looks for the prelude `ErrFrom(E, F)` and then for `From(E, F)`
 // when the two error types differ (spec/errors.md §2.2, spec/proposals/
-// try-error-conversion-and-from.md).  The two requirements are independent:
+// try-error-conversion-and-from.md).  The two protocols are independent:
 // writing `From` for an error type lets both `?` and explicit `From.from`
 // calls convert it without a second `ErrFrom` implementation.
 

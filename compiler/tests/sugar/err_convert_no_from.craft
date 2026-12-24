@@ -1,0 +1,16 @@
+// expect: E505 line 14 col 19
+// q: Q126
+// A From constraint with no implementation is rejected at the call.
+use cv = include(std/convert.craft);
+
+struct A { x: i32 }
+struct B { y: i32 }
+
+fn conv(T: type, U: type, v: U) -> T where cv.From(T, U) {
+    return cv.From.from(v);
+}
+
+fn main() -> i32 {
+    const a = conv(A, B, B { y: 1 });
+    return a.x;
+}

@@ -1,0 +1,23 @@
+// The From implementation lives in an imported unit; `?` uses it once the
+// converting unit itself has std/convert visible.
+use cv = include(std/convert.craft);
+include("ok_std_convert_dep.craft");
+
+fn from_alias(T: type, U: type, v: U) -> T where cv.From(T, U) {
+    return cv.From.from(v);
+}
+
+fn high() -> Result(i32, AppErr) {
+    const v = low()?;
+    return Result.Ok(v);
+}
+
+fn main() -> i32 {
+    match &high() {
+        Ok(_) => { return 1; }
+        Err(e) => { if e.code != 59 { return 2; } }
+    }
+    const a: AppErr = from_alias(AppErr, LibErr, LibErr { n: 3 });
+    if a.code != 53 { return 3; }
+    return 0;
+}

@@ -1,0 +1,9 @@
+// expect: E507 line 9 col 1
+// q: Q155
+// TryFrom is implemented only in the protocol's unit or the unit declaring
+// the head type of its first argument; a user unit for i32 is neither.
+use cv = include(std/convert.craft);
+
+fn parse(v: i32) -> Result(i32, i32) { return Result.Ok(v); }
+
+implement cv.TryFrom(i32, i32, i32) { const try_from = parse; }

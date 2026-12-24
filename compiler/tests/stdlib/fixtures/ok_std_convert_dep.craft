@@ -1,0 +1,11 @@
+// Helper unit for ok_std_convert_visibility: declares the error types and a
+// From implementation used by another unit through the `?` fallback.
+use cv = include(std/convert.craft);
+
+pub struct AppErr { pub code: i32 }
+pub struct LibErr { pub n: i32 }
+
+fn to_app(e: LibErr) -> AppErr { return AppErr { code: e.n + 50 }; }
+implement cv.From(AppErr, LibErr) { const from = to_app; }
+
+pub fn low() -> Result(i32, LibErr) { return Result.Err(LibErr { n: 9 }); }

@@ -16,6 +16,7 @@ error.craft
 encoding.craft
 meta.craft
 target.craft
+convert.craft
 mem.craft
 rw.craft
 fmt.craft
