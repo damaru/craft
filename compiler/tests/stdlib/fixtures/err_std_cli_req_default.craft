@@ -1,0 +1,6 @@
+use cli = include(std/cli.craft);
+fn main() -> i32 {
+    var c = cli.Cmd.new("t", "t");
+    c.add(cli.option("x", "x").required().default_value("v"));
+    return 0;
+}

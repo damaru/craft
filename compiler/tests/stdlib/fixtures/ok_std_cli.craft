@@ -1,10 +1,26 @@
-// Runtime test for std/cli P2 API surface: command metadata, flags, options,
-// repeated positional arguments, typed retrieval, and a missing-required error.
+// Runtime test for std/cli: spec/lib/cli.md parsing rules, diagnostics,
+// help/usage, Matches accessors, subcommands and FromArg coverage.
 use cli = include(std/cli.craft);
 use text = include(std/str.craft);
+use time = include(std/time.craft);
+use vec = include(std/vec.craft);
 use io = cinclude("stdio.h");
 
+fn has(h: str, n: str) -> bool {
+    if n.len > h.len { return false; }
+    if n.len == 0 { return true; }
+    var i: usize = 0;
+    while i + n.len <= h.len {
+        var j: usize = 0;
+        while j < n.len && h[i + j] == n[j] { j = j + 1; }
+        if j == n.len { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
 fn main() -> i32 {
+    // ---- basic command, help/usage and accessors ----
     var app = cli.Cmd.new("greet", "Greets people");
     app.version("1.2.0");
     app.add(cli.flag("verbose", "more output").short('v').repeated());
@@ -12,43 +28,408 @@ fn main() -> i32 {
     app.add(cli.option("timeout", "give up after").default_value("5s"));
     app.add(cli.option("mode", "mode name").required());
     app.add(cli.positional("name", "who to greet").required().repeated());
-    if app.usage().len() == 0 { return 1; }
-    if app.help_text().len() == 0 { return 2; }
+
+    if app.usage().as_str() != "Usage: greet [OPTIONS] <name>..." { return 1; }
+    const ht = app.help_text();
+    if !has(ht.as_str(), "greet 1.2.0\nGreets people\n\nUsage: greet [OPTIONS] <name>...\n") { return 2; }
+    if !has(ht.as_str(), "Arguments:\n") { return 3; }
+    if !has(ht.as_str(), "Options:\n") { return 4; }
+    if !has(ht.as_str(), "-v, --verbose") { return 5; }
+    if !has(ht.as_str(), "-n, --times <VALUE>") { return 6; }
+    if !has(ht.as_str(), "[default: 1]") { return 7; }
+    if !has(ht.as_str(), "[required]") { return 8; }
+    if !has(ht.as_str(), "-h, --help") { return 9; }
+    if !has(ht.as_str(), "-V, --version") { return 10; }
 
     var args: [6]str = ["--verbose", "--times", "3", "--mode", "fast", "world"];
-    const m: cli.Matches = app.parse(args[0..6]) or else (e) { return 3; };
-    if !m.flag("verbose") { return 4; }
-    if m.count("verbose") != 1 { return 5; }
-    match m.value("times") {
-        Some(v) => { if !text.equal(v, "3") { return 6; } }
-        None => { return 7; }
-    }
+    const m = app.parse(args[0..6]) or else (_) { return 11; };
+    if !m.flag("verbose") { return 12; }
+    if m.count("verbose") != 1 { return 13; }
+    match m.value("times") { Some(v) => { if v != "3" { return 14; } } None => { return 15; } }
     match m.get(u32, "times") {
         Ok(opt) => {
-            match opt {
-                Some(n) => { if n != 3 { return 8; } }
-                None => { return 9; }
-            }
+            match opt { Some(n) => { if n != 3 { return 16; } } None => { return 17; } }
         }
-        Err(_) => { return 10; }
+        Err(_) => { return 18; }
     }
-    if m.values("times").len() != 1 { return 11; }
-    if m.positional_len() != 1 { return 12; }
-    match m.value("mode") {
-        Some(v) => { if !text.equal(v, "fast") { return 13; } }
-        None => { return 14; }
-    }
-    match m.positional(0) {
-        Some(v) => { if !text.equal(v, "world") { return 15; } }
-        None => { return 16; }
-    }
+    if m.values("times").len() != 1 { return 19; }
+    match m.positional(0) { Some(v) => { if v != "world" { return 20; } } None => { return 21; } }
+    match m.positional(1) { Some(_) => { return 22; } None => { } }
+    if m.count("name") != 1 { return 23; }
 
-    // Missing the required `--mode` option is an Err with MissingRequired.
+    // Missing required option.
     var bad: [4]str = ["--verbose", "--times", "3", "world"];
     match app.parse(bad[0..4]) {
-        Ok(_) => { return 17; }
-        Err(e) => { if e.kind != cli.CliErrKind.MissingRequired { return 18; } }
+        Ok(_) => { return 24; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.MissingRequired { return 25; }
+            if e.arg.as_str() != "--mode" { return 26; }
+            if !has(e.text.as_str(), "missing required option '--mode'") { return 27; }
+            if !has(e.text.as_str(), "\n\nUsage: greet [OPTIONS] <name>...") { return 28; }
+            if e.exit_code() != 2 { return 29; }
+            if e.message() != e.text.as_str() { return 30; }
+        }
     }
-    unsafe { io.printf("cli ok 3 fast %zu\n", m.positional_len()); }
+    // Missing option value.
+    var mv: [1]str = ["--mode"];
+    match app.parse(mv[0..1]) {
+        Ok(_) => { return 31; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.MissingValue { return 32; }
+            if !has(e.text.as_str(), "missing value for '--mode'") { return 33; }
+        }
+    }
+    // Unexpected value for a flag.
+    var uv: [2]str = ["--verbose=1", "--mode"];
+    match app.parse(uv[0..2]) {
+        Ok(_) => { return 34; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.UnexpectedValue { return 35; }
+            if !has(e.text.as_str(), "unexpected value for flag '--verbose'") { return 36; }
+        }
+    }
+    // Help and version errors.
+    var harg: [1]str = ["--help"];
+    match app.parse(harg[0..1]) {
+        Ok(_) => { return 37; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.Help { return 38; }
+            if e.text.as_str() != ht.as_str() { return 39; }
+            if e.exit_code() != 0 { return 40; }
+            if e.arg.as_str() != "" { return 41; }
+        }
+    }
+    var varg: [1]str = ["--version"];
+    match app.parse(varg[0..1]) {
+        Ok(_) => { return 42; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.Version { return 43; }
+            if e.text.as_str() != "greet 1.2.0\n" { return 44; }
+            if e.exit_code() != 0 { return 45; }
+        }
+    }
+    // no_help disables -h/--help and the automatic help entry.
+    var nh = cli.Cmd.new("nh", "");
+    nh.no_help();
+    if has(nh.help_text().as_str(), "--help") { return 46; }
+    var nharg: [1]str = ["--help"];
+    match nh.parse(nharg[0..1]) {
+        Ok(_) => { return 47; }
+        Err(e) => { if e.kind != cli.CliErrKind.UnknownArg { return 48; } }
+    }
+
+    // ---- short forms, attached values, --, negatives, duplicates ----
+    var pc = cli.Cmd.new("pc", "");
+    pc.add(cli.flag("alpha", "").short('a'));
+    pc.add(cli.flag("beta", "").short('b'));
+    pc.add(cli.flag("gamma", "").short('c').repeated());
+    pc.add(cli.flag("five", "").short('5'));
+    pc.add(cli.option("out", "").short('o'));
+    pc.add(cli.positional("input", "").repeated());
+
+    var cl1: [1]str = ["-abc"];
+    const m1 = pc.parse(cl1[0..1]) or else (_) { return 49; };
+    if !m1.flag("alpha") || !m1.flag("beta") || !m1.flag("gamma") { return 50; }
+    if m1.count("gamma") != 1 { return 51; }
+    var cl2: [1]str = ["-cc"];
+    const m2 = pc.parse(cl2[0..1]) or else (_) { return 52; };
+    if m2.count("gamma") != 2 { return 53; }
+    var dups: [2]str = ["-a", "-a"];
+    match pc.parse(dups[0..2]) {
+        Ok(_) => { return 54; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.Duplicate { return 55; }
+            if e.arg.as_str() != "-a" { return 56; }
+        }
+    }
+    var att: [1]str = ["-ofile"];
+    const m3 = pc.parse(att[0..1]) or else (_) { return 57; };
+    match m3.value("out") { Some(v) => { if v != "file" { return 58; } } None => { return 59; } }
+    var atteq: [1]str = ["-o=file"];
+    const m4 = pc.parse(atteq[0..1]) or else (_) { return 60; };
+    match m4.value("out") { Some(v) => { if v != "=file" { return 61; } } None => { return 62; } }
+    var clopt: [2]str = ["-ao", "x"];
+    const m5 = pc.parse(clopt[0..2]) or else (_) { return 63; };
+    if !m5.flag("alpha") { return 64; }
+    match m5.value("out") { Some(v) => { if v != "x" { return 65; } } None => { return 66; } }
+    var restopt: [2]str = ["-ov", "x"];
+    const m6 = pc.parse(restopt[0..2]) or else (_) { return 67; };
+    match m6.value("out") { Some(v) => { if v != "v" { return 68; } } None => { return 69; } }
+    match m6.positional(0) { Some(v) => { if v != "x" { return 70; } } None => { return 71; } }
+    var look: [2]str = ["--out", "-a"];
+    const m7 = pc.parse(look[0..2]) or else (_) { return 72; };
+    if m7.flag("alpha") { return 73; }
+    match m7.value("out") { Some(v) => { if v != "-a" { return 74; } } None => { return 75; } }
+    var dashval: [2]str = ["--out", "--"];
+    const m8 = pc.parse(dashval[0..2]) or else (_) { return 76; };
+    match m8.value("out") { Some(v) => { if v != "--" { return 77; } } None => { return 78; } }
+
+    var dig: [1]str = ["-5"];
+    const m9 = pc.parse(dig[0..1]) or else (_) { return 79; };
+    if !m9.flag("five") { return 80; }
+    var dashdash: [4]str = ["--", "-a", "--", "-5"];
+    const m10 = pc.parse(dashdash[0..4]) or else (_) { return 81; };
+    if m10.flag("alpha") || m10.flag("five") { return 82; }
+    if m10.count("input") != 3 { return 83; }
+    match m10.positional(0) { Some(v) => { if v != "-a" { return 84; } } None => { return 85; } }
+    match m10.positional(1) { Some(v) => { if v != "--" { return 86; } } None => { return 87; } }
+    match m10.positional(2) { Some(v) => { if v != "-5" { return 88; } } None => { return 89; } }
+    var unk: [1]str = ["-z"];
+    match pc.parse(unk[0..1]) {
+        Ok(_) => { return 90; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.UnknownArg { return 91; }
+            if e.arg.as_str() != "-z" { return 92; }
+        }
+    }
+
+    var numc = cli.Cmd.new("numc", "");
+    numc.add(cli.positional("n", "").repeated());
+    var negs: [3]str = ["-5", "-.5", "-12"];
+    const mn = numc.parse(negs[0..3]) or else (_) { return 93; };
+    match mn.positional(0) { Some(v) => { if v != "-5" { return 94; } } None => { return 95; } }
+    match mn.positional(1) { Some(v) => { if v != "-.5" { return 96; } } None => { return 97; } }
+    match mn.positional(2) { Some(v) => { if v != "-12" { return 98; } } None => { return 99; } }
+
+    // Unknown long name suggestion; unknown positional surplus.
+    var sugc = cli.Cmd.new("sugc", "");
+    sugc.add(cli.option("output", ""));
+    var sug: [1]str = ["--outpt"];
+    match sugc.parse(sug[0..1]) {
+        Ok(_) => { return 100; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.UnknownArg { return 101; }
+            if e.arg.as_str() != "--outpt" { return 102; }
+            if !has(e.text.as_str(), "did you mean '--output'?") { return 103; }
+        }
+    }
+    var sur = cli.Cmd.new("sur", "");
+    sur.add(cli.positional("one", ""));
+    var surarg: [2]str = ["a", "b"];
+    match sur.parse(surarg[0..2]) {
+        Ok(_) => { return 104; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.UnexpectedPositional { return 105; }
+            if e.arg.as_str() != "b" { return 106; }
+        }
+    }
+    // Default and optional positionals; repeated positional values.
+    var posc = cli.Cmd.new("posc", "");
+    posc.add(cli.positional("src", "source").required());
+    posc.add(cli.positional("rest", "rest").repeated());
+    var parg: [3]str = ["a", "b", "c"];
+    const mp = posc.parse(parg[0..3]) or else (_) { return 107; };
+    match mp.value("src") { Some(v) => { if v != "a" { return 108; } } None => { return 109; } }
+    const rs = mp.values("rest");
+    if rs.len() != 2 { return 110; }
+    if *rs.get_ref(0) != "b" || *rs.get_ref(1) != "c" { return 111; }
+    if mp.count("rest") != 2 { return 112; }
+
+    var defc = cli.Cmd.new("defc", "");
+    defc.add(cli.positional("out", "").default_value("a.out"));
+    var noargs: [1]str = [""];
+    const md = defc.parse(noargs[0..0]) or else (_) { return 113; };
+    match md.value("out") { Some(v) => { if v != "a.out" { return 114; } } None => { return 115; } }
+    var onearg: [1]str = ["x"];
+    const md2 = defc.parse(onearg[0..1]) or else (_) { return 116; };
+    match md2.value("out") { Some(v) => { if v != "x" { return 117; } } None => { return 118; } }
+
+    var optc = cli.Cmd.new("optc", "");
+    optc.add(cli.positional("maybe", ""));
+    const mo = optc.parse(noargs[0..0]) or else (_) { return 119; };
+    match mo.value("maybe") { Some(_) => { return 120; } None => { } }
+    match mo.positional(0) { Some(_) => { return 121; } None => { } }
+
+    // ---- subcommands ----
+    var root = cli.Cmd.new("root", "root app");
+    root.add(cli.flag("global", "global flag").short('g'));
+    var build = cli.Cmd.new("build", "build project");
+    build.add(cli.option("target", "build target").short('t'));
+    var native = cli.Cmd.new("native", "native build");
+    native.add(cli.flag("release", "release mode").short('r'));
+    build.subcommand(native);
+    build.subcommand_optional();
+    var run = cli.Cmd.new("run", "run project");
+    run.add(cli.positional("file", "file to run"));
+    root.subcommand(build);
+    root.subcommand(run);
+
+    if !has(root.help_text().as_str(), "Commands:") { return 122; }
+    if !has(root.help_text().as_str(), "build") || !has(root.help_text().as_str(), "build project") { return 123; }
+    if root.usage().as_str() != "Usage: root [OPTIONS] <COMMAND>" { return 124; }
+
+    var ra1: [4]str = ["-g", "build", "-t", "x"];
+    const mr1 = root.parse(ra1[0..4]) or else (_) { return 125; };
+    if !mr1.flag("global") { return 126; }
+    match mr1.subcommand() {
+        None => { return 127; }
+        Some(pair) => {
+            if pair.0 != "build" { return 128; }
+            match pair.1.value("target") { Some(v) => { if v != "x" { return 129; } } None => { return 130; } }
+        }
+    }
+    var ra2: [3]str = ["build", "native", "-r"];
+    const mr2 = root.parse(ra2[0..3]) or else (_) { return 131; };
+    match mr2.subcommand() {
+        None => { return 132; }
+        Some(pair) => {
+            if pair.0 != "build" { return 133; }
+            match pair.1.subcommand() {
+                None => { return 134; }
+                Some(inner) => {
+                    if inner.0 != "native" { return 135; }
+                    if !inner.1.flag("release") { return 136; }
+                }
+            }
+        }
+    }
+    var ra3: [2]str = ["build", "-g"];
+    match root.parse(ra3[0..2]) {
+        Ok(_) => { return 137; }
+        Err(e) => { if e.kind != cli.CliErrKind.UnknownArg { return 138; } }
+    }
+    var ra4: [1]str = [""];
+    match root.parse(ra4[0..0]) {
+        Ok(_) => { return 139; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.MissingSubcommand { return 140; }
+            if !has(e.text.as_str(), "missing subcommand") { return 141; }
+        }
+    }
+    var ra5: [1]str = ["nope"];
+    match root.parse(ra5[0..1]) {
+        Ok(_) => { return 142; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.UnknownSubcommand { return 143; }
+            if e.arg.as_str() != "nope" { return 144; }
+        }
+    }
+    var ra6: [2]str = ["build", "--help"];
+    match root.parse(ra6[0..2]) {
+        Ok(_) => { return 145; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.Help { return 146; }
+            if !has(e.text.as_str(), "Usage: build [OPTIONS]") { return 147; }
+        }
+    }
+    var ra7: [2]str = ["--", "build"];
+    match root.parse(ra7[0..2]) {
+        Ok(_) => { return 148; }
+        Err(e) => { if e.kind != cli.CliErrKind.UnexpectedPositional { return 149; } }
+    }
+    var root2 = cli.Cmd.new("root2", "");
+    root2.subcommand(cli.Cmd.new("sub", "sub command"));
+    root2.subcommand_optional();
+    if root2.usage().as_str() != "Usage: root2 [OPTIONS] [COMMAND]" { return 150; }
+    const mr3 = root2.parse(ra4[0..0]) or else (_) { return 151; };
+    match mr3.subcommand() {
+        Some(_) => { return 152; }
+        None => { }
+    }
+    match root2.parse(ra5[0..1]) {
+        Ok(_) => { return 153; }
+        Err(e) => { if e.kind != cli.CliErrKind.UnknownSubcommand { return 154; } }
+    }
+
+    // ---- FromArg matrix ----
+    match cli.i8_from_arg("127") { Ok(v) => { if v != 127 { return 155; } } Err(_) => { return 156; } }
+    match cli.i8_from_arg("-128") { Ok(v) => { if v != -128 { return 157; } } Err(_) => { return 158; } }
+    match cli.i8_from_arg("0x7f") { Ok(v) => { if v != 127 { return 159; } } Err(_) => { return 160; } }
+    match cli.i8_from_arg("-0x80") { Ok(v) => { if v != -128 { return 161; } } Err(_) => { return 162; } }
+    match cli.i8_from_arg("128") { Ok(_) => { return 163; } Err(e) => { if e.msg != "integer out of range" { return 164; } } }
+    match cli.i8_from_arg("-129") { Ok(_) => { return 165; } Err(e) => { if e.msg != "integer out of range" { return 166; } } }
+    match cli.i8_from_arg("1_0") { Ok(_) => { return 167; } Err(e) => { if e.msg != "not an integer" { return 168; } } }
+    match cli.i8_from_arg("") { Ok(_) => { return 169; } Err(e) => { if e.msg != "not an integer" { return 170; } } }
+    match cli.i16_from_arg("-32768") { Ok(v) => { if v != -32768 { return 171; } } Err(_) => { return 172; } }
+    match cli.i16_from_arg("32768") { Ok(_) => { return 173; } Err(e) => { if e.msg != "integer out of range" { return 174; } } }
+    match cli.i32_from_arg("-2147483648") { Ok(v) => { if v != -2147483648 { return 175; } } Err(_) => { return 176; } }
+    match cli.i32_from_arg("2147483648") { Ok(_) => { return 177; } Err(e) => { if e.msg != "integer out of range" { return 178; } } }
+    match cli.i64_from_arg("-9223372036854775808") { Ok(v) => { if v != -9223372036854775808 { return 179; } } Err(_) => { return 180; } }
+    match cli.i64_from_arg("9223372036854775808") { Ok(_) => { return 181; } Err(e) => { if e.msg != "integer out of range" { return 182; } } }
+    match cli.isize_from_arg("12") { Ok(v) => { if v != 12 { return 183; } } Err(_) => { return 184; } }
+    match cli.u8_from_arg("0xFF") { Ok(v) => { if v != 255 { return 185; } } Err(_) => { return 186; } }
+    match cli.u8_from_arg("-1") { Ok(_) => { return 187; } Err(e) => { if e.msg != "not an integer" { return 188; } } }
+    match cli.u8_from_arg("256") { Ok(_) => { return 189; } Err(e) => { if e.msg != "integer out of range" { return 190; } } }
+    match cli.u16_from_arg("0xFFFF") { Ok(v) => { if v != 65535 { return 191; } } Err(_) => { return 192; } }
+    match cli.u32_from_arg("0xFFFFFFFF") { Ok(v) => { if v != 4294967295 { return 193; } } Err(_) => { return 194; } }
+    match cli.u64_from_arg("0xFFFFFFFFFFFFFFFF") { Ok(v) => { if v != 18446744073709551615 { return 195; } } Err(_) => { return 196; } }
+    match cli.u64_from_arg("18446744073709551616") { Ok(_) => { return 197; } Err(e) => { if e.msg != "integer out of range" { return 198; } } }
+    match cli.usize_from_arg("0o17") { Ok(v) => { if v != 15 { return 199; } } Err(_) => { return 200; } }
+    match cli.u32_from_arg("0b1010") { Ok(v) => { if v != 10 { return 201; } } Err(_) => { return 202; } }
+    match cli.u32_from_arg("+5") { Ok(v) => { if v != 5 { return 203; } } Err(_) => { return 204; } }
+    match cli.u32_from_arg("0x") { Ok(_) => { return 205; } Err(e) => { if e.msg != "not an integer" { return 206; } } }
+    match cli.u32_from_arg(" 1") { Ok(_) => { return 207; } Err(e) => { if e.msg != "not an integer" { return 208; } } }
+
+    match cli.f64_from_arg("1.5") { Ok(v) => { if v != 1.5 { return 209; } } Err(_) => { return 210; } }
+    match cli.f64_from_arg("-2e3") { Ok(v) => { if v != -2000.0 { return 211; } } Err(_) => { return 212; } }
+    match cli.f64_from_arg("INFINITY") { Ok(v) => { if !(v > 1e300) { return 213; } } Err(_) => { return 214; } }
+    match cli.f32_from_arg("NaN") { Ok(v) => { if v == v { return 215; } } Err(_) => { return 216; } }
+    match cli.f64_from_arg("abc") { Ok(_) => { return 217; } Err(e) => { if e.msg != "not a number" { return 218; } } }
+
+    match cli.bool_from_arg("TRUE") { Ok(v) => { if !v { return 219; } } Err(_) => { return 220; } }
+    match cli.bool_from_arg("YeS") { Ok(v) => { if !v { return 221; } } Err(_) => { return 222; } }
+    match cli.bool_from_arg("on") { Ok(v) => { if !v { return 223; } } Err(_) => { return 224; } }
+    match cli.bool_from_arg("1") { Ok(v) => { if !v { return 225; } } Err(_) => { return 226; } }
+    match cli.bool_from_arg("FALSE") { Ok(v) => { if v { return 227; } } Err(_) => { return 228; } }
+    match cli.bool_from_arg("No") { Ok(v) => { if v { return 229; } } Err(_) => { return 230; } }
+    match cli.bool_from_arg("OFF") { Ok(v) => { if v { return 231; } } Err(_) => { return 232; } }
+    match cli.bool_from_arg("0") { Ok(v) => { if v { return 233; } } Err(_) => { return 234; } }
+    match cli.bool_from_arg("maybe") { Ok(_) => { return 235; } Err(e) => { if e.msg != "not a boolean" { return 236; } } }
+
+    match cli.char_from_arg("A") { Ok(c) => { if (c as u32) != 65 { return 237; } } Err(_) => { return 238; } }
+    var utf2: [2]u8 = [0xC3, 0xA9];
+    match cli.char_from_arg(str.from_bytes(utf2[0..2])) { Ok(c) => { if (c as u32) != 233 { return 239; } } Err(_) => { return 240; } }
+    var utf3: [3]u8 = [0xE2, 0x82, 0xAC];
+    match cli.char_from_arg(str.from_bytes(utf3[0..3])) { Ok(c) => { if (c as u32) != 8364 { return 241; } } Err(_) => { return 242; } }
+    match cli.char_from_arg("ab") { Ok(_) => { return 243; } Err(e) => { if e.msg != "not a character" { return 244; } } }
+    match cli.char_from_arg("") { Ok(_) => { return 245; } Err(e) => { if e.msg != "not a character" { return 246; } } }
+    var badutf: [1]u8 = [0x80];
+    match cli.char_from_arg(str.from_bytes(badutf[0..1])) { Ok(_) => { return 247; } Err(_) => { } }
+
+    match cli.string_from_arg("hello") {
+        Ok(s) => { if s.as_str() != "hello" { return 248; } }
+        Err(_) => { return 249; }
+    }
+    match cli.duration_from_arg("250ms") { Ok(d) => { if d.as_ms_ceil() != 250 { return 250; } } Err(_) => { return 251; } }
+    match cli.duration_from_arg("1h30m") { Ok(d) => { if d.as_ms_ceil() != 5400000 { return 252; } } Err(_) => { return 253; } }
+    match cli.duration_from_arg("5") { Ok(_) => { return 254; } Err(_) => { } }
+
+    // Matches.get conversion and exact InvalidValue text.
+    var gc = cli.Cmd.new("get", "");
+    gc.add(cli.option("port", "").required());
+    gc.add(cli.option("name", ""));
+    gc.add(cli.option("timeout", ""));
+    gc.add(cli.option("level", ""));
+    gc.add(cli.option("enabled", ""));
+    var gbad: [2]str = ["--port", "x"];
+    const gm1 = gc.parse(gbad[0..2]) or else (_) { return 255; };
+    match gm1.get(u32, "port") {
+        Ok(_) => { return 256; }
+        Err(e) => {
+            if e.kind != cli.CliErrKind.InvalidValue { return 257; }
+            if e.arg.as_str() != "port" { return 258; }
+            if e.text.as_str() != "error: invalid value 'x' for '--port': not an integer" { return 259; }
+            if e.exit_code() != 2 { return 260; }
+        }
+    }
+    var garg: [10]str = ["--port", "0x10", "--name", "bob", "--timeout", "5s", "--level", "A", "--enabled", "YES"];
+    const gm2 = gc.parse(garg[0..10]) or else (_) { return 261; };
+    match gm2.get(u8, "port") { Ok(o) => { match o { Some(v) => { if v != 16 { return 262; } } None => { return 263; } } } Err(_) => { return 264; } }
+    match gm2.get(text.String, "name") { Ok(o) => { match o { Some(v) => { if v.as_str() != "bob" { return 265; } } None => { return 266; } } } Err(_) => { return 267; } }
+    match gm2.get(time.Duration, "timeout") { Ok(o) => { match o { Some(v) => { if v.as_ms_ceil() != 5000 { return 268; } } None => { return 269; } } } Err(_) => { return 270; } }
+    match gm2.get(char, "level") { Ok(o) => { match o { Some(v) => { if (v as u32) != 65 { return 271; } } None => { return 272; } } } Err(_) => { return 273; } }
+    match gm2.get(bool, "enabled") { Ok(o) => { match o { Some(v) => { if !v { return 274; } } None => { return 275; } } } Err(_) => { return 276; } }
+    match gm2.get(u32, "name") { Ok(_) => { return 277; } Err(e) => { if !has(e.text.as_str(), "invalid value 'bob' for '--name': not an integer") { return 278; } } }
+
+    // ---- >64 arguments must not truncate ----
+    var longc = cli.Cmd.new("long", "");
+    longc.add(cli.positional("x", "").repeated());
+    var v: vec.Vec(str) = vec.Vec.new();
+    var vi: usize = 0;
+    while vi < 80 { v.push("a"); vi = vi + 1; }
+    const ml = longc.parse(v.as_slice()) or else (_) { return 279; };
+    if ml.count("x") != 80 || ml.values("x").len() != 80 { return 280; }
+
+    unsafe { io.printf("cli ok\n"); }
     return 0;
 }

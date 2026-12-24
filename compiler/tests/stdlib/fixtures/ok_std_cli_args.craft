@@ -1,0 +1,26 @@
+// Runtime test for std/cli parse_args(os.Args): skips argv[0], preserves all
+// arguments beyond 64, and returns Matches(static).
+use cli = include(std/cli.craft);
+use os = include(std/os.craft);
+use io = include(std/io.craft);
+
+fn main() -> i32 {
+    var app = cli.Cmd.new("argsapp", "args test");
+    app.add(cli.flag("verbose", "verbose").short('v').repeated());
+    app.add(cli.option("name", "name").short('n').default_value("world"));
+    app.add(cli.positional("tail", "tail").repeated());
+    const m = app.parse_args(os.args()) or else (e) {
+        io.eprintln(e.text.as_str());
+        return e.exit_code();
+    };
+    io.print("v=");
+    io.print(m.count("verbose"));
+    io.print(" tail=");
+    io.print(m.count("tail"));
+    io.print(" name=");
+    match m.value("name") {
+        Some(s) => { io.println(s); }
+        None => { io.println("none"); }
+    }
+    return 0;
+}

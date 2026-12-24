@@ -1,0 +1,9 @@
+use cli = include(std/cli.craft);
+fn main() -> i32 {
+    var c = cli.Cmd.new("t", "t");
+    c.add(cli.flag("x", "x"));
+    var args: [1]str = [""];
+    const m = c.parse(args[0..0]) or else (_) { return 1; };
+    if m.flag("nope") { return 2; }
+    return 0;
+}

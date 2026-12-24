@@ -1,35 +1,28 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This module was drafted during the M6 stdlib prototype pass and MUST be
-// reviewed, audited against spec/lib/cli.md, and runtime-tested once M7/M8 land.
 //
-// REVISIT-M7-RULES:
-//   - Cmd.parse loop termination: decreases(args.len - i) — every branch
-//     strictly advances `i` by at least 1.
-//   - Purity split: Cmd.parse is pure (no OS calls, freestanding-compatible);
-//     Cmd.parse_or_exit is binding-backed (calls os.args, io.stderr, os.exit).
+// Spec:         spec/lib/cli.md
+// Bindings:     none for the parser; parse_args/parse_or_exit use std/os and
+//               std/io (binding-backed per spec/lib/cli.md 9).
 // ============================================================================
 
 use text = include(std/str.craft);
 use vec = include(std/vec.craft);
-use map = include(std/map.craft);
-use rw = include(std/rw.craft);
-use fmt = include(std/fmt.craft);
-use os = include(std/os.craft);
-use io = include(std/io.craft);
 use error = include(std/error.craft);
 use num = include(std/num.craft);
+use os = include(std/os.craft);
+use io = include(std/io.craft);
+use time = include(std/time.craft);
+
+pub enum ArgKind { Flag, Option, Positional }
 
 pub enum CliErrKind {
-    UnknownFlag,
-    MissingValue,
-    UnexpectedArg,
-    MissingRequired,
-    HelpRequested,
     Help,
     Version,
     UnknownArg,
+    MissingValue,
     UnexpectedValue,
+    MissingRequired,
     InvalidValue,
     Duplicate,
     UnexpectedPositional,
@@ -39,205 +32,37 @@ pub enum CliErrKind {
 
 pub struct CliErr {
     pub kind: CliErrKind,
-    pub detail: text.String,
+    pub arg: text.String,
+    pub text: text.String,
 }
 
-pub fn CliErr.message(self: &CliErr) -> str(static) {
-    match self.kind {
-        CliErrKind.UnknownFlag     => { return "unknown flag"; }
-        CliErrKind.MissingValue    => { return "missing option value"; }
-        CliErrKind.UnexpectedArg   => { return "unexpected positional argument"; }
-        CliErrKind.MissingRequired => { return "missing required option"; }
-        CliErrKind.HelpRequested   => { return "help requested"; }
-        CliErrKind.Help            => { return "help requested"; }
-        CliErrKind.Version         => { return "version requested"; }
-        CliErrKind.UnknownArg      => { return "unknown argument"; }
-        CliErrKind.UnexpectedValue => { return "unexpected option value"; }
-        CliErrKind.InvalidValue    => { return "invalid value"; }
-        CliErrKind.Duplicate       => { return "duplicate argument"; }
-        CliErrKind.UnexpectedPositional => { return "unexpected positional argument"; }
-        CliErrKind.UnknownSubcommand => { return "unknown subcommand"; }
-        CliErrKind.MissingSubcommand => { return "missing subcommand"; }
-    }
+pub fn CliErr.message(a: lifetime, self: ref(a, CliErr)) -> str(a) {
+    return self.text.as_str();
 }
 
 pub fn CliErr.exit_code(self: &CliErr) -> i32 {
     match self.kind {
         CliErrKind.Help => { return 0; }
         CliErrKind.Version => { return 0; }
-        CliErrKind.HelpRequested => { return 0; }
         _ => { return 2; }
     }
 }
 
-implement error.Error(CliErr) {
-    const message = CliErr.message;
+implement error.Error(CliErr) { const message = CliErr.message; }
+
+pub struct ArgParseErr { pub msg: str(static) }
+
+pub fn ArgParseErr.message(a: lifetime, self: ref(a, ArgParseErr)) -> str(a) {
+    return self.msg;
 }
 
-pub enum ArgKind { Flag, Option, Positional }
-pub struct ArgParseErr { pub msg: str(static) }
-pub fn ArgParseErr.message(self: &ArgParseErr) -> str(static) { return self.msg; }
 implement error.Error(ArgParseErr) { const message = ArgParseErr.message; }
 
 pub protocol FromArg(T: type) {
     fn from_arg(s: str) -> Result(T, ArgParseErr);
 }
 
-pub fn u32_from_arg(s: str) -> Result(u32, ArgParseErr) {
-    match num.parse_u32(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
-}
-implement FromArg(u32) { const from_arg = u32_from_arg; }
-pub fn u64_from_arg(s: str) -> Result(u64, ArgParseErr) {
-    match num.parse_u64(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
-}
-implement FromArg(u64) { const from_arg = u64_from_arg; }
-pub fn i32_from_arg(s: str) -> Result(i32, ArgParseErr) {
-    match num.parse_i32(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
-}
-implement FromArg(i32) { const from_arg = i32_from_arg; }
-pub fn i64_from_arg(s: str) -> Result(i64, ArgParseErr) {
-    match num.parse_i64(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
-}
-implement FromArg(i64) { const from_arg = i64_from_arg; }
-pub fn usize_from_arg(s: str) -> Result(usize, ArgParseErr) {
-    match num.parse_usize(s) { Ok(v) => { return Ok(v); } Err(_) => { return Err(ArgParseErr { msg: "not an integer" }); } }
-}
-implement FromArg(usize) { const from_arg = usize_from_arg; }
-pub fn bool_from_arg(s: str) -> Result(bool, ArgParseErr) {
-    if s.len == 4 && s[0] == 116 && s[1] == 114 && s[2] == 117 && s[3] == 101 { return Ok(true); }
-    if s.len == 5 && s[0] == 102 && s[1] == 97 && s[2] == 108 && s[3] == 115 && s[4] == 101 { return Ok(false); }
-    return Err(ArgParseErr { msg: "not a boolean" });
-}
-implement FromArg(bool) { const from_arg = bool_from_arg; }
-pub fn string_from_arg(s: str) -> Result(text.String, ArgParseErr) { return Ok(text.String.from_str(s)); }
-implement FromArg(text.String) { const from_arg = string_from_arg; }
-
-pub struct Arg {
-    name: str(static),
-    help: str(static),
-    kind: ArgKind,
-    short_c: Option(char),
-    required_v: bool,
-    repeated_v: bool,
-    default_v: Option(str(static)),
-    value_v: str(static),
-}
-
-pub fn flag(name: str(static), help: str(static)) -> Arg {
-    return Arg { name: name, help: help, kind: ArgKind.Flag, short_c: None, required_v: false, repeated_v: false, default_v: None, value_v: "<VALUE>" };
-}
-pub fn option(name: str(static), help: str(static)) -> Arg {
-    return Arg { name: name, help: help, kind: ArgKind.Option, short_c: None, required_v: false, repeated_v: false, default_v: None, value_v: "<VALUE>" };
-}
-pub fn positional(name: str(static), help: str(static)) -> Arg {
-    return Arg { name: name, help: help, kind: ArgKind.Positional, short_c: None, required_v: false, repeated_v: false, default_v: None, value_v: "<VALUE>" };
-}
-pub fn Arg.short(self: Arg, c: char) -> Arg {
-    var r: Arg = self; r.short_c = Some(c); return r;
-}
-pub fn Arg.required(self: Arg) -> Arg {
-    var r: Arg = self; r.required_v = true; return r;
-}
-pub fn Arg.repeated(self: Arg) -> Arg {
-    var r: Arg = self; r.repeated_v = true; return r;
-}
-pub fn Arg.default_value(self: Arg, v: str(static)) -> Arg {
-    var r: Arg = self; r.default_v = Some(v); return r;
-}
-pub fn Arg.value_name(self: Arg, v: str(static)) -> Arg {
-    var r: Arg = self; r.value_v = v; return r;
-}
-
-pub struct FlagDef {
-    pub name: text.String,
-    pub short: u8,
-    pub help: text.String,
-}
-
-pub struct OptDef {
-    pub name: text.String,
-    pub short: u8,
-    pub required: bool,
-    pub help: text.String,
-}
-
-pub struct Matches {
-    flags: map.Map(text.String, usize),
-    opts: map.Map(text.String, text.String),
-    opt_vals: map.Map(text.String, vec.Vec(text.String)),
-    pos: vec.Vec(text.String),
-    sub_name: Option(text.String),
-    sub_matches: Option(own(Matches)),
-}
-
-pub fn Matches.has_flag(self: &Matches, name: str) -> bool {
-    const k: text.String = text.String.from_str(name);
-    match self.flags.find(&k) {
-        Some(v) => { return *v > 0; }
-        None => { return false; }
-    }
-}
-
-pub fn Matches.get_opt(a: lifetime, self: ref(a, Matches), name: str) -> Option(str(a)) {
-    const k: text.String = text.String.from_str(name);
-    match self.opts.find(&k) {
-        Some(v) => { return Some(v.as_str()); }
-        None => { return None; }
-    }
-}
-
-pub fn Matches.positional_len(self: &Matches) -> usize {
-    return self.pos.len();
-}
-
-pub fn Matches.positional(a: lifetime, self: ref(a, Matches), i: usize) -> Option(str(a)) {
-    if i >= self.pos.len() { return None; }
-    const s: ref(a, text.String) = self.pos.get_ref(i);
-    return Some(s.as_str());
-}
-
-pub struct Cmd {
-    pub name: text.String,
-    pub about: text.String,
-    flags: vec.Vec(FlagDef),
-    opts: vec.Vec(OptDef),
-    args: vec.Vec(Arg),
-    subs: vec.Vec(Cmd),
-    version_v: Option(str(static)),
-    help_flag: bool,
-    sub_optional: bool,
-}
-
-pub fn Cmd.new(name: str, about: str) -> Cmd {
-    return Cmd {
-        name: text.String.from_str(name),
-        about: text.String.from_str(about),
-        flags: vec.Vec.new(),
-        opts: vec.Vec.new(),
-        args: vec.Vec.new(),
-        subs: vec.Vec.new(),
-        version_v: None,
-        help_flag: true,
-        sub_optional: false,
-    };
-}
-
-pub fn Cmd.flag(self: ^Cmd, name: str, short: u8, help: str) -> void {
-    self.flags.push(FlagDef {
-        name: text.String.from_str(name),
-        short: short,
-        help: text.String.from_str(help),
-    });
-}
-
-pub fn Cmd.opt(self: ^Cmd, name: str, short: u8, required: bool, help: str) -> void {
-    self.opts.push(OptDef {
-        name: text.String.from_str(name),
-        short: short,
-        required: required,
-        help: text.String.from_str(help),
-    });
-}
+// ---- string helpers ----
 
 fn str_eq(a: str, b: str) -> bool {
     if a.len != b.len { return false; }
@@ -249,415 +74,1400 @@ fn str_eq(a: str, b: str) -> bool {
     return true;
 }
 
-fn find_flag(self: &Cmd, name: str) -> bool {
-    const n: usize = self.flags.len();
+fn lower_ascii(b: u8) -> u8 {
+    if b >= 65 && b <= 90 { return b + 32; }
+    return b;
+}
+
+fn str_ci_eq(a: str, b: str) -> bool {
+    if a.len != b.len { return false; }
     var i: usize = 0;
-    while i < n {
-        if str_eq(self.flags.get_ref(i).name.as_str(), name) { return true; }
+    while i < a.len {
+        if lower_ascii(a[i]) != lower_ascii(b[i]) { return false; }
         i = i + 1;
     }
-    return false;
+    return true;
 }
 
-fn find_opt(self: &Cmd, name: str) -> bool {
-    const n: usize = self.opts.len();
-    var i: usize = 0;
-    while i < n {
-        if str_eq(self.opts.get_ref(i).name.as_str(), name) { return true; }
-        i = i + 1;
+// ---- FromArg implementations ----
+
+fn arg_not_int() -> ArgParseErr { return ArgParseErr { msg: "not an integer" }; }
+fn arg_int_range() -> ArgParseErr { return ArgParseErr { msg: "integer out of range" }; }
+
+struct IntLit {
+    mag: u64,
+    neg: bool,
+}
+
+fn parse_int_literal(s: str) -> Result(IntLit, ArgParseErr) {
+    const n: usize = s.len;
+    if n == 0 { return Err(arg_not_int()); }
+    var pos: usize = 0;
+    var neg: bool = false;
+    if s[0] == 45 {
+        neg = true;
+        pos = 1;
+    } else if s[0] == 43 {
+        pos = 1;
     }
-    return false;
-}
-
-fn find_flag_short(self: &Cmd, ch: u8) -> Option(text.String) {
-    const n: usize = self.flags.len();
-    var i: usize = 0;
-    while i < n {
-        const f: &FlagDef = self.flags.get_ref(i);
-        if f.short != 0 && f.short == ch {
-            return Some(text.String.from_str(f.name.as_str()));
-        }
-        i = i + 1;
-    }
-    return None;
-}
-
-fn find_opt_short(self: &Cmd, ch: u8) -> Option(text.String) {
-    const n: usize = self.opts.len();
-    var i: usize = 0;
-    while i < n {
-        const o: &OptDef = self.opts.get_ref(i);
-        if o.short != 0 && o.short == ch {
-            return Some(text.String.from_str(o.name.as_str()));
-        }
-        i = i + 1;
-    }
-    return None;
-}
-
-fn record_flag(m: ^Matches, name: text.String) -> void {
-    const prev: usize = match m.flags.find(&name) {
-        Some(c) => *c,
-        None => 0,
-    };
-    const _ = m.flags.insert(name, prev + 1);
-}
-
-fn record_opt(m: ^Matches, name: text.String, val: text.String) -> void {
-    const name2: text.String = text.String.from_str(name.as_str());
-    const val2: text.String = text.String.from_str(val.as_str());
-    const _ = m.opts.insert(name, val);
-    match m.opt_vals.find_mut(&name2) {
-        Some(vs) => { vs.push(val2); }
-        None => {
-            var vs: vec.Vec(text.String) = vec.Vec.new();
-            vs.push(val2);
-            const _ = m.opt_vals.insert(name2, vs);
-        }
-    }
-}
-
-// TODO(M7-RULES): decreases(args.len - i) on main parse loop.
-pub fn Cmd.parse(self: &Cmd, args: []str) -> Result(Matches, CliErr) {
-    var m: Matches = Matches {
-        flags: map.Map.new(),
-        opts: map.Map.new(),
-        opt_vals: map.Map.new(),
-        pos: vec.Vec.new(),
-        sub_name: None,
-        sub_matches: None,
-    };
-    var i: usize = 0;
-    var rest_pos: bool = false;
-    while i < args.len {
-        const a: str = args[i];
-        if !rest_pos && str_eq(a, "--") {
-            rest_pos = true;
-            i = i + 1;
-        } else if !rest_pos && self.help_flag && (str_eq(a, "--help") || str_eq(a, "-h")) {
-            return Err(CliErr { kind: CliErrKind.HelpRequested, detail: text.String.from_str(a) });
-        } else if !rest_pos && (str_eq(a, "--version") || str_eq(a, "-V")) {
-            match self.version_v {
-                Some(v) => { return Err(CliErr { kind: CliErrKind.Version, detail: text.String.from_str(v) }); }
-                None => { return Err(CliErr { kind: CliErrKind.UnknownFlag, detail: text.String.from_str(a) }); }
-            }
-        } else if !rest_pos && a.len > 2 && a[0] == 45 && a[1] == 45 {
-            const raw_key: str = a[2..a.len];
-            var eq: usize = 0;
-            while eq < raw_key.len && raw_key[eq] != 61 { eq = eq + 1; }
-            if eq < raw_key.len {
-                const key: str = raw_key[0..eq];
-                const val: str = raw_key[eq + 1..raw_key.len];
-                if find_opt(self, key) {
-                    record_opt(^m, text.String.from_str(key), text.String.from_str(val));
-                    i = i + 1;
-                } else {
-                    return Err(CliErr { kind: CliErrKind.UnknownFlag, detail: text.String.from_str(key) });
-                }
-            } else if find_flag(self, raw_key) {
-                record_flag(^m, text.String.from_str(raw_key));
-                i = i + 1;
-            } else if find_opt(self, raw_key) {
-                if i + 1 >= args.len {
-                    return Err(CliErr { kind: CliErrKind.MissingValue, detail: text.String.from_str(raw_key) });
-                }
-                record_opt(^m, text.String.from_str(raw_key), text.String.from_str(args[i + 1]));
-                i = i + 2;
-            } else {
-                return Err(CliErr { kind: CliErrKind.UnknownFlag, detail: text.String.from_str(raw_key) });
-            }
-        } else if !rest_pos && a.len == 2 && a[0] == 45 && a[1] != 45 {
-            const ch: u8 = a[1];
-            match find_flag_short(self, ch) {
-                Some(fname) => {
-                    record_flag(^m, fname);
-                    i = i + 1;
-                }
-                None => {
-                    match find_opt_short(self, ch) {
-                        Some(oname) => {
-                            if i + 1 >= args.len {
-                                return Err(CliErr { kind: CliErrKind.MissingValue, detail: oname });
-                            }
-                            record_opt(^m, oname, text.String.from_str(args[i + 1]));
-                            i = i + 2;
-                        }
-                        None => {
-                            return Err(CliErr { kind: CliErrKind.UnknownFlag, detail: text.String.from_str(a) });
-                        }
+    if pos >= n { return Err(arg_not_int()); }
+    if pos + 1 < n && s[pos] == 48 &&
+       (s[pos + 1] == 120 || s[pos + 1] == 111 || s[pos + 1] == 98) {
+        var radix: u32 = 16;
+        if s[pos + 1] == 111 { radix = 8; }
+        else if s[pos + 1] == 98 { radix = 2; }
+        if pos + 2 >= n { return Err(arg_not_int()); }
+        if s[pos + 2] == 43 || s[pos + 2] == 45 { return Err(arg_not_int()); }
+        const digits: str = s[pos + 2..n];
+        match num.parse_int_radix(u64, digits, radix) {
+            Ok(v) => { return Ok(IntLit { mag: v, neg: neg }); }
+            Err(e) => {
+                match e.kind {
+                    num.ParseErrKind.Overflow | num.ParseErrKind.Underflow => {
+                        return Err(arg_int_range());
                     }
+                    _ => { return Err(arg_not_int()); }
                 }
             }
-        } else {
-            // Check subcommand match if subcommands are registered and no positionals yet.
-            var matched_sub: bool = false;
-            if !rest_pos && self.subs.len() > 0 && m.pos.len() == 0 {
-                var si: usize = 0;
-                const sn: usize = self.subs.len();
-                while si < sn {
-                    const sub: &Cmd = self.subs.get_ref(si);
-                    if str_eq(sub.name.as_str(), a) {
-                        const sub_res = sub.parse(args[i + 1..args.len]);
-                        match sub_res {
-                            Err(e) => { return Err(e); }
-                            Ok(sm) => {
-                                m.sub_name = Some(text.String.from_str(sub.name.as_str()));
-                                m.sub_matches = Some(box(sm));
-                                matched_sub = true;
-                            }
-                        }
-                        break;
-                    }
-                    si = si + 1;
-                }
-            }
-            if matched_sub { break; }
-            m.pos.push(text.String.from_str(a));
-            i = i + 1;
         }
     }
-    // Apply default values from Arg definitions before required check.
-    const an: usize = self.args.len();
-    var ai: usize = 0;
-    while ai < an {
-        const ar: &Arg = self.args.get_ref(ai);
-        if ar.kind == ArgKind.Option {
-            match ar.default_v {
-                Some(dv) => {
-                    const k: text.String = text.String.from_str(ar.name);
-                    if !m.opts.contains_key(&k) {
-                        record_opt(^m, k, text.String.from_str(dv));
-                    }
-                }
-                None => { }
-            }
-        }
-        ai = ai + 1;
-    }
-    const on: usize = self.opts.len();
-    var j: usize = 0;
-    while j < on {
-        const od: &OptDef = self.opts.get_ref(j);
-        if od.required {
-            const k: text.String = text.String.from_str(od.name.as_str());
-            if !m.opts.contains_key(&k) {
-                return Err(CliErr {
-                    kind: CliErrKind.MissingRequired,
-                    detail: text.String.from_str(od.name.as_str()),
-                });
-            }
-        }
-        j = j + 1;
-    }
-    return Ok(m);
-}
-
-pub fn Cmd.write_help(a: lifetime, self: &Cmd, f: ^fmt.Formatter(a)) -> Result(void, fmt.FmtErr) {
-    match f.write_str(self.name.as_str()) { Err(e) => { return Err(e); } Ok(_) => { } }
-    match f.write_str(" - ") { Err(e) => { return Err(e); } Ok(_) => { } }
-    match f.write_str(self.about.as_str()) { Err(e) => { return Err(e); } Ok(_) => { } }
-    return f.write_str("\n");
-}
-
-// Binding-backed convenience entrypoint.
-pub fn Cmd.parse_or_exit(self: &Cmd) -> Matches {
-    const raw: vec.Vec(str(static)) = os.args().to_vec();
-    var args_arr: [64]str(static);
-    var count: usize = 0;
-    var i: usize = 1;
-    while i < raw.len() && count < 64 {
-        args_arr[count] = *raw.get_ref(i);
-        count = count + 1;
-        i = i + 1;
-    }
-    match self.parse(args_arr[0..count]) {
-        Ok(m) => { return m; }
+    if s[pos] == 43 || s[pos] == 45 { return Err(arg_not_int()); }
+    const dec: str = s[pos..n];
+    match num.parse_int(u64, dec) {
+        Ok(v) => { return Ok(IntLit { mag: v, neg: neg }); }
         Err(e) => {
-            if e.kind == CliErrKind.HelpRequested || e.kind == CliErrKind.Help {
-                const ht: text.String = self.help_text();
-                io.print(ht.as_str());
-                os.exit(0);
-            }
-            if e.kind == CliErrKind.Version {
-                io.println(e.detail.as_str());
-                os.exit(0);
-            }
-            var err_out: io.Stderr = io.stderr();
-            const _ = rw.write_str(^err_out, e.message());
-            const _ = rw.write_str(^err_out, "\n");
             match e.kind {
-                CliErrKind.HelpRequested => { os.exit(0); }
-                _ => { os.exit(2); }
+                num.ParseErrKind.Overflow | num.ParseErrKind.Underflow => {
+                    return Err(arg_int_range());
+                }
+                _ => { return Err(arg_not_int()); }
             }
         }
     }
 }
 
-// ---- Spec-shaped command description and result helpers (P2) ----
+fn signed_arg(s: str, min_mag: u64) -> Result(IntLit, ArgParseErr) {
+    match parse_int_literal(s) {
+        Err(e) => { return Err(e); }
+        Ok(l) => {
+            if l.neg && l.mag > min_mag { return Err(arg_int_range()); }
+            return Ok(l);
+        }
+    }
+}
+
+pub fn i8_from_arg(s: str) -> Result(i8, ArgParseErr) {
+    match signed_arg(s, 9223372036854775808) {
+        Err(e) => { return Err(e); }
+        Ok(l) => {
+            if l.neg {
+                const raw: i64 = ((0 as u64) - l.mag) as i64;
+                match i8.checked_from(raw) { Some(v) => { return Ok(v); } None => { return Err(arg_int_range()); } }
+            }
+            match i8.checked_from(l.mag) { Some(v) => { return Ok(v); } None => { return Err(arg_int_range()); } }
+        }
+    }
+}
+implement FromArg(i8) { const from_arg = i8_from_arg; }
+
+pub fn i16_from_arg(s: str) -> Result(i16, ArgParseErr) {
+    match signed_arg(s, 9223372036854775808) {
+        Err(e) => { return Err(e); }
+        Ok(l) => {
+            if l.neg {
+                const raw: i64 = ((0 as u64) - l.mag) as i64;
+                match i16.checked_from(raw) { Some(v) => { return Ok(v); } None => { return Err(arg_int_range()); } }
+            }
+            match i16.checked_from(l.mag) { Some(v) => { return Ok(v); } None => { return Err(arg_int_range()); } }
+        }
+    }
+}
+implement FromArg(i16) { const from_arg = i16_from_arg; }
+
+pub fn i32_from_arg(s: str) -> Result(i32, ArgParseErr) {
+    match signed_arg(s, 9223372036854775808) {
+        Err(e) => { return Err(e); }
+        Ok(l) => {
+            if l.neg {
+                const raw: i64 = ((0 as u64) - l.mag) as i64;
+                match i32.checked_from(raw) { Some(v) => { return Ok(v); } None => { return Err(arg_int_range()); } }
+            }
+            match i32.checked_from(l.mag) { Some(v) => { return Ok(v); } None => { return Err(arg_int_range()); } }
+        }
+    }
+}
+implement FromArg(i32) { const from_arg = i32_from_arg; }
+
+pub fn i64_from_arg(s: str) -> Result(i64, ArgParseErr) {
+    match signed_arg(s, 9223372036854775808) {
+        Err(e) => { return Err(e); }
+        Ok(l) => {
+            if l.neg {
+                const raw: i64 = ((0 as u64) - l.mag) as i64;
+                match i64.checked_from(raw) { Some(v) => { return Ok(v); } None => { return Err(arg_int_range()); } }
+            }
+            match i64.checked_from(l.mag) { Some(v) => { return Ok(v); } None => { return Err(arg_int_range()); } }
+        }
+    }
+}
+implement FromArg(i64) { const from_arg = i64_from_arg; }
+
+pub fn isize_from_arg(s: str) -> Result(isize, ArgParseErr) {
+    match signed_arg(s, 9223372036854775808) {
+        Err(e) => { return Err(e); }
+        Ok(l) => {
+            if l.neg {
+                const raw: i64 = ((0 as u64) - l.mag) as i64;
+                match isize.checked_from(raw) { Some(v) => { return Ok(v); } None => { return Err(arg_int_range()); } }
+            }
+            match isize.checked_from(l.mag) { Some(v) => { return Ok(v); } None => { return Err(arg_int_range()); } }
+        }
+    }
+}
+implement FromArg(isize) { const from_arg = isize_from_arg; }
+
+pub fn u8_from_arg(s: str) -> Result(u8, ArgParseErr) {
+    match parse_int_literal(s) {
+        Err(e) => { return Err(e); }
+        Ok(l) => {
+            if l.neg { return Err(arg_not_int()); }
+            if l.mag > 255 { return Err(arg_int_range()); }
+            return Ok(l.mag as u8);
+        }
+    }
+}
+implement FromArg(u8) { const from_arg = u8_from_arg; }
+
+pub fn u16_from_arg(s: str) -> Result(u16, ArgParseErr) {
+    match parse_int_literal(s) {
+        Err(e) => { return Err(e); }
+        Ok(l) => {
+            if l.neg { return Err(arg_not_int()); }
+            if l.mag > 65535 { return Err(arg_int_range()); }
+            return Ok(l.mag as u16);
+        }
+    }
+}
+implement FromArg(u16) { const from_arg = u16_from_arg; }
+
+pub fn u32_from_arg(s: str) -> Result(u32, ArgParseErr) {
+    match parse_int_literal(s) {
+        Err(e) => { return Err(e); }
+        Ok(l) => {
+            if l.neg { return Err(arg_not_int()); }
+            if l.mag > 4294967295 { return Err(arg_int_range()); }
+            return Ok(l.mag as u32);
+        }
+    }
+}
+implement FromArg(u32) { const from_arg = u32_from_arg; }
+
+pub fn u64_from_arg(s: str) -> Result(u64, ArgParseErr) {
+    match parse_int_literal(s) {
+        Err(e) => { return Err(e); }
+        Ok(l) => {
+            if l.neg { return Err(arg_not_int()); }
+            return Ok(l.mag as u64);
+        }
+    }
+}
+implement FromArg(u64) { const from_arg = u64_from_arg; }
+
+pub fn usize_from_arg(s: str) -> Result(usize, ArgParseErr) {
+    match parse_int_literal(s) {
+        Err(e) => { return Err(e); }
+        Ok(l) => {
+            if l.neg { return Err(arg_not_int()); }
+            if l.mag > (usize.max_value() as u64) { return Err(arg_int_range()); }
+            return Ok(l.mag as usize);
+        }
+    }
+}
+implement FromArg(usize) { const from_arg = usize_from_arg; }
+
+pub fn f32_from_arg(s: str) -> Result(f32, ArgParseErr) {
+    match num.parse_f32(s) {
+        Ok(v) => { return Ok(v); }
+        Err(_) => { return Err(ArgParseErr { msg: "not a number" }); }
+    }
+}
+implement FromArg(f32) { const from_arg = f32_from_arg; }
+
+pub fn f64_from_arg(s: str) -> Result(f64, ArgParseErr) {
+    match num.parse_f64(s) {
+        Ok(v) => { return Ok(v); }
+        Err(_) => { return Err(ArgParseErr { msg: "not a number" }); }
+    }
+}
+implement FromArg(f64) { const from_arg = f64_from_arg; }
+
+pub fn bool_from_arg(s: str) -> Result(bool, ArgParseErr) {
+    if str_ci_eq(s, "true") || str_ci_eq(s, "yes") || str_ci_eq(s, "on") || str_eq(s, "1") {
+        return Ok(true);
+    }
+    if str_ci_eq(s, "false") || str_ci_eq(s, "no") || str_ci_eq(s, "off") || str_eq(s, "0") {
+        return Ok(false);
+    }
+    return Err(ArgParseErr { msg: "not a boolean" });
+}
+implement FromArg(bool) { const from_arg = bool_from_arg; }
+
+fn is_utf8_cont(b: u8) -> bool { return (b & 0xC0) == 0x80; }
+
+pub fn char_from_arg(s: str) -> Result(char, ArgParseErr) {
+    const n: usize = s.len;
+    if n == 1 {
+        if s[0] < 0x80 { return Ok(s[0] as char); }
+        return Err(ArgParseErr { msg: "not a character" });
+    }
+    if n == 2 {
+        const b0: u8 = s[0];
+        const b1: u8 = s[1];
+        if b0 < 0xC2 || b0 > 0xDF || !is_utf8_cont(b1) {
+            return Err(ArgParseErr { msg: "not a character" });
+        }
+        const cp: u32 = (((b0 & 0x1F) as u32) << 6) | ((b1 & 0x3F) as u32);
+        return Ok(cp as char);
+    }
+    if n == 3 {
+        const b0: u8 = s[0];
+        const b1: u8 = s[1];
+        const b2: u8 = s[2];
+        if b0 < 0xE0 || b0 > 0xEF || !is_utf8_cont(b1) || !is_utf8_cont(b2) {
+            return Err(ArgParseErr { msg: "not a character" });
+        }
+        if (b0 == 0xE0 && b1 < 0xA0) || (b0 == 0xED && b1 >= 0xA0) {
+            return Err(ArgParseErr { msg: "not a character" });
+        }
+        const cp: u32 = (((b0 & 0x0F) as u32) << 12) |
+                        (((b1 & 0x3F) as u32) << 6) |
+                        ((b2 & 0x3F) as u32);
+        return Ok(cp as char);
+    }
+    if n == 4 {
+        const b0: u8 = s[0];
+        const b1: u8 = s[1];
+        const b2: u8 = s[2];
+        const b3: u8 = s[3];
+        if b0 < 0xF0 || b0 > 0xF4 || !is_utf8_cont(b1) ||
+           !is_utf8_cont(b2) || !is_utf8_cont(b3) {
+            return Err(ArgParseErr { msg: "not a character" });
+        }
+        if (b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 > 0x8F) {
+            return Err(ArgParseErr { msg: "not a character" });
+        }
+        const cp: u32 = (((b0 & 0x07) as u32) << 18) |
+                        (((b1 & 0x3F) as u32) << 12) |
+                        (((b2 & 0x3F) as u32) << 6) |
+                        ((b3 & 0x3F) as u32);
+        return Ok(cp as char);
+    }
+    return Err(ArgParseErr { msg: "not a character" });
+}
+implement FromArg(char) { const from_arg = char_from_arg; }
+
+pub fn string_from_arg(s: str) -> Result(text.String, ArgParseErr) {
+    return Ok(text.String.from_str(s));
+}
+implement FromArg(text.String) { const from_arg = string_from_arg; }
+
+pub fn duration_from_arg(s: str) -> Result(time.Duration, ArgParseErr) {
+    match time.Duration.parse(s) {
+        Ok(d) => { return Ok(d); }
+        Err(_) => { return Err(ArgParseErr { msg: "not a duration" }); }
+    }
+}
+implement FromArg(time.Duration) { const from_arg = duration_from_arg; }
+
+// ---- Interface description ----
+
+pub struct Arg {
+    name: str(static),
+    help: str(static),
+    kind: ArgKind,
+    short_v: Option(char),
+    required_v: bool,
+    repeated_v: bool,
+    default_v: Option(str(static)),
+    value_v: str(static),
+}
+
+pub fn flag(name: str(static), help: str(static)) -> Arg {
+    return Arg { name: name, help: help, kind: ArgKind.Flag, short_v: None,
+                 required_v: false, repeated_v: false, default_v: None,
+                 value_v: "<VALUE>" };
+}
+
+pub fn option(name: str(static), help: str(static)) -> Arg {
+    return Arg { name: name, help: help, kind: ArgKind.Option, short_v: None,
+                 required_v: false, repeated_v: false, default_v: None,
+                 value_v: "<VALUE>" };
+}
+
+pub fn positional(name: str(static), help: str(static)) -> Arg {
+    return Arg { name: name, help: help, kind: ArgKind.Positional, short_v: None,
+                 required_v: false, repeated_v: false, default_v: None,
+                 value_v: "<VALUE>" };
+}
+
+pub fn Arg.short(self: Arg, c: char) -> Arg {
+    var r: Arg = self;
+    r.short_v = Some(c);
+    return r;
+}
+
+pub fn Arg.required(self: Arg) -> Arg {
+    var r: Arg = self;
+    r.required_v = true;
+    return r;
+}
+
+pub fn Arg.repeated(self: Arg) -> Arg {
+    var r: Arg = self;
+    r.repeated_v = true;
+    return r;
+}
+
+pub fn Arg.default_value(self: Arg, v: str(static)) -> Arg {
+    var r: Arg = self;
+    r.default_v = Some(v);
+    return r;
+}
+
+pub fn Arg.value_name(self: Arg, v: str(static)) -> Arg {
+    var r: Arg = self;
+    r.value_v = v;
+    return r;
+}
+
+pub struct Cmd {
+    name: str(static),
+    about: str(static),
+    version_v: Option(str(static)),
+    help_v: bool,
+    sub_optional_v: bool,
+    args: vec.Vec(Arg),
+    subs: vec.Vec(Cmd),
+}
+
+fn name_valid(name: str) -> bool {
+    if name.len == 0 { return false; }
+    var i: usize = 0;
+    while i < name.len {
+        const b: u8 = name[i];
+        if !((b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b == 45 || b == 95) {
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+fn short_valid(c: char) -> bool {
+    const cp: u32 = c as u32;
+    if cp > 127 { return false; }
+    const b: u8 = c as u8;
+    return (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122);
+}
+
+fn trap_named(what: str, name: str) -> void {
+    var m = text.String.from_str("cli: ");
+    m.push_str(what);
+    m.push_str(" '");
+    m.push_str(name);
+    m.push_str("'");
+    trap(m.as_str());
+}
+
+fn trap_short(what: str, c: char) -> void {
+    var m = text.String.from_str("cli: ");
+    m.push_str(what);
+    m.push_str(" '");
+    m.push_char(c);
+    m.push_str("'");
+    trap(m.as_str());
+}
+
+pub fn Cmd.new(name: str(static), about: str(static)) -> Cmd {
+    return Cmd {
+        name: name,
+        about: about,
+        version_v: None,
+        help_v: true,
+        sub_optional_v: false,
+        args: vec.Vec.new(),
+        subs: vec.Vec.new(),
+    };
+}
 
 pub fn Cmd.add(self: ^Cmd, a: Arg) {
-    match a.kind {
-        ArgKind.Flag => {
-            var sh: u8 = 0;
-            match a.short_c { Some(c) => { sh = c as u8; } None => { } }
-            const fd: FlagDef = FlagDef {
-                name: text.String.from_str(a.name),
-                short: sh,
-                help: text.String.from_str(a.help),
-            };
-            self.flags.push(fd);
+    if !name_valid(a.name) { trap_named("invalid argument name", a.name); }
+    var i: usize = 0;
+    while i < self.args.len() {
+        const ar = self.args.get_ref(i);
+        if str_eq(ar.name, a.name) { trap_named("duplicate argument name", a.name); }
+        i = i + 1;
+    }
+    if a.name == "help" && self.help_v {
+        trap_named("argument name conflicts with help flag", a.name);
+    }
+    if a.name == "version" {
+        match self.version_v {
+            Some(_) => { trap_named("argument name conflicts with version flag", a.name); }
+            None => { }
         }
-        ArgKind.Option => {
-            var sh: u8 = 0;
-            match a.short_c { Some(c) => { sh = c as u8; } None => { } }
-            const od: OptDef = OptDef {
-                name: text.String.from_str(a.name),
-                short: sh,
-                required: a.required_v,
-                help: text.String.from_str(a.help),
-            };
-            self.opts.push(od);
+    }
+    match a.short_v {
+        Some(c) => {
+            if !short_valid(c) { trap_short("invalid short option", c); }
+            const cb: u8 = c as u8;
+            if cb == 104 {
+                if self.help_v { trap_short("short option conflicts with help flag", c); }
+            }
+            if cb == 86 {
+                match self.version_v {
+                    Some(_) => { trap_short("short option conflicts with version flag", c); }
+                    None => { }
+                }
+            }
+            i = 0;
+            while i < self.args.len() {
+                const ar = self.args.get_ref(i);
+                match ar.short_v {
+                    Some(oc) => { if oc == c { trap_short("duplicate short option", c); } }
+                    None => { }
+                }
+                i = i + 1;
+            }
         }
-        ArgKind.Positional => { }
+        None => { }
+    }
+    if a.kind == ArgKind.Flag && a.required_v {
+        trap_named("required flag", a.name);
+    }
+    match a.default_v {
+        Some(_) => {
+            if a.required_v { trap_named("required argument with default", a.name); }
+        }
+        None => { }
+    }
+    if a.kind == ArgKind.Positional {
+        var existing_repeated: bool = false;
+        var existing_optional: bool = false;
+        var has_subs: bool = self.subs.len() > 0;
+        i = 0;
+        while i < self.args.len() {
+            const ar = self.args.get_ref(i);
+            if ar.kind == ArgKind.Positional {
+                if ar.repeated_v { existing_repeated = true; }
+                if !ar.required_v { existing_optional = true; }
+            }
+            i = i + 1;
+        }
+        if existing_repeated {
+            trap_named("positional after repeated positional", a.name);
+        }
+        if a.required_v && existing_optional {
+            trap_named("required positional after optional positional", a.name);
+        }
+        if a.repeated_v && has_subs {
+            trap_named("repeated positional with subcommands", a.name);
+        }
     }
     self.args.push(a);
 }
 
+pub fn Cmd.subcommand(self: ^Cmd, sub: Cmd) {
+    if !name_valid(sub.name) { trap_named("invalid subcommand name", sub.name); }
+    var i: usize = 0;
+    while i < self.subs.len() {
+        if str_eq(self.subs.get_ref(i).name, sub.name) {
+            trap_named("duplicate subcommand", sub.name);
+        }
+        i = i + 1;
+    }
+    i = 0;
+    while i < self.args.len() {
+        const ar = self.args.get_ref(i);
+        if ar.kind == ArgKind.Positional && ar.repeated_v {
+            trap_named("repeated positional with subcommands", ar.name);
+        }
+        i = i + 1;
+    }
+    self.subs.push(sub);
+}
+
 pub fn Cmd.version(self: ^Cmd, v: str(static)) {
+    var i: usize = 0;
+    while i < self.args.len() {
+        const ar = self.args.get_ref(i);
+        if ar.name == "version" {
+            trap_named("argument name conflicts with version flag", ar.name);
+        }
+        match ar.short_v {
+            Some(c) => {
+                if (c as u32) <= 127 && (c as u8) == 86 {
+                    trap_short("short option conflicts with version flag", c);
+                }
+            }
+            None => { }
+        }
+        i = i + 1;
+    }
     self.version_v = Some(v);
 }
 
 pub fn Cmd.no_help(self: ^Cmd) {
-    self.help_flag = false;
-}
-
-pub fn Cmd.subcommand(self: ^Cmd, sub: Cmd) {
-    self.subs.push(sub);
+    self.help_v = false;
 }
 
 pub fn Cmd.subcommand_optional(self: ^Cmd) {
-    self.sub_optional = true;
+    self.sub_optional_v = true;
+}
+
+// ---- Help and usage ----
+
+fn arg_names_len(ar: &Arg) -> usize {
+    if ar.kind == ArgKind.Positional { return ar.name.len + 2; }
+    var n: usize = 2 + ar.name.len;
+    match ar.short_v { Some(_) => { n = n + 4; } None => { } }
+    if ar.kind == ArgKind.Option { n = n + 1 + ar.value_v.len; }
+    return n;
+}
+
+fn append_arg_names(out: ^text.String, ar: &Arg) {
+    if ar.kind == ArgKind.Positional {
+        out.push_byte(60);
+        out.push_str(ar.name);
+        out.push_byte(62);
+        return;
+    }
+    match ar.short_v {
+        Some(c) => {
+            out.push_byte(45);
+            out.push_char(c);
+            out.push_str(", ");
+        }
+        None => { }
+    }
+    out.push_str("--");
+    out.push_str(ar.name);
+    if ar.kind == ArgKind.Option {
+        out.push_byte(32);
+        out.push_str(ar.value_v);
+    }
+}
+
+fn help_max_names(self: &Cmd) -> usize {
+    var m: usize = 0;
+    var i: usize = 0;
+    while i < self.subs.len() {
+        const n: usize = self.subs.get_ref(i).name.len;
+        if n > m { m = n; }
+        i = i + 1;
+    }
+    i = 0;
+    while i < self.args.len() {
+        const n: usize = arg_names_len(self.args.get_ref(i));
+        if n > m { m = n; }
+        i = i + 1;
+    }
+    if self.help_v && m < 10 { m = 10; }
+    match self.version_v { Some(_) => { if m < 13 { m = 13; } } None => { } }
+    return m;
+}
+
+fn push_help_row(out: ^text.String, names: str, max_len: usize, help: str) {
+    out.push_str("  ");
+    out.push_str(names);
+    var pad: usize = max_len - names.len + 2;
+    while pad > 0 {
+        out.push_byte(32);
+        pad = pad - 1;
+    }
+    out.push_str(help);
 }
 
 pub fn Cmd.usage(self: &Cmd) -> text.String {
-    var out: text.String = text.String.new();
-    out.push_str("Usage: ");
-    out.push_str(self.name.as_str());
+    var out = text.String.from_str("Usage: ");
+    out.push_str(self.name);
     out.push_str(" [OPTIONS]");
     var i: usize = 0;
     while i < self.args.len() {
-        const ar: &Arg = self.args.get_ref(i);
+        const ar = self.args.get_ref(i);
         if ar.kind == ArgKind.Positional {
             out.push_byte(32);
-            if ar.required_v { out.push_str(ar.name); }
-            else { out.push_byte(91); out.push_str(ar.name); out.push_byte(93); }
+            if !ar.required_v { out.push_byte(91); }
+            out.push_byte(60);
+            out.push_str(ar.name);
+            out.push_byte(62);
             if ar.repeated_v { out.push_str("..."); }
+            if !ar.required_v { out.push_byte(93); }
         }
         i = i + 1;
     }
     if self.subs.len() > 0 {
-        out.push_str(" [COMMAND]");
+        out.push_byte(32);
+        if self.sub_optional_v {
+            out.push_str("[COMMAND]");
+        } else {
+            out.push_str("<COMMAND>");
+        }
     }
     return out;
 }
 
 pub fn Cmd.help_text(self: &Cmd) -> text.String {
-    var out: text.String = text.String.new();
-    out.push_str(self.name.as_str());
+    var out = text.String.new();
+    out.push_str(self.name);
     match self.version_v {
         Some(v) => { out.push_byte(32); out.push_str(v); }
         None => { }
     }
     out.push_byte(10);
-    if self.about.len() > 0 {
-        out.push_str(self.about.as_str());
+    if self.about.len > 0 {
+        out.push_str(self.about);
         out.push_byte(10);
     }
     out.push_byte(10);
-    out.push_str(self.usage().as_str());
+    const u: text.String = self.usage();
+    out.push_str(u.as_str());
     out.push_byte(10);
+    const max_names: usize = help_max_names(self);
+
+    if self.subs.len() > 0 {
+        out.push_str("Commands:\n");
+        var si: usize = 0;
+        while si < self.subs.len() {
+            const sub = self.subs.get_ref(si);
+            push_help_row(^out, sub.name, max_names, sub.about);
+            out.push_byte(10);
+            si = si + 1;
+        }
+    }
+
+    var has_pos: bool = false;
     var i: usize = 0;
     while i < self.args.len() {
-        const ar: &Arg = self.args.get_ref(i);
-        out.push_str("  ");
-        match ar.short_c {
-            Some(c) => {
-                out.push_byte(45);
-                out.push_char(c);
-                out.push_str(", ");
-            }
-            None => { }
-        }
-        if ar.kind == ArgKind.Positional {
-            out.push_str(ar.name);
-        } else {
-            out.push_str("--");
-            out.push_str(ar.name);
-            if ar.kind == ArgKind.Option {
-                out.push_byte(32);
-                out.push_str(ar.value_v);
-            }
-        }
-        out.push_byte(32);
-        out.push_str(ar.help);
-        if ar.required_v { out.push_str(" [required]"); }
-        match ar.default_v {
-            Some(d) => { out.push_str(" [default: "); out.push_str(d); out.push_byte(93); }
-            None => { }
-        }
-        out.push_byte(10);
+        if self.args.get_ref(i).kind == ArgKind.Positional { has_pos = true; }
         i = i + 1;
+    }
+    if has_pos {
+        out.push_str("Arguments:\n");
+        i = 0;
+        while i < self.args.len() {
+            const ar = self.args.get_ref(i);
+            if ar.kind == ArgKind.Positional {
+                var names = text.String.new();
+                append_arg_names(^names, ar);
+                push_help_row(^out, names.as_str(), max_names, ar.help);
+                match ar.default_v {
+                    Some(d) => {
+                        out.push_str(" [default: ");
+                        out.push_str(d);
+                        out.push_byte(93);
+                    }
+                    None => { }
+                }
+                if ar.required_v { out.push_str(" [required]"); }
+                out.push_byte(10);
+            }
+            i = i + 1;
+        }
+    }
+
+    var has_opt: bool = false;
+    i = 0;
+    while i < self.args.len() {
+        if self.args.get_ref(i).kind != ArgKind.Positional { has_opt = true; }
+        i = i + 1;
+    }
+    match self.version_v { Some(_) => { has_opt = true; } None => { } }
+    if self.help_v { has_opt = true; }
+    if has_opt {
+        out.push_str("Options:\n");
+        i = 0;
+        while i < self.args.len() {
+            const ar = self.args.get_ref(i);
+            if ar.kind != ArgKind.Positional {
+                var names = text.String.new();
+                append_arg_names(^names, ar);
+                push_help_row(^out, names.as_str(), max_names, ar.help);
+                match ar.default_v {
+                    Some(d) => {
+                        out.push_str(" [default: ");
+                        out.push_str(d);
+                        out.push_byte(93);
+                    }
+                    None => { }
+                }
+                if ar.required_v { out.push_str(" [required]"); }
+                out.push_byte(10);
+            }
+            i = i + 1;
+        }
+        if self.help_v {
+            push_help_row(^out, "-h, --help", max_names, "Print help");
+            out.push_byte(10);
+        }
+        match self.version_v {
+            Some(_) => {
+                push_help_row(^out, "-V, --version", max_names, "Print version");
+                out.push_byte(10);
+            }
+            None => { }
+        }
     }
     return out;
 }
 
-pub fn Matches.flag(self: &Matches, name: str) -> bool {
-    return self.has_flag(name);
+// ---- Error helpers ----
+
+fn err_with_usage(kind: CliErrKind, arg_s: str, msg: str, cmd: &Cmd) -> CliErr {
+    var body = text.String.new();
+    body.push_str("error: ");
+    body.push_str(msg);
+    body.push_str("\n\n");
+    const u: text.String = cmd.usage();
+    body.push_str(u.as_str());
+    return CliErr { kind: kind, arg: text.String.from_str(arg_s), text: body };
 }
 
-pub fn Matches.count(self: &Matches, name: str) -> usize {
-    const k: text.String = text.String.from_str(name);
-    match self.flags.find(&k) {
-        Some(c) => { return *c; }
+fn help_err(cmd: &Cmd) -> CliErr {
+    return CliErr { kind: CliErrKind.Help, arg: text.String.new(), text: cmd.help_text() };
+}
+
+fn version_err(cmd: &Cmd, v: str(static)) -> CliErr {
+    var t = text.String.new();
+    t.push_str(cmd.name);
+    t.push_byte(32);
+    t.push_str(v);
+    t.push_byte(10);
+    return CliErr { kind: CliErrKind.Version, arg: text.String.new(), text: t };
+}
+
+fn make_long_display(name: str) -> text.String {
+    var s = text.String.from_str("--");
+    s.push_str(name);
+    return s;
+}
+
+fn make_short_display(c: u8) -> text.String {
+    var s = text.String.from_str("-");
+    s.push_byte(c);
+    return s;
+}
+
+fn make_arg_display(ar: &Arg) -> text.String {
+    var s = text.String.new();
+    if ar.kind != ArgKind.Positional { s.push_str("--"); }
+    s.push_str(ar.name);
+    return s;
+}
+
+fn missing_value_msg(disp: str) -> text.String {
+    var msg = text.String.new();
+    msg.push_str("missing value for '");
+    msg.push_str(disp);
+    msg.push_str("'");
+    return msg;
+}
+
+fn duplicate_msg(disp: str) -> text.String {
+    var msg = text.String.new();
+    msg.push_str("duplicate argument '");
+    msg.push_str(disp);
+    msg.push_str("'");
+    return msg;
+}
+
+fn unexpected_value_msg(disp: str) -> text.String {
+    var msg = text.String.new();
+    msg.push_str("unexpected value for flag '");
+    msg.push_str(disp);
+    msg.push_str("'");
+    return msg;
+}
+
+fn edit_distance(a: str, b: str) -> usize {
+    const n: usize = a.len;
+    const m: usize = b.len;
+    if n > 64 || m > 64 { return 99; }
+    if n == 0 { return m; }
+    if m == 0 { return n; }
+    var prev: [65]usize;
+    var cur: [65]usize;
+    var j: usize = 0;
+    while j <= m {
+        prev[j] = j;
+        j = j + 1;
+    }
+    var i: usize = 1;
+    while i <= n {
+        cur[0] = i;
+        j = 1;
+        while j <= m {
+            var cost: usize = 1;
+            if a[i - 1] == b[j - 1] { cost = 0; }
+            var best: usize = prev[j] + 1;
+            const ins: usize = cur[j - 1] + 1;
+            if ins < best { best = ins; }
+            const sub: usize = prev[j - 1] + cost;
+            if sub < best { best = sub; }
+            cur[j] = best;
+            j = j + 1;
+        }
+        j = 0;
+        while j <= m {
+            prev[j] = cur[j];
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    return prev[m];
+}
+
+fn suggest_long(self: &Cmd, key: str) -> Option(str(static)) {
+    var best: Option(str(static)) = None;
+    var best_d: usize = 3;
+    var i: usize = 0;
+    while i < self.args.len() {
+        const ar = self.args.get_ref(i);
+        if ar.kind != ArgKind.Positional {
+            const d: usize = edit_distance(key, ar.name);
+            if d < best_d {
+                best_d = d;
+                best = Some(ar.name);
+            }
+        }
+        i = i + 1;
+    }
+    if self.help_v {
+        const d: usize = edit_distance(key, "help");
+        if d < best_d {
+            best_d = d;
+            best = Some("help");
+        }
+    }
+    match self.version_v {
+        Some(_) => {
+            const d: usize = edit_distance(key, "version");
+            if d < best_d {
+                best_d = d;
+                best = Some("version");
+            }
+        }
         None => { }
     }
-    match self.opt_vals.find(&k) {
-        Some(vs) => { return vs.len(); }
-        None => { return 0; }
+    return best;
+}
+
+// ---- Matches ----
+
+struct Entry(a: lifetime) {
+    name: str(static),
+    kind: ArgKind,
+    count: usize,
+    vals: vec.Vec(str(a)),
+}
+
+pub struct Matches(a: lifetime) {
+    cmd: str(static),
+    vals: vec.Vec(Entry(a)),
+    pos: vec.Vec(str(a)),
+    sub: Option(own(Matches(a))),
+    sub_name: str(static),
+}
+
+fn entry_index(a: lifetime, m: &Matches(a), name: str) -> Option(usize) {
+    var i: usize = 0;
+    while i < m.vals.len() {
+        const e = m.vals.get_ref(i);
+        if str_eq(e.name, name) { return Some(i); }
+        i = i + 1;
     }
+    return None;
 }
 
-pub fn Matches.value(a: lifetime, self: ref(a, Matches), name: str) -> Option(str(a)) {
-    return self.get_opt(name);
+fn init_matches(a: lifetime, self: &Cmd, argv: []str(a)) -> Matches(a) {
+    var vals: vec.Vec(Entry(a)) = vec.Vec.new();
+    var i: usize = 0;
+    while i < self.args.len() {
+        const ar = self.args.get_ref(i);
+        var vv: vec.Vec(str(a)) = vec.Vec.new();
+        vals.push(Entry { name: ar.name, kind: ar.kind, count: 0, vals: vv });
+        i = i + 1;
+    }
+    var pos: vec.Vec(str(a)) = vec.Vec.new();
+    var sub: Option(own(Matches(a))) = None;
+    return Matches { cmd: self.name, vals: vals, pos: pos, sub: sub, sub_name: "" };
 }
 
-pub fn Matches.values(a: lifetime, self: ref(a, Matches), name: str) -> vec.Vec(str(a)) {
-    var out: vec.Vec(str(a)) = vec.Vec.new();
-    const k: text.String = text.String.from_str(name);
-    match self.opt_vals.find(&k) {
-        Some(vs) => {
-            var i: usize = 0;
-            const n: usize = vs.len();
-            while i < n {
-                out.push(vs.get_ref(i).as_str());
+fn find_long_index(self: &Cmd, key: str) -> Option(usize) {
+    var i: usize = 0;
+    while i < self.args.len() {
+        const ar = self.args.get_ref(i);
+        if ar.kind != ArgKind.Positional && str_eq(ar.name, key) {
+            return Some(i);
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
+fn find_short_index(self: &Cmd, ch: u8) -> Option(usize) {
+    var i: usize = 0;
+    while i < self.args.len() {
+        const ar = self.args.get_ref(i);
+        if ar.kind != ArgKind.Positional {
+            match ar.short_v {
+                Some(c) => {
+                    if (c as u32) <= 127 && (c as u8) == ch { return Some(i); }
+                }
+                None => { }
+            }
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
+fn next_positional_index(self: &Cmd, from: usize) -> Option(usize) {
+    var i: usize = from;
+    while i < self.args.len() {
+        if self.args.get_ref(i).kind == ArgKind.Positional { return Some(i); }
+        i = i + 1;
+    }
+    return None;
+}
+
+fn is_negative_word(self: &Cmd, w: str) -> bool {
+    if w.len < 2 || w[0] != 45 || w[1] == 45 { return false; }
+    var begin: usize = 1;
+    if w[1] == 46 {
+        begin = 2;
+        if w.len <= 2 { return false; }
+    }
+    var j: usize = begin;
+    while j < w.len {
+        if w[j] < 48 || w[j] > 57 { return false; }
+        j = j + 1;
+    }
+    if w[1] != 46 {
+        match find_short_index(self, w[1]) {
+            Some(_) => { return false; }
+            None => { }
+        }
+    }
+    return true;
+}
+
+// ---- Parsing ----
+
+pub fn Cmd.parse(a: lifetime, self: &Cmd, argv: []str(a)) -> Result(Matches(a), CliErr) {
+    var m: Matches(a) = init_matches(self, argv);
+    const n: usize = argv.len;
+    var i: usize = 0;
+    var rest_pos: bool = false;
+    var next_pos: usize = 0;
+    var got_sub: bool = false;
+
+    while i < n {
+        const w: str(a) = argv[i];
+        if !rest_pos {
+            if str_eq(w, "--") {
+                rest_pos = true;
+                i = i + 1;
+                continue;
+            }
+            if w.len > 2 && w[0] == 45 && w[1] == 45 {
+                const raw: str(a) = w[2..w.len];
+                var eq: usize = 0;
+                while eq < raw.len && raw[eq] != 61 { eq = eq + 1; }
+                const had_eq: bool = eq < raw.len;
+                const key: str(a) = raw[0..eq];
+                var inline_val: str(a) = "";
+                if had_eq { inline_val = raw[eq + 1..raw.len]; }
+
+                if str_eq(key, "help") && self.help_v {
+                    if had_eq {
+                        const disp = text.String.from_str("--help");
+                        var msg = unexpected_value_msg(disp.as_str());
+                        return Err(err_with_usage(CliErrKind.UnexpectedValue, disp.as_str(), msg.as_str(), self));
+                    }
+                    return Err(help_err(self));
+                }
+                if str_eq(key, "version") {
+                    match self.version_v {
+                        Some(v) => {
+                            if had_eq {
+                                const disp = text.String.from_str("--version");
+                                var msg = unexpected_value_msg(disp.as_str());
+                                return Err(err_with_usage(CliErrKind.UnexpectedValue, disp.as_str(), msg.as_str(), self));
+                            }
+                            return Err(version_err(self, v));
+                        }
+                        None => { }
+                    }
+                }
+                match find_long_index(self, key) {
+                    None => {
+                        const disp = make_long_display(key);
+                        var msg = text.String.new();
+                        msg.push_str("unknown argument '");
+                        msg.push_str(disp.as_str());
+                        msg.push_str("'");
+                        match suggest_long(self, key) {
+                            Some(s) => {
+                                msg.push_str("; did you mean '--");
+                                msg.push_str(s);
+                                msg.push_str("'?");
+                            }
+                            None => { }
+                        }
+                        return Err(err_with_usage(CliErrKind.UnknownArg, disp.as_str(), msg.as_str(), self));
+                    }
+                    Some(ai) => {
+                        const ar = self.args.get_ref(ai);
+                        if ar.kind == ArgKind.Flag {
+                            if had_eq {
+                                const disp = make_long_display(ar.name);
+                                var msg = unexpected_value_msg(disp.as_str());
+                                return Err(err_with_usage(CliErrKind.UnexpectedValue, disp.as_str(), msg.as_str(), self));
+                            }
+                            const er = m.vals.get_mut(ai);
+                            if !ar.repeated_v && er.count > 0 {
+                                const disp = make_long_display(ar.name);
+                                var msg = duplicate_msg(disp.as_str());
+                                return Err(err_with_usage(CliErrKind.Duplicate, disp.as_str(), msg.as_str(), self));
+                            }
+                            er.count = er.count + 1;
+                            i = i + 1;
+                        } else {
+                            var val: str(a) = inline_val;
+                            var used_next: bool = false;
+                            if !had_eq {
+                                if i + 1 >= n {
+                                    const disp = make_long_display(ar.name);
+                                    var msg = missing_value_msg(disp.as_str());
+                                    return Err(err_with_usage(CliErrKind.MissingValue, disp.as_str(), msg.as_str(), self));
+                                }
+                                val = argv[i + 1];
+                                used_next = true;
+                            }
+                            const er = m.vals.get_mut(ai);
+                            if !ar.repeated_v && er.count > 0 {
+                                const disp = make_long_display(ar.name);
+                                var msg = duplicate_msg(disp.as_str());
+                                return Err(err_with_usage(CliErrKind.Duplicate, disp.as_str(), msg.as_str(), self));
+                            }
+                            er.count = er.count + 1;
+                            er.vals.push(val);
+                            if used_next { i = i + 2; } else { i = i + 1; }
+                        }
+                        continue;
+                    }
+                }
+            }
+            if w.len >= 2 && w[0] == 45 && w[1] != 45 && !is_negative_word(self, w) {
+                var p: usize = 1;
+                var consumed_next: bool = false;
+                var done: bool = false;
+                while p < w.len && !done {
+                    const c: u8 = w[p];
+                    if self.help_v && c == 104 { return Err(help_err(self)); }
+                    if c == 86 {
+                        match self.version_v {
+                            Some(v) => { return Err(version_err(self, v)); }
+                            None => { }
+                        }
+                    }
+                    match find_short_index(self, c) {
+                        None => {
+                            const disp = make_short_display(c);
+                            var msg = text.String.new();
+                            msg.push_str("unknown argument '");
+                            msg.push_str(disp.as_str());
+                            msg.push_str("'");
+                            return Err(err_with_usage(CliErrKind.UnknownArg, disp.as_str(), msg.as_str(), self));
+                        }
+                        Some(ai) => {
+                            const ar = self.args.get_ref(ai);
+                            if ar.kind == ArgKind.Flag {
+                                const er = m.vals.get_mut(ai);
+                                if !ar.repeated_v && er.count > 0 {
+                                    const disp = make_short_display(c);
+                                    var msg = duplicate_msg(disp.as_str());
+                                    return Err(err_with_usage(CliErrKind.Duplicate, disp.as_str(), msg.as_str(), self));
+                                }
+                                er.count = er.count + 1;
+                                p = p + 1;
+                            } else {
+                                var val: str(a) = "";
+                                var used_next: bool = false;
+                                if p + 1 < w.len {
+                                    val = w[p + 1..w.len];
+                                } else {
+                                    if i + 1 >= n {
+                                        const disp = make_short_display(c);
+                                        var msg = missing_value_msg(disp.as_str());
+                                        return Err(err_with_usage(CliErrKind.MissingValue, disp.as_str(), msg.as_str(), self));
+                                    }
+                                    val = argv[i + 1];
+                                    used_next = true;
+                                }
+                                const er = m.vals.get_mut(ai);
+                                if !ar.repeated_v && er.count > 0 {
+                                    const disp = make_short_display(c);
+                                    var msg = duplicate_msg(disp.as_str());
+                                    return Err(err_with_usage(CliErrKind.Duplicate, disp.as_str(), msg.as_str(), self));
+                                }
+                                er.count = er.count + 1;
+                                er.vals.push(val);
+                                if used_next { consumed_next = true; }
+                                done = true;
+                            }
+                        }
+                    }
+                }
+                if consumed_next { i = i + 2; } else { i = i + 1; }
+                continue;
+            }
+        }
+
+        if !rest_pos && self.subs.len() > 0 && !got_sub {
+            var found: usize = self.subs.len();
+            var si: usize = 0;
+            while si < self.subs.len() {
+                const sub = self.subs.get_ref(si);
+                if str_eq(sub.name, w) {
+                    found = si;
+                    break;
+                }
+                si = si + 1;
+            }
+            if found == self.subs.len() {
+                var msg = text.String.new();
+                msg.push_str("unknown subcommand '");
+                msg.push_str(w);
+                msg.push_str("'");
+                return Err(err_with_usage(CliErrKind.UnknownSubcommand, w, msg.as_str(), self));
+            }
+            const sub = self.subs.get_ref(found);
+            match sub.parse(argv[i + 1..n]) {
+                Err(e) => { return Err(e); }
+                Ok(sm) => {
+                    m.sub_name = sub.name;
+                    m.sub = Some(box(sm));
+                    got_sub = true;
+                    i = n;
+                    break;
+                }
+            }
+        }
+
+        match next_positional_index(self, next_pos) {
+            None => {
+                var msg = text.String.new();
+                msg.push_str("unexpected positional argument '");
+                msg.push_str(w);
+                msg.push_str("'");
+                return Err(err_with_usage(CliErrKind.UnexpectedPositional, w, msg.as_str(), self));
+            }
+            Some(ai) => {
+                const ar = self.args.get_ref(ai);
+                const er = m.vals.get_mut(ai);
+                er.count = er.count + 1;
+                er.vals.push(w);
+                m.pos.push(w);
+                if !ar.repeated_v { next_pos = ai + 1; }
                 i = i + 1;
             }
         }
-        None => { }
     }
-    return out;
+
+    if self.subs.len() > 0 && !got_sub && !self.sub_optional_v {
+        var msg = text.String.from_str("missing subcommand");
+        return Err(err_with_usage(CliErrKind.MissingSubcommand, "", msg.as_str(), self));
+    }
+
+    var ai2: usize = 0;
+    while ai2 < self.args.len() {
+        const ar = self.args.get_ref(ai2);
+        if ar.kind != ArgKind.Flag {
+            var present: bool = false;
+            {
+                const er = m.vals.get_ref(ai2);
+                if er.count > 0 { present = true; }
+            }
+            if !present {
+                match ar.default_v {
+                    Some(dv) => {
+                        {
+                            const er = m.vals.get_mut(ai2);
+                            er.count = 1;
+                            er.vals.push(dv);
+                        }
+                        if ar.kind == ArgKind.Positional { m.pos.push(dv); }
+                    }
+                    None => {
+                        if ar.required_v {
+                            const disp = make_arg_display(ar);
+                            var msg = text.String.new();
+                            if ar.kind == ArgKind.Option {
+                                msg.push_str("missing required option '");
+                            } else {
+                                msg.push_str("missing required argument '");
+                            }
+                            msg.push_str(disp.as_str());
+                            msg.push_str("'");
+                            return Err(err_with_usage(CliErrKind.MissingRequired, disp.as_str(), msg.as_str(), self));
+                        }
+                    }
+                }
+            }
+        }
+        ai2 = ai2 + 1;
+    }
+    return Ok(m);
 }
 
-pub fn Matches.get(T: type, a: lifetime, self: ref(a, Matches), name: str) -> Result(Option(T), CliErr) where FromArg(T) {
+pub fn Cmd.parse_args(self: &Cmd, args: os.Args) -> Result(Matches(static), CliErr) {
+    const raw: vec.Vec(str(static)) = args.to_vec();
+    if raw.len() == 0 {
+        var empty: [1]str(static) = [""];
+        return self.parse(empty[0..0]);
+    }
+    const sl: []str(static) = raw.as_slice();
+    return self.parse(sl[1..sl.len]);
+}
+
+pub fn Cmd.parse_or_exit(a: lifetime, self: &Cmd, argv: []str(a)) -> Matches(a) {
+    match self.parse(argv) {
+        Ok(m) => { return m; }
+        Err(e) => {
+            match e.kind {
+                CliErrKind.Help => {
+                    io.print(e.text.as_str());
+                    os.exit(0);
+                }
+                CliErrKind.Version => {
+                    io.print(e.text.as_str());
+                    os.exit(0);
+                }
+                _ => {
+                    io.eprintln(e.text.as_str());
+                    os.exit(2);
+                }
+            }
+        }
+    }
+}
+
+// ---- Reading results ----
+
+pub fn Matches(a: lifetime).flag(self: &Matches(a), name: str) -> bool {
+    match entry_index(self, name) {
+        None => {
+            trap("cli: unknown argument name");
+            return false;
+        }
+        Some(idx) => {
+            const e = self.vals.get_ref(idx);
+            if e.kind != ArgKind.Flag {
+                trap("cli: argument kind mismatch");
+                return false;
+            }
+            return e.count > 0;
+        }
+    }
+}
+
+pub fn Matches(a: lifetime).count(self: &Matches(a), name: str) -> usize {
+    match entry_index(self, name) {
+        None => {
+            trap("cli: unknown argument name");
+            return 0;
+        }
+        Some(idx) => {
+            const e = self.vals.get_ref(idx);
+            return e.count;
+        }
+    }
+}
+
+pub fn Matches(a: lifetime).value(self: &Matches(a), name: str) -> Option(str(a)) {
+    match entry_index(self, name) {
+        None => {
+            trap("cli: unknown argument name");
+            return None;
+        }
+        Some(idx) => {
+            const e = self.vals.get_ref(idx);
+            if e.kind == ArgKind.Flag {
+                trap("cli: argument kind mismatch");
+                return None;
+            }
+            if e.vals.len() == 0 { return None; }
+            const v: str(a) = *e.vals.get_ref(0);
+            return Some(v);
+        }
+    }
+}
+
+pub fn Matches(a: lifetime).values(self: &Matches(a), name: str) -> vec.Vec(str(a)) {
+    var out: vec.Vec(str(a)) = vec.Vec.new();
+    match entry_index(self, name) {
+        None => {
+            trap("cli: unknown argument name");
+            return out;
+        }
+        Some(idx) => {
+            const e = self.vals.get_ref(idx);
+            if e.kind == ArgKind.Flag {
+                trap("cli: argument kind mismatch");
+                return out;
+            }
+            var j: usize = 0;
+            while j < e.vals.len() {
+                const v: str(a) = *e.vals.get_ref(j);
+                out.push(v);
+                j = j + 1;
+            }
+            return out;
+        }
+    }
+}
+
+pub fn Matches(a: lifetime).get(T: type, self: &Matches(a), name: str) -> Result(Option(T), CliErr) where FromArg(T) {
     match self.value(name) {
         None => { return Ok(None); }
         Some(s) => {
             match T.from_arg(s) {
                 Ok(v) => { return Ok(Some(v)); }
-                Err(_) => {
+                Err(pe) => {
+                    const idx: usize = match entry_index(self, name) {
+                        Some(x) => { x }
+                        None => {
+                            trap("cli: unknown argument name");
+                            return Ok(None);
+                        }
+                    };
+                    const e = self.vals.get_ref(idx);
+                    var disp = text.String.new();
+                    if e.kind != ArgKind.Positional { disp.push_str("--"); }
+                    disp.push_str(e.name);
+                    var msg = text.String.new();
+                    msg.push_str("error: invalid value '");
+                    msg.push_str(s);
+                    msg.push_str("' for '");
+                    msg.push_str(disp.as_str());
+                    msg.push_str("': ");
+                    msg.push_str(pe.msg);
                     return Err(CliErr {
                         kind: CliErrKind.InvalidValue,
-                        detail: text.String.from_str(name),
+                        arg: text.String.from_str(name),
+                        text: msg,
                     });
                 }
             }
@@ -665,33 +1475,19 @@ pub fn Matches.get(T: type, a: lifetime, self: ref(a, Matches), name: str) -> Re
     }
 }
 
-pub fn Matches.subcommand(b: lifetime, self: ref(b, Matches)) -> Option((str(b), ref(b, Matches))) {
-    match &self.sub_name {
-        None => { return None; }
-        Some(sn) => {
-            match &self.sub_matches {
-                None => { return None; }
-                Some(sm) => {
-                    unsafe {
-                        const pp: ptr const ptr Matches = sm as ptr const ptr Matches;
-                        const p: ptr Matches = *pp;
-                        return Some((sn.as_str(), p as ref(b, Matches)));
-                    }
-                }
-            }
-        }
-    }
+pub fn Matches(a: lifetime).positional(self: &Matches(a), i: usize) -> Option(str(a)) {
+    if i >= self.pos.len() { return None; }
+    const s: str(a) = *self.pos.get_ref(i);
+    return Some(s);
 }
 
-pub fn Cmd.parse_args(self: &Cmd, args: os.Args) -> Result(Matches, CliErr) {
-    const raw: vec.Vec(str(static)) = args.to_vec();
-    var arr: [64]str(static);
-    var count: usize = 0;
-    var i: usize = 1;
-    while i < raw.len() && count < 64 {
-        arr[count] = *raw.get_ref(i);
-        count = count + 1;
-        i = i + 1;
+pub fn Matches(a: lifetime).subcommand(b: lifetime, self: ref(b, Matches(a))) -> Option((str(static), ref(b, Matches(a)))) {
+    if self.sub_name.len == 0 { return None; }
+    match &self.sub {
+        None => { return None; }
+        Some(sm) => {
+            const child: ref(b, Matches(a)) = &**sm;
+            return Some((self.sub_name, child));
+        }
     }
-    return self.parse(arr[0..count]);
 }

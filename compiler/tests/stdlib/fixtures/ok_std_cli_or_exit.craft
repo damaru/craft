@@ -1,0 +1,27 @@
+// Runtime test for std/cli parse_or_exit(a, cmd, argv): stdout/stderr and
+// exit codes for help, version, parse errors, success, and >64 arguments.
+use cli = include(std/cli.craft);
+use os = include(std/os.craft);
+use io = include(std/io.craft);
+
+fn main() -> i32 {
+    var app = cli.Cmd.new("ora", "run tool");
+    app.version("9.9");
+    app.add(cli.flag("verbose", "verbose").short('v').repeated());
+    app.add(cli.option("name", "name").short('n').default_value("world"));
+    app.add(cli.positional("tail", "tail").repeated());
+    const raw = os.args().to_vec();
+    const sl: []str(static) = raw.as_slice();
+    var argv: []str(static) = sl;
+    if sl.len > 0 { argv = sl[1..sl.len]; }
+    const m = app.parse_or_exit(argv);
+    io.print("v=");
+    io.print(m.count("verbose"));
+    match m.value("name") {
+        Some(s) => { io.print(" name="); io.print(s); }
+        None => { }
+    }
+    io.print(" tail=");
+    io.println(m.count("tail"));
+    return 0;
+}

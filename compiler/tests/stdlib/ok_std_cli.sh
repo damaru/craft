@@ -18,7 +18,7 @@ if [ "$prc" -ne 0 ]; then
     cat "$SCRATCH/run.out" "$SCRATCH/run.err" >&2
     exit 1
 fi
-want=$(printf '%s' 'cli ok 3 fast 1')
+want=$(printf '%s' 'cli ok')
 got=$(cat "$SCRATCH/run.out")
 if [ "$got" != "$want" ]; then
     printf 'FAIL ok_std_cli: stdout [%s], wanted [%s]\n' "$got" "$want" >&2

@@ -1,0 +1,7 @@
+use cli = include(std/cli.craft);
+fn main() -> i32 {
+    var c = cli.Cmd.new("t", "t");
+    c.add(cli.positional("x", "x").repeated());
+    c.subcommand(cli.Cmd.new("s", "s"));
+    return 0;
+}
