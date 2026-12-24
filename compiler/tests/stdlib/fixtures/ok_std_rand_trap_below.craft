@@ -1,0 +1,8 @@
+// below_u64 traps when n == 0 (spec/lib/rand.md contract trap).
+use rand = include(std/rand.craft);
+
+fn main() -> i32 {
+    var g = rand.SplitMix64.new(1);
+    const _ = rand.below_u64(^g, 0);
+    return 0;
+}

@@ -1,0 +1,343 @@
+// Runtime and conformance coverage for std/rand (spec/lib/rand.md):
+// generator vectors, seeding/entropy, derived distributions, object safety.
+use rand = include(std/rand.craft);
+use math = include(std/math.craft);
+
+// Scripted Rng: first draw is a, every later draw is b.
+struct SeqRng {
+    a: u64,
+    b: u64,
+    at: u64,
+}
+
+fn seq_next_u64(self: ^SeqRng) -> u64 {
+    const i: u64 = self.at;
+    self.at = i + 1;
+    if i == 0 { return self.a; }
+    return self.b;
+}
+
+fn seq_next_u32(self: ^SeqRng) -> u32 {
+    return (seq_next_u64(self) >> 32) as u32;
+}
+
+implement rand.Rng(SeqRng) {
+    const next_u32 = seq_next_u32;
+    const next_u64 = seq_next_u64;
+}
+
+// Deterministic in-test entropy source: mode 0 fills ascending bytes from base,
+// mode 1 reports Failed, mode 2 reports Unavailable.
+struct TestEntropy {
+    mode: i32,
+    base: u8,
+    calls: usize,
+    bytes: usize,
+}
+
+fn test_fill(self: ^TestEntropy, buf: ^[]u8) -> Result(void, rand.EntropyErr) {
+    self.calls = self.calls + 1;
+    if self.mode == 1 { return Err(rand.EntropyErr.Failed); }
+    if self.mode == 2 { return Err(rand.EntropyErr.Unavailable); }
+    var i: usize = 0;
+    while i < buf.len {
+        buf[i] = self.base + (i as u8);
+        i = i + 1;
+    }
+    self.bytes = self.bytes + buf.len;
+    return Ok();
+}
+
+implement rand.EntropySource(TestEntropy) {
+    const fill = test_fill;
+}
+
+fn dyn_next_u32(a: lifetime, d: dyn_mut(a, rand.Rng)) -> u32 {
+    return d.next_u32();
+}
+
+fn dyn_next_u64(a: lifetime, d: dyn_mut(a, rand.Rng)) -> u64 {
+    return d.next_u64();
+}
+
+fn main() -> i32 {
+    // SplitMix64 seed-0 conformance vector and next_u32 high bits.
+    var sm = rand.SplitMix64.new(0);
+    if sm.next_u64() != 0xE220A8397B1DCDAF { return 1; }
+    if sm.next_u64() != 0x6E789E6AA1B965F4 { return 2; }
+    if sm.next_u64() != 0x06C45D188009454F { return 3; }
+    var sm32 = rand.SplitMix64.new(0);
+    if sm32.next_u32() != 0xE220A839 { return 4; }
+    if sm32.next_u32() != 0x6E789E6A { return 5; }
+
+    // for_name: new(seed ^ fnv1a64(bytes of name)).
+    var fn1 = rand.SplitMix64.for_name(0x5AFEC0DE5AFEC0DE, "foo");
+    if fn1.next_u64() != 0x2BF421F05BD56F01 { return 6; }
+    if fn1.next_u64() != 0x2E78797288F1F940 { return 7; }
+    var fn0 = rand.SplitMix64.for_name(0x5AFEC0DE5AFEC0DE, "");
+    if fn0.next_u64() != 0x18B962F0C5F0C616 { return 8; }
+    var fn2 = rand.SplitMix64.for_name(0x5AFEC0DE5AFEC0DE, "hello");
+    if fn2.next_u64() != 0x8B274ECD67ED4AF3 { return 9; }
+
+    // Split: forks a generator seeded from the next parent output.
+    var parent = rand.SplitMix64.new(0);
+    var child = parent.split();
+    if parent.next_u64() != 0x6E789E6AA1B965F4 { return 10; }
+    if parent.next_u64() != 0x06C45D188009454F { return 11; }
+    if child.next_u64() != 0xA706DD2F4D197E6F { return 12; }
+    if child.next_u64() != 0xB382A305F4414F5E { return 13; }
+
+    // Pcg32 published vector new(42, 54).
+    var p = rand.Pcg32.new(42, 54);
+    if p.next_u32() != 0xA15C02B7 { return 14; }
+    if p.next_u32() != 0x7B47F409 { return 15; }
+    if p.next_u32() != 0xBA1D3330 { return 16; }
+    if p.next_u32() != 0x83D2F293 { return 17; }
+    if p.next_u32() != 0xBFA4784B { return 18; }
+    if p.next_u32() != 0xCBED606E { return 19; }
+    var p64 = rand.Pcg32.new(42, 54);
+    if p64.next_u64() != 0xA15C02B77B47F409 { return 20; }
+    if p64.next_u64() != 0xBA1D333083D2F293 { return 21; }
+
+    // Pcg32 zero seed/stream and boundary seeds: every step recomputes inc.
+    var p00 = rand.Pcg32.new(0, 0);
+    if p00.next_u32() != 0xE4C14788 { return 22; }
+    if p00.next_u32() != 0x379C6516 { return 23; }
+    if p00.next_u32() != 0x5C4AB3BB { return 24; }
+    var p10 = rand.Pcg32.new(1, 0);
+    if p10.next_u32() != 0xE2393051 { return 25; }
+    var p01 = rand.Pcg32.new(0, 1);
+    if p01.next_u32() != 0x0F5DEBA9 { return 26; }
+    var pmax = rand.Pcg32.new(0xFFFFFFFFFFFFFFFF, 0xFFFFFFFFFFFFFFFF);
+    if pmax.next_u32() != 0x2675C047 { return 27; }
+
+    // next_bool: low bit of one next_u32 draw (high 32 bits of next_u64).
+    var gb = rand.SplitMix64.new(42);
+    const want_bool: [8]i32 = [0, 1, 1, 1, 0, 0, 0, 0];
+    var bi: usize = 0;
+    while bi < 8 {
+        if (rand.next_bool(^gb) as i32) != want_bool[bi] { return 28; }
+        bi = bi + 1;
+    }
+    // Pcg32 next_bool consumes exactly one 32-bit output.
+    var pb = rand.Pcg32.new(42, 54);
+    if !rand.next_bool(^pb) { return 29; }
+    if pb.next_u32() != 0x7B47F409 { return 30; }
+
+    // next_f64 and next_f32 exact bit patterns (seed 42, first three draws).
+    var gf = rand.SplitMix64.new(42);
+    if math.to_bits(rand.next_f64(^gf)) != 0x3FE7BAE644C5FD6D { return 31; }
+    if math.to_bits(rand.next_f64(^gf)) != 0x3FC477F199D93378 { return 32; }
+    if math.to_bits(rand.next_f64(^gf)) != 0x3FD1D499D5C4C3E6 { return 33; }
+    var g32 = rand.SplitMix64.new(42);
+    if math.to_bitsf(rand.next_f32(^g32)) != 0x3F3DD732 { return 34; }
+    if math.to_bitsf(rand.next_f32(^g32)) != 0x3E23BF8C { return 35; }
+    if math.to_bitsf(rand.next_f32(^g32)) != 0x3E8EA4CE { return 36; }
+
+    // below_u64: Lemire multiply-and-reject deterministic sequence.
+    var g6 = rand.SplitMix64.new(42);
+    const want6: [6]u64 = [4, 0, 1, 2, 0, 5];
+    var si: usize = 0;
+    while si < 6 {
+        if rand.below_u64(^g6, 6) != want6[si] { return 37; }
+        si = si + 1;
+    }
+    var gbig = rand.SplitMix64.new(42);
+    const want_big: [3]u64 = [
+        0xBDD732262FEB6E94,
+        0x28EFE333B266F102,
+        0x47526757130F9F51,
+    ];
+    si = 0;
+    while si < 3 {
+        if rand.below_u64(^gbig, 0xFFFFFFFFFFFFFFFF) != want_big[si] { return 38; }
+        si = si + 1;
+    }
+    // n == 1 consumes one draw and yields 0.
+    var g1 = rand.SplitMix64.new(42);
+    if rand.below_u64(^g1, 1) != 0 { return 39; }
+    if g1.next_u64() != 0x28EFE333B266F103 { return 40; }
+
+    // Rejection: x = 2^63 has 128-bit product x*6 with lo = 0 < t = 4.
+    var rej = SeqRng { a: 0x8000000000000000, b: 0xBDD732262FEB6E95, at: 0 };
+    if rand.below_u64(^rej, 6) != 4 { return 41; }
+    if rej.at != 2 { return 42; }
+    // 64-bit limb products across all four limbs and carries.
+    var pm1 = SeqRng { a: 0xFFFFFFFFFFFFFFFF, b: 0, at: 0 };
+    if rand.below_u64(^pm1, 0xFFFFFFFFFFFFFFFF) != 0xFFFFFFFFFFFFFFFE { return 43; }
+    var pm2 = SeqRng { a: 0xFFFFFFFFFFFFFFFF, b: 0, at: 0 };
+    if rand.below_u64(^pm2, 0x100000001) != 0x100000000 { return 44; }
+    var pm3 = SeqRng { a: 0x123456789ABCDEF0, b: 0, at: 0 };
+    if rand.below_u64(^pm3, 0xFEDCBA9876543210) != 0x121FA00AD77D7422 { return 45; }
+
+    // range_i64 including negative and the full i64 span.
+    var gr = rand.SplitMix64.new(42);
+    const want_r: [4]i64 = [2, -2, -1, -1];
+    var ri: usize = 0;
+    while ri < 4 {
+        if rand.range_i64(^gr, -3, 5) != want_r[ri] { return 46; }
+        ri = ri + 1;
+    }
+    var gfull = rand.SplitMix64.new(42);
+    if rand.range_i64(^gfull, (-9223372036854775807 - 1), 9223372036854775807) != 4456085495900499604 { return 47; }
+    if rand.range_i64(^gfull, (-9223372036854775807 - 1), 9223372036854775807) != -6273545944727883518 { return 48; }
+    var g01 = rand.SplitMix64.new(42);
+    if rand.range_i64(^g01, 0, 1) != 0 { return 49; }
+
+    // fill_bytes: little-endian words, partial final word, empty draws nothing.
+    var gfb = rand.SplitMix64.new(0);
+    var fb: [13]u8;
+    var fi: usize = 0;
+    while fi < 13 { fb[fi] = 0xFF; fi = fi + 1; }
+    rand.fill_bytes(^gfb, ^fb[0..13]);
+    const want_fb: [13]u8 = [175, 205, 29, 123, 57, 168, 32, 226, 244, 101, 185, 161, 106];
+    fi = 0;
+    while fi < 13 {
+        if fb[fi] != want_fb[fi] { return 50; }
+        fi = fi + 1;
+    }
+    if gfb.next_u64() != 0x06C45D188009454F { return 51; }
+    var gem = rand.SplitMix64.new(0);
+    var eb: [1]u8;
+    rand.fill_bytes(^gem, ^eb[0..0]);
+    if gem.next_u64() != 0xE220A8397B1DCDAF { return 52; }
+    var gfb1 = rand.SplitMix64.new(0);
+    var b1: [1]u8;
+    b1[0] = 0;
+    rand.fill_bytes(^gfb1, ^b1[0..1]);
+    if b1[0] != 0xAF { return 53; }
+    if gfb1.next_u64() != 0x6E789E6AA1B965F4 { return 54; }
+
+    // shuffle_slice: Fisher-Yates from the end using below_u64.
+    var gs = rand.SplitMix64.new(42);
+    var arr5: [5]u8 = [0, 1, 2, 3, 4];
+    rand.shuffle_slice(^gs, ^arr5[0..5]);
+    const want_s5: [5]u8 = [1, 2, 4, 0, 3];
+    fi = 0;
+    while fi < 5 {
+        if arr5[fi] != want_s5[fi] { return 55; }
+        fi = fi + 1;
+    }
+    var gs6 = rand.SplitMix64.new(42);
+    var arr6: [6]u8 = [0, 1, 2, 3, 4, 5];
+    rand.shuffle_slice(^gs6, ^arr6[0..6]);
+    const want_s6: [6]u8 = [2, 5, 3, 1, 0, 4];
+    fi = 0;
+    while fi < 6 {
+        if arr6[fi] != want_s6[fi] { return 56; }
+        fi = fi + 1;
+    }
+    var gs1 = rand.SplitMix64.new(0);
+    var arr1: [1]u8 = [7];
+    rand.shuffle_slice(^gs1, ^arr1[0..1]);
+    if arr1[0] != 7 { return 57; }
+    rand.shuffle_slice(^gs1, ^arr1[0..0]);
+    if gs1.next_u64() != 0xE220A8397B1DCDAF { return 58; }
+
+    // choose: one draw for non-empty, none for empty.
+    var gc = rand.SplitMix64.new(42);
+    var xs: [3]u8 = [10, 20, 30];
+    const want_c: [6]u8 = [30, 10, 10, 20, 10, 30];
+    var ci: usize = 0;
+    while ci < 6 {
+        match rand.choose(^gc, xs[0..3]) {
+            Some(v) => { if *v != want_c[ci] { return 59; } }
+            None => { return 60; }
+        }
+        ci = ci + 1;
+    }
+    var gce = rand.SplitMix64.new(0);
+    var empty: [1]u8;
+    match rand.choose(^gce, empty[0..0]) {
+        Some(_) => { return 61; }
+        None => { }
+    }
+    if gce.next_u64() != 0xE220A8397B1DCDAF { return 62; }
+
+    // Entropy: seed_bytes delegates fill, seed_u64 reads little-endian.
+    var ent = TestEntropy { mode: 0, base: 0, calls: 0, bytes: 0 };
+    var sbuf: [5]u8 = [255, 255, 255, 255, 255];
+    match rand.seed_bytes(^ent, ^sbuf[0..5]) {
+        Ok(_) => {
+            if ent.calls != 1 || ent.bytes != 5 { return 63; }
+            fi = 0;
+            while fi < 5 {
+                if sbuf[fi] != (fi as u8) { return 64; }
+                fi = fi + 1;
+            }
+        }
+        Err(_) => { return 65; }
+    }
+    var ent2 = TestEntropy { mode: 0, base: 0, calls: 0, bytes: 0 };
+    match rand.seed_u64(^ent2) {
+        Ok(v) => {
+            if v != 0x0706050403020100 { return 66; }
+            if ent2.calls != 1 || ent2.bytes != 8 { return 67; }
+        }
+        Err(_) => { return 68; }
+    }
+    // Error propagation: never a weak seed.
+    var entf = TestEntropy { mode: 1, base: 0, calls: 0, bytes: 0 };
+    match rand.seed_u64(^entf) {
+        Ok(_) => { return 69; }
+        Err(e) => {
+            match e {
+                rand.EntropyErr.Failed => { }
+                rand.EntropyErr.Unavailable => { return 70; }
+            }
+        }
+    }
+    var entu = TestEntropy { mode: 2, base: 0, calls: 0, bytes: 0 };
+    var ebuf: [3]u8;
+    match rand.seed_bytes(^entu, ^ebuf[0..3]) {
+        Ok(_) => { return 71; }
+        Err(e) => {
+            match e {
+                rand.EntropyErr.Unavailable => { }
+                rand.EntropyErr.Failed => { return 72; }
+            }
+        }
+    }
+    if rand.EntropyErr.Unavailable.message() != "entropy source unavailable" { return 73; }
+    if rand.EntropyErr.Failed.message() != "entropy source failed" { return 74; }
+
+    // from_entropy: SplitMix64 consumes 8 bytes; Pcg32 consumes seed+stream.
+    var ent3 = TestEntropy { mode: 0, base: 0x10, calls: 0, bytes: 0 };
+    var exp_sm = rand.SplitMix64.new(0x1716151413121110);
+    var gen3 = rand.SplitMix64.from_entropy(^ent3) or else (e) { const _ = e; return 77; };
+    if gen3.next_u64() != exp_sm.next_u64() { return 75; }
+    if ent3.calls != 1 || ent3.bytes != 8 { return 76; }
+    var ent4 = TestEntropy { mode: 0, base: 0x20, calls: 0, bytes: 0 };
+    var exp_p = rand.Pcg32.new(0x2726252423222120, 0x2F2E2D2C2B2A2928);
+    var gen4 = rand.Pcg32.from_entropy(^ent4) or else (e) { const _ = e; return 80; };
+    if gen4.next_u32() != exp_p.next_u32() { return 78; }
+    if ent4.calls != 1 || ent4.bytes != 16 { return 79; }
+    var ent5 = TestEntropy { mode: 1, base: 0, calls: 0, bytes: 0 };
+    match rand.SplitMix64.from_entropy(^ent5) {
+        Ok(_) => { return 81; }
+        Err(e) => {
+            match e {
+                rand.EntropyErr.Failed => { }
+                rand.EntropyErr.Unavailable => { return 82; }
+            }
+        }
+    }
+    var ent6 = TestEntropy { mode: 2, base: 0, calls: 0, bytes: 0 };
+    match rand.Pcg32.from_entropy(^ent6) {
+        Ok(_) => { return 83; }
+        Err(e) => {
+            match e {
+                rand.EntropyErr.Unavailable => { }
+                rand.EntropyErr.Failed => { return 84; }
+            }
+        }
+    }
+
+    // Rng is object-safe: dyn_mut(a, Rng) dispatches both operations.
+    var gd = rand.SplitMix64.new(0);
+    var dr: dyn_mut(_, rand.Rng) = ^gd;
+    if dyn_next_u32(dr) != 0xE220A839 { return 85; }
+    if dyn_next_u64(dr) != 0x6E789E6AA1B965F4 { return 86; }
+
+    return 0;
+}

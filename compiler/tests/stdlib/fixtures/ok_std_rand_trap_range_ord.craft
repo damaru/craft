@@ -1,0 +1,8 @@
+// range_i64 traps when lo >= hi (reversed bounds).
+use rand = include(std/rand.craft);
+
+fn main() -> i32 {
+    var g = rand.SplitMix64.new(1);
+    const _ = rand.range_i64(^g, 6, 5);
+    return 0;
+}

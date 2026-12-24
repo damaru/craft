@@ -38,12 +38,12 @@ implement error.Error(EntropyErr) {
 }
 
 pub protocol Rng(R: type) {
-    fn next_u64(self: ^R) -> u64;
-    fn next_u32(self: ^R) -> u32;
+    fn next_u32(self: mut(R)) -> u32;
+    fn next_u64(self: mut(R)) -> u64;
 }
 
 pub protocol EntropySource(E: type) {
-    fn fill(self: ^E, dst: ^[]u8) -> Result(void, EntropyErr);
+    fn fill(self: mut(E), dst: ^[]u8) -> Result(void, EntropyErr);
 }
 
 pub fn seed_bytes(E: type, src: ^E, buf: ^[]u8) -> Result(void, EntropyErr) where EntropySource(E) {
@@ -72,15 +72,23 @@ pub fn seed_u64(E: type, src: ^E) -> Result(u64, EntropyErr) where EntropySource
 
 pragma(no_copy)
 pub struct SplitMix64 {
-    state: u64,
+    s: u64,
 }
 
 pub fn SplitMix64.new(seed: u64) -> SplitMix64 {
-    return SplitMix64 { state: seed };
+    return SplitMix64 { s: seed };
 }
 
 pub fn SplitMix64.for_name(seed: u64, name: str) -> SplitMix64 {
-    return SplitMix64 { state: seed ^ hash.hash_str(name) };
+    var f: hash.Fnv1a64 = hash.Fnv1a64.new();
+    var i: usize = 0;
+    while i < name.len {
+        var b: [1]u8;
+        b[0] = name[i];
+        f.write(b[0..1]);
+        i = i + 1;
+    }
+    return SplitMix64 { s: seed ^ f.finish() };
 }
 
 pub fn SplitMix64.from_entropy(E: type, src: ^E) -> Result(SplitMix64, EntropyErr) where EntropySource(E) {
@@ -91,8 +99,8 @@ pub fn SplitMix64.from_entropy(E: type, src: ^E) -> Result(SplitMix64, EntropyEr
 }
 
 pub fn SplitMix64.next_u64(self: ^SplitMix64) -> u64 {
-    self.state = self.state + SM_INC;
-    return hash.mix64(self.state);
+    self.s = self.s + SM_INC;
+    return hash.mix64(self.s);
 }
 
 pub fn SplitMix64.next_u32(self: ^SplitMix64) -> u32 {
@@ -113,11 +121,11 @@ implement Rng(SplitMix64) {
 pragma(no_copy)
 pub struct Pcg32 {
     state: u64,
-    inc: u64,
+    stream: u64,
 }
 
 pub fn Pcg32.new(seed: u64, stream: u64) -> Pcg32 {
-    var p: Pcg32 = Pcg32 { state: 0, inc: (stream << 1) | 1 };
+    var p: Pcg32 = Pcg32 { state: 0, stream: stream };
     const _ = p.next_u32();
     p.state = p.state + seed;
     const _ = p.next_u32();
@@ -140,7 +148,8 @@ pub fn Pcg32.from_entropy(E: type, src: ^E) -> Result(Pcg32, EntropyErr) where E
 
 pub fn Pcg32.next_u32(self: ^Pcg32) -> u32 {
     const oldstate: u64 = self.state;
-    self.state = oldstate * PCG_MUL + self.inc;
+    const inc: u64 = (self.stream << 1) | 1;
+    self.state = oldstate * PCG_MUL + inc;
     const xorshifted: u32 = (((oldstate >> 18) ^ oldstate) >> 27) as u32;
     const rot: u32 = (oldstate >> 59) as u32;
     return (xorshifted >> rot) | (xorshifted << ((0 - rot) & 31));
@@ -152,12 +161,6 @@ pub fn Pcg32.next_u64(self: ^Pcg32) -> u64 {
     return (hi << 32) | lo;
 }
 
-pub fn Pcg32.split(self: ^Pcg32) -> Pcg32 {
-    const s: u64 = self.next_u64();
-    const st: u64 = self.next_u64();
-    return Pcg32.new(s, st);
-}
-
 implement Rng(Pcg32) {
     const next_u64 = Pcg32.next_u64;
     const next_u32 = Pcg32.next_u32;
@@ -166,7 +169,7 @@ implement Rng(Pcg32) {
 // ---- Generic RNG helpers ----
 
 pub fn next_bool(R: type, r: ^R) -> bool where Rng(R) {
-    return (r.next_u64() & 1) != 0;
+    return (r.next_u32() & 1) != 0;
 }
 
 pub fn next_f64(R: type, r: ^R) -> f64 where Rng(R) {
@@ -187,11 +190,23 @@ pub fn below_u64(R: type, r: ^R, n: u64) -> u64 where Rng(R) {
     if n == 0 {
         trap("rand.below_u64: n must be > 0");
     }
-    const zone: u64 = ((0 as u64) - n) % n;
+    const t: u64 = ((0 as u64) - n) % n;
+    const n0: u64 = n & 0xffffffff;
+    const n1: u64 = n >> 32;
     while true {
         const x: u64 = r.next_u64();
-        if x >= zone {
-            return x % n;
+        const x0: u64 = x & 0xffffffff;
+        const x1: u64 = x >> 32;
+        // 128-bit product x * n from four 32x32 -> 64 limb products.
+        const p00: u64 = x0 * n0;
+        const p01: u64 = x0 * n1;
+        const p10: u64 = x1 * n0;
+        const p11: u64 = x1 * n1;
+        const mid: u64 = (p00 >> 32) + (p01 & 0xffffffff) + (p10 & 0xffffffff);
+        const lo: u64 = (p00 & 0xffffffff) | ((mid & 0xffffffff) << 32);
+        const hi: u64 = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
+        if lo >= t {
+            return hi;
         }
     }
 }
@@ -228,16 +243,7 @@ pub fn shuffle_slice(R: type, T: type, r: ^R, s: ^[]T) -> void where Rng(R) {
     if s.len <= 1 { return; }
     var i: usize = s.len - 1;
     while i > 0 {
-        const n: u64 = (i + 1) as u64;
-        const zone: u64 = ((0 as u64) - n) % n;
-        var j: usize = 0;
-        while true {
-            const x: u64 = r.next_u64();
-            if x >= zone {
-                j = (x % n) as usize;
-                break;
-            }
-        }
+        const j: usize = below_u64(r, (i + 1) as u64) as usize;
         sl.swap_at(^s[0..s.len], i, j);
         i = i - 1;
     }
