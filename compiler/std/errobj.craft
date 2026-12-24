@@ -40,9 +40,22 @@ pub comptime fn here(code: expr, msg: expr) -> expr {
     };
 }
 
+fn append_cause(e: mut(ErrObj), c: own(ErrObj)) -> void {
+    match &e.cause_v {
+        None => { e.cause_v = Some(c); }
+        Some(tail) => {
+            unsafe {
+                const pp: ptr const ptr ErrObj = tail as ptr const ptr ErrObj;
+                const p: ptr ErrObj = *pp;
+                append_cause(p as mut(ErrObj), c);
+            }
+        }
+    }
+}
+
 pub fn ErrObj.with_cause(self: own(ErrObj), c: own(ErrObj)) -> own(ErrObj) {
     var e = self;
-    e.cause_v = Some(c);
+    append_cause(^e, c);
     return e;
 }
 

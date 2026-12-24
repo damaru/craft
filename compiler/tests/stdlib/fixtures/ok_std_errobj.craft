@@ -26,8 +26,20 @@ pub fn main() -> i32 {
     const base = e.ErrObj.new(1, "outer");
     const cause = e.ErrObj.new(2, "inner");
     const chained = base.with_cause(cause);
-    const ch: &e.ErrObj = &*chained;
+    const third = e.ErrObj.new(3, "tail");
+    const chained2 = chained.with_cause(third);
+    const ch: &e.ErrObj = &*chained2;
     if ch.code() != 1 { return 10; }
     if ch.message().len != 5 { return 11; }
+    match ch.cause() {
+        None => { return 12; }
+        Some(mid) => {
+            if mid.message().len != 5 { return 13; }
+            match mid.cause() {
+                None => { return 14; }
+                Some(tail) => { if tail.message().len != 4 { return 15; } }
+            }
+        }
+    }
     return 0;
 }
