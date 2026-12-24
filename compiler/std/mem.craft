@@ -1,14 +1,11 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This file MUST be reviewed, audited (especially `unsafe` blocks and slice
-// bounds), and runtime-tested once M6/M8/M9/M10 lowering & bindings land.
-//
 // Spec:         spec/lib/mem.md
 // Bindings:     none (Tier 1, freestanding)
-// Revisit for:  M6 runtime tests; M7 contracts, laws, and theorems.
+// Revisit for:  M7 contracts, laws, and theorems.
 //
 // REVISIT-M7-RULES:
-//   - copy: requires(dst.len >= src.len); ensures elementwise equality;
+//   - copy: requires(dst.len == src.len); ensures elementwise equality;
 //     loop decreases(src.len - i).
 //   - copy_within: requires(src_lo <= src_hi && src_hi <= s.len &&
 //     dst_lo + (src_hi - src_lo) <= s.len); overlap-safe direction invariant.
@@ -23,7 +20,7 @@ pub struct AllocErr {
 }
 
 pub fn AllocErr.message(a: lifetime, self: ref(a, AllocErr)) -> str(a) {
-    return "allocation failed";
+    return "out of memory";
 }
 
 implement error.Error(AllocErr) {
@@ -31,7 +28,7 @@ implement error.Error(AllocErr) {
 }
 
 // TODO(M7-RULES): Revisit in M7 to attach contract & termination:
-//   requires(dst.len >= src.len)
+//   requires(dst.len == src.len)
 //   ensures((_) => forall(i: usize, (holds(i < src.len)) -> eq(T, dst[i], src[i]))) by test(sample(64))
 //   loop decreases(n - i)
 pub fn copy(T: type, dst: ^[]T, src: []T) -> void where Copy(T) {

@@ -4,7 +4,16 @@ use mem = include(std/mem.craft);
 fn main() -> i32 {
     var e: mem.AllocErr = mem.AllocErr { size: 12 };
     const m: str = e.message();
-    // Exercise the message (must not trap).
-    if m.len == 0 { return 1; }
+    if m != "out of memory" { return 1; }
+    var a: [4]u8 = [1, 2, 3, 4];
+    var b: [4]u8 = [0, 0, 0, 0];
+    mem.copy(^b[..], a[..]);
+    if b[0] != 1 || b[3] != 4 { return 2; }
+    mem.copy_within(^b[..], 0, 3, 1);
+    if b[0] != 1 || b[1] != 1 || b[2] != 2 || b[3] != 3 { return 3; }
+    mem.fill(^b[..], 9);
+    if b[0] != 9 || b[3] != 9 { return 4; }
+    mem.zero(^b[..]);
+    if b[0] != 0 || b[3] != 0 { return 5; }
     return 0;
 }
