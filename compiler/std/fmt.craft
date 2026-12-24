@@ -28,18 +28,28 @@ pub fn FmtErr.message(a: lifetime, self: ref(a, FmtErr)) -> str(a) {
         FmtErr.Full => { return "format buffer full"; }
         FmtErr.Sink(e) => {
             match e.kind {
-                rw.IoErrKind.NotFound         => { return "not found"; }
-                rw.IoErrKind.PermissionDenied => { return "permission denied"; }
-                rw.IoErrKind.AlreadyExists    => { return "already exists"; }
-                rw.IoErrKind.WouldBlock       => { return "would block"; }
-                rw.IoErrKind.Interrupted      => { return "interrupted"; }
-                rw.IoErrKind.TimedOut         => { return "timed out"; }
-                rw.IoErrKind.UnexpectedEof    => { return "unexpected end of file"; }
-                rw.IoErrKind.BrokenPipe       => { return "broken pipe"; }
-                rw.IoErrKind.InvalidInput     => { return "invalid input"; }
-                rw.IoErrKind.OutOfSpace       => { return "out of space"; }
-                rw.IoErrKind.Cancelled        => { return "cancelled"; }
-                rw.IoErrKind.Other            => { return "i/o error"; }
+                rw.IoErrKind.NotFound          => { return "not found"; }
+                rw.IoErrKind.PermissionDenied  => { return "permission denied"; }
+                rw.IoErrKind.AlreadyExists     => { return "already exists"; }
+                rw.IoErrKind.InvalidInput      => { return "invalid input"; }
+                rw.IoErrKind.InvalidData       => { return "invalid data"; }
+                rw.IoErrKind.Interrupted       => { return "interrupted"; }
+                rw.IoErrKind.WouldBlock        => { return "would block"; }
+                rw.IoErrKind.UnexpectedEof     => { return "unexpected end of file"; }
+                rw.IoErrKind.WriteZero         => { return "out of space"; }
+                rw.IoErrKind.BrokenPipe        => { return "broken pipe"; }
+                rw.IoErrKind.IsDirectory       => { return "is a directory"; }
+                rw.IoErrKind.NotDirectory      => { return "not a directory"; }
+                rw.IoErrKind.Cancelled         => { return "cancelled"; }
+                rw.IoErrKind.DirectoryNotEmpty  => { return "directory not empty"; }
+                rw.IoErrKind.TimedOut          => { return "timed out"; }
+                rw.IoErrKind.Unsupported       => { return "unsupported"; }
+                rw.IoErrKind.OutOfMemory       => { return "out of memory"; }
+                rw.IoErrKind.AddrInUse         => { return "address in use"; }
+                rw.IoErrKind.AddrNotAvailable  => { return "address not available"; }
+                rw.IoErrKind.ConnectionRefused => { return "connection refused"; }
+                rw.IoErrKind.ConnectionReset   => { return "connection reset"; }
+                _ => { return "i/o error"; }
             }
         }
     }
@@ -189,7 +199,7 @@ pub fn Formatter(a: lifetime).write_bytes(self: ^Formatter(a), b: []u8) -> Resul
             }
             Err(e) => {
                 match e.kind {
-                    rw.IoErrKind.OutOfSpace => { return Err(FmtErr.Full); }
+                    rw.IoErrKind.WriteZero => { return Err(FmtErr.Full); }
                     _ => { return Err(FmtErr.Sink(e)); }
                 }
             }

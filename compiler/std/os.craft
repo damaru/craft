@@ -232,7 +232,7 @@ pub fn cwd() -> Result(text.String, rw.IoErr) {
     unsafe {
         const rc: c_int = sc_os_cwd(raw_ptr(buf), 4096, ^n as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
-        if n > 4096 { return Err(rw.IoErr.from_status(-16, 0)); }
+        if n > 4096 { return Err(rw.IoErr { kind: rw.IoErrKind.OutOfMemory, os: 0 }); }
     }
     var out: text.String = text.String.with_capacity(n);
     var i: usize = 0;
@@ -271,7 +271,7 @@ pub fn exe_path() -> Result(text.String, rw.IoErr) {
     unsafe {
         const rc: c_int = sc_os_exe_path(raw_ptr(buf), 4096, ^n as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
-        if n > 4096 { return Err(rw.IoErr.from_status(-16, 0)); }
+        if n > 4096 { return Err(rw.IoErr { kind: rw.IoErrKind.OutOfMemory, os: 0 }); }
     }
     return Ok(bytes_to_string(^buf, n));
 }
@@ -302,7 +302,7 @@ pub fn hostname() -> Result(text.String, rw.IoErr) {
     unsafe {
         const rc: c_int = sc_os_hostname(raw_ptr(buf), 4096, ^n as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
-        if n > 4096 { return Err(rw.IoErr.from_status(-16, 0)); }
+        if n > 4096 { return Err(rw.IoErr { kind: rw.IoErrKind.OutOfMemory, os: 0 }); }
     }
     return Ok(bytes_to_string(^buf, n));
 }
@@ -447,7 +447,7 @@ pub fn Signals.wait(self: ^Signals) -> Result(Signal, rw.IoErr) {
         if rc >= 0 {
             match sig_from_code(rc as i32) {
                 Some(s) => { return Ok(s); }
-                None => { return Err(rw.IoErr.from_status(1, 0)); }
+                None => { return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 }); }
             }
         }
         return Err(rw.IoErr.from_status(rc, 0));

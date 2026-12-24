@@ -1,11 +1,9 @@
 // ============================================================================
-// STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This file MUST be reviewed, audited, and runtime-tested once M6/M8 lowering
-// and bindings land.
+// STATUS: RUNTIME-TESTED — verified with `craft check` and
+// `compiler/tests/stdlib/ok_std_rw.sh`.
 //
 // Spec:         spec/lib/rw.md
 // Bindings:     none (Tier 1, freestanding)
-// Revisit for:  M6 runtime tests; M7 contracts, laws, and theorems.
 //
 // REVISIT-M7-RULES:
 //   - Reader.read: ensures(Ok(n) => n <= buf.len).
@@ -18,19 +16,31 @@
 
 use error = include(std/error.craft);
 use mem = include(std/mem.craft);
+use target = include(std/target.craft);
 
+pragma(non_exhaustive)
 pub enum IoErrKind {
     NotFound,
     PermissionDenied,
     AlreadyExists,
-    WouldBlock,
-    Interrupted,
-    TimedOut,
-    UnexpectedEof,
-    BrokenPipe,
     InvalidInput,
-    OutOfSpace,
+    InvalidData,
+    Interrupted,
+    WouldBlock,
+    UnexpectedEof,
+    WriteZero,
+    BrokenPipe,
+    IsDirectory,
+    NotDirectory,
     Cancelled,
+    DirectoryNotEmpty,
+    TimedOut,
+    Unsupported,
+    OutOfMemory,
+    AddrInUse,
+    AddrNotAvailable,
+    ConnectionRefused,
+    ConnectionReset,
     Other,
 }
 
@@ -41,18 +51,28 @@ pub struct IoErr {
 
 pub fn IoErr.message(a: lifetime, self: ref(a, IoErr)) -> str(a) {
     match self.kind {
-        IoErrKind.NotFound         => { return "not found"; }
-        IoErrKind.PermissionDenied => { return "permission denied"; }
-        IoErrKind.AlreadyExists    => { return "already exists"; }
-        IoErrKind.WouldBlock       => { return "would block"; }
-        IoErrKind.Interrupted      => { return "interrupted"; }
-        IoErrKind.TimedOut         => { return "timed out"; }
-        IoErrKind.UnexpectedEof    => { return "unexpected end of file"; }
-        IoErrKind.BrokenPipe       => { return "broken pipe"; }
-        IoErrKind.InvalidInput     => { return "invalid input"; }
-        IoErrKind.OutOfSpace       => { return "out of space"; }
-        IoErrKind.Cancelled        => { return "cancelled"; }
-        IoErrKind.Other            => { return "i/o error"; }
+        IoErrKind.NotFound          => { return "not found"; }
+        IoErrKind.PermissionDenied  => { return "permission denied"; }
+        IoErrKind.AlreadyExists     => { return "already exists"; }
+        IoErrKind.InvalidInput      => { return "invalid input"; }
+        IoErrKind.InvalidData       => { return "invalid data"; }
+        IoErrKind.Interrupted       => { return "interrupted"; }
+        IoErrKind.WouldBlock        => { return "would block"; }
+        IoErrKind.UnexpectedEof     => { return "unexpected end of file"; }
+        IoErrKind.WriteZero         => { return "write zero"; }
+        IoErrKind.BrokenPipe        => { return "broken pipe"; }
+        IoErrKind.IsDirectory       => { return "is a directory"; }
+        IoErrKind.NotDirectory      => { return "not a directory"; }
+        IoErrKind.Cancelled         => { return "cancelled"; }
+        IoErrKind.DirectoryNotEmpty  => { return "directory not empty"; }
+        IoErrKind.TimedOut          => { return "timed out"; }
+        IoErrKind.Unsupported       => { return "unsupported"; }
+        IoErrKind.OutOfMemory       => { return "out of memory"; }
+        IoErrKind.AddrInUse         => { return "address in use"; }
+        IoErrKind.AddrNotAvailable  => { return "address not available"; }
+        IoErrKind.ConnectionRefused => { return "connection refused"; }
+        IoErrKind.ConnectionReset   => { return "connection reset"; }
+        IoErrKind.Other             => { return "i/o error"; }
     }
 }
 
@@ -60,32 +80,194 @@ implement error.Error(IoErr) {
     const message = IoErr.message;
 }
 
-pub fn IoErr.from_errno(e: c_int) -> IoErr {
-    if e == 2 { return IoErr { kind: IoErrKind.NotFound, os: e as i32 }; }
-    if e == 13 { return IoErr { kind: IoErrKind.PermissionDenied, os: e as i32 }; }
-    if e == 17 { return IoErr { kind: IoErrKind.AlreadyExists, os: e as i32 }; }
-    if e == 11 { return IoErr { kind: IoErrKind.WouldBlock, os: e as i32 }; }
-    if e == 4 { return IoErr { kind: IoErrKind.Interrupted, os: e as i32 }; }
-    if e == 110 { return IoErr { kind: IoErrKind.TimedOut, os: e as i32 }; }
-    if e == 32 { return IoErr { kind: IoErrKind.BrokenPipe, os: e as i32 }; }
-    if e == 22 { return IoErr { kind: IoErrKind.InvalidInput, os: e as i32 }; }
-    if e == 28 { return IoErr { kind: IoErrKind.OutOfSpace, os: e as i32 }; }
+// Platform errno values are not portable beyond C99's EDOM, ERANGE and
+// EILSEQ; the tables below are the documented values of the hosted C
+// libraries (Linux asm-generic, the BSDs, macOS and MSVC/UCRT).  Unknown
+// values classify as Other and always preserve the raw code in `os`.
+//
+// Mapping follows the OS binding's classification (runtime/os/posix/sc_errmap.c
+// and spec/bindings.md §3.2), plus EBADMSG -> InvalidData.
+
+fn ioerr_from_errno_linux(e: c_int) -> IoErr {
+    if e == 2 || e == 3 { return IoErr { kind: IoErrKind.NotFound, os: e as i32 }; }          // ENOENT, ESRCH
+    if e == 13 || e == 1 { return IoErr { kind: IoErrKind.PermissionDenied, os: e as i32 }; } // EACCES, EPERM
+    if e == 17 { return IoErr { kind: IoErrKind.AlreadyExists, os: e as i32 }; }              // EEXIST
+    if e == 20 { return IoErr { kind: IoErrKind.NotDirectory, os: e as i32 }; }               // ENOTDIR
+    if e == 21 { return IoErr { kind: IoErrKind.IsDirectory, os: e as i32 }; }                // EISDIR
+    if e == 39 { return IoErr { kind: IoErrKind.DirectoryNotEmpty, os: e as i32 }; }          // ENOTEMPTY
+    if e == 22 || e == 36 || e == 84 { return IoErr { kind: IoErrKind.InvalidInput, os: e as i32 }; } // EINVAL, ENAMETOOLONG, EILSEQ
+    if e == 74 || e == 61 { return IoErr { kind: IoErrKind.InvalidData, os: e as i32 }; }     // EBADMSG, ENODATA
+    if e == 4 { return IoErr { kind: IoErrKind.Interrupted, os: e as i32 }; }                 // EINTR
+    if e == 11 || e == 115 { return IoErr { kind: IoErrKind.WouldBlock, os: e as i32 }; }     // EAGAIN/EWOULDBLOCK, EINPROGRESS
+    if e == 110 { return IoErr { kind: IoErrKind.TimedOut, os: e as i32 }; }                  // ETIMEDOUT
+    if e == 32 { return IoErr { kind: IoErrKind.BrokenPipe, os: e as i32 }; }                 // EPIPE
+    if e == 111 { return IoErr { kind: IoErrKind.ConnectionRefused, os: e as i32 }; }         // ECONNREFUSED
+    if e == 104 || e == 103 { return IoErr { kind: IoErrKind.ConnectionReset, os: e as i32 }; } // ECONNRESET, ECONNABORTED
+    if e == 98 { return IoErr { kind: IoErrKind.AddrInUse, os: e as i32 }; }                  // EADDRINUSE
+    if e == 99 { return IoErr { kind: IoErrKind.AddrNotAvailable, os: e as i32 }; }           // EADDRNOTAVAIL
+    if e == 95 || e == 38 { return IoErr { kind: IoErrKind.Unsupported, os: e as i32 }; }     // EOPNOTSUPP/ENOTSUP, ENOSYS
+    if e == 12 { return IoErr { kind: IoErrKind.OutOfMemory, os: e as i32 }; }                // ENOMEM
+    if e == 125 { return IoErr { kind: IoErrKind.Cancelled, os: e as i32 }; }                 // ECANCELED
     return IoErr { kind: IoErrKind.Other, os: e as i32 };
 }
 
-// Binding status codes (spec/bindings.md §3.2)
+fn ioerr_from_errno_macos(e: c_int) -> IoErr {
+    if e == 2 || e == 3 { return IoErr { kind: IoErrKind.NotFound, os: e as i32 }; }
+    if e == 13 || e == 1 { return IoErr { kind: IoErrKind.PermissionDenied, os: e as i32 }; }
+    if e == 17 { return IoErr { kind: IoErrKind.AlreadyExists, os: e as i32 }; }
+    if e == 20 { return IoErr { kind: IoErrKind.NotDirectory, os: e as i32 }; }
+    if e == 21 { return IoErr { kind: IoErrKind.IsDirectory, os: e as i32 }; }
+    if e == 66 { return IoErr { kind: IoErrKind.DirectoryNotEmpty, os: e as i32 }; }
+    if e == 22 || e == 63 || e == 92 { return IoErr { kind: IoErrKind.InvalidInput, os: e as i32 }; }
+    if e == 94 || e == 96 { return IoErr { kind: IoErrKind.InvalidData, os: e as i32 }; }
+    if e == 4 { return IoErr { kind: IoErrKind.Interrupted, os: e as i32 }; }
+    if e == 35 || e == 36 { return IoErr { kind: IoErrKind.WouldBlock, os: e as i32 }; }
+    if e == 60 { return IoErr { kind: IoErrKind.TimedOut, os: e as i32 }; }
+    if e == 32 { return IoErr { kind: IoErrKind.BrokenPipe, os: e as i32 }; }
+    if e == 61 { return IoErr { kind: IoErrKind.ConnectionRefused, os: e as i32 }; }
+    if e == 54 || e == 53 { return IoErr { kind: IoErrKind.ConnectionReset, os: e as i32 }; }
+    if e == 48 { return IoErr { kind: IoErrKind.AddrInUse, os: e as i32 }; }
+    if e == 49 { return IoErr { kind: IoErrKind.AddrNotAvailable, os: e as i32 }; }
+    if e == 45 || e == 102 || e == 78 { return IoErr { kind: IoErrKind.Unsupported, os: e as i32 }; }
+    if e == 12 { return IoErr { kind: IoErrKind.OutOfMemory, os: e as i32 }; }
+    if e == 89 { return IoErr { kind: IoErrKind.Cancelled, os: e as i32 }; }
+    return IoErr { kind: IoErrKind.Other, os: e as i32 };
+}
+
+fn ioerr_from_errno_freebsd(e: c_int) -> IoErr {
+    if e == 2 || e == 3 { return IoErr { kind: IoErrKind.NotFound, os: e as i32 }; }
+    if e == 13 || e == 1 { return IoErr { kind: IoErrKind.PermissionDenied, os: e as i32 }; }
+    if e == 17 { return IoErr { kind: IoErrKind.AlreadyExists, os: e as i32 }; }
+    if e == 20 { return IoErr { kind: IoErrKind.NotDirectory, os: e as i32 }; }
+    if e == 21 { return IoErr { kind: IoErrKind.IsDirectory, os: e as i32 }; }
+    if e == 66 { return IoErr { kind: IoErrKind.DirectoryNotEmpty, os: e as i32 }; }
+    if e == 22 || e == 63 || e == 86 { return IoErr { kind: IoErrKind.InvalidInput, os: e as i32 }; }
+    if e == 89 { return IoErr { kind: IoErrKind.InvalidData, os: e as i32 }; }
+    if e == 4 { return IoErr { kind: IoErrKind.Interrupted, os: e as i32 }; }
+    if e == 35 || e == 36 { return IoErr { kind: IoErrKind.WouldBlock, os: e as i32 }; }
+    if e == 60 { return IoErr { kind: IoErrKind.TimedOut, os: e as i32 }; }
+    if e == 32 { return IoErr { kind: IoErrKind.BrokenPipe, os: e as i32 }; }
+    if e == 61 { return IoErr { kind: IoErrKind.ConnectionRefused, os: e as i32 }; }
+    if e == 54 || e == 53 { return IoErr { kind: IoErrKind.ConnectionReset, os: e as i32 }; }
+    if e == 48 { return IoErr { kind: IoErrKind.AddrInUse, os: e as i32 }; }
+    if e == 49 { return IoErr { kind: IoErrKind.AddrNotAvailable, os: e as i32 }; }
+    if e == 45 || e == 78 { return IoErr { kind: IoErrKind.Unsupported, os: e as i32 }; }
+    if e == 12 { return IoErr { kind: IoErrKind.OutOfMemory, os: e as i32 }; }
+    if e == 85 { return IoErr { kind: IoErrKind.Cancelled, os: e as i32 }; }
+    return IoErr { kind: IoErrKind.Other, os: e as i32 };
+}
+
+fn ioerr_from_errno_netbsd(e: c_int) -> IoErr {
+    if e == 2 || e == 3 { return IoErr { kind: IoErrKind.NotFound, os: e as i32 }; }
+    if e == 13 || e == 1 { return IoErr { kind: IoErrKind.PermissionDenied, os: e as i32 }; }
+    if e == 17 { return IoErr { kind: IoErrKind.AlreadyExists, os: e as i32 }; }
+    if e == 20 { return IoErr { kind: IoErrKind.NotDirectory, os: e as i32 }; }
+    if e == 21 { return IoErr { kind: IoErrKind.IsDirectory, os: e as i32 }; }
+    if e == 66 { return IoErr { kind: IoErrKind.DirectoryNotEmpty, os: e as i32 }; }
+    if e == 22 || e == 63 || e == 85 { return IoErr { kind: IoErrKind.InvalidInput, os: e as i32 }; }
+    if e == 88 || e == 89 { return IoErr { kind: IoErrKind.InvalidData, os: e as i32 }; }
+    if e == 4 { return IoErr { kind: IoErrKind.Interrupted, os: e as i32 }; }
+    if e == 35 || e == 36 { return IoErr { kind: IoErrKind.WouldBlock, os: e as i32 }; }
+    if e == 60 { return IoErr { kind: IoErrKind.TimedOut, os: e as i32 }; }
+    if e == 32 { return IoErr { kind: IoErrKind.BrokenPipe, os: e as i32 }; }
+    if e == 61 { return IoErr { kind: IoErrKind.ConnectionRefused, os: e as i32 }; }
+    if e == 54 || e == 53 { return IoErr { kind: IoErrKind.ConnectionReset, os: e as i32 }; }
+    if e == 48 { return IoErr { kind: IoErrKind.AddrInUse, os: e as i32 }; }
+    if e == 49 { return IoErr { kind: IoErrKind.AddrNotAvailable, os: e as i32 }; }
+    if e == 45 || e == 86 || e == 78 { return IoErr { kind: IoErrKind.Unsupported, os: e as i32 }; }
+    if e == 12 { return IoErr { kind: IoErrKind.OutOfMemory, os: e as i32 }; }
+    if e == 87 { return IoErr { kind: IoErrKind.Cancelled, os: e as i32 }; }
+    return IoErr { kind: IoErrKind.Other, os: e as i32 };
+}
+
+fn ioerr_from_errno_openbsd(e: c_int) -> IoErr {
+    if e == 2 || e == 3 { return IoErr { kind: IoErrKind.NotFound, os: e as i32 }; }
+    if e == 13 || e == 1 { return IoErr { kind: IoErrKind.PermissionDenied, os: e as i32 }; }
+    if e == 17 { return IoErr { kind: IoErrKind.AlreadyExists, os: e as i32 }; }
+    if e == 20 { return IoErr { kind: IoErrKind.NotDirectory, os: e as i32 }; }
+    if e == 21 { return IoErr { kind: IoErrKind.IsDirectory, os: e as i32 }; }
+    if e == 66 { return IoErr { kind: IoErrKind.DirectoryNotEmpty, os: e as i32 }; }
+    if e == 22 || e == 63 || e == 84 { return IoErr { kind: IoErrKind.InvalidInput, os: e as i32 }; }
+    if e == 92 { return IoErr { kind: IoErrKind.InvalidData, os: e as i32 }; }
+    if e == 4 { return IoErr { kind: IoErrKind.Interrupted, os: e as i32 }; }
+    if e == 35 || e == 36 { return IoErr { kind: IoErrKind.WouldBlock, os: e as i32 }; }
+    if e == 60 { return IoErr { kind: IoErrKind.TimedOut, os: e as i32 }; }
+    if e == 32 { return IoErr { kind: IoErrKind.BrokenPipe, os: e as i32 }; }
+    if e == 61 { return IoErr { kind: IoErrKind.ConnectionRefused, os: e as i32 }; }
+    if e == 54 || e == 53 { return IoErr { kind: IoErrKind.ConnectionReset, os: e as i32 }; }
+    if e == 48 { return IoErr { kind: IoErrKind.AddrInUse, os: e as i32 }; }
+    if e == 49 { return IoErr { kind: IoErrKind.AddrNotAvailable, os: e as i32 }; }
+    if e == 45 || e == 91 || e == 78 { return IoErr { kind: IoErrKind.Unsupported, os: e as i32 }; }
+    if e == 12 { return IoErr { kind: IoErrKind.OutOfMemory, os: e as i32 }; }
+    if e == 88 { return IoErr { kind: IoErrKind.Cancelled, os: e as i32 }; }
+    return IoErr { kind: IoErrKind.Other, os: e as i32 };
+}
+
+fn ioerr_from_errno_windows(e: c_int) -> IoErr {
+    if e == 2 || e == 3 { return IoErr { kind: IoErrKind.NotFound, os: e as i32 }; }
+    if e == 13 || e == 1 { return IoErr { kind: IoErrKind.PermissionDenied, os: e as i32 }; }
+    if e == 17 { return IoErr { kind: IoErrKind.AlreadyExists, os: e as i32 }; }
+    if e == 20 { return IoErr { kind: IoErrKind.NotDirectory, os: e as i32 }; }
+    if e == 21 { return IoErr { kind: IoErrKind.IsDirectory, os: e as i32 }; }
+    if e == 41 { return IoErr { kind: IoErrKind.DirectoryNotEmpty, os: e as i32 }; }
+    if e == 22 || e == 38 || e == 42 { return IoErr { kind: IoErrKind.InvalidInput, os: e as i32 }; }
+    if e == 104 { return IoErr { kind: IoErrKind.InvalidData, os: e as i32 }; }
+    if e == 4 { return IoErr { kind: IoErrKind.Interrupted, os: e as i32 }; }
+    if e == 11 || e == 140 || e == 112 { return IoErr { kind: IoErrKind.WouldBlock, os: e as i32 }; }
+    if e == 138 { return IoErr { kind: IoErrKind.TimedOut, os: e as i32 }; }
+    if e == 32 { return IoErr { kind: IoErrKind.BrokenPipe, os: e as i32 }; }
+    if e == 107 { return IoErr { kind: IoErrKind.ConnectionRefused, os: e as i32 }; }
+    if e == 108 || e == 106 { return IoErr { kind: IoErrKind.ConnectionReset, os: e as i32 }; }
+    if e == 100 { return IoErr { kind: IoErrKind.AddrInUse, os: e as i32 }; }
+    if e == 101 { return IoErr { kind: IoErrKind.AddrNotAvailable, os: e as i32 }; }
+    if e == 129 || e == 130 || e == 40 { return IoErr { kind: IoErrKind.Unsupported, os: e as i32 }; }
+    if e == 12 { return IoErr { kind: IoErrKind.OutOfMemory, os: e as i32 }; }
+    if e == 105 { return IoErr { kind: IoErrKind.Cancelled, os: e as i32 }; }
+    return IoErr { kind: IoErrKind.Other, os: e as i32 };
+}
+
+pub fn IoErr.from_errno(e: c_int) -> IoErr {
+    when (target.OS == target.Os.Linux) {
+        return ioerr_from_errno_linux(e);
+    } else when (target.OS == target.Os.Macos) {
+        return ioerr_from_errno_macos(e);
+    } else when (target.OS == target.Os.Freebsd) {
+        return ioerr_from_errno_freebsd(e);
+    } else when (target.OS == target.Os.Netbsd) {
+        return ioerr_from_errno_netbsd(e);
+    } else when (target.OS == target.Os.Openbsd) {
+        return ioerr_from_errno_openbsd(e);
+    } else when (target.OS == target.Os.Windows) {
+        return ioerr_from_errno_windows(e);
+    } else {
+        return IoErr { kind: IoErrKind.Other, os: e as i32 };
+    }
+}
+
+// Binding status codes (spec/bindings.md §3.2, craft_os.h) mapped as pure
+// data; no libcraft call is made and nothing is linked.
 pub fn IoErr.from_status(status: c_int, raw: c_int) -> IoErr {
     var s: c_int = status;
     if s < 0 { s = -s; }
-    if s == 1 { return IoErr { kind: IoErrKind.NotFound, os: raw as i32 }; }
-    if s == 2 { return IoErr { kind: IoErrKind.PermissionDenied, os: raw as i32 }; }
-    if s == 3 { return IoErr { kind: IoErrKind.AlreadyExists, os: raw as i32 }; }
-    if s == 7 { return IoErr { kind: IoErrKind.InvalidInput, os: raw as i32 }; }
-    if s == 8 { return IoErr { kind: IoErrKind.Interrupted, os: raw as i32 }; }
-    if s == 9 { return IoErr { kind: IoErrKind.WouldBlock, os: raw as i32 }; }
-    if s == 10 { return IoErr { kind: IoErrKind.TimedOut, os: raw as i32 }; }
-    if s == 11 { return IoErr { kind: IoErrKind.BrokenPipe, os: raw as i32 }; }
-    if s == 18 { return IoErr { kind: IoErrKind.Cancelled, os: raw as i32 }; }
+    if s == 1 { return IoErr { kind: IoErrKind.NotFound, os: raw as i32 }; }           // SC_E_NOTFOUND
+    if s == 2 { return IoErr { kind: IoErrKind.PermissionDenied, os: raw as i32 }; }   // SC_E_PERMISSION
+    if s == 3 { return IoErr { kind: IoErrKind.AlreadyExists, os: raw as i32 }; }      // SC_E_EXISTS
+    if s == 4 { return IoErr { kind: IoErrKind.NotDirectory, os: raw as i32 }; }       // SC_E_NOTDIR
+    if s == 5 { return IoErr { kind: IoErrKind.IsDirectory, os: raw as i32 }; }        // SC_E_ISDIR
+    if s == 6 { return IoErr { kind: IoErrKind.DirectoryNotEmpty, os: raw as i32 }; }  // SC_E_NOTEMPTY
+    if s == 7 { return IoErr { kind: IoErrKind.InvalidInput, os: raw as i32 }; }       // SC_E_INVAL
+    if s == 8 { return IoErr { kind: IoErrKind.Interrupted, os: raw as i32 }; }        // SC_E_INTR
+    if s == 9 { return IoErr { kind: IoErrKind.WouldBlock, os: raw as i32 }; }         // SC_E_AGAIN
+    if s == 10 { return IoErr { kind: IoErrKind.TimedOut, os: raw as i32 }; }          // SC_E_TIMEDOUT
+    if s == 11 { return IoErr { kind: IoErrKind.BrokenPipe, os: raw as i32 }; }        // SC_E_PIPE
+    if s == 12 { return IoErr { kind: IoErrKind.ConnectionRefused, os: raw as i32 }; } // SC_E_CONNREFUSED
+    if s == 13 { return IoErr { kind: IoErrKind.ConnectionReset, os: raw as i32 }; }   // SC_E_CONNRESET
+    if s == 14 { return IoErr { kind: IoErrKind.AddrInUse, os: raw as i32 }; }         // SC_E_ADDRINUSE
+    if s == 15 { return IoErr { kind: IoErrKind.AddrNotAvailable, os: raw as i32 }; }  // SC_E_ADDRNOTAVAIL
+    if s == 16 { return IoErr { kind: IoErrKind.Unsupported, os: raw as i32 }; }       // SC_E_UNSUPPORTED
+    if s == 17 { return IoErr { kind: IoErrKind.OutOfMemory, os: raw as i32 }; }       // SC_E_NOMEM
+    if s == 18 { return IoErr { kind: IoErrKind.Cancelled, os: raw as i32 }; }         // SC_E_CANCELLED
+    if s == 19 { return IoErr { kind: IoErrKind.Other, os: raw as i32 }; }             // SC_E_OTHER
     return IoErr { kind: IoErrKind.Other, os: raw as i32 };
 }
 
@@ -146,18 +328,25 @@ pub fn SliceWriter(a: lifetime).new(buf: slice_mut(a, u8)) -> SliceWriter(a) {
 }
 
 // TODO(M7-RULES): Revisit in M7: invariant self.written_len <= self.buf.len
-pub fn SliceWriter(a: lifetime).write(self: mut(SliceWriter(a)), src: []u8) -> Result(usize, IoErr) {
+pub fn SliceWriter(a: lifetime).write(self: mut(SliceWriter(a)), buf: []u8) -> Result(usize, IoErr) {
+    if buf.len == 0 {
+        return Ok(0);
+    }
     const avail: usize = self.buf.len - self.written_len;
-    if src.len > avail {
-        return Err(IoErr { kind: IoErrKind.OutOfSpace, os: 0 });
+    if avail == 0 {
+        return Err(IoErr { kind: IoErrKind.WriteZero, os: 0 });
+    }
+    var n: usize = buf.len;
+    if n > avail {
+        n = avail;
     }
     var i: usize = 0;
-    while i < src.len {
-        self.buf[self.written_len + i] = src[i];
+    while i < n {
+        self.buf[self.written_len + i] = buf[i];
         i = i + 1;
     }
-    self.written_len = self.written_len + src.len;
-    return Ok(src.len);
+    self.written_len = self.written_len + n;
+    return Ok(n);
 }
 
 pub fn SliceWriter(a: lifetime).flush(self: mut(SliceWriter(a))) -> Result(void, IoErr) {
@@ -206,7 +395,7 @@ pub fn write_all(W: type, w: mut(W), buf: []u8) -> Result(void, IoErr) where Wri
         match w.write(buf[off..buf.len]) {
             Ok(n) => {
                 if n == 0 {
-                    return Err(IoErr { kind: IoErrKind.OutOfSpace, os: 0 });
+                    return Err(IoErr { kind: IoErrKind.WriteZero, os: 0 });
                 }
                 off = off + n;
             }
@@ -232,24 +421,10 @@ pub fn write_str(W: type, w: mut(W), s: str) -> Result(void, IoErr) where Writer
             tmp[i] = s[off + i];
             i = i + 1;
         }
-        var sent: usize = 0;
-        while sent < chunk {
-            match w.write(tmp[sent..chunk]) {
-                Ok(n) => {
-                    if n == 0 {
-                        return Err(IoErr { kind: IoErrKind.OutOfSpace, os: 0 });
-                    }
-                    sent = sent + n;
-                }
-                Err(e) => {
-                    match e.kind {
-                        IoErrKind.Interrupted => { }
-                        _ => { return Err(e); }
-                    }
-                }
-            }
+        match write_all(^w, tmp[0..chunk]) {
+            Ok(_) => { off = off + chunk; }
+            Err(e) => { return Err(e); }
         }
-        off = off + chunk;
     }
     return Ok();
 }
@@ -264,24 +439,10 @@ pub fn copy_all(R: type, W: type, r: mut(R), w: mut(W)) -> Result(u64, IoErr) wh
                 if n == 0 {
                     return Ok(total);
                 }
-                var off: usize = 0;
-                while off < n {
-                    match w.write(scratch[off..n]) {
-                        Ok(wn) => {
-                            if wn == 0 {
-                                return Err(IoErr { kind: IoErrKind.OutOfSpace, os: 0 });
-                            }
-                            off = off + wn;
-                        }
-                        Err(e) => {
-                            match e.kind {
-                                IoErrKind.Interrupted => { }
-                                _ => { return Err(e); }
-                            }
-                        }
-                    }
+                match write_all(^w, scratch[0..n]) {
+                    Ok(_) => { total = total + (n as u64); }
+                    Err(e) => { return Err(e); }
                 }
-                total = total + (n as u64);
             }
             Err(e) => {
                 match e.kind {

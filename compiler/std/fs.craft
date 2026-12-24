@@ -466,7 +466,7 @@ pub fn canonicalize(p: str) -> Result(text.String, rw.IoErr) {
     unsafe {
         const rc: c_int = sc_fs_realpath(raw_ptr(p), p.len, raw_ptr(buf), 4096, ^n as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
-        if n > 4096 { return Err(rw.IoErr.from_status(-16, 0)); }
+        if n > 4096 { return Err(rw.IoErr { kind: rw.IoErrKind.OutOfMemory, os: 0 }); }
     }
     var out: text.String = text.String.with_capacity(n);
     var i: usize = 0;
@@ -673,7 +673,7 @@ pub fn read_link(p: str) -> Result(text.String, rw.IoErr) {
     unsafe {
         const rc: c_int = sc_fs_readlink(raw_ptr(p), p.len, raw_ptr(buf), 4096, ^need as ptr usize);
         if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
-        if need > 4096 { return Err(rw.IoErr.from_status(-16, 0)); }
+        if need > 4096 { return Err(rw.IoErr { kind: rw.IoErrKind.OutOfMemory, os: 0 }); }
     }
     var out: text.String = text.String.with_capacity(need);
     var i: usize = 0;

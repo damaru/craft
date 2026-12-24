@@ -1,0 +1,405 @@
+// Runtime test for std/rw: SliceReader/SliceWriter, partial and full writes,
+// read_exact, write_all, write_str, copy_all, IoErr.message, IoErr.from_status
+// and IoErr.from_errno (using the platform's errno.h values).
+use rw = include(std/rw.craft);
+use cerr = cinclude("errno.h");
+use cio = cinclude("stdio.h");
+
+struct TestWriter {
+    buf: [64]u8,
+    len: usize,
+    max_chunk: usize,
+    interrupts: usize,
+    zero: bool,
+    cancel: bool,
+}
+
+fn TestWriter.write(self: ^TestWriter, data: []u8) -> Result(usize, rw.IoErr) {
+    if self.cancel {
+        return Err(rw.IoErr { kind: rw.IoErrKind.Cancelled, os: 7 });
+    }
+    if self.interrupts > 0 {
+        self.interrupts = self.interrupts - 1;
+        return Err(rw.IoErr { kind: rw.IoErrKind.Interrupted, os: 0 });
+    }
+    if self.zero {
+        return Ok(0);
+    }
+    var n: usize = data.len;
+    if self.max_chunk > 0 && n > self.max_chunk {
+        n = self.max_chunk;
+    }
+    if self.len + n > 64 {
+        n = 64 - self.len;
+    }
+    var i: usize = 0;
+    while i < n {
+        self.buf[self.len + i] = data[i];
+        i = i + 1;
+    }
+    self.len = self.len + n;
+    return Ok(n);
+}
+
+fn TestWriter.flush(self: ^TestWriter) -> Result(void, rw.IoErr) {
+    return Ok();
+}
+
+implement rw.Writer(TestWriter) {
+    const write = TestWriter.write;
+    const flush = TestWriter.flush;
+}
+
+struct TestReader {
+    data: [64]u8,
+    len: usize,
+    pos: usize,
+    max_chunk: usize,
+    interrupts: usize,
+}
+
+fn TestReader.read(self: ^TestReader, buf: ^[]u8) -> Result(usize, rw.IoErr) {
+    if self.interrupts > 0 {
+        self.interrupts = self.interrupts - 1;
+        return Err(rw.IoErr { kind: rw.IoErrKind.Interrupted, os: 0 });
+    }
+    const avail: usize = self.len - self.pos;
+    var n: usize = buf.len;
+    if avail < n {
+        n = avail;
+    }
+    if self.max_chunk > 0 && n > self.max_chunk {
+        n = self.max_chunk;
+    }
+    var i: usize = 0;
+    while i < n {
+        buf[i] = self.data[self.pos + i];
+        i = i + 1;
+    }
+    self.pos = self.pos + n;
+    return Ok(n);
+}
+
+implement rw.Reader(TestReader) {
+    const read = TestReader.read;
+}
+
+fn expect_status(s: c_int, want: rw.IoErrKind, raw: c_int) -> bool {
+    const got: rw.IoErr = rw.IoErr.from_status(s, raw);
+    return got.kind == want && got.os == (raw as i32);
+}
+
+fn expect_errno(v: c_int, want: rw.IoErrKind) -> bool {
+    const got: rw.IoErr = rw.IoErr.from_errno(v);
+    return got.kind == want && got.os == (v as i32);
+}
+
+fn expect_message(kind: rw.IoErrKind, want: str) -> bool {
+    const e: rw.IoErr = rw.IoErr { kind: kind, os: 0 };
+    return e.message() == want;
+}
+
+fn main() -> i32 {
+    // ---- SliceReader ----
+    var data: [5]u8 = [1, 2, 3, 4, 5];
+    var r = rw.SliceReader.new(data[0..5]);
+    if r.remaining() != 5 { return 1; }
+    var head: [2]u8;
+    match r.read(^head[0..2]) {
+        Ok(n) => { if n != 2 || head[0] != 1 || head[1] != 2 { return 2; } }
+        Err(_) => { return 3; }
+    }
+    if r.remaining() != 3 { return 4; }
+    var tail: [10]u8;
+    match r.read(^tail[0..10]) {
+        Ok(n) => { if n != 3 || tail[0] != 3 || tail[2] != 5 { return 5; } }
+        Err(_) => { return 6; }
+    }
+    if r.remaining() != 0 { return 7; }
+    match r.read(^tail[0..10]) {
+        Ok(n) => { if n != 0 { return 8; } }
+        Err(_) => { return 9; }
+    }
+
+    // ---- SliceWriter: partial prefix, full-buffer WriteZero, empty write ----
+    var out: [5]u8;
+    var w = rw.SliceWriter.new(^out[0..5]);
+    if w.len() != 0 { return 10; }
+    var src: [3]u8 = [10, 20, 30];
+    match w.write(src[0..3]) {
+        Ok(n) => { if n != 3 { return 11; } }
+        Err(_) => { return 12; }
+    }
+    {
+        const ws: []u8 = w.written();
+        if ws.len != 3 || ws[0] != 10 || ws[2] != 30 { return 13; }
+    }
+    var big: [4]u8 = [40, 50, 60, 70];
+    match w.write(big[0..4]) {
+        Ok(n) => { if n != 2 { return 14; } }
+        Err(_) => { return 15; }
+    }
+    if w.len() != 5 || out[3] != 40 || out[4] != 50 { return 16; }
+    var extra: [1]u8 = [99];
+    match w.write(extra[0..1]) {
+        Err(e) => { if e.kind != rw.IoErrKind.WriteZero || e.os != 0 { return 17; } }
+        Ok(_) => { return 18; }
+    }
+    match w.write(src[0..0]) {
+        Ok(n) => { if n != 0 { return 19; } }
+        Err(_) => { return 20; }
+    }
+    match w.flush() {
+        Ok(_) => { }
+        Err(_) => { return 21; }
+    }
+
+    // ---- write_all ----
+    var b2: [4]u8;
+    var w2 = rw.SliceWriter.new(^b2[0..4]);
+    var six: [6]u8 = [1, 2, 3, 4, 5, 6];
+    match rw.write_all(^w2, six[0..6]) {
+        Err(e) => { if e.kind != rw.IoErrKind.WriteZero { return 22; } }
+        Ok(_) => { return 23; }
+    }
+    if w2.len() != 4 || b2[0] != 1 || b2[3] != 4 { return 24; }
+
+    var tw: TestWriter;
+    tw.max_chunk = 3;
+    tw.interrupts = 2;
+    match rw.write_all(^tw, six[0..6]) {
+        Ok(_) => { }
+        Err(_) => { return 25; }
+    }
+    if tw.len != 6 || tw.buf[0] != 1 || tw.buf[5] != 6 { return 26; }
+
+    var zw: TestWriter;
+    zw.zero = true;
+    match rw.write_all(^zw, six[0..6]) {
+        Err(e) => { if e.kind != rw.IoErrKind.WriteZero { return 27; } }
+        Ok(_) => { return 28; }
+    }
+
+    var cw: TestWriter;
+    cw.cancel = true;
+    match rw.write_all(^cw, six[0..6]) {
+        Err(e) => { if e.kind != rw.IoErrKind.Cancelled || e.os != 7 { return 29; } }
+        Ok(_) => { return 30; }
+    }
+
+    // ---- write_str ----
+    var sbuf: [5]u8;
+    var sw = rw.SliceWriter.new(^sbuf[0..5]);
+    match rw.write_str(^sw, "hello world") {
+        Err(e) => { if e.kind != rw.IoErrKind.WriteZero { return 31; } }
+        Ok(_) => { return 32; }
+    }
+    if sw.len() != 5 || sbuf[0] != 104 || sbuf[4] != 111 { return 33; }
+
+    var tw2: TestWriter;
+    tw2.max_chunk = 4;
+    tw2.interrupts = 1;
+    match rw.write_str(^tw2, "abcdefghij") {
+        Ok(_) => { }
+        Err(_) => { return 34; }
+    }
+    if tw2.len != 10 || tw2.buf[0] != 97 || tw2.buf[9] != 106 { return 35; }
+
+    var zw2: TestWriter;
+    zw2.zero = true;
+    match rw.write_str(^zw2, "abc") {
+        Err(e) => { if e.kind != rw.IoErrKind.WriteZero { return 36; } }
+        Ok(_) => { return 37; }
+    }
+
+    // ---- copy_all ----
+    var cbuf: [4]u8;
+    var cw2 = rw.SliceWriter.new(^cbuf[0..4]);
+    var cr = rw.SliceReader.new(six[0..6]);
+    match rw.copy_all(^cr, ^cw2) {
+        Err(e) => { if e.kind != rw.IoErrKind.WriteZero { return 38; } }
+        Ok(_) => { return 39; }
+    }
+    if cw2.len() != 4 || cbuf[0] != 1 || cbuf[3] != 4 { return 40; }
+
+    var tr: TestReader;
+    var i: usize = 0;
+    while i < 10 {
+        tr.data[i] = (i + 65) as u8;
+        i = i + 1;
+    }
+    tr.len = 10;
+    tr.max_chunk = 3;
+    tr.interrupts = 1;
+    var tw3: TestWriter;
+    tw3.max_chunk = 2;
+    tw3.interrupts = 1;
+    match rw.copy_all(^tr, ^tw3) {
+        Ok(n) => { if n != 10 { return 41; } }
+        Err(_) => { return 42; }
+    }
+    if tw3.len != 10 || tw3.buf[0] != 65 || tw3.buf[9] != 74 { return 43; }
+
+    var er: TestReader;
+    var ew: TestWriter;
+    match rw.copy_all(^er, ^ew) {
+        Ok(n) => { if n != 0 { return 44; } }
+        Err(_) => { return 45; }
+    }
+
+    var zr: TestReader;
+    zr.data[0] = 1;
+    zr.len = 1;
+    var zw3: TestWriter;
+    zw3.zero = true;
+    match rw.copy_all(^zr, ^zw3) {
+        Err(e) => { if e.kind != rw.IoErrKind.WriteZero { return 46; } }
+        Ok(_) => { return 47; }
+    }
+
+    // ---- read_exact: short reads, Interrupted retry, UnexpectedEof ----
+    var er2: TestReader;
+    var j: usize = 0;
+    while j < 5 {
+        er2.data[j] = (j + 1) as u8;
+        j = j + 1;
+    }
+    er2.len = 5;
+    er2.max_chunk = 2;
+    er2.interrupts = 2;
+    var dst: [5]u8;
+    match rw.read_exact(^er2, ^dst[0..5]) {
+        Ok(_) => { }
+        Err(_) => { return 48; }
+    }
+    if dst[0] != 1 || dst[4] != 5 { return 49; }
+
+    var er3: TestReader;
+    er3.data[0] = 7;
+    er3.data[1] = 8;
+    er3.data[2] = 9;
+    er3.len = 3;
+    var short: [5]u8;
+    match rw.read_exact(^er3, ^short[0..5]) {
+        Err(e) => {
+            if e.kind != rw.IoErrKind.UnexpectedEof { return 50; }
+            if short[0] != 7 || short[2] != 9 { return 51; }
+        }
+        Ok(_) => { return 52; }
+    }
+
+    // ---- kinds are ordered per spec and matchable with a default arm ----
+    if (rw.IoErrKind.NotFound as i32) != 0 { return 53; }
+    if (rw.IoErrKind.PermissionDenied as i32) != 1 { return 54; }
+    if (rw.IoErrKind.AlreadyExists as i32) != 2 { return 55; }
+    if (rw.IoErrKind.InvalidInput as i32) != 3 { return 56; }
+    if (rw.IoErrKind.InvalidData as i32) != 4 { return 57; }
+    if (rw.IoErrKind.Interrupted as i32) != 5 { return 58; }
+    if (rw.IoErrKind.WouldBlock as i32) != 6 { return 59; }
+    if (rw.IoErrKind.UnexpectedEof as i32) != 7 { return 60; }
+    if (rw.IoErrKind.WriteZero as i32) != 8 { return 61; }
+    if (rw.IoErrKind.BrokenPipe as i32) != 9 { return 62; }
+    if (rw.IoErrKind.IsDirectory as i32) != 10 { return 63; }
+    if (rw.IoErrKind.NotDirectory as i32) != 11 { return 64; }
+    if (rw.IoErrKind.Cancelled as i32) != 12 { return 65; }
+    if (rw.IoErrKind.DirectoryNotEmpty as i32) != 13 { return 66; }
+    if (rw.IoErrKind.TimedOut as i32) != 14 { return 67; }
+    if (rw.IoErrKind.Unsupported as i32) != 15 { return 68; }
+    if (rw.IoErrKind.OutOfMemory as i32) != 16 { return 69; }
+    if (rw.IoErrKind.AddrInUse as i32) != 17 { return 70; }
+    if (rw.IoErrKind.AddrNotAvailable as i32) != 18 { return 71; }
+    if (rw.IoErrKind.ConnectionRefused as i32) != 19 { return 72; }
+    if (rw.IoErrKind.ConnectionReset as i32) != 20 { return 73; }
+    if (rw.IoErrKind.Other as i32) != 21 { return 74; }
+
+    const probe: rw.IoErr = rw.IoErr { kind: rw.IoErrKind.WriteZero, os: 0 };
+    match probe.kind {
+        rw.IoErrKind.WriteZero => { }
+        _ => { return 75; }
+    }
+
+    // ---- IoErr.message ----
+    if !expect_message(rw.IoErrKind.NotFound, "not found") { return 76; }
+    if !expect_message(rw.IoErrKind.PermissionDenied, "permission denied") { return 77; }
+    if !expect_message(rw.IoErrKind.AlreadyExists, "already exists") { return 78; }
+    if !expect_message(rw.IoErrKind.InvalidInput, "invalid input") { return 79; }
+    if !expect_message(rw.IoErrKind.InvalidData, "invalid data") { return 80; }
+    if !expect_message(rw.IoErrKind.Interrupted, "interrupted") { return 81; }
+    if !expect_message(rw.IoErrKind.WouldBlock, "would block") { return 82; }
+    if !expect_message(rw.IoErrKind.UnexpectedEof, "unexpected end of file") { return 83; }
+    if !expect_message(rw.IoErrKind.WriteZero, "write zero") { return 84; }
+    if !expect_message(rw.IoErrKind.BrokenPipe, "broken pipe") { return 85; }
+    if !expect_message(rw.IoErrKind.IsDirectory, "is a directory") { return 86; }
+    if !expect_message(rw.IoErrKind.NotDirectory, "not a directory") { return 87; }
+    if !expect_message(rw.IoErrKind.Cancelled, "cancelled") { return 88; }
+    if !expect_message(rw.IoErrKind.DirectoryNotEmpty, "directory not empty") { return 89; }
+    if !expect_message(rw.IoErrKind.TimedOut, "timed out") { return 90; }
+    if !expect_message(rw.IoErrKind.Unsupported, "unsupported") { return 91; }
+    if !expect_message(rw.IoErrKind.OutOfMemory, "out of memory") { return 92; }
+    if !expect_message(rw.IoErrKind.AddrInUse, "address in use") { return 93; }
+    if !expect_message(rw.IoErrKind.AddrNotAvailable, "address not available") { return 94; }
+    if !expect_message(rw.IoErrKind.ConnectionRefused, "connection refused") { return 95; }
+    if !expect_message(rw.IoErrKind.ConnectionReset, "connection reset") { return 96; }
+    if !expect_message(rw.IoErrKind.Other, "i/o error") { return 97; }
+
+    // ---- IoErr.from_status (all SC_E_* codes, negative and unknown) ----
+    if !expect_status(1, rw.IoErrKind.NotFound, 11) { return 100; }
+    if !expect_status(-1, rw.IoErrKind.NotFound, 12) { return 101; }
+    if !expect_status(2, rw.IoErrKind.PermissionDenied, 0) { return 102; }
+    if !expect_status(3, rw.IoErrKind.AlreadyExists, 0) { return 103; }
+    if !expect_status(4, rw.IoErrKind.NotDirectory, 0) { return 104; }
+    if !expect_status(5, rw.IoErrKind.IsDirectory, 0) { return 105; }
+    if !expect_status(6, rw.IoErrKind.DirectoryNotEmpty, 0) { return 106; }
+    if !expect_status(7, rw.IoErrKind.InvalidInput, 0) { return 107; }
+    if !expect_status(8, rw.IoErrKind.Interrupted, 0) { return 108; }
+    if !expect_status(9, rw.IoErrKind.WouldBlock, 0) { return 109; }
+    if !expect_status(10, rw.IoErrKind.TimedOut, 0) { return 110; }
+    if !expect_status(11, rw.IoErrKind.BrokenPipe, 0) { return 111; }
+    if !expect_status(12, rw.IoErrKind.ConnectionRefused, 0) { return 112; }
+    if !expect_status(13, rw.IoErrKind.ConnectionReset, 0) { return 113; }
+    if !expect_status(14, rw.IoErrKind.AddrInUse, -99) { return 114; }
+    if !expect_status(15, rw.IoErrKind.AddrNotAvailable, 0) { return 115; }
+    if !expect_status(16, rw.IoErrKind.Unsupported, 0) { return 116; }
+    if !expect_status(17, rw.IoErrKind.OutOfMemory, 0) { return 117; }
+    if !expect_status(18, rw.IoErrKind.Cancelled, 0) { return 118; }
+    if !expect_status(19, rw.IoErrKind.Other, 0) { return 119; }
+    if !expect_status(-19, rw.IoErrKind.Other, 0) { return 120; }
+    if !expect_status(0, rw.IoErrKind.Other, 0) { return 121; }
+    if !expect_status(20, rw.IoErrKind.Other, 5) { return 122; }
+    if !expect_status(9999, rw.IoErrKind.Other, 0) { return 123; }
+
+    // ---- IoErr.from_errno (platform errno.h values) ----
+    if !expect_errno(cerr.ENOENT, rw.IoErrKind.NotFound) { return 130; }
+    if !expect_errno(cerr.ESRCH, rw.IoErrKind.NotFound) { return 131; }
+    if !expect_errno(cerr.EACCES, rw.IoErrKind.PermissionDenied) { return 132; }
+    if !expect_errno(cerr.EPERM, rw.IoErrKind.PermissionDenied) { return 133; }
+    if !expect_errno(cerr.EEXIST, rw.IoErrKind.AlreadyExists) { return 134; }
+    if !expect_errno(cerr.EINVAL, rw.IoErrKind.InvalidInput) { return 135; }
+    if !expect_errno(cerr.ENAMETOOLONG, rw.IoErrKind.InvalidInput) { return 136; }
+    if !expect_errno(cerr.EILSEQ, rw.IoErrKind.InvalidInput) { return 137; }
+    if !expect_errno(cerr.EBADMSG, rw.IoErrKind.InvalidData) { return 138; }
+    if !expect_errno(cerr.EINTR, rw.IoErrKind.Interrupted) { return 139; }
+    if !expect_errno(cerr.EAGAIN, rw.IoErrKind.WouldBlock) { return 140; }
+    if !expect_errno(cerr.EWOULDBLOCK, rw.IoErrKind.WouldBlock) { return 141; }
+    if !expect_errno(cerr.EINPROGRESS, rw.IoErrKind.WouldBlock) { return 142; }
+    if !expect_errno(cerr.EPIPE, rw.IoErrKind.BrokenPipe) { return 143; }
+    if !expect_errno(cerr.EISDIR, rw.IoErrKind.IsDirectory) { return 144; }
+    if !expect_errno(cerr.ENOTDIR, rw.IoErrKind.NotDirectory) { return 145; }
+    if !expect_errno(cerr.ENOTEMPTY, rw.IoErrKind.DirectoryNotEmpty) { return 146; }
+    if !expect_errno(cerr.ETIMEDOUT, rw.IoErrKind.TimedOut) { return 147; }
+    if !expect_errno(cerr.EOPNOTSUPP, rw.IoErrKind.Unsupported) { return 148; }
+    if !expect_errno(cerr.ENOSYS, rw.IoErrKind.Unsupported) { return 149; }
+    if !expect_errno(cerr.ENOMEM, rw.IoErrKind.OutOfMemory) { return 150; }
+    if !expect_errno(cerr.ECANCELED, rw.IoErrKind.Cancelled) { return 151; }
+    if !expect_errno(cerr.EADDRINUSE, rw.IoErrKind.AddrInUse) { return 152; }
+    if !expect_errno(cerr.EADDRNOTAVAIL, rw.IoErrKind.AddrNotAvailable) { return 153; }
+    if !expect_errno(cerr.ECONNREFUSED, rw.IoErrKind.ConnectionRefused) { return 154; }
+    if !expect_errno(cerr.ECONNRESET, rw.IoErrKind.ConnectionReset) { return 155; }
+    if !expect_errno(cerr.ECONNABORTED, rw.IoErrKind.ConnectionReset) { return 156; }
+    if !expect_errno(0 as c_int, rw.IoErrKind.Other) { return 157; }
+    if !expect_errno(9999 as c_int, rw.IoErrKind.Other) { return 158; }
+    if !expect_errno(-5 as c_int, rw.IoErrKind.Other) { return 159; }
+
+    unsafe { cio.printf("rw ok\n"); }
+    return 0;
+}

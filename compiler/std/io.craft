@@ -635,7 +635,7 @@ pub fn fprintf_write_byte(W: type, w: ^W, b: u8) -> void where rw.Writer(W) {
 
 fn fmt_to_ioerr(e: fmt.FmtErr) -> rw.IoErr {
     match e {
-        fmt.FmtErr.Full => { return rw.IoErr { kind: rw.IoErrKind.OutOfSpace, os: 0 }; }
+        fmt.FmtErr.Full => { return rw.IoErr { kind: rw.IoErrKind.WriteZero, os: 0 }; }
         fmt.FmtErr.Sink(ioe) => { return ioe; }
     }
 }
