@@ -1,0 +1,9 @@
+// Compile-time diagnostic test: printf enforces %s/%c/%p argument types.
+use io = include(std/io.craft);
+
+fn main() -> i32 {
+    io.printf("%s", 42);
+    io.printf("%c", 42);
+    io.printf("%p", 42);
+    return 0;
+}

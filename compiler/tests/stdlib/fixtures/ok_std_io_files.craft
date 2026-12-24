@@ -1,0 +1,107 @@
+// Focused runtime test for std/io whole-file helpers: read_file returns
+// Vec(u8), write_file/append_file creation, truncation, append, empty and
+// multi-chunk files, and the error kinds NotFound/IsDirectory/InvalidInput.
+use io = include(std/io.craft);
+use rw = include(std/rw.craft);
+use text = include(std/str.craft);
+use fs = include(std/fs.craft);
+use path = include(std/path.craft);
+
+fn main() -> i32 {
+    var td: fs.TempDir = fs.TempDir.create("craft_io_files_test") or else (e) { const _ = e; return 1; };
+    const root: str = td.path();
+    const fp: text.String = path.join(root, "data.bin");
+
+    // write_file creates the file (including NUL bytes); read_file returns the bytes.
+    var data: [6]u8 = [65, 0, 66, 10, 67, 68];
+    match io.write_file(fp.as_str(), data[0..6]) {
+        Ok(_) => { }
+        Err(_) => { return 2; }
+    }
+    match io.read_file(fp.as_str()) {
+        Ok(v) => {
+            if v.len() != 6 { return 3; }
+            if v.get(0) != 65 || v.get(1) != 0 || v.get(2) != 66 ||
+               v.get(3) != 10 || v.get(4) != 67 || v.get(5) != 68 { return 4; }
+        }
+        Err(_) => { return 5; }
+    }
+
+    // write_file truncates an existing longer file.
+    var ten: [10]u8 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    match io.write_file(fp.as_str(), ten[0..10]) { Ok(_) => { } Err(_) => { return 6; } }
+    var three: [3]u8 = [7, 8, 9];
+    match io.write_file(fp.as_str(), three[0..3]) { Ok(_) => { } Err(_) => { return 7; } }
+    match io.read_file(fp.as_str()) {
+        Ok(v) => {
+            if v.len() != 3 || v.get(0) != 7 || v.get(1) != 8 || v.get(2) != 9 { return 8; }
+        }
+        Err(_) => { return 9; }
+    }
+
+    // append_file appends to an existing file and creates a missing one.
+    var tail: [2]u8 = [10, 11];
+    match io.append_file(fp.as_str(), tail[0..2]) { Ok(_) => { } Err(_) => { return 10; } }
+    match io.read_file(fp.as_str()) {
+        Ok(v) => {
+            if v.len() != 5 || v.get(0) != 7 || v.get(3) != 10 || v.get(4) != 11 { return 11; }
+        }
+        Err(_) => { return 12; }
+    }
+    const ap: text.String = path.join(root, "appended.bin");
+    match io.append_file(ap.as_str(), data[0..2]) { Ok(_) => { } Err(_) => { return 13; } }
+    match io.read_file(ap.as_str()) {
+        Ok(v) => { if v.len() != 2 || v.get(0) != 65 || v.get(1) != 0 { return 14; } }
+        Err(_) => { return 15; }
+    }
+
+    // Empty write creates/truncates to zero bytes.
+    var none: [1]u8 = [0];
+    match io.write_file(ap.as_str(), none[0..0]) { Ok(_) => { } Err(_) => { return 16; } }
+    match io.read_file(ap.as_str()) {
+        Ok(v) => { if v.len() != 0 { return 17; } }
+        Err(_) => { return 18; }
+    }
+
+    // Multi-chunk (> 4096 bytes) write and read.
+    const bigp: text.String = path.join(root, "big.bin");
+    var big: [5000]u8;
+    var i: usize = 0;
+    while i < 5000 { big[i] = (i % 251) as u8; i = i + 1; }
+    match io.write_file(bigp.as_str(), big[0..5000]) { Ok(_) => { } Err(_) => { return 19; } }
+    match io.read_file(bigp.as_str()) {
+        Ok(v) => {
+            if v.len() != 5000 { return 20; }
+            if v.get(0) != 0 || v.get(4096) != (4096 % 251) as u8 || v.get(4999) != (4999 % 251) as u8 { return 21; }
+        }
+        Err(_) => { return 22; }
+    }
+
+    // Error kinds from the platform status mapping.
+    const miss: text.String = path.join(root, "missing.bin");
+    match io.read_file(miss.as_str()) {
+        Err(e) => { if e.kind != rw.IoErrKind.NotFound { return 23; } }
+        Ok(_) => { return 24; }
+    }
+    match io.read_file(root) {
+        Err(e) => { if e.kind != rw.IoErrKind.IsDirectory { return 25; } }
+        Ok(_) => { return 26; }
+    }
+    match io.write_file(root, data[0..1]) {
+        Err(e) => { if e.kind != rw.IoErrKind.IsDirectory { return 27; } }
+        Ok(_) => { return 28; }
+    }
+    var np: [3]u8 = [97, 0, 98];
+    const ns: str = str.from_bytes(np[0..3]);
+    match io.read_file(ns) {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 29; } }
+        Ok(_) => { return 30; }
+    }
+    match io.write_file(ns, data[0..1]) {
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 31; } }
+        Ok(_) => { return 32; }
+    }
+
+    fs.remove_dir_all(root) or else (e) { const _ = e; return 33; };
+    return 0;
+}

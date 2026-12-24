@@ -1,0 +1,48 @@
+// Focused runtime test for std/io printf/fprintf expansions: %* width
+// argument evaluation order, negative width, %i, and %p.
+use io = include(std/io.craft);
+use text = include(std/str.craft);
+
+fn eval_width(flag: ptr i32) -> i32 {
+    unsafe { *flag = 1; }
+    return 4;
+}
+
+fn eval_text(flag: ptr i32) -> str {
+    const seen: i32 = unsafe { *flag };
+    if seen == 0 { return "BAD"; }
+    return "x";
+}
+
+fn main() -> i32 {
+    // fprintf evaluates the width argument before the value argument.
+    var flag: i32 = 0;
+    const fp: ptr i32 = ^flag as ptr i32;
+    var out: text.String = text.String.new();
+    io.fprintf(^out, "[%*s]", eval_width(fp), eval_text(fp));
+    if !text.equal(out.as_str(), "[   x]") { return 1; }
+
+    // Negative dynamic width means left alignment.
+    var out2: text.String = text.String.new();
+    io.fprintf(^out2, "[%*s]", -4, "x");
+    if !text.equal(out2.as_str(), "[x   ]") { return 2; }
+
+    // %i is a signed decimal conversion.
+    var out3: text.String = text.String.new();
+    io.fprintf(^out3, "%i", -7);
+    if !text.equal(out3.as_str(), "-7") { return 3; }
+
+    // %p is a lower-hex pointer address with the 0x alternate prefix.
+    var x: i32 = 5;
+    var px: ptr i32 = ^x as ptr i32;
+    var out4: text.String = text.String.new();
+    io.fprintf(^out4, "%p", px);
+    const ps: str = out4.as_str();
+    if !text.starts_with(ps, "0x") || ps.len <= 2 { return 4; }
+
+    // Printer path (printf) evaluates width before value too.
+    var flag2: i32 = 0;
+    const fp2: ptr i32 = ^flag2 as ptr i32;
+    io.printf("[%*s][%*s] %i\n", eval_width(fp2), eval_text(fp2), -4, "x", -7);
+    return 0;
+}

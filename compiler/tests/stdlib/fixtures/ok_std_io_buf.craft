@@ -1,0 +1,508 @@
+// Focused runtime test for std/io buffering and Lines: BufReader direct-read
+// path, read_until/read_line, into_inner discarding buffer, BufWriter partial
+// writes/overflow/WriteZero/into_inner error/Drop, and Lines UTF-8/CRLF/EOF/errors.
+use io = include(std/io.craft);
+use rw = include(std/rw.craft);
+use vec = include(std/vec.craft);
+use text = include(std/str.craft);
+
+struct CountingReader {
+    data: [16]u8,
+    len_v: usize,
+    pos: usize,
+    requests: usize,
+    last_len: usize,
+    interrupts: usize,
+}
+
+fn CountingReader.read(self: ^CountingReader, buf: ^[]u8) -> Result(usize, rw.IoErr) {
+    if self.interrupts > 0 {
+        self.interrupts = self.interrupts - 1;
+        return Err(rw.IoErr { kind: rw.IoErrKind.Interrupted, os: 0 });
+    }
+    self.requests = self.requests + 1;
+    self.last_len = buf.len;
+    const avail: usize = self.len_v - self.pos;
+    var n: usize = buf.len;
+    if avail < n { n = avail; }
+    var i: usize = 0;
+    while i < n {
+        buf[i] = self.data[self.pos + i];
+        i = i + 1;
+    }
+    self.pos = self.pos + n;
+    return Ok(n);
+}
+
+implement rw.Reader(CountingReader) { const read = CountingReader.read; }
+
+struct ScriptReader {
+    data: [3]u8,
+    len_v: usize,
+    pos: usize,
+    failed: bool,
+    interrupts: usize,
+}
+
+fn new_script(interrupts: usize) -> ScriptReader {
+    return ScriptReader {
+        data: [111, 107, 10],
+        len_v: 3,
+        pos: 0,
+        failed: false,
+        interrupts: interrupts,
+    };
+}
+
+fn ScriptReader.read(self: ^ScriptReader, buf: ^[]u8) -> Result(usize, rw.IoErr) {
+    if self.interrupts > 0 {
+        self.interrupts = self.interrupts - 1;
+        return Err(rw.IoErr { kind: rw.IoErrKind.Interrupted, os: 0 });
+    }
+    if self.pos < self.len_v {
+        const avail: usize = self.len_v - self.pos;
+        var n: usize = buf.len;
+        if avail < n { n = avail; }
+        var i: usize = 0;
+        while i < n {
+            buf[i] = self.data[self.pos + i];
+            i = i + 1;
+        }
+        self.pos = self.pos + n;
+        return Ok(n);
+    }
+    if !self.failed {
+        self.failed = true;
+        return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 42 });
+    }
+    return Ok(0);
+}
+
+implement rw.Reader(ScriptReader) { const read = ScriptReader.read; }
+
+struct CaptureWriter {
+    out: [32]u8,
+    len_v: usize,
+    max_write: usize,
+    zero_left: usize,
+    fail_write: bool,
+    fail_flush: bool,
+    interrupts: usize,
+    writes_p: ptr usize,
+    flushes_p: ptr usize,
+}
+
+fn new_capture(wp: ptr usize, fp: ptr usize) -> CaptureWriter {
+    var out: [32]u8;
+    var i: usize = 0;
+    while i < 32 { out[i] = 0; i = i + 1; }
+    return CaptureWriter {
+        out: out,
+        len_v: 0,
+        max_write: 0,
+        zero_left: 0,
+        fail_write: false,
+        fail_flush: false,
+        interrupts: 0,
+        writes_p: wp,
+        flushes_p: fp,
+    };
+}
+
+fn CaptureWriter.write(self: ^CaptureWriter, buf: []u8) -> Result(usize, rw.IoErr) {
+    unsafe { *self.writes_p = *self.writes_p + 1; }
+    if self.fail_write {
+        return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 77 });
+    }
+    if self.interrupts > 0 {
+        self.interrupts = self.interrupts - 1;
+        return Err(rw.IoErr { kind: rw.IoErrKind.Interrupted, os: 0 });
+    }
+    if self.zero_left > 0 {
+        self.zero_left = self.zero_left - 1;
+        return Ok(0);
+    }
+    var n: usize = buf.len;
+    if self.max_write > 0 && n > self.max_write { n = self.max_write; }
+    if self.len_v + n > 32 { n = 32 - self.len_v; }
+    var i: usize = 0;
+    while i < n {
+        self.out[self.len_v + i] = buf[i];
+        i = i + 1;
+    }
+    self.len_v = self.len_v + n;
+    return Ok(n);
+}
+
+fn CaptureWriter.flush(self: ^CaptureWriter) -> Result(void, rw.IoErr) {
+    unsafe { *self.flushes_p = *self.flushes_p + 1; }
+    if self.fail_flush {
+        return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 88 });
+    }
+    return Ok();
+}
+
+implement rw.Writer(CaptureWriter) {
+    const write = CaptureWriter.write;
+    const flush = CaptureWriter.flush;
+}
+
+fn fill_seq(d: ^[16]u8, n: usize) -> void {
+    var i: usize = 0;
+    while i < n { d[i] = (i + 1) as u8; i = i + 1; }
+}
+
+fn main() -> i32 {
+    // ---- BufReader.read direct path: empty buffer, dst.len >= capacity ----
+    var d1: [16]u8;
+    fill_seq(^d1, 8);
+    var cr1 = CountingReader {
+        data: d1, len_v: 8, pos: 0, requests: 0, last_len: 0, interrupts: 0,
+    };
+    var br1 = io.BufReader.with_capacity(4, cr1);
+    var dst8: [8]u8;
+    match br1.read(^dst8[0..8]) {
+        Ok(n) => { if n != 8 { return 1; } }
+        Err(_) => { return 2; }
+    }
+    if dst8[0] != 1 || dst8[7] != 8 { return 3; }
+    if br1.buffered() != 0 { return 4; }
+    const r1 = br1.into_inner();
+    if r1.requests != 1 || r1.last_len != 8 || r1.pos != 8 { return 5; }
+
+    // ---- BufReader.read buffered path then direct path when drained ----
+    var d2: [16]u8;
+    fill_seq(^d2, 8);
+    var cr2 = CountingReader {
+        data: d2, len_v: 8, pos: 0, requests: 0, last_len: 0, interrupts: 0,
+    };
+    var br2 = io.BufReader.with_capacity(4, cr2);
+    var one: [1]u8;
+    match br2.read(^one[0..1]) {
+        Ok(n) => { if n != 1 || one[0] != 1 { return 6; } }
+        Err(_) => { return 7; }
+    }
+    if br2.buffered() != 3 { return 8; }
+    var two: [2]u8;
+    match br2.read(^two[0..2]) {
+        Ok(n) => { if n != 2 || two[0] != 2 || two[1] != 3 { return 9; } }
+        Err(_) => { return 10; }
+    }
+    if br2.buffered() != 1 { return 11; }
+    var five: [5]u8;
+    match br2.read(^five[0..5]) {
+        Ok(n) => { if n != 1 || five[0] != 4 { return 12; } }
+        Err(_) => { return 13; }
+    }
+    if br2.buffered() != 0 { return 14; }
+    match br2.read(^five[0..5]) {
+        Ok(n) => { if n != 4 || five[0] != 5 || five[3] != 8 { return 15; } }
+        Err(_) => { return 16; }
+    }
+    const r2 = br2.into_inner();
+    if r2.requests != 2 || r2.last_len != 5 || r2.pos != 8 { return 17; }
+
+    // ---- into_inner discards buffered unread bytes ----
+    var d3: [16]u8;
+    fill_seq(^d3, 8);
+    var cr3 = CountingReader {
+        data: d3, len_v: 8, pos: 0, requests: 0, last_len: 0, interrupts: 0,
+    };
+    var br3 = io.BufReader.with_capacity(4, cr3);
+    match br3.read(^one[0..1]) { Ok(_) => { } Err(_) => { return 18; } }
+    if br3.buffered() != 3 { return 19; }
+    var r3 = br3.into_inner();
+    if r3.pos != 4 { return 20; }
+    var rest: [4]u8;
+    match r3.read(^rest[0..4]) {
+        Ok(n) => { if n != 4 || rest[0] != 5 || rest[3] != 8 { return 21; } }
+        Err(_) => { return 22; }
+    }
+
+    // ---- read_until / read_line, including Interrupted retry ----
+    var txt: [16]u8;
+    txt[0] = 97; txt[1] = 98; txt[2] = 10;
+    txt[3] = 99; txt[4] = 100;
+    var cr4 = CountingReader {
+        data: txt, len_v: 5, pos: 0, requests: 0, last_len: 0, interrupts: 2,
+    };
+    var br4 = io.BufReader.with_capacity(16, cr4);
+    var line: vec.Vec(u8) = vec.Vec.new();
+    match br4.read_line(^line) {
+        Ok(n) => { if n != 3 || line.len() != 3 || line.get(2) != 10 { return 23; } }
+        Err(_) => { return 24; }
+    }
+    line.clear();
+    match br4.read_line(^line) {
+        Ok(n) => { if n != 2 || line.len() != 2 || line.get(0) != 99 || line.get(1) != 100 { return 25; } }
+        Err(_) => { return 26; }
+    }
+    line.clear();
+    match br4.read_line(^line) {
+        Ok(n) => { if n != 0 { return 27; } }
+        Err(_) => { return 28; }
+    }
+
+    // ---- Lines: CRLF, LF, trailing CR at EOF, final line without newline ----
+    var ld: [16]u8;
+    ld[0] = 97; ld[1] = 13; ld[2] = 10;
+    ld[3] = 98; ld[4] = 10;
+    ld[5] = 99; ld[6] = 13;
+    var lr = CountingReader {
+        data: ld, len_v: 7, pos: 0, requests: 0, last_len: 0, interrupts: 0,
+    };
+    var lbr = io.BufReader.with_capacity(4, lr);
+    var ls = lbr.lines();
+    match ls.next() {
+        Some(res) => {
+            match res {
+                Ok(s) => {
+                    const b: []u8 = s.as_bytes();
+                    if b.len != 1 || b[0] != 97 { return 29; }
+                }
+                Err(_) => { return 30; }
+            }
+        }
+        None => { return 30; }
+    }
+    match ls.next() {
+        Some(res) => {
+            match res {
+                Ok(s) => {
+                    const b: []u8 = s.as_bytes();
+                    if b.len != 1 || b[0] != 98 { return 31; }
+                }
+                Err(_) => { return 32; }
+            }
+        }
+        None => { return 32; }
+    }
+    match ls.next() {
+        Some(res) => {
+            match res {
+                Ok(s) => {
+                    const b: []u8 = s.as_bytes();
+                    if b.len != 2 || b[0] != 99 || b[1] != 13 { return 33; }
+                }
+                Err(_) => { return 34; }
+            }
+        }
+        None => { return 34; }
+    }
+    match ls.next() {
+        None => { }
+        Some(_) => { return 35; }
+    }
+
+    // ---- Lines: invalid UTF-8 yields InvalidData and iteration continues ----
+    var iu: [16]u8;
+    iu[0] = 255; iu[1] = 120; iu[2] = 10;
+    iu[3] = 111; iu[4] = 107; iu[5] = 10;
+    var iur = CountingReader {
+        data: iu, len_v: 6, pos: 0, requests: 0, last_len: 0, interrupts: 0,
+    };
+    var iubr = io.BufReader.with_capacity(4, iur);
+    var ils = iubr.lines();
+    match ils.next() {
+        Some(res) => {
+            match res {
+                Err(e) => { if e.kind != rw.IoErrKind.InvalidData || e.os != 0 { return 36; } }
+                Ok(_) => { return 37; }
+            }
+        }
+        None => { return 37; }
+    }
+    match ils.next() {
+        Some(res) => {
+            match res {
+                Ok(s) => {
+                    const b: []u8 = s.as_bytes();
+                    if b.len != 2 || b[0] != 111 || b[1] != 107 { return 38; }
+                }
+                Err(_) => { return 39; }
+            }
+        }
+        None => { return 39; }
+    }
+    match ils.next() {
+        None => { }
+        Some(_) => { return 40; }
+    }
+
+    // ---- Lines: invalid UTF-8 on a final unterminated line ----
+    var fu: [16]u8;
+    fu[0] = 97; fu[1] = 0xC3;
+    var fur = CountingReader {
+        data: fu, len_v: 2, pos: 0, requests: 0, last_len: 0, interrupts: 0,
+    };
+    var fubr = io.BufReader.with_capacity(4, fur);
+    var fuls = fubr.lines();
+    match fuls.next() {
+        Some(res) => {
+            match res {
+                Err(e) => { if e.kind != rw.IoErrKind.InvalidData { return 41; } }
+                Ok(_) => { return 42; }
+            }
+        }
+        None => { return 42; }
+    }
+    match fuls.next() {
+        None => { }
+        Some(_) => { return 43; }
+    }
+
+    // ---- Lines: a read error is yielded once, then the iterator ends ----
+    var sr = new_script(0);
+    var sbr = io.BufReader.with_capacity(8, sr);
+    var sls = sbr.lines();
+    match sls.next() {
+        Some(res) => {
+            match res {
+                Ok(s) => {
+                    const b: []u8 = s.as_bytes();
+                    if b.len != 2 || b[0] != 111 || b[1] != 107 { return 44; }
+                }
+                Err(_) => { return 45; }
+            }
+        }
+        None => { return 45; }
+    }
+    match sls.next() {
+        Some(res) => {
+            match res {
+                Err(e) => {
+                    if e.kind != rw.IoErrKind.Other || e.os != 42 { return 46; }
+                }
+                Ok(_) => { return 47; }
+            }
+        }
+        None => { return 47; }
+    }
+    match sls.next() {
+        None => { }
+        Some(_) => { return 48; }
+    }
+
+    // Lines retries Interrupted before a line.
+    var sr2 = new_script(2);
+    var sbr2 = io.BufReader.with_capacity(8, sr2);
+    var sls2 = sbr2.lines();
+    match sls2.next() {
+        Some(res) => {
+            match res {
+                Ok(s) => {
+                    const b: []u8 = s.as_bytes();
+                    if b.len != 2 || b[0] != 111 || b[1] != 107 { return 49; }
+                }
+                Err(_) => { return 50; }
+            }
+        }
+        None => { return 50; }
+    }
+
+    // ---- BufWriter: partial inner writes, overflow flush, Interrupted retry ----
+    var wA: usize = 0;
+    var fA: usize = 0;
+    var cwA = new_capture(^wA as ptr usize, ^fA as ptr usize);
+    cwA.max_write = 2;
+    cwA.interrupts = 1;
+    var bwA = io.BufWriter.with_capacity(4, cwA);
+    var p3: [3]u8 = [1, 2, 3];
+    match bwA.write(p3[0..3]) {
+        Ok(n) => { if n != 3 { return 51; } }
+        Err(_) => { return 52; }
+    }
+    if wA != 0 { return 53; }
+    var p2: [2]u8 = [4, 5];
+    match bwA.write(p2[0..2]) {
+        Ok(n) => { if n != 2 { return 54; } }
+        Err(_) => { return 55; }
+    }
+    if wA != 3 || fA != 1 { return 56; }
+    match bwA.into_inner() {
+        Ok(cw) => {
+            if cw.len_v != 5 || cw.out[0] != 1 || cw.out[4] != 5 { return 57; }
+        }
+        Err(_) => { return 58; }
+    }
+    if wA != 4 || fA != 2 { return 59; }
+
+    // ---- BufWriter: Ok(0) from the inner write is WriteZero; buffer kept ----
+    var wB: usize = 0;
+    var fB: usize = 0;
+    var cwB = new_capture(^wB as ptr usize, ^fB as ptr usize);
+    cwB.zero_left = 1;
+    var bwB = io.BufWriter.with_capacity(4, cwB);
+    match bwB.write(p2[0..2]) { Ok(_) => { } Err(_) => { return 60; } }
+    match bwB.flush() {
+        Err(e) => { if e.kind != rw.IoErrKind.WriteZero { return 61; } }
+        Ok(_) => { return 62; }
+    }
+    match bwB.into_inner() {
+        Ok(cw) => { if cw.len_v != 2 || cw.out[0] != 4 || cw.out[1] != 5 { return 63; } }
+        Err(_) => { return 64; }
+    }
+
+    // ---- BufWriter: src.len >= capacity writes through to the inner writer ----
+    var wC: usize = 0;
+    var fC: usize = 0;
+    var cwC = new_capture(^wC as ptr usize, ^fC as ptr usize);
+    var bwC = io.BufWriter.with_capacity(4, cwC);
+    var big5: [5]u8 = [9, 8, 7, 6, 5];
+    match bwC.write(big5[0..5]) {
+        Ok(n) => { if n != 5 { return 65; } }
+        Err(_) => { return 66; }
+    }
+    match bwC.into_inner() {
+        Ok(cw) => { if cw.len_v != 5 || cw.out[0] != 9 || cw.out[4] != 5 { return 67; } }
+        Err(_) => { return 68; }
+    }
+
+    // ---- BufWriter: capacity 0 is treated as 1 ----
+    var wD: usize = 0;
+    var fD: usize = 0;
+    var cwD = new_capture(^wD as ptr usize, ^fD as ptr usize);
+    var bwD = io.BufWriter.with_capacity(0, cwD);
+    match bwD.write(one[0..1]) {
+        Ok(n) => { if n != 1 { return 69; } }
+        Err(_) => { return 70; }
+    }
+    match bwD.into_inner() {
+        Ok(cw) => { if cw.len_v != 1 || cw.out[0] != 1 { return 71; } }
+        Err(_) => { return 72; }
+    }
+
+    // ---- BufWriter: Drop flushes best effort, ignoring errors ----
+    var wE: usize = 0;
+    var fE: usize = 0;
+    {
+        var cwE = new_capture(^wE as ptr usize, ^fE as ptr usize);
+        var bwE = io.BufWriter.with_capacity(4, cwE);
+        match bwE.write(p3[0..3]) { Ok(_) => { } Err(_) => { return 73; } }
+    }
+    if wE != 1 || fE != 1 { return 74; }
+    var wF0: usize = 0;
+    var fF0: usize = 0;
+    {
+        var cwF0 = new_capture(^wF0 as ptr usize, ^fF0 as ptr usize);
+        cwF0.fail_write = true;
+        var bwF0 = io.BufWriter.with_capacity(4, cwF0);
+        match bwF0.write(p3[0..3]) { Ok(_) => { } Err(_) => { return 75; } }
+    }
+    if wF0 != 1 || fF0 != 0 { return 76; }
+
+    // ---- BufWriter.into_inner on flush error drops inner without retrying ----
+    var wF: usize = 0;
+    var fF: usize = 0;
+    var cwF = new_capture(^wF as ptr usize, ^fF as ptr usize);
+    cwF.fail_write = true;
+    var bwF = io.BufWriter.with_capacity(4, cwF);
+    match bwF.write(p2[0..2]) { Ok(_) => { } Err(_) => { return 77; } }
+    match bwF.into_inner() {
+        Err(e) => { if e.kind != rw.IoErrKind.Other || e.os != 77 { return 78; } }
+        Ok(_) => { return 79; }
+    }
+    if wF != 1 || fF != 0 { return 80; }
+
+    return 0;
+}

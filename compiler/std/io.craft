@@ -1,22 +1,21 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This file MUST be reviewed, audited (especially BufReader/BufWriter flushing,
-// Drop flush error handling, and variadic print/println macros), and
-// runtime-tested once M6/M8 land.
 //
 // Spec:         spec/lib/io.md, spec/bindings.md §3
 // Bindings:     binding-backed: Stdin/Stdout/Stderr (`c_stdio`),
 //               read_file/write_file/append_file (`sc_fs_*`)
-// Revisit for:  M6/M8 runtime tests; M7 contracts, laws, and theorems.
 //
 // REVISIT-M7-RULES:
 //   - BufReader invariant: pos <= filled && filled <= buf.len.
-//   - BufWriter invariant: len <= buf.len.
+//   - BufWriter invariant: len <= buf.len; inner is Some until into_inner.
+//   - Whole-file helpers retry Interrupted internally and close on every path.
+//   - Lines validates UTF-8 per line (InvalidData) and ends once on a read error.
 // ============================================================================
 
 use rw = include(std/rw.craft);
 use fmt = include(std/fmt.craft);
 use text = include(std/str.craft);
+use utf8 = include(std/utf8.craft);
 use vec = include(std/vec.craft);
 use meta = include(std/meta.craft);
 use cstdio = cinclude(./stdio.h);
@@ -145,6 +144,9 @@ pub fn BufReader(R: type).read(self: ^BufReader(R), dst: ^[]u8) -> Result(usize,
     if self.pos >= self.filled {
         self.pos = 0;
         self.filled = 0;
+        if dst.len >= self.buf.len() {
+            return self.inner.read(dst);
+        }
         const buf_sl: ^[]u8 = self.buf.as_slice_mut();
         match self.inner.read(buf_sl) {
             Err(e) => { return Err(e); }
@@ -271,7 +273,7 @@ pub fn BufWriter(W: type).flush(self: ^BufWriter(W)) -> Result(void, rw.IoErr) w
                                 }
                                 self.len_v = rem;
                             }
-                            return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 });
+                            return Err(rw.IoErr { kind: rw.IoErrKind.WriteZero, os: 0 });
                         }
                         off = off + n;
                     }
@@ -322,7 +324,13 @@ pub fn BufWriter(W: type).write(self: ^BufWriter(W), src: []u8) -> Result(usize,
 pub fn BufWriter(W: type).into_inner(self: BufWriter(W)) -> Result(W, rw.IoErr) where rw.Writer(W) {
     var s: BufWriter(W) = self;
     match s.flush() {
-        Err(e) => { return Err(e); }
+        Err(e) => {
+            // The flush failed: drop the inner writer without letting s's
+            // Drop retry another flush against it.
+            const dropped: Option(W) = take(^s.inner);
+            drop(dropped);
+            return Err(e);
+        }
         Ok(_) => { }
     }
     const opt: Option(W) = take(^s.inner);
@@ -339,95 +347,128 @@ implement(W: type) rw.Writer(BufWriter(W)) where rw.Writer(W) {
 
 // ---- Convenience file helpers ----
 
-pub fn read_file_bytes(path: str) -> Result(vec.Vec(u8), rw.IoErr) {
+fn path_has_nul(path: str) -> bool {
+    var i: usize = 0;
+    while i < path.len {
+        if path[i] == 0 { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
+// Open a path, retrying EINTR internally and rejecting embedded NULs with
+// InvalidInput (spec/lib/io.md §6.2).
+fn open_path(path: str, flags: u32, mode: u32) -> Result(isize, rw.IoErr) {
+    if path_has_nul(path) {
+        return Err(rw.IoErr { kind: rw.IoErrKind.InvalidInput, os: 0 });
+    }
     var fd: isize = -1;
-    unsafe {
-        const rc: c_int = sc_fs_open(raw_ptr(path), path.len, 1, 0, ^fd as ptr isize);
-        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    while true {
+        var rc: c_int = 0;
+        unsafe {
+            rc = sc_fs_open(raw_ptr(path), path.len, flags, mode, ^fd as ptr isize);
+        }
+        if rc == 0 { return Ok(fd); }
+        const e: rw.IoErr = rw.IoErr.from_status(rc, 0);
+        if e.kind == rw.IoErrKind.Interrupted { continue; }
+        return Err(e);
+    }
+}
+
+fn close_path(fd: isize) -> Result(void, rw.IoErr) {
+    var rc: c_int = 0;
+    unsafe { rc = sc_fs_close(fd); }
+    if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    return Ok();
+}
+
+// Write all bytes, retrying EINTR and reporting no progress as WriteZero.
+fn write_path_all(fd: isize, data: []u8) -> Result(void, rw.IoErr) {
+    var off: usize = 0;
+    while off < data.len {
+        var n: usize = 0;
+        var rc: c_int = 0;
+        while true {
+            n = 0;
+            const sub: []u8 = data[off..data.len];
+            unsafe {
+                rc = sc_fs_write(fd, raw_ptr(sub), data.len - off, ^n as ptr usize, 0);
+            }
+            if rc == 0 { break; }
+            const e: rw.IoErr = rw.IoErr.from_status(rc, 0);
+            if e.kind == rw.IoErrKind.Interrupted { continue; }
+            return Err(e);
+        }
+        if n == 0 {
+            return Err(rw.IoErr { kind: rw.IoErrKind.WriteZero, os: 0 });
+        }
+        off = off + n;
+    }
+    return Ok();
+}
+
+pub fn read_file(path: str) -> Result(vec.Vec(u8), rw.IoErr) {
+    var fd: isize = -1;
+    match open_path(path, 1, 0) {
+        Err(e) => { return Err(e); }
+        Ok(h) => { fd = h; }
     }
     var out: vec.Vec(u8) = vec.Vec.new();
     var chunk: [4096]u8;
     while true {
         var n: usize = 0;
-        unsafe {
-            const rc: c_int = sc_fs_read(fd, raw_ptr(chunk), 4096, ^n as ptr usize, 0);
-            if rc != 0 {
-                const _ = sc_fs_close(fd);
-                return Err(rw.IoErr.from_status(rc, 0));
+        var rc: c_int = 0;
+        while true {
+            n = 0;
+            unsafe {
+                rc = sc_fs_read(fd, raw_ptr(chunk), 4096, ^n as ptr usize, 0);
             }
+            if rc == 0 { break; }
+            const e: rw.IoErr = rw.IoErr.from_status(rc, 0);
+            if e.kind == rw.IoErrKind.Interrupted { continue; }
+            const _ = close_path(fd);
+            return Err(e);
         }
         if n == 0 { break; }
         out.extend_from_slice(chunk[0..n]);
     }
-    unsafe { const _ = sc_fs_close(fd); }
-    return Ok(out);
-}
-
-pub fn read_file(path: str) -> Result(text.String, rw.IoErr) {
-    match read_file_bytes(path) {
+    match close_path(fd) {
         Err(e) => { return Err(e); }
-        Ok(v) => { return Ok(text.String.from_vec(v)); }
+        Ok(_) => { }
     }
+    return Ok(out);
 }
 
 pub fn write_file(path: str, data: []u8) -> Result(void, rw.IoErr) {
     var fd: isize = -1;
-    unsafe {
-        const rc: c_int = sc_fs_open(raw_ptr(path), path.len, 26, 420, ^fd as ptr isize);
-        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    match open_path(path, 26, 438) {
+        Err(e) => { return Err(e); }
+        Ok(h) => { fd = h; }
     }
-    var off: usize = 0;
-    while off < data.len {
-        var n: usize = 0;
-        const sub: []u8 = data[off..data.len];
-        unsafe {
-            const rc: c_int = sc_fs_write(fd, raw_ptr(sub), data.len - off, ^n as ptr usize, 0);
-            if rc != 0 {
-                const _ = sc_fs_close(fd);
-                return Err(rw.IoErr.from_status(rc, 0));
-            }
+    match write_path_all(fd, data) {
+        Err(e) => {
+            const _ = close_path(fd);
+            return Err(e);
         }
-        if n == 0 {
-            unsafe { const _ = sc_fs_close(fd); }
-            return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 });
-        }
-        off = off + n;
+        Ok(_) => { }
     }
-    unsafe {
-        const crc: c_int = sc_fs_close(fd);
-        if crc != 0 { return Err(rw.IoErr.from_status(crc, 0)); }
-    }
-    return Ok();
+    return close_path(fd);
 }
 
 pub fn append_file(path: str, data: []u8) -> Result(void, rw.IoErr) {
     var fd: isize = -1;
-    unsafe {
-        const rc: c_int = sc_fs_open(raw_ptr(path), path.len, 22, 420, ^fd as ptr isize);
-        if rc != 0 { return Err(rw.IoErr.from_status(rc, 0)); }
+    match open_path(path, 22, 438) {
+        Err(e) => { return Err(e); }
+        Ok(h) => { fd = h; }
     }
-    var off: usize = 0;
-    while off < data.len {
-        var n: usize = 0;
-        const sub: []u8 = data[off..data.len];
-        unsafe {
-            const rc: c_int = sc_fs_write(fd, raw_ptr(sub), data.len - off, ^n as ptr usize, 0);
-            if rc != 0 {
-                const _ = sc_fs_close(fd);
-                return Err(rw.IoErr.from_status(rc, 0));
-            }
+    match write_path_all(fd, data) {
+        Err(e) => {
+            const _ = close_path(fd);
+            return Err(e);
         }
-        if n == 0 {
-            unsafe { const _ = sc_fs_close(fd); }
-            return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 });
-        }
-        off = off + n;
+        Ok(_) => { }
     }
-    unsafe {
-        const crc: c_int = sc_fs_close(fd);
-        if crc != 0 { return Err(rw.IoErr.from_status(crc, 0)); }
-    }
-    return Ok();
+    return close_path(fd);
 }
 
 // ---- Print helpers ----
@@ -693,10 +734,24 @@ implement Drop(Printer) {
 
 // ---- printf-style compile-time formatting ----
 
+// A member-call expression can name a lifetime-parameterised method, whose
+// type the compile-time type_of hook does not elaborate (E399); those
+// arguments already have to satisfy Format(T), so skip the extra check.
+comptime fn printf_expr_has_dot(e: expr) -> bool {
+    const t: str = meta.text_of(e);
+    var i: usize = 0;
+    while i < t.len {
+        if t[i] == 46 { return true; }
+        i = i + 1;
+    }
+    return false;
+}
+
 comptime fn printf_build(fmt_str: str, xs: []expr, pn: token, w: token,
                         use_writer: bool) -> meta.Tokens {
     var calls = meta.Tokens.new();
     var ai: usize = 0;
+    var conv_no: usize = 0;
     var i: usize = 0;
     var lit_start: usize = 0;
 
@@ -830,6 +885,27 @@ comptime fn printf_build(fmt_str: str, xs: []expr, pn: token, w: token,
         }
         const arg: expr = xs[ai];
         ai = ai + 1;
+        conv_no = conv_no + 1;
+
+        // Conversion argument types follow spec/lib/io.md §6.1.1: %s takes
+        // str/String, %c takes char, and %p takes a pointer address.
+        if !printf_expr_has_dot(arg) {
+            const arg_ty: type = meta.type_of(arg);
+            const arg_name: str(static) = meta.type_name(arg_ty);
+            if conv == 115 {
+                if arg_name != "str" && arg_name != "String" {
+                    error(meta.concat("printf: %s expects str or String, found ", arg_name));
+                }
+            } else if conv == 99 {
+                if arg_name != "char" {
+                    error(meta.concat("printf: %c expects char, found ", arg_name));
+                }
+            } else if conv == 112 {
+                if meta.kind_of(arg_ty) != meta.TypeKind.Ptr {
+                    error(meta.concat("printf: %p expects a pointer, found ", arg_name));
+                }
+            }
+        }
 
         const fill_tok: token = if zero_f && !left { quote { '0' } } else { quote { ' ' } };
         const align_tok: token = if left { quote { fmt.Align.Left } } else { quote { fmt.Align.Right } };
@@ -845,9 +921,13 @@ comptime fn printf_build(fmt_str: str, xs: []expr, pn: token, w: token,
         }
         if width_dyn {
             const wt: expr = xs[w_idx];
+            // Evaluate the width argument before the value argument (arguments
+            // are evaluated left to right, spec/lib/io.md §6.1.1).
+            const wtok = meta.ident(meta.concat("__io_w", meta.to_text(conv_no)));
+            calls.push(quote { const $wtok: i32 = $wt; });
             if use_writer {
                 calls.push(quote {
-                    const _ = fprintf_write_with_width($w, &($arg), $wt, fmt.FmtSpec {
+                    fprintf_write_with_width($w, &($arg), $wtok, fmt.FmtSpec {
                         kind: $kind, width: $width_tok, precision: $prec_tok,
                         fill: $fill_tok, align: $align_tok,
                         plus: $plus_tok, alt: $alt_tok, zero: $zero_tok,
@@ -855,7 +935,7 @@ comptime fn printf_build(fmt_str: str, xs: []expr, pn: token, w: token,
                 });
             } else {
                 calls.push(quote {
-                    $pn.arg_width(&($arg), $wt, fmt.FmtSpec {
+                    $pn.arg_width(&($arg), $wtok, fmt.FmtSpec {
                         kind: $kind, width: $width_tok, precision: $prec_tok,
                         fill: $fill_tok, align: $align_tok,
                         plus: $plus_tok, alt: $alt_tok, zero: $zero_tok,
@@ -945,6 +1025,12 @@ pub fn BufReader(R: type).lines(a: lifetime, self: mut(a, BufReader(R))) -> Line
     return Lines { reader: self, done: false };
 }
 
+fn validate_line(out: text.String) -> Result(text.String, rw.IoErr) {
+    const ok: bool = utf8.is_valid(out.as_str());
+    if ok { return Ok(out); }
+    return Err(rw.IoErr { kind: rw.IoErrKind.InvalidData, os: 0 });
+}
+
 pub fn Lines(a: lifetime, R: type).next(self: ^Lines(a, R)) -> Option(Result(text.String, rw.IoErr)) where rw.Reader(R) {
     if self.done { return None; }
     var out: text.String = text.String.new();
@@ -955,7 +1041,7 @@ pub fn Lines(a: lifetime, R: type).next(self: ^Lines(a, R)) -> Option(Result(tex
                 if n == 0 {
                     self.done = true;
                     if out.len() == 0 { return None; }
-                    return Some(Ok(out));
+                    return Some(validate_line(out));
                 }
                 const b: u8 = one[0];
                 if b == 10 {
@@ -965,7 +1051,7 @@ pub fn Lines(a: lifetime, R: type).next(self: ^Lines(a, R)) -> Option(Result(tex
                         if bs[out.len() - 1] == 13 { strip = true; }
                     }
                     if strip { out.truncate(out.len() - 1); }
-                    return Some(Ok(out));
+                    return Some(validate_line(out));
                 }
                 out.push_byte(b);
             }
