@@ -134,6 +134,7 @@ INSTALL_LIB := $(DESTDIR)$(LIBDIR)
 install: all libcraft
 	@mkdir -p "$(INSTALL_BIN)" "$(INSTALL_LIB)/std" "$(INSTALL_LIB)/prelude" \
 	           "$(INSTALL_LIB)/runtime" "$(INSTALL_LIB)/targets" "$(INSTALL_LIB)/rt"
+	@rm "$(INSTALL_BIN)/craft"
 	@cp "$(B)/craft" "$(INSTALL_BIN)/craft"
 	@chmod 755 "$(INSTALL_BIN)/craft"
 	@cp std/*.craft "$(INSTALL_LIB)/std/"
