@@ -1,0 +1,33 @@
+// Vec(void) zero-size path: cap/len are tracked without allocation.
+use vec = include(std/vec.craft);
+
+fn main() -> i32 {
+    var v: vec.Vec(void) = vec.Vec.new();
+    if v.len() != 0 || v.capacity() != 0 || !v.is_empty() { return 1; }
+    var w: vec.Vec(void) = vec.Vec.with_capacity(5);
+    if w.len() != 0 || w.capacity() != 5 { return 2; }
+    match vec.Vec(void).try_with_capacity(7) {
+        Ok(x) => { if x.capacity() != 7 || x.len() != 0 { return 3; } }
+        Err(_) => { return 4; }
+    }
+    match vec.Vec(void).try_with_capacity(0) {
+        Ok(x) => { if x.capacity() != 0 { return 5; } }
+        Err(_) => { return 6; }
+    }
+    match vec.Vec(void).try_with_capacity(1000) {
+        Ok(x) => { if x.capacity() != 1000 { return 7; } }
+        Err(_) => { return 8; }
+    }
+    match v.try_reserve(10) {
+        Ok(_) => { if v.capacity() < 10 || v.len() != 0 { return 9; } }
+        Err(_) => { return 10; }
+    }
+    v.reserve(20);
+    if v.capacity() < 20 { return 11; }
+    v.shrink_to_fit();
+    if v.capacity() != 0 || v.len() != 0 { return 12; }
+    w.shrink_to_fit();
+    if w.capacity() != 0 { return 13; }
+    unsafe { w.set_len(0); }
+    return 0;
+}

@@ -1,0 +1,8 @@
+// Trap coverage for std/vec capacity_overflow.
+use vec = include(std/vec.craft);
+
+fn main() -> i32 {
+    var v: vec.Vec(i32) = vec.Vec.with_capacity(usize.max_value());
+    return v.len() as i32;
+    return 0;
+}

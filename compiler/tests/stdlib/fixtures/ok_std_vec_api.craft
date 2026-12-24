@@ -1,0 +1,217 @@
+// Focused runtime coverage for std/vec construction, capacity, access, growth,
+// raw parts, views, iteration, Writer and equality/order/hash protocols.
+use vec = include(std/vec.craft);
+use hash = include(std/hash.craft);
+use rw = include(std/rw.craft);
+
+fn inc(x: &i32) -> i32 { return *x + 1; }
+fn iv2(a: i32, b: i32) -> vec.Vec(i32) {
+    const arr: [2]i32 = [a, b];
+    return vec.Vec.from_slice(arr[..]);
+}
+fn iv3(a: i32, b: i32, c: i32) -> vec.Vec(i32) {
+    const arr: [3]i32 = [a, b, c];
+    return vec.Vec.from_slice(arr[..]);
+}
+fn fv2(a: f64, b: f64) -> vec.Vec(f64) {
+    const arr: [2]f64 = [a, b];
+    return vec.Vec.from_slice(arr[..]);
+}
+
+fn main() -> i32 {
+    // ---- construction and size/capacity ----
+    var v: vec.Vec(i32) = vec.Vec.new();
+    if !v.is_empty() || v.len() != 0 || v.capacity() != 0 { return 1; }
+    var w: vec.Vec(i32) = vec.Vec.with_capacity(5);
+    if w.capacity() < 5 || w.len() != 0 { return 2; }
+    match vec.Vec(i32).try_with_capacity(3) {
+        Ok(x) => { if x.capacity() < 3 { return 3; } }
+        Err(_) => { return 4; }
+    }
+    match vec.Vec(i32).try_with_capacity(0) {
+        Ok(x) => { if x.capacity() != 0 { return 5; } }
+        Err(_) => { return 6; }
+    }
+    match vec.Vec(i32).try_with_capacity(usize.max_value()) {
+        Ok(_) => { return 7; }
+        Err(e) => { if e.size != usize.max_value() { return 8; } }
+    }
+    w.reserve(10);
+    if w.capacity() < 10 { return 9; }
+    var r: vec.Vec(i32) = vec.Vec.new();
+    r.push(1);
+    match r.try_reserve(3) {
+        Ok(_) => { if r.capacity() < 4 { return 10; } }
+        Err(_) => { return 11; }
+    }
+    w.push(1);
+    w.push(2);
+    w.shrink_to_fit();
+    if w.capacity() != 2 || w.len() != 2 { return 12; }
+
+    // ---- add, access, remove, append, resize ----
+    v.push(10);
+    v.push(20);
+    v.push(30);
+    if !v.has(2) || v.has(3) { return 13; }
+    if v.get(0) != 10 || v.get(2) != 30 { return 14; }
+    const gr: &i32 = v.get_ref(1);
+    if *gr != 20 { return 15; }
+    const gm = v.get_mut(1);
+    *gm = 25;
+    if v.get(1) != 25 { return 16; }
+    v[1] = 20;
+    v[1] += 5;
+    if v[1] != 25 { return 17; }
+    v.set(2, 30);
+    match v.at(1) {
+        Some(p) => { if *p != 25 { return 18; } }
+        None => { return 19; }
+    }
+    match v.at(3) { Some(_) => { return 20; } None => { } }
+    match v.at_mut(2) {
+        Some(p) => { *p = 35; }
+        None => { return 21; }
+    }
+    v.set(2, 30);
+    match v.first() {
+        Some(p) => { if *p != 10 { return 22; } }
+        None => { return 23; }
+    }
+    match v.last() {
+        Some(p) => { if *p != 30 { return 24; } }
+        None => { return 25; }
+    }
+    match v.last_mut() {
+        Some(p) => { *p = 31; }
+        None => { return 26; }
+    }
+    v.set(2, 30);
+
+    match v.try_push(40) {
+        Ok(_) => { }
+        Err(_) => { return 27; }
+    }
+    v.insert(1, 15);
+    // 10 15 20 30 40
+    if v.len() != 5 || v.get(1) != 15 || v.get(3) != 30 { return 28; }
+    const rm: i32 = v.remove(1);
+    if rm != 15 || v.len() != 4 || v.get(1) != 25 { return 29; }
+    const sm: i32 = v.swap_remove(1);
+    // 10 40 30
+    if sm != 25 || v.len() != 3 || v.get(1) != 40 || v.get(2) != 30 { return 30; }
+    v.swap(0, 2);
+    // 30 40 10
+    if v.get(0) != 30 || v.get(2) != 10 { return 31; }
+    v.swap(1, 1);
+    var other: vec.Vec(i32) = iv2(7, 8);
+    v.append(^other);
+    if other.len() != 0 || v.len() != 5 || v.get(3) != 7 || v.get(4) != 8 { return 32; }
+    const ext: [2]i32 = [9, 10];
+    v.extend_from_slice(ext[..]);
+    if v.len() != 7 || v.get(5) != 9 || v.get(6) != 10 { return 33; }
+    v.resize(9, 6);
+    if v.len() != 9 || v.get(7) != 6 || v.get(8) != 6 { return 34; }
+    v.resize(2, 0);
+    if v.len() != 2 || v.get(0) != 30 || v.get(1) != 40 { return 35; }
+    const popped: i32 = v.pop() or 0;
+    if popped != 40 || v.len() != 1 { return 36; }
+    v.truncate(0);
+    if !v.is_empty() { return 37; }
+    v.push(1);
+    v.clear();
+    if !v.is_empty() || v.capacity() < 1 { return 38; }
+
+    // ---- clone/from_slice/clone_by ----
+    const base: vec.Vec(i32) = iv3(1, 2, 3);
+    const cl: vec.Vec(i32) = base.clone();
+    if cl != base { return 39; }
+    const cb: vec.Vec(i32) = base.clone_by(inc);
+    if cb.get(0) != 2 || cb.get(2) != 4 { return 40; }
+
+    // ---- iteration (shared, exclusive, consuming) ----
+    var iterable: vec.Vec(i32) = iv3(2, 4, 6);
+    var sum: i32 = 0;
+    for x in &iterable { sum = sum + *x; }
+    if sum != 12 { return 41; }
+    var mut_it = iterable.iter_mut();
+    var nsum: i32 = 0;
+    while true {
+        match mut_it.next() {
+            Some(p) => { *p = *p + 1; nsum = nsum + 1; }
+            None => { break; }
+        }
+    }
+    if nsum != 3 || iterable.get(0) != 3 || iterable.get(2) != 7 { return 42; }
+    var copy_it = iterable.iter();
+    var copy_it2 = copy_it;
+    match copy_it.next() { Some(p) => { if *p != 3 { return 43; } } None => { return 44; } }
+    match copy_it2.next() { Some(p) => { if *p != 3 { return 45; } } None => { return 46; } }
+    var consumed: vec.Vec(i32) = iv3(5, 6, 7);
+    var cit = consumed.into_iter();
+    match cit.next() { Some(x) => { if x != 5 { return 47; } } None => { return 48; } }
+    match cit.next() { Some(x) => { if x != 6 { return 49; } } None => { return 50; } }
+    drop(cit);
+
+    // ---- raw parts ----
+    var rawv: vec.Vec(i32) = iv3(8, 9, 10);
+    const parts = rawv.into_raw_parts();
+    if parts.1 != 3 || parts.2 < 3 { return 51; }
+    var reassembled: vec.Vec(i32) = unsafe { vec.Vec.from_raw_parts(parts.0, parts.1, parts.2) };
+    if reassembled.get(1) != 9 { return 52; }
+    unsafe { reassembled.set_len(2); }
+    if reassembled.len() != 2 { return 53; }
+    reassembled.push(11);
+    if reassembled.get(2) != 11 { return 54; }
+
+    // ---- Writer(Vec(u8)) ----
+    var bytes: vec.Vec(u8) = vec.Vec.new();
+    const data: [3]u8 = [65, 66, 67];
+    match rw.Writer.write(^bytes, data[..]) {
+        Ok(n) => { if n != 3 { return 55; } }
+        Err(_) => { return 56; }
+    }
+    match rw.Writer.flush(^bytes) {
+        Ok(_) => { }
+        Err(_) => { return 57; }
+    }
+    if bytes.len() != 3 || bytes.get(1) != 66 { return 58; }
+
+    // ---- equality, ordering, hash ----
+    const a: vec.Vec(i32) = iv3(1, 2, 3);
+    const b: vec.Vec(i32) = iv3(1, 2, 3);
+    const c: vec.Vec(i32) = iv3(1, 2, 4);
+    const d: vec.Vec(i32) = iv2(1, 2);
+    const e: vec.Vec(i32) = vec.Vec.new();
+    if a != b || a == c || !(a < c) || !(a <= c) || c <= a { return 59; }
+    if !(d < a) || !(d <= a) || a < d || !(e < d) || !(e <= e) { return 60; }
+    if !PartialEq.equals(&a, &b) || PartialOrd.lt(&a, &d) || !PartialOrd.le(&d, &a) { return 61; }
+    const f1: vec.Vec(f64) = fv2(1.0, 2.0);
+    const f2: vec.Vec(f64) = fv2(1.0, 3.0);
+    if !(f1 < f2) || !(f1 <= f2) || f2 <= f1 { return 62; }
+    const nan: f64 = 0.0 / 0.0;
+    const fn1: vec.Vec(f64) = fv2(1.0, nan);
+    const fn2: vec.Vec(f64) = fv2(1.0, nan);
+    if fn1 == fn2 || fn1 < fn2 || fn1 <= fn2 { return 63; }
+    var h1 = hash.Fnv1a64.new();
+    var h2 = hash.Fnv1a64.new();
+    hash.Hash.hash(hash.Fnv1a64, &a, ^h1);
+    const sl: []i32 = a.as_slice();
+    hash.Hash.hash(hash.Fnv1a64, &sl, ^h2);
+    if h1.finish() != h2.finish() { return 64; }
+    var h3 = hash.Fnv1a64.new();
+    var h4 = hash.Fnv1a64.new();
+    hash.Hash.hash(hash.Fnv1a64, &a, ^h3);
+    hash.Hash.hash(hash.Fnv1a64, &c, ^h4);
+    if h3.finish() == h4.finish() { return 65; }
+    var hs1 = hash.Fnv1a64.new();
+    var hs2 = hash.Fnv1a64.new();
+    var sa: vec.Vec(str) = vec.Vec.new();
+    var sb: vec.Vec(str) = vec.Vec.new();
+    sa.push("x");
+    sb.push("x");
+    hash.Hash.hash(hash.Fnv1a64, &sa, ^hs1);
+    hash.Hash.hash(hash.Fnv1a64, &sb, ^hs2);
+    if hs1.finish() != hs2.finish() { return 66; }
+    return 0;
+}

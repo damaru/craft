@@ -1,13 +1,12 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This file MUST be reviewed, audited (especially `unsafe` raw-pointer
-// reallocation, element drop loops, and GC-traced allocation dispatch for
-// GC-carrying T per spec/memory.md §2a), and runtime-tested once M6/M8 land.
 // Element drop loops use in-place `drop(*p)` through raw-pointer indexing
 // (SI-106); drop/clear/truncate/into-iter drop elements in reverse order.
+// Buffer storage uses the GC binding's traced uncollectable allocation when
+// the target has a GC binding (target.HAS_GC), otherwise sc_rt_alloc/realloc/free.
 //
 // Spec:         spec/lib/vec.md, spec/memory.md §2a
-// Bindings:     libc calloc/realloc/free (or sc_gc_*_uncollectable for GC T)
+// Bindings:     sc_rt_alloc/realloc/free, or sc_gc_try_alloc_traced/free_traced
 // Revisit for:  M6 runtime tests; M7 contracts, laws, and theorems.
 //
 // REVISIT-M7-RULES:
@@ -22,11 +21,15 @@
 
 use mem = include(std/mem.craft);
 use rw = include(std/rw.craft);
+use hash = include(std/hash.craft);
+use target = include(std/target.craft);
 
 extern "C" {
     fn sc_rt_alloc(n: usize, elem_size: usize) -> ptr void;
     fn sc_rt_realloc(p: ptr void, new_n: usize, elem_size: usize) -> ptr void;
     fn sc_rt_free(p: ptr void) -> void;
+    fn sc_gc_try_alloc_traced(n: usize) -> ptr void;
+    fn sc_gc_free_traced(p: ptr void) -> void;
     fn sc_slice_from_raw_u8(p: ptr const u8, len: usize) -> []u8;
 }
 
@@ -53,6 +56,108 @@ pub struct VecIntoIter(T: type) {
     pos: usize,
 }
 
+// Buffer allocation is traced through the GC binding when the target has a
+// GC binding, so a Vec of a GC-carrying T keeps its elements visible to the
+// collector. Without a GC binding the ordinary runtime allocator is used.
+fn raw_alloc_storage(bytes: usize) -> ptr void {
+    if bytes == 0 { return null; }
+    when (target.HAS_GC) {
+        unsafe { return sc_gc_try_alloc_traced(bytes); }
+    } else {
+        unsafe { return sc_rt_alloc(bytes, 1); }
+    }
+}
+
+fn raw_realloc_storage(old: ptr void, old_bytes: usize, new_bytes: usize) -> ptr void {
+    when (target.HAS_GC) {
+        unsafe {
+            if new_bytes == 0 {
+                if old != null { sc_gc_free_traced(old); }
+                return null;
+            }
+            const raw: ptr void = sc_gc_try_alloc_traced(new_bytes);
+            if raw == null { return null; }
+            if old != null {
+                const n: usize = if old_bytes < new_bytes { old_bytes } else { new_bytes };
+                const sp: ptr u8 = old as ptr u8;
+                const dp: ptr u8 = raw as ptr u8;
+                var i: usize = 0;
+                while i < n {
+                    dp[i] = sp[i];
+                    i = i + 1;
+                }
+                sc_gc_free_traced(old);
+            }
+            return raw;
+        }
+    } else {
+        unsafe { return sc_rt_realloc(old, new_bytes, 1); }
+    }
+}
+
+fn raw_free_storage(p: ptr void) -> void {
+    if p == null { return; }
+    when (target.HAS_GC) {
+        unsafe { sc_gc_free_traced(p); }
+    } else {
+        unsafe { sc_rt_free(p); }
+    }
+}
+
+// Bitwise element move/copy helpers. Growth, shifting and iteration move
+// elements without running a drop or requiring Copy(T).
+fn raw_move_elem(T: type, dst: ptr T, src: ptr T) -> void {
+    unsafe {
+        const dp: ptr u8 = dst as ptr u8;
+        const sp: ptr u8 = src as ptr u8;
+        var i: usize = 0;
+        while i < sizeof(T) {
+            dp[i] = sp[i];
+            i = i + 1;
+        }
+    }
+}
+
+fn raw_swap_elem(T: type, a: ptr T, b: ptr T) -> void {
+    unsafe {
+        const ap: ptr u8 = a as ptr u8;
+        const bp: ptr u8 = b as ptr u8;
+        var i: usize = 0;
+        while i < sizeof(T) {
+            const t: u8 = ap[i];
+            ap[i] = bp[i];
+            bp[i] = t;
+            i = i + 1;
+        }
+    }
+}
+
+// Reads a T out of raw storage into an Option(T). The payload occupies the
+// aligned slot after the one-byte Option tag, matching emitted Option layout.
+fn raw_read_option(T: type, p: ptr T) -> Option(T) {
+    var out: Option(T) = Option.None;
+    unsafe {
+        const bp: ptr u8 = (^out as ptr Option(T)) as ptr u8;
+        const sp: ptr u8 = p as ptr u8;
+        const al: usize = alignof(T);
+        const off: usize = if al > 1 { ((1 + al - 1) / al) * al } else { 1 };
+        var i: usize = 0;
+        while i < sizeof(T) {
+            bp[off + i] = sp[i];
+            i = i + 1;
+        }
+        bp[0] = 1;
+    }
+    return out;
+}
+
+fn raw_read_value(T: type, p: ptr T) -> T {
+    match raw_read_option(T, p) {
+        Option.Some(v) => { return v; }
+        Option.None => { unreachable(); }
+    }
+}
+
 pub fn Vec(T: type).new() -> Vec(T) {
     return Vec { data: null, len_v: 0, cap_v: 0 };
 }
@@ -62,19 +167,28 @@ pub fn Vec(T: type).try_with_capacity(cap: usize) -> Result(Vec(T), mem.AllocErr
         return Ok(Vec.new());
     }
     const esz: usize = sizeof(T);
-    if esz > 0 && cap > usize.max_value() / esz {
+    if esz == 0 {
+        // Vec(void): no bytes are allocated; only len/cap are tracked.
+        return Ok(Vec { data: null, len_v: 0, cap_v: cap });
+    }
+    if cap > usize.max_value() / esz {
         return Err(mem.AllocErr { size: usize.max_value() });
     }
+    const bytes: usize = cap * esz;
+    const raw: ptr void = raw_alloc_storage(bytes);
+    if raw == null {
+        return Err(mem.AllocErr { size: bytes });
+    }
     unsafe {
-        const raw: ptr void = sc_rt_alloc(cap, esz);
-        if raw == null {
-            return Err(mem.AllocErr { size: cap * esz });
-        }
         return Ok(Vec { data: raw as ptr T, len_v: 0, cap_v: cap });
     }
 }
 
 pub fn Vec(T: type).with_capacity(cap: usize) -> Vec(T) {
+    const esz: usize = sizeof(T);
+    if esz > 0 && cap > usize.max_value() / esz {
+        trap("Vec.with_capacity: capacity overflow");
+    }
     match Vec.try_with_capacity(cap) {
         Ok(v) => { return v; }
         Err(_) => { trap("Vec.with_capacity: out of memory"); }
@@ -103,24 +217,36 @@ pub fn Vec(T: type).try_reserve(self: mut(Vec(T)), extra: usize) -> Result(void,
         }
     }
     const esz: usize = sizeof(T);
-    if esz > 0 && new_cap > usize.max_value() / esz {
+    if esz == 0 {
+        // Vec(void): update capacity without touching an allocator.
+        self.cap_v = new_cap;
+        return Ok();
+    }
+    if new_cap > usize.max_value() / esz {
         return Err(mem.AllocErr { size: usize.max_value() });
     }
+    const old_bytes: usize = self.cap_v * esz;
+    const new_bytes: usize = new_cap * esz;
     unsafe {
-        const raw: ptr void = sc_rt_realloc(self.data as ptr void, new_cap, esz);
+        const raw: ptr void = raw_realloc_storage(self.data as ptr void, old_bytes, new_bytes);
         if raw == null {
-            return Err(mem.AllocErr { size: new_cap * esz });
+            return Err(mem.AllocErr { size: new_bytes });
         }
         self.data = raw as ptr T;
-        self.cap_v = new_cap;
     }
+    self.cap_v = new_cap;
     return Ok();
 }
 
 pub fn Vec(T: type).reserve(self: mut(Vec(T)), extra: usize) -> void {
     match self.try_reserve(extra) {
         Ok(_) => { }
-        Err(_) => { trap("Vec.reserve: out of memory"); }
+        Err(e) => {
+            if e.size == usize.max_value() {
+                trap("Vec.reserve: capacity overflow");
+            }
+            trap("Vec.reserve: out of memory");
+        }
     }
 }
 
@@ -154,15 +280,15 @@ pub fn Vec(T: type).pop(self: mut(Vec(T))) -> Option(T) {
     }
     self.len_v = self.len_v - 1;
     unsafe {
-        const p: ptr T = (&self.data[self.len_v] as ptr const T) as ptr T;
-        return Some(volatile_read(p));
+        const p: ptr T = self.data + self.len_v;
+        return raw_read_option(T, p);
     }
 }
 pub fn Vec(T: type).shrink_to_fit(self: mut(Vec(T))) -> void {
     if self.cap_v <= self.len_v { return; }
     if self.len_v == 0 {
         if self.data != null {
-            unsafe { sc_rt_free(self.data as ptr void); }
+            unsafe { raw_free_storage(self.data as ptr void); }
             self.data = null;
         }
         self.cap_v = 0;
@@ -170,58 +296,56 @@ pub fn Vec(T: type).shrink_to_fit(self: mut(Vec(T))) -> void {
     }
     const esz: usize = sizeof(T);
     if esz == 0 { self.cap_v = self.len_v; return; }
+    const old_bytes: usize = self.cap_v * esz;
+    const new_bytes: usize = self.len_v * esz;
     unsafe {
-        const raw: ptr void = sc_rt_realloc(self.data as ptr void, self.len_v, esz);
+        const raw: ptr void = raw_realloc_storage(self.data as ptr void, old_bytes, new_bytes);
         if raw == null { trap("Vec.shrink_to_fit: out of memory"); }
         self.data = raw as ptr T;
-        self.cap_v = self.len_v;
     }
+    self.cap_v = self.len_v;
 }
-pub fn Vec(T: type).insert(self: mut(Vec(T)), idx: usize, v: T) -> void {
-    if idx > self.len_v { trap("Vec.insert: index out of range"); }
+pub fn Vec(T: type).insert(self: mut(Vec(T)), idx: usize, v: T) -> void requires(idx <= self.len()) {
+    if idx > self.len_v { trap("Vec.insert: requires(idx <= self.len())"); }
     self.reserve(1);
     unsafe {
         var i: usize = self.len_v;
         while i > idx {
-            const sp: ptr T = (&self.data[i - 1] as ptr const T) as ptr T;
-            const tmp: T = volatile_read(sp);
-            const dp: ptr T = (&self.data[i] as ptr const T) as ptr T;
-            volatile_write(dp, tmp);
+            const sp: ptr T = self.data + (i - 1);
+            const dp: ptr T = self.data + i;
+            raw_move_elem(T, dp, sp);
             i = i - 1;
         }
-        const dp: ptr T = (&self.data[idx] as ptr const T) as ptr T;
-        volatile_write(dp, v);
+        self.data[idx] = v;
     }
     self.len_v = self.len_v + 1;
 }
-pub fn Vec(T: type).remove(self: mut(Vec(T)), idx: usize) -> T {
-    if idx >= self.len_v { trap("Vec.remove: index out of range"); }
+pub fn Vec(T: type).remove(self: mut(Vec(T)), idx: usize) -> T requires(idx < self.len()) {
+    if idx >= self.len_v { trap("Vec.remove: requires(idx < self.len())"); }
     unsafe {
-        const sp: ptr T = (&self.data[idx] as ptr const T) as ptr T;
-        const out: T = volatile_read(sp);
+        const sp: ptr T = self.data + idx;
+        const out: T = raw_read_value(T, sp);
         var i: usize = idx;
         while i + 1 < self.len_v {
-            const s2: ptr T = (&self.data[i + 1] as ptr const T) as ptr T;
-            const tmp: T = volatile_read(s2);
-            const dp: ptr T = (&self.data[i] as ptr const T) as ptr T;
-            volatile_write(dp, tmp);
+            const s2: ptr T = self.data + (i + 1);
+            const dp: ptr T = self.data + i;
+            raw_move_elem(T, dp, s2);
             i = i + 1;
         }
         self.len_v = self.len_v - 1;
         return out;
     }
 }
-pub fn Vec(T: type).swap_remove(self: mut(Vec(T)), idx: usize) -> T {
-    if idx >= self.len_v { trap("Vec.swap_remove: index out of range"); }
+pub fn Vec(T: type).swap_remove(self: mut(Vec(T)), idx: usize) -> T requires(idx < self.len()) {
+    if idx >= self.len_v { trap("Vec.swap_remove: requires(idx < self.len())"); }
     self.len_v = self.len_v - 1;
     unsafe {
-        const sp: ptr T = (&self.data[idx] as ptr const T) as ptr T;
-        const out: T = volatile_read(sp);
+        const sp: ptr T = self.data + idx;
+        const out: T = raw_read_value(T, sp);
         if idx != self.len_v {
-            const lp: ptr T = (&self.data[self.len_v] as ptr const T) as ptr T;
-            const last: T = volatile_read(lp);
-            const dp: ptr T = (&self.data[idx] as ptr const T) as ptr T;
-            volatile_write(dp, last);
+            const lp: ptr T = self.data + self.len_v;
+            const dp: ptr T = self.data + idx;
+            raw_move_elem(T, dp, lp);
         }
         return out;
     }
@@ -232,10 +356,9 @@ pub fn Vec(T: type).append(self: mut(Vec(T)), other: mut(Vec(T))) -> void {
     unsafe {
         var i: usize = 0;
         while i < n {
-            const sp: ptr T = (&other.data[i] as ptr const T) as ptr T;
-            const tmp: T = volatile_read(sp);
-            const dp: ptr T = (&self.data[self.len_v + i] as ptr const T) as ptr T;
-            volatile_write(dp, tmp);
+            const sp: ptr T = other.data + i;
+            const dp: ptr T = self.data + (self.len_v + i);
+            raw_move_elem(T, dp, sp);
             i = i + 1;
         }
     }
@@ -251,16 +374,13 @@ pub fn Vec(T: type).resize(self: mut(Vec(T)), n: usize, fill: T) -> void where C
         self.push(fill);
     }
 }
-pub fn Vec(T: type).swap(self: mut(Vec(T)), i: usize, j: usize) -> void {
-    if i >= self.len_v || j >= self.len_v { trap("Vec.swap: index out of range"); }
+pub fn Vec(T: type).swap(self: mut(Vec(T)), i: usize, j: usize) -> void requires(i < self.len() && j < self.len()) {
+    if i >= self.len_v || j >= self.len_v { trap("Vec.swap: requires(i < self.len() && j < self.len())"); }
     if i == j { return; }
     unsafe {
-        const pi: ptr T = (&self.data[i] as ptr const T) as ptr T;
-        const pj: ptr T = (&self.data[j] as ptr const T) as ptr T;
-        const a: T = volatile_read(pi);
-        const b: T = volatile_read(pj);
-        volatile_write(pi, b);
-        volatile_write(pj, a);
+        const pi: ptr T = self.data + i;
+        const pj: ptr T = self.data + j;
+        raw_swap_elem(T, pi, pj);
     }
 }
 
@@ -288,23 +408,23 @@ pub fn Vec(T: type).has(self: ref(Vec(T)), key: usize) -> bool {
     return key < self.len_v;
 }
 
-pub fn Vec(T: type).get(self: ref(Vec(T)), key: usize) -> T where Copy(T) {
-    if key >= self.len_v { trap("Vec.get: index out of bounds"); }
+pub fn Vec(T: type).get(self: ref(Vec(T)), key: usize) -> T where Copy(T) requires(self.has(key)) {
+    if key >= self.len_v { trap("index out of bounds"); }
     unsafe { return self.data[key]; }
 }
 
-pub fn Vec(T: type).get_ref(a: lifetime, self: ref(a, Vec(T)), key: usize) -> ref(a, T) {
-    if key >= self.len_v { trap("Vec.get_ref: index out of bounds"); }
+pub fn Vec(T: type).get_ref(a: lifetime, self: ref(a, Vec(T)), key: usize) -> ref(a, T) requires(self.has(key)) {
+    if key >= self.len_v { trap("index out of bounds"); }
     unsafe { return &self.data[key]; }
 }
 
-pub fn Vec(T: type).get_mut(a: lifetime, self: mut(a, Vec(T)), key: usize) -> mut(a, T) {
-    if key >= self.len_v { trap("Vec.get_mut: index out of bounds"); }
+pub fn Vec(T: type).get_mut(a: lifetime, self: mut(a, Vec(T)), key: usize) -> mut(a, T) requires(self.has(key)) {
+    if key >= self.len_v { trap("index out of bounds"); }
     unsafe { return ^self.data[key]; }
 }
 
 pub fn Vec(T: type).set(self: mut(Vec(T)), key: usize, value: T) -> void {
-    if key >= self.len_v { trap("Vec.set: index out of bounds"); }
+    if key >= self.len_v { trap("index out of bounds"); }
     unsafe {
         drop(self.data[key]);
         self.data[key] = value;
@@ -326,6 +446,56 @@ pub fn Vec(T: type).as_slice_mut(a: lifetime, self: mut(a, Vec(T))) -> slice_mut
         var b: []u8 = sc_slice_from_raw_u8(p, self.len_v);
         const sp: ptr slice_mut(a, T) = (&b) as ptr slice_mut(a, T);
         return *sp;
+    }
+}
+
+pub fn Vec(T: type).equals(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialEq(T) {
+    const xs = a.as_slice();
+    const ys = b.as_slice();
+    if xs.len != ys.len { return false; }
+    var i: usize = 0;
+    while i < xs.len {
+        if !PartialEq.equals(&xs[i], &ys[i]) { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+pub fn Vec(T: type).lt(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialEq(T), PartialOrd(T) {
+    const xs = a.as_slice();
+    const ys = b.as_slice();
+    const n: usize = if xs.len < ys.len { xs.len } else { ys.len };
+    var i: usize = 0;
+    while i < n {
+        if !PartialEq.equals(&xs[i], &ys[i]) {
+            return PartialOrd.lt(&xs[i], &ys[i]);
+        }
+        i = i + 1;
+    }
+    return xs.len < ys.len;
+}
+
+pub fn Vec(T: type).le(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialEq(T), PartialOrd(T) {
+    const xs = a.as_slice();
+    const ys = b.as_slice();
+    const n: usize = if xs.len < ys.len { xs.len } else { ys.len };
+    var i: usize = 0;
+    while i < n {
+        if !PartialEq.equals(&xs[i], &ys[i]) {
+            return PartialOrd.le(&xs[i], &ys[i]);
+        }
+        i = i + 1;
+    }
+    return xs.len <= ys.len;
+}
+
+pub fn Vec(T: type).hash(H: type, x: ref(Vec(T)), h: ^H) where hash.Hash(T), hash.Hasher(H) {
+    const s = x.as_slice();
+    hash.write_u64(H, h, s.len as u64);
+    var i: usize = 0;
+    while i < s.len {
+        hash.Hash.hash(H, &s[i], h);
+        i = i + 1;
     }
 }
 
@@ -440,7 +610,7 @@ pub fn vec_into_iter_drop(T: type, self: mut(VecIntoIter(T))) -> void {
     }
     unsafe {
         if self.data != null {
-            sc_rt_free(self.data as ptr void);
+            raw_free_storage(self.data as ptr void);
             self.data = null;
         }
     }
@@ -453,14 +623,15 @@ implement(T: type) Drop(VecIntoIter(T)) {
     const drop = vec_into_iter_drop;
 }
 
-pub fn VecIntoIter(T: type).next(self: ^VecIntoIter(T)) -> Option(T) where Copy(T) {
+pub fn VecIntoIter(T: type).next(self: ^VecIntoIter(T)) -> Option(T) {
     if self.pos >= self.len_v {
         return None;
     }
+    const idx: usize = self.pos;
+    self.pos = self.pos + 1;
     unsafe {
-        const val: T = self.data[self.pos];
-        self.pos = self.pos + 1;
-        return Some(val);
+        const p: ptr T = self.data + idx;
+        return raw_read_option(T, p);
     }
 }
 
@@ -480,7 +651,7 @@ implement(a: lifetime, T: type) IntoIter(ref(a, Vec(T)), VecIter(a, T)) {
     const into_iter = Vec.iter;
 }
 
-implement(T: type) Iterator(VecIntoIter(T), T) where Copy(T) {
+implement(T: type) Iterator(VecIntoIter(T), T) {
     const next = VecIntoIter.next;
 }
 
@@ -494,7 +665,7 @@ pub fn vec_drop(T: type, self: mut(Vec(T))) -> void {
     }
     unsafe {
         if self.data != null {
-            sc_rt_free(self.data as ptr void);
+            raw_free_storage(self.data as ptr void);
             self.data = null;
         }
     }
@@ -528,6 +699,33 @@ implement(T: type) IndexMut(Vec(T), usize, T) {
 
 implement(T: type) IndexSet(Vec(T), usize, T) {
     const set = Vec.set;
+}
+
+implement(T: type) PartialEq(Vec(T)) where PartialEq(T) {
+    const equals = Vec.equals;
+}
+
+implement(T: type) Eq(Vec(T)) where Eq(T) {
+    theorem reflexive  by assume("Vec equality delegates to its slice view");
+    theorem symmetric  by assume("Vec equality delegates to its slice view");
+    theorem transitive by assume("Vec equality delegates to its slice view");
+}
+
+implement(T: type) PartialOrd(Vec(T)) where PartialEq(T), PartialOrd(T) {
+    const lt = Vec.lt;
+    const le = Vec.le;
+}
+
+implement(T: type) Ord(Vec(T)) where Ord(T) {
+    theorem irreflexive by assume("Vec order delegates to its slice view");
+    theorem transitive  by assume("Vec order delegates to its slice view");
+    theorem le_total    by assume("Vec order delegates to its slice view");
+    theorem lt_equals   by assume("Vec order delegates to its slice view");
+}
+
+implement(T: type) hash.Hash(Vec(T)) where hash.Hash(T) {
+    const hash = Vec.hash;
+    theorem consistent by assume("Vec hash delegates to its slice view");
 }
 
 implement(T: type) AsSlice(Vec(T), T) {

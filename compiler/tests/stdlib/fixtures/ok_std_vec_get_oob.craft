@@ -1,0 +1,8 @@
+// Trap coverage for std/vec get_oob.
+use vec = include(std/vec.craft);
+
+fn main() -> i32 {
+    var v: vec.Vec(i32) = vec.Vec.new();
+    return v.get(0);
+    return 0;
+}

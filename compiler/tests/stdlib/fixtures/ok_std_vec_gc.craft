@@ -1,0 +1,31 @@
+// Vec of a GC-carrying element type uses traced uncollectable storage.
+use vec = include(std/vec.craft);
+
+extern "C" {
+    fn sc_gc_collect() -> void;
+}
+
+fn main() -> i32 {
+    var v: vec.Vec(gc(i32)) = vec.Vec.new();
+    v.push(gc.new(11));
+    v.push(gc.new(22));
+    if v.len() != 2 { return 1; }
+    {
+        const g0: gc(i32) = v.get(0);
+        const g1: gc(i32) = v.get(1);
+        if *g0 != 11 || *g1 != 22 { return 2; }
+        unsafe { sc_gc_collect(); }
+        if *g0 != 11 || *g1 != 22 { return 3; }
+    }
+    match v.pop() {
+        Some(g) => { if *g != 22 { return 4; } }
+        None => { return 5; }
+    }
+    v.reserve(8);
+    if v.len() != 1 || v.capacity() < 8 { return 6; }
+    const g = v.get(0);
+    if *g != 11 { return 7; }
+    v.shrink_to_fit();
+    if v.capacity() != 1 { return 8; }
+    return 0;
+}

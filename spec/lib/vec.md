@@ -1,6 +1,6 @@
 # std/vec: growable array `Vec(T)`
 
-- **Tier:** 2 (allocated; with a GC binding, `Vec` of a GC-carrying `T` uses traced storage).
+- **Tier:** 2 (allocated; with a GC binding selected, `Vec` buffers use the binding's traced uncollectable storage).
 - **Depends on:** `std/mem` (`AllocErr`, resolved), `std/rw` (`Writer`, `IoErr`: the `Writer(Vec(u8))` implementation of §4), `std/hash` (`Hash`: the `Hash(Vec(T))` implementation of §4). Otherwise prelude only. `std/str` builds `String` on `Vec(u8)`; `std/map` builds `Map` on `Vec`.
 - **Replaces:** hand-written `malloc`/`realloc`/length/capacity triples of C.
 
@@ -34,9 +34,9 @@ pub struct VecIterMut(a: lifetime, T: type) { /* private */ }             // yie
 | `Copy`, `Zeroable` | never (it implements `Drop`, `language.md` §9.8) | `language.md` §9.8, §6.1 |
 | `Drop` | implemented for every `T`; dropping drops the live elements in reverse index order, then frees the buffer. Element drops run only when `T` needs a drop | `memory.md` §2a |
 | `Send` / `Sync` | `unsafe implement(T: type) Send(Vec(T)) where Send(T)` and likewise `Sync` where `Sync(T)`; without these lines the `ptr(T)` field would make `Vec` neither | `concurrency.md` §3 |
-| GC-carrying | exactly when `T` is | `language.md` §11.4 |
+| GC-carrying | exactly when `T` is; its buffer is always traced when the target has a GC binding (`target.HAS_GC`) | `language.md` §11.4 |
 | Variance | invariant in `T` (stored under `ptr(T)`, and mutable access through `^v`) | `borrow-checker.md` §10.6 |
-| C layout | `struct { T *ptr; size_t len; size_t cap; }`, one per instantiation, mangled per `language.md` §6.8 | §9 |
+| C layout | `struct { T *data; size_t len_v; size_t cap_v; }`, one per instantiation, mangled per `language.md` §6.8 (fields are private; the names are descriptive) | §9 |
 
 `AllocErr` (allocation failure of a `try_*` operation) is the plain struct `AllocErr { size: usize }` of `std/mem` (`mem.AllocErr`, `mem.md` §Types): `Copy`, `Send`, `Sync`, implements `Error`. It is declared in `std/mem`; `std/vec`, `std/str` and `std/map` import it.
 
@@ -93,7 +93,7 @@ pub fn Vec(T: type).clone_by(self: ref(Vec(T)), f: (ref(T)) -> T) -> Vec(T); //
 ```
 
 - `new` returns an empty vector with capacity 0 and performs no allocation.
-- `with_capacity` allocates room for `cap` elements; it traps on allocation failure or when `cap * sizeof(T)` overflows `usize` (trap kind `capacity overflow`). `try_with_capacity` returns `Err(AllocErr)` instead.
+- `with_capacity` allocates room for `cap` elements; it traps on allocation failure or when `cap * sizeof(T)` overflows `usize` (with a message naming `capacity overflow`). `try_with_capacity` returns `Err(AllocErr)` instead (`size` is `usize.max_value()` on overflow, `mem.md` §Types).
 - `from_slice` and `clone` allocate `len` elements and copy bitwise. Both trap on allocation failure.
 - `clone_by(f)` is the escape hatch for a non-`Copy` `T`, with no prelude `Clone` protocol: it returns a new vector of `f(&e)` for every element `e` in order, so `v.clone_by(String.clone)` works for any `T` that has a copying function. It allocates `len` elements once and calls `f` once per element; it traps on allocation failure. If `f` traps, the elements built so far are dropped. O(len) calls of `f`.
 
@@ -202,15 +202,15 @@ The functions bound by the `PartialEq`, `PartialOrd` and `Hash` implementations 
 
 ```
 pub fn Vec(T: type).equals(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialEq(T);
-pub fn Vec(T: type).lt(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialOrd(T);
-pub fn Vec(T: type).le(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialOrd(T);
+pub fn Vec(T: type).lt(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialEq(T), PartialOrd(T);
+pub fn Vec(T: type).le(a: ref(Vec(T)), b: ref(Vec(T))) -> bool where PartialEq(T), PartialOrd(T);
 pub fn Vec(T: type).hash(H: type, x: ref(Vec(T)), h: mut(H)) where Hash(T), Hasher(H); // writes as_slice() (length first, then the elements), the owner/view invariant of hash.md
 ```
 
 ## 6. Errors
 
 - `AllocErr` (`std/mem`): returned by `try_with_capacity` and `try_reserve`.
-- Traps (`language.md` §14.4): index out of bounds (`get*`, `set`), a failed `requires` (`insert`, `remove`, `swap_remove`, `swap`), allocation failure of the non-`try_` growth operations, `capacity overflow`.
+- Traps (`language.md` §14.4): index out of bounds (`get*`, `set`), a failed `requires` (`insert`, `remove`, `swap_remove`, `swap`), allocation failure of the non-`try_` growth operations, and `capacity overflow` (trapped with a message naming the clause).
 - Diagnostics raised by misuse: E001 (a `^v` operation while a borrow is live), E015 (the same, naming the growth call), E505 (`v[i]` read of a non-`Copy` `T` with no `IndexRef` use, `get` of a non-`Copy` element, `Index` without `Copy(T)`), E002 (use of `v` after `for x in v` consumed it, or after a `push`'s argument moved), E013 (a `Vec(T)` of any `T` inside `gc(...)`, because `Vec` needs a drop), E320 (a `Vec` element or value in an arena allocation).
 
 ## 7. Safety
@@ -223,10 +223,10 @@ pub fn Vec(T: type).hash(H: type, x: ref(Vec(T)), h: mut(H)) where Hash(T), Hash
 
 ## 8. C lowering and platform
 
-- `Vec(T)` lowers to `struct { T *ptr; size_t len; size_t cap; }`; the instantiation is emitted per unit (`generics.md` §1).
-- Buffer allocation uses `calloc`, `realloc` and `free` from `<stdlib.h>` (`language.md` §11.2; `realloc` preserves the bytes, which is the bitwise move of §5.3). For a GC-carrying `T` the buffer comes from the GC binding's traced uncollected storage and is released with its matching free (`language.md` §11.4, `memory.md` §2a); the choice is per instantiation.
+- `Vec(T)` lowers to `struct { T *data; size_t len_v; size_t cap_v; }`; the instantiation is emitted per unit (`generics.md` §1).
+- Buffer allocation uses the runtime wrappers `sc_rt_alloc`, `sc_rt_realloc` and `sc_rt_free` (`language.md` §11.2; reallocation preserves the bytes, which is the bitwise move of §5.3) when no GC binding is selected. When the target has a GC binding (`target.HAS_GC`), allocation uses the binding's traced uncollectable storage (`sc_gc_try_alloc_traced`), reallocation copies the bytes into a new traced block and frees the old one, and release uses `sc_gc_free_traced` (`language.md` §11.4, `memory.md` §2a). The choice follows the selected GC binding rather than the element type, so a `Vec(T)` of a GC-carrying `T` is traced.
 - A `[0]T` or field-less struct element is stored with its one-byte size (`language.md` §4.3, §4.3a), so no zero-size allocation occurs. The growth and allocation size arithmetic uses the language form `sizeof(T)` (`language.md` §7.1), lowered per instantiation to the C `sizeof`.
-- **`Vec(void)`.** `sizeof(void)` is 0 (the constant 0, never C `sizeof(void)`), so `Vec(void)` is the one element type whose buffer has no bytes: it never allocates (`ptr` stays null whatever `cap` is, the null-exactly-when-`cap == 0` invariant of §7 does not apply to it), `len` only counts, and `cap * sizeof(T)` is 0 so no zero-size request reaches `calloc` or `realloc`.
+- **`Vec(void)`.** `sizeof(void)` is 0 (the constant 0, never C `sizeof(void)`), so `Vec(void)` is the one element type whose buffer has no bytes: it never allocates (`ptr` stays null whatever `cap` is, the null-exactly-when-`cap == 0` invariant of §7 does not apply to it), `len` only counts, `capacity`/`reserve`/`try_reserve`/`shrink_to_fit` track `cap` without calling the allocator, and `cap * sizeof(T)` is 0 so no zero-size request reaches the allocator.
 - Indexing lowers to a bounds check against `len` followed by `ptr[i]`; `--f-disable-boundscheck` removes it (`language.md` §4.3).
 - Freestanding: usable wherever an allocator is linked (tier 2); the `try_*` operations are the way to report allocation failure there.
 

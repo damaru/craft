@@ -1,0 +1,175 @@
+// Non-Copy element coverage for std/vec: VecIntoIter moves, for-loop
+// consumption, insert/remove/swap_remove/swap/append moves, and String vectors.
+use vec = include(std/vec.craft);
+use text = include(std/str.craft);
+
+struct D {
+    id: i32,
+    log: ptr i32,
+    n: ptr i32,
+}
+
+fn d_drop(self: ^D) -> void {
+    unsafe {
+        const idx: i32 = *self.n;
+        self.log[idx as usize] = self.id;
+        *self.n = idx + 1;
+    }
+}
+
+fn dup_str(x: &text.String) -> text.String {
+    return text.String.from_str(x.as_str());
+}
+
+fn mk(id: i32, log: ptr i32, n: ptr i32) -> D {
+    return D { id: id, log: log, n: n };
+}
+
+implement Drop(D) { const drop = d_drop; }
+
+fn main() -> i32 {
+    var log: [32]i32;
+    var narr: [1]i32 = [0];
+    const lp: ptr i32 = raw_ptr(log);
+    const np: ptr i32 = raw_ptr(narr);
+    // ---- into_iter on non-Copy: move yielded element, drop remainder ----
+    var v: vec.Vec(D) = vec.Vec.new();
+    v.push(mk(1, lp, np));
+    v.push(mk(2, lp, np));
+    v.push(mk(3, lp, np));
+    var it: vec.VecIntoIter(D) = v.into_iter();
+    match it.next() {
+        Some(x) => {
+            if x.id != 1 { return 1; }
+            drop(x);
+        }
+        None => { return 2; }
+    }
+    drop(it);
+    if narr[0] != 3 || log[0] != 1 || log[1] != 3 || log[2] != 2 { return 3; }
+
+    // ---- for loop over non-Copy consumes and drops each element ----
+    narr[0] = 0;
+    var fv: vec.Vec(D) = vec.Vec.new();
+    fv.push(mk(10, lp, np));
+    fv.push(mk(20, lp, np));
+    fv.push(mk(30, lp, np));
+    var sum: i32 = 0;
+    for x in fv {
+        if x.id <= 0 { return 4; }
+        sum = sum + x.id;
+        drop(x);
+    }
+    if sum != 60 || narr[0] != 3 || log[0] != 10 || log[1] != 20 || log[2] != 30 { return 5; }
+
+    // ---- partial for-loop: break drops yielded value and remaining elements ----
+    narr[0] = 0;
+    var bv: vec.Vec(D) = vec.Vec.new();
+    bv.push(mk(2, lp, np));
+    bv.push(mk(4, lp, np));
+    bv.push(mk(6, lp, np));
+    var seen: i32 = 0;
+    for x in bv {
+        seen = x.id;
+        drop(x);
+        break;
+    }
+    if seen != 2 || narr[0] != 3 { return 6; }
+    if log[0] != 2 || log[1] != 6 || log[2] != 4 { return 7; }
+
+    // ---- insert/remove/swap_remove/swap keep non-Copy elements exactly once ----
+    narr[0] = 0;
+    var mv: vec.Vec(D) = vec.Vec.new();
+    mv.push(mk(10, lp, np));
+    mv.push(mk(20, lp, np));
+    mv.push(mk(30, lp, np));
+    mv.insert(1, mk(15, lp, np));
+    const removed: D = mv.remove(1);
+    drop(removed);
+    const swrem: D = mv.swap_remove(0);
+    drop(swrem);
+    // remaining [30, 20] after swapping last into index 0
+    mv.swap(0, 1);
+    drop(mv);
+    if narr[0] != 4 { return 8; }
+    // dropped: removed 15, swrem 10, then reverse vector order 30, 20
+    if log[0] != 15 || log[1] != 10 || log[2] != 30 || log[3] != 20 { return 9; }
+
+    // ---- append moves non-Copy elements; source becomes empty ----
+    narr[0] = 0;
+    var a: vec.Vec(D) = vec.Vec.new();
+    a.push(mk(1, lp, np));
+    a.push(mk(2, lp, np));
+    var b: vec.Vec(D) = vec.Vec.new();
+    b.push(mk(3, lp, np));
+    b.push(mk(4, lp, np));
+    a.append(^b);
+    if b.len() != 0 || a.len() != 4 { return 10; }
+    drop(b);
+    if narr[0] != 0 { return 11; }
+    drop(a);
+    if narr[0] != 4 || log[0] != 4 || log[1] != 3 || log[2] != 2 || log[3] != 1 { return 12; }
+
+    // ---- Vec(String): into_iter, for, and non-Copy mutations ----
+    var sv: vec.Vec(text.String) = vec.Vec.new();
+    sv.push(text.String.from_str("a"));
+    sv.push(text.String.from_str("b"));
+    sv.push(text.String.from_str("c"));
+    var sit = sv.into_iter();
+    match sit.next() {
+        Some(x) => { if x.as_str() != "a" { return 13; } }
+        None => { return 14; }
+    }
+    drop(sit);
+
+    var fs: vec.Vec(text.String) = vec.Vec.new();
+    fs.push(text.String.from_str("x"));
+    fs.push(text.String.from_str("y"));
+    fs.push(text.String.from_str("z"));
+    var joined: i32 = 0;
+    for s in fs {
+        joined = joined + (s.as_str()[0] as i32);
+        drop(s);
+    }
+    if joined != 120 + 121 + 122 { return 15; }
+
+    var ms: vec.Vec(text.String) = vec.Vec.new();
+    ms.push(text.String.from_str("a"));
+    ms.push(text.String.from_str("b"));
+    ms.push(text.String.from_str("c"));
+    ms.insert(1, text.String.from_str("x"));
+    if ms.len() != 4 || ms.get_ref(1).as_str() != "x" { return 16; }
+    const rx: text.String = ms.remove(1);
+    if rx.as_str() != "x" { return 17; }
+    const sa: text.String = ms.swap_remove(0);
+    if sa.as_str() != "a" { return 18; }
+    // remaining [c, b]
+    ms.swap(0, 1);
+    if ms.get_ref(0).as_str() != "b" || ms.get_ref(1).as_str() != "c" { return 19; }
+    var tail: vec.Vec(text.String) = vec.Vec.new();
+    tail.push(text.String.from_str("z"));
+    ms.append(^tail);
+    if ms.len() != 3 || ms.get_ref(2).as_str() != "z" { return 20; }
+    var cloned: vec.Vec(text.String) = ms.clone_by(dup_str);
+    if cloned.len() != 3 || cloned.get_ref(1).as_str() != "c" { return 21; }
+    // Vec.pop on a non-Copy element
+    match cloned.pop() {
+        Some(x) => { if x.as_str() != "z" { return 22; } }
+        None => { return 23; }
+    }
+    // replay after exhaustion returns None
+    var empty_iter = ms.into_iter();
+    var count: i32 = 0;
+    while true {
+        match empty_iter.next() {
+            Some(_) => { count = count + 1; }
+            None => { break; }
+        }
+    }
+    if count != 3 { return 24; }
+    match empty_iter.next() {
+        Some(_) => { return 25; }
+        None => { }
+    }
+    return 0;
+}

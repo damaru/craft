@@ -1,0 +1,10 @@
+// Trap coverage for std/vec swap_remove_oob.
+use vec = include(std/vec.craft);
+
+fn main() -> i32 {
+    var v: vec.Vec(i32) = vec.Vec.new();
+    v.push(1);
+    const x = v.swap_remove(1);
+    return x;
+    return 0;
+}
