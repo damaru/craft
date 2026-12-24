@@ -2737,3 +2737,42 @@ Focused tests added: `tests/stdlib/ok_std_os_api.sh` (`ok_std_os_api.craft`,
 `ok_std_os_caps_*.craft` fixtures (posix pass, stdc E200 for env/cwd/entropy/
 POSIX-signal variants, stdc pass for args/env_get/Signals basic, freestanding
 declarations).
+
+
+## SI-114. `std/time` survey resolution: f64 range, exact division, RFC-3339 years and capability gates
+
+Status: implemented 2026-12-24
+
+Spec: `spec/lib/time.md` §§4, 6.1–6.5, 7, 9.
+
+Implemented in `compiler/std/time.craft`:
+
+- `Duration.from_secs_f64` splits the f64 into integer seconds and a
+  subsecond fraction before scaling by 10^9, so values above ~584 years up to
+  the f64 predecessor of 2^64 are accepted (rejecting NaN, negatives, >= 2^64)
+  and nearest-nanosecond ties-to-even rounding no longer loses precision for
+  large seconds.
+- `Duration.checked_div` now computes the exact residual quotient
+  `(r_secs * 10^9 + nanos) / n` with a 32-bit-limb 128-bit multiply and a
+  binary long division helper; no remainder is dropped on large operands.
+- `std/target` gates: `Instant` and its API require `HAS_CLOCK_MONO`,
+  `SystemTime.now`/`wall_resolution` require `HAS_CLOCK_WALL`,
+  `SystemTime.local_offset_min` requires `HAS_LOCAL_TZ`, and `cpu_time`
+  requires `HAS_C_TIME`.  The pure `SystemTime` type/arithmetic remains
+  declared (so `DateTime.to_system_time`/formatting work on freestanding);
+  clock-backed operations are absent with E200.  `cpu_time` obtains
+  `CLOCKS_PER_SEC` from `<time.h>` via a conditional `cinclude` and computes
+  exact nanoseconds, instead of hard-coding 1,000,000.
+- Eq/Ord/Hash law discharge switched from `by assume` to `by test(sample(256))`.
+- `parse_rfc3339` accepts the writer's extended negative-year form
+  (`-YYYY-...`) so negative years round-trip; out-of-range hour/minute/second
+  now report `InvalidDate` consistently with dates and offsets.
+- `Duration.from_millis`/`from_micros`/`from_nanos`/`as_millis`/`as_nanos`
+  are documented as compatibility aliases in `spec/lib/time.md` §6.1 (retained
+  because existing tests/examples use them), and stale header/M7 comments
+  were refreshed; unused `std/num` import removed.
+
+Focused tests added: `tests/stdlib/ok_std_time_edges.sh`
+(`ok_std_time_edges.craft` plus invalid-write trap fixtures) and
+`tests/stdlib/ok_std_time_caps.sh` with `ok_std_time_caps_*.craft` fixtures
+(posix/stdc/freestanding/c-time=0 capability matrix).

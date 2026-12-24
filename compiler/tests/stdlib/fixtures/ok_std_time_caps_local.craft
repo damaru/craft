@@ -1,0 +1,6 @@
+use t = include(std/time.craft);
+fn main() -> i32 {
+    const s = t.SystemTime.from_unix(0, 0) or else (e) { const _ = e; return 1; };
+    const _ = s.local_offset_min();
+    return 0;
+}

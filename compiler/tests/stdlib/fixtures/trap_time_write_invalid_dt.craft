@@ -1,0 +1,12 @@
+// q: Q126
+use t = include(std/time.craft);
+use text = include(std/str.craft);
+fn main() -> i32 {
+    const bad = t.DateTime {
+        year: 2024, month: 2, day: 30, hour: 0, minute: 0,
+        second: 0, nanos: 0, offset_min: 0
+    };
+    var s = text.String.new();
+    bad.write_rfc3339(^s, 3) or else (e) { const _ = e; return 1; };
+    return 0;
+}

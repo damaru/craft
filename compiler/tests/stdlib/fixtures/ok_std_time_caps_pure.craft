@@ -1,0 +1,11 @@
+use t = include(std/time.craft);
+fn main() -> i32 {
+    const d = t.Duration.from_ms(1500);
+    if d.as_ms() != 1500 { return 1; }
+    const s = t.SystemTime.from_unix(0, 0) or else (e) { const _ = e; return 2; };
+    const dt = s.to_utc() or else (e) { const _ = e; return 3; };
+    if dt.year != 1970 || dt.day != 1 { return 4; }
+    const p = t.DateTime.parse_rfc3339("2024-02-29T12:34:56Z") or else (e) { const _ = e; return 5; };
+    p.validate() or else (e) { const _ = e; return 6; };
+    return 0;
+}

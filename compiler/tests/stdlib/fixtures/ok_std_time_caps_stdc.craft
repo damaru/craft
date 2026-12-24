@@ -1,0 +1,7 @@
+use t = include(std/time.craft);
+fn main() -> i32 {
+    const s = t.SystemTime.now();
+    if s.unix_secs() <= 0 { return 1; }
+    const _ = t.wall_resolution();
+    return 0;
+}

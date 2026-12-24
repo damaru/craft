@@ -1,0 +1,261 @@
+// q: Q93 Q126
+// Focused edge coverage for std/time: Duration.from_secs_f64 range/rounding,
+// exact checked_div/checked_mul, negative-year RFC-3339 round trips, error
+// kinds/messages, calendar boundaries, compatibility aliases and SystemTime
+// arithmetic/saturation.
+use t = include(std/time.craft);
+use text = include(std/str.craft);
+
+fn dt_same(a: t.DateTime, b: t.DateTime) -> bool {
+    return a.year == b.year && a.month == b.month && a.day == b.day
+        && a.hour == b.hour && a.minute == b.minute && a.second == b.second
+        && a.nanos == b.nanos && a.offset_min == b.offset_min;
+}
+
+fn main() -> i32 {
+    // ---- Duration.from_secs_f64: range, NaN/inf, rounding, large values ----
+    var zf: f64 = 0.0;
+    const nan: f64 = zf / zf;
+    const inf: f64 = 1.0 / zf;
+    const ninf: f64 = -1.0 / zf;
+    match t.Duration.from_secs_f64(nan) { Some(_) => { return 1; } None => { } }
+    match t.Duration.from_secs_f64(inf) { Some(_) => { return 2; } None => { } }
+    match t.Duration.from_secs_f64(ninf) { Some(_) => { return 3; } None => { } }
+    match t.Duration.from_secs_f64(-0.5) { Some(_) => { return 4; } None => { } }
+    match t.Duration.from_secs_f64(-1e-9) { Some(_) => { return 5; } None => { } }
+    const nz = t.Duration.from_secs_f64(-0.0) or else { return 6; };
+    if !nz.is_zero() { return 7; }
+
+    const big1 = t.Duration.from_secs_f64(1e12) or else { return 10; };
+    if big1.as_secs() != 1000000000000 || big1.subsec_nanos() != 0 { return 11; }
+    const big2 = t.Duration.from_secs_f64(1e19) or else { return 12; };
+    if big2.as_secs() != 10000000000000000000 || big2.subsec_nanos() != 0 { return 13; }
+    const big3 = t.Duration.from_secs_f64(18446744073709549568.0) or else { return 14; };
+    if big3.as_secs() != 18446744073709549568 || big3.subsec_nanos() != 0 { return 15; }
+    match t.Duration.from_secs_f64(18446744073709551616.0) {
+        Some(_) => { return 16; }
+        None => { }
+    }
+    match t.Duration.from_secs_f64(1e20) { Some(_) => { return 17; } None => { } }
+
+    const r0 = t.Duration.from_secs_f64(5e-10) or else { return 20; };
+    if !r0.is_zero() { return 21; } // 0.5 ns ties to even 0
+    const r1 = t.Duration.from_secs_f64(1.5e-9) or else { return 22; };
+    if r1.as_secs() != 0 || r1.subsec_nanos() != 2 { return 23; } // 1.5 ns ties to even 2
+    const r2 = t.Duration.from_secs_f64(2.5e-9) or else { return 24; };
+    if r2.as_secs() != 0 || r2.subsec_nanos() != 2 { return 25; }
+    const r3 = t.Duration.from_secs_f64(1.25) or else { return 26; };
+    if r3.as_secs() != 1 || r3.subsec_nanos() != 250000000 { return 27; }
+    const r4 = t.Duration.from_secs_f64(0.9999999996) or else { return 28; };
+    if r4.as_secs() != 1 || r4.subsec_nanos() != 0 { return 29; }
+
+    // ---- Duration validation, compatibility aliases, arithmetic edges ----
+    match t.Duration.new(1, 1000000000) { Ok(_) => { return 30; } Err(_) => { } }
+    const oknew = t.Duration.new(2, 3) or else { return 31; };
+    if oknew.as_secs() != 2 || oknew.subsec_nanos() != 3 { return 32; }
+    const m1 = t.Duration.from_millis(1500);
+    const m2 = t.Duration.from_ms(1500);
+    if m1 != m2 || m1.as_millis() != 1500 || m1.as_millis() != m1.as_ms() { return 33; }
+    if t.Duration.from_micros(2) != t.Duration.from_us(2)
+        || t.Duration.from_nanos(3) != t.Duration.from_ns(3) { return 34; }
+    if t.MAX.as_nanos() != u64.max_value() || m1.as_nanos() != 1500000000 { return 35; }
+
+    // Exact checked_div cases (including the survey's large-operand example).
+    const dq1 = oknew.checked_div(0);
+    match dq1 { Some(_) => { return 40; } None => { } }
+    const q1 = t.Duration.from_secs(1).checked_div(3) or else { return 41; };
+    if q1.as_secs() != 0 || q1.subsec_nanos() != 333333333 { return 42; }
+    const q2 = t.Duration.new(16983786196006585016, 798591847) or else { return 43; };
+    const q3 = q2.checked_div(1220678998975068557) or else { return 44; };
+    if q3.as_secs() != 13 || q3.subsec_nanos() != 913392636 { return 45; }
+    const q4 = t.MAX.checked_div(u64.max_value()) or else { return 46; };
+    if q4.as_secs() != 1 || q4.subsec_nanos() != 0 { return 47; }
+    const q5 = t.Duration.new(18446744073709551615, 999999999) or else { return 48; };
+    const q6 = q5.checked_div(3) or else { return 49; };
+    if q6.as_secs() != 6148914691236517205 || q6.subsec_nanos() != 333333333 { return 50; }
+    const q7 = t.Duration.from_secs(0).checked_div(1) or else { return 51; };
+    if q7 != t.ZERO { return 52; }
+    const q8 = oknew.checked_div(1) or else { return 53; };
+    if q8 != oknew { return 54; }
+
+    const dmul = t.Duration.new(1, 500000000) or else { return 55; };
+    const mul1 = dmul.checked_mul(2) or else { return 55; };
+    if mul1.as_secs() != 3 || mul1.subsec_nanos() != 0 { return 56; }
+    match t.MAX.checked_mul(2) { Some(_) => { return 57; } None => { } }
+    match t.MAX.checked_add(t.Duration.from_ns(1)) {
+        Some(_) => { return 58; }
+        None => { }
+    }
+    if t.MAX.sat_add(t.Duration.from_ns(1)) != t.MAX { return 59; }
+    match t.ZERO.checked_sub(t.Duration.from_ns(1)) {
+        Some(_) => { return 60; }
+        None => { }
+    }
+    if !t.ZERO.sat_sub(t.Duration.from_ns(1)).is_zero() { return 61; }
+
+    // ---- Negative-year RFC-3339 round trip and error kinds ----
+    const neg = t.DateTime.parse_rfc3339("-0001-12-31T23:59:59.123456789Z")
+        or else { return 70; };
+    if neg.year != -1 || neg.month != 12 || neg.day != 31 || neg.hour != 23
+        || neg.minute != 59 || neg.second != 59 || neg.nanos != 123456789
+        || neg.offset_min != 0 { return 71; }
+    neg.validate() or else { return 72; };
+    var s1 = text.String.new();
+    neg.write_rfc3339(^s1, 9) or else { return 73; };
+    if s1.as_str() != "-0001-12-31T23:59:59.123456789Z" { return 74; }
+    const neg_rt = t.DateTime.parse_rfc3339(s1.as_str()) or else { return 75; };
+    if !dt_same(neg, neg_rt) { return 76; }
+    const neg_fmt = text.String.format(&neg);
+    if neg_fmt.as_str() != "-0001-12-31T23:59:59.123456789Z" { return 77; }
+    var s2 = text.String.new();
+    neg.write_rfc3339(^s2, 12) or else { return 78; };
+    if s2.as_str() != "-0001-12-31T23:59:59.123456789Z" { return 79; }
+    var s3 = text.String.new();
+    neg.write_rfc3339(^s3, 0) or else { return 80; };
+    if s3.as_str() != "-0001-12-31T23:59:59Z" { return 81; }
+
+    const negoff = t.DateTime.parse_rfc3339("-0001-12-31T23:59:59.5+05:30")
+        or else { return 82; };
+    if negoff.year != -1 || negoff.offset_min != 330 || negoff.nanos != 500000000 { return 83; }
+    const negoff_utc = negoff.with_offset(0) or else { return 84; };
+    if negoff_utc.year != -1 || negoff_utc.day != 31 || negoff_utc.hour != 18
+        || negoff_utc.minute != 29 || negoff_utc.offset_min != 0 { return 85; }
+    const negst1 = neg.to_system_time() or else { return 86; };
+    const negst2 = neg_rt.to_system_time() or else { return 87; };
+    if negst1 != negst2 { return 88; }
+    const negutc = negst1.to_utc() or else { return 89; };
+    if !dt_same(neg, negutc) { return 90; }
+    var s4 = text.String.new();
+    negst1.write_rfc3339(^s4, 9) or else { return 91; };
+    if s4.as_str() != "-0001-12-31T23:59:59.123456789Z" { return 92; }
+    const neg_from_sys = t.DateTime.parse_rfc3339(s4.as_str()) or else { return 93; };
+    if !dt_same(neg, neg_from_sys) { return 94; }
+
+    const ext = t.DateTime.parse_rfc3339("2024-02-29t12:34:56.1234567899z")
+        or else { return 95; };
+    if ext.year != 2024 || ext.month != 2 || ext.day != 29 || ext.nanos != 123456789 { return 96; }
+    const lsec = t.DateTime.parse_rfc3339("2016-12-31T23:59:60.5Z") or else { return 97; };
+    if lsec.second != 59 || lsec.nanos != 500000000 { return 98; }
+
+    const errs: [7]str = [
+        "2024-01-01T24:00:00Z",
+        "2024-01-01T00:60:00Z",
+        "2024-01-01T00:00:61Z",
+        "2024-01-01T00:00:00+24:00",
+        "2024-01-01T00:00:00+02:60",
+        "2024-02-30T00:00:00Z",
+        "2024-13-01T00:00:00Z",
+    ];
+    var ei: usize = 0;
+    while ei < 7 {
+        match t.DateTime.parse_rfc3339(errs[ei]) {
+            Ok(_) => { return 100 + (ei as i32); }
+            Err(e) => {
+                match e {
+                    t.TimeErr.InvalidDate => { }
+                    _ => { return 110 + (ei as i32); }
+                }
+            }
+        }
+        ei = ei + 1;
+    }
+    match t.DateTime.parse_rfc3339("2024-01-01T00:00:00") {
+        Ok(_) => { return 120; }
+        Err(e) => {
+            match e {
+                t.TimeErr.Syntax(pos) => { if pos != 19 { return 121; } }
+                _ => { return 122; }
+            }
+        }
+    }
+    match t.DateTime.parse_rfc3339("2024-01-01 00:00:00Z") {
+        Ok(_) => { return 123; }
+        Err(e) => {
+            match e {
+                t.TimeErr.Syntax(pos) => { if pos != 10 { return 124; } }
+                _ => { return 125; }
+            }
+        }
+    }
+    match t.DateTime.parse_rfc3339("-123-01-01T00:00:00Z") {
+        Ok(_) => { return 126; }
+        Err(e) => {
+            match e {
+                t.TimeErr.Syntax(pos) => { if pos != 4 { return 127; } }
+                _ => { return 128; }
+            }
+        }
+    }
+    match t.DateTime.parse_rfc3339("2024-01-01T00:00:00Zx") {
+        Ok(_) => { return 129; }
+        Err(e) => {
+            match e {
+                t.TimeErr.Syntax(pos) => { if pos != 20 { return 130; } }
+                _ => { return 131; }
+            }
+        }
+    }
+
+    // ---- Calendar boundaries and SystemTime arithmetic/errors ----
+    const ep = t.UNIX_EPOCH.to_utc() or else { return 140; };
+    if ep.weekday() != 3 || ep.day_of_year() != 1 { return 141; }
+    const y1 = t.DateTime.parse_rfc3339("-0001-12-31T00:00:00Z") or else { return 142; };
+    if y1.weekday() != 4 { return 143; }
+    const y2 = t.DateTime.parse_rfc3339("-9999-01-01T00:00:00Z") or else { return 144; };
+    if y2.year != -9999 || y2.day_of_year() != 1 { return 145; }
+    y2.validate() or else { return 146; };
+    const y3 = t.DateTime.parse_rfc3339("9999-12-31T23:59:59Z") or else { return 147; };
+    if y3.day_of_year() != 365 { return 148; }
+    const badyear = t.DateTime {
+        year: 10000, month: 1, day: 1, hour: 0, minute: 0,
+        second: 0, nanos: 0, offset_min: 0
+    };
+    match badyear.validate() { Ok(_) => { return 149; } Err(_) => { } }
+    const baddate = t.DateTime {
+        year: 2024, month: 2, day: 30, hour: 0, minute: 0,
+        second: 0, nanos: 0, offset_min: 0
+    };
+    match baddate.validate() { Ok(_) => { return 150; } Err(_) => { } }
+    if t.days_in_month(2024, 2) != 29 || t.days_in_month(2000, 2) != 29
+        || t.days_in_month(1900, 2) != 28 { return 151; }
+    const y254 = t.DateTime.parse_rfc3339("2024-12-31T23:30:00Z") or else { return 152; };
+    const y254b = y254.with_offset(60) or else { return 153; };
+    if y254b.year != 2025 || y254b.month != 1 || y254b.day != 1 || y254b.hour != 0 { return 154; }
+
+    const sn = t.SystemTime.from_unix(-1, 500000000) or else { return 160; };
+    if sn.unix_ms() != -500 || sn.unix_secs() != -1 { return 161; }
+    const sn2 = t.SystemTime.from_unix(-1, 999999999) or else { return 162; };
+    if sn2.unix_ms() != -1 { return 163; }
+    const smax = t.SystemTime.from_unix(i64.max_value(), 999999999) or else { return 164; };
+    if smax.unix_ms() != i64.max_value() { return 165; }
+    const smin = t.SystemTime.from_unix(i64.min_value(), 0) or else { return 166; };
+    if smin.unix_ms() != i64.min_value() { return 167; }
+    match t.SystemTime.from_unix(0, 1000000000) { Ok(_) => { return 168; } Err(_) => { } }
+    const sa = t.SystemTime.from_unix(10, 0) or else { return 169; };
+    const sb = t.SystemTime.from_unix(-10, 0) or else { return 170; };
+    const sd = sa.duration_since(sb) or else { return 171; };
+    if sd != t.Duration.from_secs(20) { return 172; }
+    match sb.duration_since(sa) {
+        Ok(_) => { return 173; }
+        Err(e) => { if e.gap != t.Duration.from_secs(20) { return 174; } }
+    }
+    const s0 = t.SystemTime.from_unix(0, 0) or else { return 175; };
+    match s0.checked_add(t.MAX) {
+        Some(_) => { return 175; }
+        None => { }
+    }
+    match s0.checked_sub(t.Duration.from_secs(1)) {
+        Some(v) => { if v.unix_secs() != -1 { return 176; } }
+        None => { return 177; }
+    }
+    const oor = t.SystemTime.from_unix(253402300800, 0) or else { return 178; };
+    match oor.to_utc() { Ok(_) => { return 179; } Err(_) => { } }
+
+    if t.TimeErr.Syntax(3).message() != "invalid time syntax" { return 180; }
+    if t.TimeErr.OutOfRange.message() != "time value out of range" { return 181; }
+    if t.TimeErr.InvalidDate.message() != "invalid calendar date" { return 182; }
+    const ste = t.SystemTimeErr { gap: t.Duration.from_secs(1) };
+    if ste.message() != "system clock went backwards" { return 183; }
+
+    return 0;
+}

@@ -1,22 +1,27 @@
 // ============================================================================
-// STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
+// STATUS: RUNTIME-TESTED — verified with `craft check` and
+// compiler/tests/stdlib/ok_std_time.sh, ok_std_time_complete.sh,
+// ok_std_time_edges.sh and ok_std_time_caps.sh.
 //
 // Spec:         spec/lib/time.md, spec/bindings.md §3
-// Bindings:     binding-backed: Instant.now / SystemTime.now (`sc_time_*`),
-//               local_offset_min (`sc_time_local_offset`), cpu_time (`c_time`);
-//               Duration & DateTime are pure Tier 1.
+// Bindings:     binding-backed: Instant (`sc_time_mono`, HAS_CLOCK_MONO),
+//               SystemTime (`sc_time_wall` / system now and wall_resolution,
+//               HAS_CLOCK_WALL), SystemTime.local_offset_min
+//               (`sc_time_local_offset`, HAS_LOCAL_TZ), cpu_time (`clock()` and
+//               CLOCKS_PER_SEC, HAS_C_TIME); Duration and DateTime are pure.
 //
 // REVISIT-M7-RULES:
-//   - Duration: nanos < 1e9 invariant; Eq/Ord/Hash laws; checked_* overflow.
-//   - DateTime: field ranges; RFC-3339 parse/format round-trip by test.
+//   - Duration: nanos < 1e9 invariant; Eq/Ord/Hash laws by test.
+//   - DateTime: field ranges; RFC-3339 parse/format round-trip by test
+//     (including the documented extended negative-year form).
 //   - Clocks: binding-backed wrappers; no unsafe in public API.
 // ============================================================================
 
 use error = include(std/error.craft);
 use fmt = include(std/fmt.craft);
 use hash = include(std/hash.craft);
-use num = include(std/num.craft);
 use rw = include(std/rw.craft);
+use target = include(std/target.craft);
 
 extern "C" {
     fn sc_time_mono(secs: ptr u64, nanos: ptr u32) -> c_int;
@@ -126,6 +131,58 @@ fn floor_div(a: i64, b: i64) -> i64 {
     return q;
 }
 
+// Exact 128-bit product a*m + add returned as (high, low) 64-bit halves.
+// m is at most 1_000_000_000 here; the split uses 32-bit limbs so every
+// intermediate product fits in u64.
+fn mul_add_128(a: u64, m: u64, add: u64) -> (u64, u64) {
+    const mask: u64 = 0xffffffff;
+    const a0: u64 = a & mask;
+    const a1: u64 = a >> 32;
+    const p0: u64 = a0 * m;
+    const p1: u64 = a1 * m;
+    const shifted: u64 = (p1 & mask) << 32;
+    var lo: u64 = shifted + p0;
+    var carry: u64 = 0;
+    if lo < shifted { carry = 1; }
+    var hi: u64 = (p1 >> 32) + carry;
+    if lo > u64.max_value() - add { hi = hi + 1; }
+    lo = lo + add;
+    return (hi, lo);
+}
+
+// Exact quotient floor((hi:lo) / d) for d > 0 and a quotient that fits in u64.
+// The remainder never overflows: the doubling checks compare against d-rem
+// before adding the next bit.
+fn div_128_64(hi: u64, lo: u64, d: u64) -> u64 {
+    var rem: u64 = 0;
+    var q: u64 = 0;
+    var i: u32 = 128;
+    while i > 0 {
+        i = i - 1;
+        var bit: u64 = 0;
+        if i >= 64 {
+            bit = (hi >> (i - 64)) & 1;
+        } else {
+            bit = (lo >> i) & 1;
+        }
+        var qb: u64 = 0;
+        if rem >= d - rem {
+            qb = 1;
+            rem = (rem - (d - rem)) + bit;
+        } else {
+            const twice: u64 = rem + rem + bit;
+            if twice >= d {
+                qb = 1;
+                rem = twice - d;
+            } else {
+                rem = twice;
+            }
+        }
+        q = q * 2 + qb;
+    }
+    return q;
+}
+
 // ---- Duration (Tier 1, pure) ----------------------------------------------
 
 pub struct Duration {
@@ -157,26 +214,39 @@ pub fn Duration.from_ns(ns: u64) -> Duration {
     return Duration { secs: ns / NANOS_PER_SEC, nanos: (ns % NANOS_PER_SEC) as u32 };
 }
 
-// Compatibility names from the earlier draft surface.
+// Documented compatibility aliases (spec/lib/time.md §6.1).
 pub fn Duration.from_millis(ms: u64) -> Duration { return Duration.from_ms(ms); }
 pub fn Duration.from_micros(us: u64) -> Duration { return Duration.from_us(us); }
 pub fn Duration.from_nanos(ns: u64) -> Duration { return Duration.from_ns(ns); }
 
 pub fn Duration.from_secs_f64(s: f64) -> Option(Duration) {
     if s != s || s < 0.0 { return None; }
+    // MAX is 2^64-1 seconds plus the largest subsecond; the next f64 above
+    // the largest representable duration is 2^64, so reject from there up.
     if s >= 18446744073709551616.0 { return None; }
-    const total_f: f64 = s * (NANOS_PER_SEC as f64);
-    if total_f >= 18446744073709551616.0 { return None; }
-    var total: u64 = total_f as u64;
-    const frac: f64 = total_f - (total as f64);
-    if frac > 0.5 {
-        if total == u64.max_value() { return None; }
-        total = total + 1;
-    } else if frac == 0.5 && (total % 2) != 0 {
-        if total == u64.max_value() { return None; }
-        total = total + 1;
+    const secs: u64 = s as u64;
+    const frac: f64 = s - (secs as f64);
+    const ns_f: f64 = frac * 1000000000.0;
+    // A value just below the next second can round to exactly 1e9 ns.
+    if ns_f >= 1000000000.0 {
+        if secs == u64.max_value() { return None; }
+        return Some(Duration { secs: secs + 1, nanos: 0 });
     }
-    return Some(Duration.from_ns(total));
+    var ns: u64 = ns_f as u64;
+    const rem: f64 = ns_f - (ns as f64);
+    if rem > 0.5 {
+        ns = ns + 1;
+    } else if rem == 0.5 && (ns % 2) != 0 {
+        ns = ns + 1;
+    }
+    var out_secs: u64 = secs;
+    var out_ns: u64 = ns;
+    if out_ns >= 1000000000 {
+        if out_secs == u64.max_value() { return None; }
+        out_secs = out_secs + 1;
+        out_ns = out_ns - 1000000000;
+    }
+    return Some(Duration { secs: out_secs, nanos: out_ns as u32 });
 }
 
 pub fn Duration.as_secs(self: Duration) -> u64 {
@@ -288,23 +358,11 @@ pub fn Duration.checked_div(self: Duration, n: u64) -> Option(Duration) {
     if n == 0 { return None; }
     const q_secs: u64 = self.secs / n;
     const r_secs: u64 = self.secs % n;
-    var ns: u64 = 0;
-    if r_secs <= u64.max_value() / NANOS_PER_SEC {
-        const hi: u64 = r_secs * NANOS_PER_SEC;
-        if hi <= u64.max_value() - (self.nanos as u64) {
-            ns = (hi + (self.nanos as u64)) / n;
-        } else {
-            ns = hi / n + (self.nanos as u64) / n;
-        }
-    } else {
-        const step: u64 = n / NANOS_PER_SEC;
-        if step == 0 {
-            ns = (self.nanos as u64) / n;
-        } else {
-            ns = r_secs / step;
-            if ns >= NANOS_PER_SEC { ns = NANOS_PER_SEC - 1; }
-        }
-    }
+    // Exact residual nanoseconds: (r_secs * 1e9 + nanos) / n is < 1e9
+    // because r_secs < n and nanos < 1e9; compute its 94-bit numerator and
+    // quotient without dropping remainders or overflowing u64.
+    const prod: (u64, u64) = mul_add_128(r_secs, NANOS_PER_SEC, self.nanos as u64);
+    const ns: u64 = div_128_64(prod.0, prod.1, n);
     return Some(Duration { secs: q_secs, nanos: ns as u32 });
 }
 
@@ -486,16 +544,16 @@ fn dur_le(a: &Duration, b: &Duration) -> bool {
 }
 implement PartialEq(Duration) { const equals = dur_eq; }
 implement Eq(Duration) {
-    theorem reflexive by assume("Duration equality is reflexive");
-    theorem symmetric by assume("Duration equality is symmetric");
-    theorem transitive by assume("Duration equality is transitive");
+    theorem reflexive by test(sample(256));
+    theorem symmetric by test(sample(256));
+    theorem transitive by test(sample(256));
 }
 implement PartialOrd(Duration) { const lt = dur_lt; const le = dur_le; }
 implement Ord(Duration) {
-    theorem irreflexive by assume("Duration order is irreflexive");
-    theorem transitive by assume("Duration order is transitive");
-    theorem le_total by assume("Duration order is total");
-    theorem lt_equals by assume("Duration order follows equality");
+    theorem irreflexive by test(sample(256));
+    theorem transitive by test(sample(256));
+    theorem le_total by test(sample(256));
+    theorem lt_equals by test(sample(256));
 }
 
 pub fn duration_hash(H: type, self: &Duration, h: ^H) -> void where hash.Hasher(H) {
@@ -518,68 +576,70 @@ pub fn duration_hash(H: type, self: &Duration, h: ^H) -> void where hash.Hasher(
 }
 implement hash.Hash(Duration) {
     const hash = duration_hash;
-    theorem consistent by assume("equal Durations hash equal fields");
+    theorem consistent by test(sample(256));
 }
 
 // ---- Instant / SystemTime --------------------------------------------------
 
-pub struct Instant {
-    since: Duration,
-}
-
-pub fn Instant.now() -> Instant {
-    var secs: u64 = 0;
-    var nanos: u32 = 0;
-    var rc: c_int = 0;
-    unsafe {
-        rc = sc_time_mono(^secs as ptr u64, ^nanos as ptr u32);
+when (target.HAS_CLOCK_MONO) {
+    pub struct Instant {
+        since: Duration,
     }
-    if rc != 0 { trap("no monotonic clock"); }
-    return Instant { since: Duration { secs: secs, nanos: nanos } };
-}
 
-pub fn Instant.duration_since(self: Instant, earlier: Instant) -> Duration {
-    return self.since.sat_sub(earlier.since);
-}
-
-pub fn Instant.elapsed(self: Instant) -> Duration {
-    const cur: Instant = Instant.now();
-    return cur.duration_since(self);
-}
-
-pub fn Instant.checked_duration_since(self: Instant, earlier: Instant) -> Option(Duration) {
-    return self.since.checked_sub(earlier.since);
-}
-
-pub fn Instant.checked_add(self: Instant, d: Duration) -> Option(Instant) {
-    match self.since.checked_add(d) {
-        Some(v) => { return Some(Instant { since: v }); }
-        None => { return None; }
+    pub fn Instant.now() -> Instant {
+        var secs: u64 = 0;
+        var nanos: u32 = 0;
+        var rc: c_int = 0;
+        unsafe {
+            rc = sc_time_mono(^secs as ptr u64, ^nanos as ptr u32);
+        }
+        if rc != 0 { trap("no monotonic clock"); }
+        return Instant { since: Duration { secs: secs, nanos: nanos } };
     }
-}
 
-pub fn Instant.checked_sub(self: Instant, d: Duration) -> Option(Instant) {
-    match self.since.checked_sub(d) {
-        Some(v) => { return Some(Instant { since: v }); }
-        None => { return None; }
+    pub fn Instant.duration_since(self: Instant, earlier: Instant) -> Duration {
+        return self.since.sat_sub(earlier.since);
     }
-}
 
-fn instant_eq(a: &Instant, b: &Instant) -> bool { return dur_eq(&a.since, &b.since); }
-fn instant_lt(a: &Instant, b: &Instant) -> bool { return dur_lt(&a.since, &b.since); }
-fn instant_le(a: &Instant, b: &Instant) -> bool { return dur_le(&a.since, &b.since); }
-implement PartialEq(Instant) { const equals = instant_eq; }
-implement Eq(Instant) {
-    theorem reflexive by assume("Instant equality is reflexive");
-    theorem symmetric by assume("Instant equality is symmetric");
-    theorem transitive by assume("Instant equality is transitive");
-}
-implement PartialOrd(Instant) { const lt = instant_lt; const le = instant_le; }
-implement Ord(Instant) {
-    theorem irreflexive by assume("Instant order is irreflexive");
-    theorem transitive by assume("Instant order is transitive");
-    theorem le_total by assume("Instant order is total");
-    theorem lt_equals by assume("Instant order follows equality");
+    pub fn Instant.elapsed(self: Instant) -> Duration {
+        const cur: Instant = Instant.now();
+        return cur.duration_since(self);
+    }
+
+    pub fn Instant.checked_duration_since(self: Instant, earlier: Instant) -> Option(Duration) {
+        return self.since.checked_sub(earlier.since);
+    }
+
+    pub fn Instant.checked_add(self: Instant, d: Duration) -> Option(Instant) {
+        match self.since.checked_add(d) {
+            Some(v) => { return Some(Instant { since: v }); }
+            None => { return None; }
+        }
+    }
+
+    pub fn Instant.checked_sub(self: Instant, d: Duration) -> Option(Instant) {
+        match self.since.checked_sub(d) {
+            Some(v) => { return Some(Instant { since: v }); }
+            None => { return None; }
+        }
+    }
+
+    fn instant_eq(a: &Instant, b: &Instant) -> bool { return dur_eq(&a.since, &b.since); }
+    fn instant_lt(a: &Instant, b: &Instant) -> bool { return dur_lt(&a.since, &b.since); }
+    fn instant_le(a: &Instant, b: &Instant) -> bool { return dur_le(&a.since, &b.since); }
+    implement PartialEq(Instant) { const equals = instant_eq; }
+    implement Eq(Instant) {
+        theorem reflexive by test(sample(256));
+        theorem symmetric by test(sample(256));
+        theorem transitive by test(sample(256));
+    }
+    implement PartialOrd(Instant) { const lt = instant_lt; const le = instant_le; }
+    implement Ord(Instant) {
+        theorem irreflexive by test(sample(256));
+        theorem transitive by test(sample(256));
+        theorem le_total by test(sample(256));
+        theorem lt_equals by test(sample(256));
+    }
 }
 
 pub struct SystemTime {
@@ -601,37 +661,30 @@ implement error.Error(SystemTimeErr) {
     const message = SystemTimeErr.message;
 }
 
-pub fn SystemTime.now() -> SystemTime {
-    var secs: i64 = 0;
-    var nanos: u32 = 0;
-    var res_ns: u32 = 0;
-    var rc: c_int = 0;
-    unsafe {
-        rc = sc_time_wall(^secs as ptr i64, ^nanos as ptr u32, ^res_ns as ptr u32);
+when (target.HAS_CLOCK_WALL) {
+    pub fn SystemTime.now() -> SystemTime {
+        var secs: i64 = 0;
+        var nanos: u32 = 0;
+        var res_ns: u32 = 0;
+        var rc: c_int = 0;
+        unsafe {
+            rc = sc_time_wall(^secs as ptr i64, ^nanos as ptr u32, ^res_ns as ptr u32);
+        }
+        if rc != 0 { trap("no wall clock"); }
+        return SystemTime { secs: secs, nanos: nanos };
     }
-    if rc != 0 { trap("no wall clock"); }
-    return SystemTime { secs: secs, nanos: nanos };
-}
 
-pub fn wall_resolution() -> Duration {
-    var secs: i64 = 0;
-    var nanos: u32 = 0;
-    var res_ns: u32 = 0;
-    var rc: c_int = 0;
-    unsafe {
-        rc = sc_time_wall(^secs as ptr i64, ^nanos as ptr u32, ^res_ns as ptr u32);
+    pub fn wall_resolution() -> Duration {
+        var secs: i64 = 0;
+        var nanos: u32 = 0;
+        var res_ns: u32 = 0;
+        var rc: c_int = 0;
+        unsafe {
+            rc = sc_time_wall(^secs as ptr i64, ^nanos as ptr u32, ^res_ns as ptr u32);
+        }
+        if rc != 0 || res_ns == 0 { return MAX; }
+        return Duration.from_ns(res_ns as u64);
     }
-    if rc != 0 || res_ns == 0 { return MAX; }
-    return Duration.from_ns(res_ns as u64);
-}
-
-pub fn cpu_time() -> Option(Duration) {
-    const CLOCKS_PER_SEC: c_long = 1000000;
-    var c: c_long = 0;
-    unsafe { c = clock(); }
-    if c < 0 { return None; }
-    const ns: u64 = (c as u64) * 1000000000 / (CLOCKS_PER_SEC as u64);
-    return Some(Duration.from_ns(ns));
 }
 
 pub fn SystemTime.from_unix(secs: i64, nanos: u32) -> Result(SystemTime, TimeErr) {
@@ -738,15 +791,17 @@ pub fn SystemTime.checked_sub(self: SystemTime, d: Duration) -> Option(SystemTim
     }
 }
 
-pub fn SystemTime.local_offset_min(self: SystemTime) -> Option(i16) {
-    var off: c_int = 0;
-    var rc: c_int = 0;
-    unsafe {
-        rc = sc_time_local_offset(self.secs, ^off as ptr c_int);
+when (target.HAS_LOCAL_TZ) {
+    pub fn SystemTime.local_offset_min(self: SystemTime) -> Option(i16) {
+        var off: c_int = 0;
+        var rc: c_int = 0;
+        unsafe {
+            rc = sc_time_local_offset(self.secs, ^off as ptr c_int);
+        }
+        if rc != 0 { return None; }
+        if off < -1439 || off > 1439 { return None; }
+        return Some(off as i16);
     }
-    if rc != 0 { return None; }
-    if off < -1439 || off > 1439 { return None; }
-    return Some(off as i16);
 }
 
 fn st_eq(a: &SystemTime, b: &SystemTime) -> bool {
@@ -761,16 +816,16 @@ fn st_le(a: &SystemTime, b: &SystemTime) -> bool {
 }
 implement PartialEq(SystemTime) { const equals = st_eq; }
 implement Eq(SystemTime) {
-    theorem reflexive by assume("SystemTime equality is reflexive");
-    theorem symmetric by assume("SystemTime equality is symmetric");
-    theorem transitive by assume("SystemTime equality is transitive");
+    theorem reflexive by test(sample(256));
+    theorem symmetric by test(sample(256));
+    theorem transitive by test(sample(256));
 }
 implement PartialOrd(SystemTime) { const lt = st_lt; const le = st_le; }
 implement Ord(SystemTime) {
-    theorem irreflexive by assume("SystemTime order is irreflexive");
-    theorem transitive by assume("SystemTime order is transitive");
-    theorem le_total by assume("SystemTime order is total");
-    theorem lt_equals by assume("SystemTime order follows equality");
+    theorem irreflexive by test(sample(256));
+    theorem transitive by test(sample(256));
+    theorem le_total by test(sample(256));
+    theorem lt_equals by test(sample(256));
 }
 
 pub fn system_time_hash(H: type, self: &SystemTime, h: ^H) -> void where hash.Hasher(H) {
@@ -793,7 +848,27 @@ pub fn system_time_hash(H: type, self: &SystemTime, h: ^H) -> void where hash.Ha
 }
 implement hash.Hash(SystemTime) {
     const hash = system_time_hash;
-    theorem consistent by assume("equal SystemTimes hash equal fields");
+    theorem consistent by test(sample(256));
+}
+
+// cpu_time needs the target C library capability c_time; clock() and its
+// CLOCKS_PER_SEC come from the C header only when that capability is enabled.
+when (target.HAS_C_TIME) {
+    use ctime = cinclude("time.h");
+
+    pub fn cpu_time() -> Option(Duration) {
+        const cps: u64 = ctime.CLOCKS_PER_SEC as u64;
+        if cps == 0 { return None; }
+        var c: c_long = 0;
+        unsafe { c = clock(); }
+        if c < 0 { return None; }
+        const ticks: u64 = c as u64;
+        const secs: u64 = ticks / cps;
+        const rem: u64 = ticks % cps;
+        const prod: (u64, u64) = mul_add_128(rem, NANOS_PER_SEC, 0);
+        const ns: u64 = div_128_64(prod.0, prod.1, cps);
+        return Some(Duration { secs: secs, nanos: ns as u32 });
+    }
 }
 
 // ---- Calendar --------------------------------------------------------------
@@ -1038,9 +1113,15 @@ implement fmt.Format(SystemTime) { const fmt = system_time_format; }
 
 pub fn DateTime.parse_rfc3339(s: str) -> Result(DateTime, TimeErr) {
     var pos: usize = 0;
+    var year_neg: bool = false;
+    if pos < s.len && s[pos] == 45 {
+        year_neg = true;
+        pos = pos + 1;
+    }
     var bad: usize = first_bad_digit(s, pos, 4);
     if bad <= s.len { return Err(TimeErr.Syntax(bad)); }
-    const yr: i32 = parse_digits(s, pos, 4) as i32;
+    const yr_mag: i32 = parse_digits(s, pos, 4) as i32;
+    const yr: i32 = if year_neg { -yr_mag } else { yr_mag };
     pos = pos + 4;
     if pos >= s.len { return Err(TimeErr.Syntax(s.len)); }
     if s[pos] != 45 { return Err(TimeErr.Syntax(pos)); }
@@ -1077,9 +1158,7 @@ pub fn DateTime.parse_rfc3339(s: str) -> Result(DateTime, TimeErr) {
     if bad <= s.len { return Err(TimeErr.Syntax(bad)); }
     const sc: i32 = parse_digits(s, pos, 2) as i32;
     pos = pos + 2;
-    if hr > 23 { return Err(TimeErr.Syntax(11)); }
-    if mn > 59 { return Err(TimeErr.Syntax(14)); }
-    if sc > 60 { return Err(TimeErr.Syntax(17)); }
+    if hr > 23 || mn > 59 || sc > 60 { return Err(TimeErr.InvalidDate); }
     var nanos: u32 = 0;
     if pos < s.len && s[pos] == 46 {
         pos = pos + 1;

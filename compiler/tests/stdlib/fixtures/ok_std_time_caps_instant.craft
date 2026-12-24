@@ -1,0 +1,2 @@
+use t = include(std/time.craft);
+fn main() -> i32 { const _ = t.Instant.now(); return 0; }

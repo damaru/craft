@@ -1,0 +1,9 @@
+// q: Q126
+use t = include(std/time.craft);
+use text = include(std/str.craft);
+fn main() -> i32 {
+    const st = t.SystemTime.from_unix(253402300800, 0) or else (e) { const _ = e; return 1; };
+    var s = text.String.new();
+    st.write_rfc3339(^s, 3) or else (e) { const _ = e; return 2; };
+    return 0;
+}

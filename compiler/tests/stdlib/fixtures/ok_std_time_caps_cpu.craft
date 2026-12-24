@@ -1,0 +1,2 @@
+use t = include(std/time.craft);
+fn main() -> i32 { const _ = t.cpu_time(); return 0; }
