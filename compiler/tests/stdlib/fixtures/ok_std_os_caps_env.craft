@@ -1,0 +1,2 @@
+use os = include(std/os.craft);
+fn main() -> i32 { const e = os.env_vars(); const _ = e; return 0; }

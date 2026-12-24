@@ -1,0 +1,135 @@
+// q: Q93 Q128
+// Runtime coverage for std/os SignalSet, Signals watch/pending/take/wait/
+// wait_timeout/drop, dispositions, raising, and cancellation points.
+use os = include(std/os.craft);
+use rw = include(std/rw.craft);
+
+fn wait_cancel(s: ^os.Signals) -> Result(os.Signal, rw.IoErr) {
+    return s.wait();
+}
+
+fn wait_timeout_cancel(s: ^os.Signals) -> Result(Option(os.Signal), rw.IoErr) {
+    return s.wait_timeout(5000);
+}
+
+fn main() -> i32 {
+    // SignalSet bit operations and Eq/PartialEq.
+    const empty = os.SignalSet.empty();
+    if !empty.is_empty() { return 1; }
+    const a = empty.with(os.Signal.Interrupt).with(os.Signal.Terminate);
+    const b = empty.with(os.Signal.Terminate).with(os.Signal.Interrupt);
+    if !(a == b) || a != b { return 2; }
+    if a == empty || empty == a { return 3; }
+    const just_i = empty.with(os.Signal.Interrupt);
+    if !just_i.contains(os.Signal.Interrupt) || just_i.contains(os.Signal.Terminate) { return 4; }
+    if just_i.is_empty() || a.is_empty() { return 5; }
+    if just_i.with(os.Signal.Interrupt) != just_i { return 6; }
+    if !a.contains(os.Signal.Interrupt) || !a.contains(os.Signal.Terminate) { return 7; }
+    // POSIX-only variant set bits.
+    const posix_set = empty.with(os.Signal.Hangup).with(os.Signal.Pipe).with(os.Signal.WindowChange);
+    if !posix_set.contains(os.Signal.Hangup) || !posix_set.contains(os.Signal.Pipe)
+        || !posix_set.contains(os.Signal.WindowChange) || posix_set.contains(os.Signal.Interrupt) { return 8; }
+
+    // Empty watch is InvalidInput; duplicate watch is AlreadyExists; Drop restores.
+    match os.Signals.watch(empty) {
+        Ok(_) => { return 9; }
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 10; } }
+    }
+    var s1 = os.Signals.watch(just_i) or else (e) { const _ = e; return 11; };
+    match os.Signals.watch(just_i) {
+        Ok(_) => { return 12; }
+        Err(e) => { if e.kind != rw.IoErrKind.AlreadyExists { return 13; } }
+    }
+    // ignore/default on a watched signal is AlreadyExists.
+    match os.ignore_signal(os.Signal.Interrupt) {
+        Ok(_) => { return 14; }
+        Err(e) => { if e.kind != rw.IoErrKind.AlreadyExists { return 15; } }
+    }
+    match os.default_signal(os.Signal.Interrupt) {
+        Ok(_) => { return 16; }
+        Err(e) => { if e.kind != rw.IoErrKind.AlreadyExists { return 17; } }
+    }
+    drop(s1);
+    // Watch succeeds again after Drop restored the previous disposition.
+    var sig = os.Signals.watch(a) or else (e) { const _ = e; return 18; };
+
+    // Pending/take coalescing and lowest-variant order.
+    if !sig.pending().is_empty() { return 19; }
+    os.raise(os.Signal.Terminate) or else (e) { const _ = e; return 20; };
+    os.raise(os.Signal.Interrupt) or else (e) { const _ = e; return 21; };
+    const p = sig.pending();
+    if !p.contains(os.Signal.Interrupt) || !p.contains(os.Signal.Terminate) { return 22; }
+    match sig.take() {
+        Some(s) => { if s != os.Signal.Interrupt { return 23; } }
+        None => { return 24; }
+    }
+    match sig.take() {
+        Some(s) => { if s != os.Signal.Terminate { return 25; } }
+        None => { return 26; }
+    }
+    match sig.take() {
+        Some(_) => { return 27; }
+        None => { }
+    }
+
+    // wait_timeout(0) polls once; wait_timeout(short) elapses with None.
+    match sig.wait_timeout(0) {
+        Ok(v) => { match v { None => { } Some(_) => { return 28; } } }
+        Err(_) => { return 29; }
+    }
+    match sig.wait_timeout(1) {
+        Ok(v) => { match v { None => { } Some(_) => { return 30; } } }
+        Err(_) => { return 31; }
+    }
+    // A pending signal is returned by wait_timeout(0) and by wait_timeout(n).
+    os.raise(os.Signal.Terminate) or else (e) { const _ = e; return 32; };
+    match sig.wait_timeout(0) {
+        Ok(v) => {
+            match v {
+                Some(s) => { if s != os.Signal.Terminate { return 33; } }
+                None => { return 34; }
+            }
+        }
+        Err(_) => { return 35; }
+    }
+    os.raise(os.Signal.Interrupt) or else (e) { const _ = e; return 36; };
+    match sig.wait_timeout(1000) {
+        Ok(v) => {
+            match v {
+                Some(s) => { if s != os.Signal.Interrupt { return 37; } }
+                None => { return 38; }
+            }
+        }
+        Err(_) => { return 39; }
+    }
+    // wait returns a raised signal.
+    os.raise(os.Signal.Terminate) or else (e) { const _ = e; return 40; };
+    match sig.wait() {
+        Ok(s) => { if s != os.Signal.Terminate { return 41; } }
+        Err(_) => { return 42; }
+    }
+
+    // wait/wait_timeout are cancellation points.
+    const rc1 = scope timeout(100) { wait_cancel(^sig) };
+    match rc1 {
+        Ok(_) => { return 43; }
+        Err(e) => { if e.kind != rw.IoErrKind.Cancelled { return 44; } }
+    }
+    const rc2 = scope timeout(100) { wait_timeout_cancel(^sig) };
+    match rc2 {
+        Ok(_) => { return 45; }
+        Err(e) => { if e.kind != rw.IoErrKind.Cancelled { return 46; } }
+    }
+
+    // Dropping the watch allows ignore/default; restore default afterwards.
+    drop(sig);
+    os.ignore_signal(os.Signal.Pipe) or else (e) { const _ = e; return 47; };
+    os.default_signal(os.Signal.Pipe) or else (e) { const _ = e; return 48; };
+    // A second drop is a no-op via the sentinel id.
+    var extra = os.Signals.watch(just_i) or else (e) { const _ = e; return 49; };
+    drop(extra);
+    var extra2 = os.Signals.watch(just_i) or else (e) { const _ = e; return 50; };
+    drop(extra2);
+
+    return 0;
+}

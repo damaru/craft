@@ -1,0 +1,2 @@
+use os = include(std/os.craft);
+fn main() -> i32 { const _ = os.Signal.Hangup; return 0; }

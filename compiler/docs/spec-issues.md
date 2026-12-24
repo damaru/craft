@@ -2690,3 +2690,50 @@ match the checked `CStr.as_str` result, and `ok_std_review_fixes.craft`
 matches `cstr(...).as_str()`.  New tests: `tests/stdlib/ok_std_str.sh` plus
 `ok_std_str.craft` and trap fixtures for empty separators and String index
 out-of-range.
+
+
+## SI-113. `std/os` survey resolution: iterators, capability gates, signal layout and entropy errors
+
+Status: implemented 2026-12-24
+
+Spec: `spec/lib/os.md` §§4, 5, 6.1–6.7, 9.3.
+
+Implemented the survey recommendations in `compiler/std/os.craft`:
+
+- Added `Iterator(Args, str(static))` and `Iterator(EnvVars,
+  (str(static), str(static)))`.  `EnvVars` is now the specified private
+  `{ pos: usize }` snapshot cursor (no count field); `Args` is the specified
+  `{ pos, n }` snapshot index, with the raw `args_from_raw` vector held in
+  module-private `var` state so `Args` has no raw pointer field and its
+  `Send`/`Sync` are structural (the two `unsafe implement`s were removed).
+- Added `SignalSet`'s `PartialEq`/`Eq` implementation.  `Signals` matches the
+  specified `{ set: SignalSet, id: usize }` layout, using `usize.max_value()`
+  as the dropped sentinel.
+- Wrapped every capability-gated item in `when (!target.HOSTED ||
+  target.HAS_*)` (the `std/process` pattern): args `HAS_ARGS`, env_get
+  `HAS_ENV_READ`, env_vars/c_setenv/c_unsetenv `HAS_ENV`, the host-query
+  group `HAS_CWD`, Signals/functions `HAS_SIGNALS`, and `OsEntropy`
+  `HAS_ENTROPY`; `Signal` has two variants when `HAS_SIGNALS_POSIX` is false
+  (and the full nine on POSIX/freestanding).  `exit`/`abort` are gated by
+  `HAS_C_STDLIB` (freestanding keeps declarations for E214).  A hosted
+  `--os-binding=none` has all `HAS_*` false but `HOSTED` true, so it follows
+  the selected-binding absence rule; freestanding keeps all declarations.
+- `OsEntropy` is now the empty zero-state struct (`os.OsEntropy{}` works);
+  `OsEntropy.new()` is documented as the convenience constructor kept for
+  existing `std/fs`/`std/map` callers.  `OsEntropy.fill` takes
+  `self: mut(OsEntropy)` (matching `rand.EntropySource`) and returns
+  `rand.EntropyErr.Failed` on a binding failure.
+- `Signals.wait_timeout` now treats a non-negative unknown variant as an
+  `Other` error rather than `Ok(None)`; known pending variants still return
+  `Ok(Some(s))`, and `-SC_E_TIMEDOUT` returns `Ok(None)`.
+- Path/host queries grow their `Vec(u8)` buffer to the binding-reported
+  `need` instead of failing at 4096 bytes, and the non-spec `chdir` wrapper
+  was removed (`set_cwd` remains).  `cwd`/`hostname`/`exe_path` map binding
+  failures through `IoErr.from_status(rc, 0)`.
+- Refreshed the stale status/header comments.
+
+Focused tests added: `tests/stdlib/ok_std_os_api.sh` (`ok_std_os_api.craft`,
+`ok_std_os_signals.craft`) and `tests/stdlib/ok_std_os_caps.sh` with the
+`ok_std_os_caps_*.craft` fixtures (posix pass, stdc E200 for env/cwd/entropy/
+POSIX-signal variants, stdc pass for args/env_get/Signals basic, freestanding
+declarations).

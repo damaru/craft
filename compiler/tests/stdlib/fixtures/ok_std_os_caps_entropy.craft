@@ -1,0 +1,2 @@
+use os = include(std/os.craft);
+fn main() -> i32 { var e = os.OsEntropy{}; return 0; }

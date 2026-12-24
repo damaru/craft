@@ -151,11 +151,12 @@ pub unsafe fn raw_restore(prev: RawPrev) -> void or IoErr;
 
 ```
 pub struct OsEntropy { }                                                          // zero-state; every value is the same source
+pub fn OsEntropy.new() -> OsEntropy;                                              // convenience: the zero-state value
 pub fn OsEntropy.fill(self: mut(OsEntropy), buf: ^[]u8) -> Result(void, rand.EntropyErr);
 implement rand.EntropySource(OsEntropy) { const fill = OsEntropy.fill; }
 ```
 
-`fill` overwrites every byte of `buf` with unpredictable bytes from the platform generator (`getrandom(2)` on Linux, `arc4random_buf` on the BSDs and macOS, `BCryptGenRandom` on Windows, `/dev/urandom` as a fallback; all through `sc_os_entropy`, `spec/bindings.md` §3.7) and returns `Err(EntropyErr.Failed)` when the binding reports a failure; it is **never** implemented by the clock or an address. It is declared only `when (target.HAS_ENTROPY)`, so `Unavailable` is a compile-time absence (E200), not a run-time value. `OsEntropy` is `Copy`, `Zeroable`, `Send`, `Sync`, not an owner. `fill` is not a cancellation point (the platform call returns promptly once the pool is initialised). Used by `fs.TempDir.create` for the random suffix, and by programs for `SplitMix64.from_entropy`/`Pcg32.from_entropy` and `SipHash` keys. The empty struct declaration and the literal `os.OsEntropy{}` need the grammar to accept a field-less struct.
+`fill` overwrites every byte of `buf` with unpredictable bytes from the platform generator (`getrandom(2)` on Linux, `arc4random_buf` on the BSDs and macOS, `BCryptGenRandom` on Windows, `/dev/urandom` as a fallback; all through `sc_os_entropy`, `spec/bindings.md` §3.7) and returns `Err(EntropyErr.Failed)` when the binding reports a failure; it is **never** implemented by the clock or an address. It is declared only `when (target.HAS_ENTROPY)`, so `Unavailable` is a compile-time absence (E200), not a run-time value. `OsEntropy` is `Copy`, `Zeroable`, `Send`, `Sync`, not an owner. `fill` is not a cancellation point (the platform call returns promptly once the pool is initialised). Used by `fs.TempDir.create` for the random suffix, and by programs for `SplitMix64.from_entropy`/`Pcg32.from_entropy` and `SipHash` keys. The grammar accepts the field-less struct declaration and both the literal `os.OsEntropy{}` and `os.OsEntropy.new()`.
 
 ## 7. Errors
 

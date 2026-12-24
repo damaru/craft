@@ -1,0 +1,10 @@
+use os = include(std/os.craft);
+fn main() -> i32 {
+    const a = os.args();
+    if a.len() == 999999 { return 1; }
+    const _ = os.env_get("PATH");
+    const set = os.SignalSet.empty().with(os.Signal.Interrupt);
+    var s = os.Signals.watch(set) or else (e) { const _ = e; return 2; };
+    drop(s);
+    return 0;
+}

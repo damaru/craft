@@ -1,0 +1,38 @@
+use os = include(std/os.craft);
+use rand = include(std/rand.craft);
+
+fn check_exit() diverges { os.exit(0); }
+fn check_abort() diverges { os.abort(); }
+
+fn main() -> i32 {
+    const a = os.args();
+    const _ = a.len();
+    for x in os.args() { const _ = x; }
+    const _ = os.env_get("PATH");
+    var ev = os.env_vars();
+    const _ = ev.next();
+    unsafe { const _ = os.c_setenv("A", "B"); const _ = os.c_unsetenv("A"); }
+    const _ = os.cwd();
+    const _ = os.set_cwd("/");
+    const _ = os.exe_path();
+    const _ = os.temp_dir();
+    const _ = os.home_dir();
+    const _ = os.hostname();
+    const _ = os.pid();
+    const _ = os.parallelism();
+    const _ = os.SignalSet.empty().with(os.Signal.Interrupt).with(os.Signal.Hangup).with(os.Signal.Pipe);
+    var sig = os.Signals.watch(os.SignalSet.empty().with(os.Signal.Terminate)) or else (e) { const _ = e; return 1; };
+    const _ = sig.pending();
+    const _ = sig.take();
+    const _ = sig.wait_timeout(0);
+    const _ = sig.wait();
+    const _ = os.ignore_signal(os.Signal.Pipe);
+    const _ = os.default_signal(os.Signal.Pipe);
+    const _ = os.raise(os.Signal.Interrupt);
+    drop(sig);
+    var ent = os.OsEntropy{};
+    var b: [4]u8;
+    const _ = ent.fill(^b[0..4]);
+    const _ = rand.seed_u64(^ent);
+    return 0;
+}

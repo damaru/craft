@@ -1,0 +1,238 @@
+// q: Q93 Q128
+// Runtime coverage for std/os APIs: args iterator/raw vector, immutable
+// environment snapshot + EnvVars iterator, unsafe C environment helpers,
+// path queries, termination divergence is compile-only (not executed), and
+// OsEntropy fill/seeding.
+use os = include(std/os.craft);
+use rand = include(std/rand.craft);
+use rw = include(std/rw.craft);
+use text = include(std/str.craft);
+use vec = include(std/vec.craft);
+
+extern "C" {
+    fn getenv(name: ptr const c_char) -> ptr c_char;
+}
+
+fn main() -> i32 {
+    // ---- Args: inherent API and Iterator(Args, str) ----
+    const all = os.args();
+    if all.len() == 0 { return 1; }
+    const v = all.to_vec();
+    if v.len() != all.len() { return 2; }
+    if v.get(0).len == 0 { return 3; }
+    var seen: usize = 0;
+    var total: usize = 0;
+    for a in os.args() {
+        seen = seen + 1;
+        total = total + a.len;
+    }
+    if seen != all.len() || total == 0 { return 4; }
+    match all.get(0) {
+        Some(_) => { }
+        None => { return 5; }
+    }
+    match all.get(all.len()) {
+        Some(_) => { return 6; }
+        None => { }
+    }
+
+    // ---- Environment snapshot ----
+    match os.env_get("CRAFT_OS_TEST_VAR") {
+        Some(s) => { if s != "hello" { return 10; } }
+        None => { return 11; }
+    }
+    match os.env_get("CRAFT_OS_EMPTY") {
+        Some(s) => { if s != "" { return 12; } }
+        None => { return 13; }
+    }
+    match os.env_get("CRAFT_OS_EQ") {
+        Some(s) => { if s != "a=b" { return 14; } }
+        None => { return 15; }
+    }
+    match os.env_get("CRAFT_OS_SURELY_UNSET_9182") {
+        Some(_) => { return 16; }
+        None => { }
+    }
+    match os.env_get("") {
+        Some(_) => { return 17; }
+        None => { }
+    }
+    match os.env_get("A=B") {
+        Some(_) => { return 18; }
+        None => { }
+    }
+    match os.env_get("A\x00B") {
+        Some(_) => { return 19; }
+        None => { }
+    }
+
+    // for-loop over EnvVars (Iterator impl) and manual next() agree.
+    var for_count: usize = 0;
+    var found_test: bool = false;
+    var found_empty: bool = false;
+    var found_eq: bool = false;
+    for kv in os.env_vars() {
+        for_count = for_count + 1;
+        if kv.0 == "CRAFT_OS_TEST_VAR" && kv.1 == "hello" { found_test = true; }
+        if kv.0 == "CRAFT_OS_EMPTY" && kv.1 == "" { found_empty = true; }
+        if kv.0 == "CRAFT_OS_EQ" && kv.1 == "a=b" { found_eq = true; }
+    }
+    if for_count == 0 || !found_test || !found_empty || !found_eq { return 20; }
+    var ev = os.env_vars();
+    var manual: usize = 0;
+    while true {
+        match ev.next() {
+            Some(kv) => {
+                manual = manual + 1;
+                if kv.0.len == 0 { return 21; }
+            }
+            None => { break; }
+        }
+    }
+    if manual != for_count { return 22; }
+
+    // c_setenv/c_unsetenv touch only the C environment, not the snapshot.
+    const tname = "CRAFT_OS_CSET_TMP";
+    var cs = text.cstr("CRAFT_OS_CSET_TMP");
+    match os.env_get(tname) {
+        Some(_) => { return 23; }
+        None => { }
+    }
+    match unsafe { os.c_setenv(tname, "value") } {
+        Ok(_) => { }
+        Err(_) => { return 24; }
+    }
+    unsafe {
+        const p: ptr c_char = getenv(cs.as_ptr());
+        if p == (null as ptr c_char) { return 25; }
+        const c = text.CStr.from_ptr(p as ptr const c_char);
+        match c.as_str() {
+            Ok(s) => { if s != "value" { return 26; } }
+            Err(_) => { return 27; }
+        }
+    }
+    match os.env_get(tname) {
+        Some(_) => { return 28; }
+        None => { }
+    }
+    match unsafe { os.c_unsetenv(tname) } {
+        Ok(_) => { }
+        Err(_) => { return 29; }
+    }
+    unsafe {
+        if getenv(cs.as_ptr()) != (null as ptr c_char) { return 30; }
+    }
+    match unsafe { os.c_setenv("", "v") } {
+        Ok(_) => { return 31; }
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 32; } }
+    }
+    match unsafe { os.c_setenv("A=B", "v") } {
+        Ok(_) => { return 33; }
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 34; } }
+    }
+    var badval_b: [3]u8 = [120, 0, 121];
+    const badval = str.from_bytes(badval_b[..]);
+    match unsafe { os.c_setenv("CRAFT_OS_BADVAL", badval) } {
+        Ok(_) => { return 35; }
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 36; } }
+    }
+    match unsafe { os.c_unsetenv("") } {
+        Ok(_) => { return 37; }
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 38; } }
+    }
+    match unsafe { os.c_unsetenv("A=B") } {
+        Ok(_) => { return 39; }
+        Err(e) => { if e.kind != rw.IoErrKind.InvalidInput { return 40; } }
+    }
+
+    // ---- Path/host queries and chdir alias-free API ----
+    if os.pid() == 0 { return 41; }
+    if os.parallelism() == 0 { return 42; }
+    const cw = os.cwd() or else (e) { const _ = e; return 43; };
+    if cw.len() == 0 { return 44; }
+    os.set_cwd(cw.as_str()) or else (e) { const _ = e; return 45; };
+    const cw2 = os.cwd() or else (e) { const _ = e; return 46; };
+    if !text.equal(cw.as_str(), cw2.as_str()) { return 47; }
+    match os.set_cwd("") {
+        Ok(_) => { return 48; }
+        Err(e) => { if e.kind != rw.IoErrKind.NotFound { return 49; } }
+    }
+    const ep = os.exe_path() or else (e) { const _ = e; return 50; };
+    if ep.len() == 0 { return 51; }
+    const td = os.temp_dir();
+    if td.len() == 0 { return 52; }
+    const hn = os.hostname() or else (e) { const _ = e; return 53; };
+    if hn.len() == 0 { return 54; }
+    match os.home_dir() {
+        Some(h) => { if h.len() == 0 { return 55; } }
+        None => { }
+    }
+
+    // ---- OsEntropy: zero-state empty struct, fill, and rand seeding ----
+    var ent = os.OsEntropy{};
+    var b: [32]u8;
+    var i: usize = 0;
+    while i < 32 { b[i] = 0; i = i + 1; }
+    match ent.fill(^b[0..32]) {
+        Ok(_) => { }
+        Err(_) => { return 60; }
+    }
+    var nz: usize = 0;
+    i = 0;
+    while i < 32 {
+        if b[i] != 0 { nz = nz + 1; }
+        i = i + 1;
+    }
+    if nz == 0 { return 61; }
+    var z: [1]u8 = [7];
+    match ent.fill(^z[0..0]) {
+        Ok(_) => { if z[0] != 7 { return 62; } }
+        Err(_) => { return 63; }
+    }
+    match rand.seed_u64(^ent) {
+        Ok(_) => { }
+        Err(e) => {
+            match e {
+                rand.EntropyErr.Failed => { return 64; }
+                rand.EntropyErr.Unavailable => { return 65; }
+            }
+        }
+    }
+    var ent_new = os.OsEntropy.new();
+    var g1 = rand.SplitMix64.from_entropy(^ent_new) or else (e) { const _ = e; return 66; };
+    const _ = g1.next_u64();
+    var g2 = rand.Pcg32.from_entropy(^ent_new) or else (e) { const _ = e; return 67; };
+    const _ = g2.next_u32();
+
+    // ---- args_from_raw escape hatch and Iterator impl ----
+    var a0: [5]u8 = ['p' as u8, 'r' as u8, 'o' as u8, 'g' as u8, 0];
+    var a1: [4]u8 = ['o' as u8, 'n' as u8, 'e' as u8, 0];
+    var a2: [4]u8 = ['t' as u8, 'w' as u8, 'o' as u8, 0];
+    var raw: [3]ptr u8 = [raw_ptr(a0), raw_ptr(a1), raw_ptr(a2)];
+    const ra = unsafe { os.args_from_raw(3, raw[..]) };
+    if ra.len() != 3 { return 70; }
+    match ra.get(0) { Some(s) => { if s != "prog" { return 71; } } None => { return 72; } }
+    match ra.get(1) { Some(s) => { if s != "one" { return 73; } } None => { return 74; } }
+    match ra.get(2) { Some(s) => { if s != "two" { return 75; } } None => { return 76; } }
+    match ra.get(3) { Some(_) => { return 77; } None => { } }
+    var rn: usize = 0;
+    var rt: usize = 0;
+    for s in ra {
+        rn = rn + 1;
+        rt = rt + s.len;
+    }
+    if rn != 3 || rt != 10 { return 78; }
+    const rv = ra.to_vec();
+    if rv.len() != 3 { return 79; }
+    if rv.get(2) != "two" { return 80; }
+    var it: os.Args = ra;
+    match it.next() { Some(s) => { if s != "prog" { return 81; } } None => { return 82; } }
+    match it.next() { Some(s) => { if s != "one" { return 83; } } None => { return 84; } }
+    match it.next() { Some(s) => { if s != "two" { return 85; } } None => { return 86; } }
+    match it.next() { Some(_) => { return 87; } None => { } }
+    const rc = unsafe { os.args_from_raw(9, raw[..]) };
+    if rc.len() != 3 { return 88; }
+    const rz = unsafe { os.args_from_raw(0, raw[..]) };
+    if rz.len() != 0 { return 89; }
+    return 0;
+}
