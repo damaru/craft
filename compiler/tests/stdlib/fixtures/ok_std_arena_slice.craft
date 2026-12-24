@@ -1,0 +1,54 @@
+// Runtime test for std/arena: alloc_slice / try_alloc_slice zeroing,
+// zero-length and overflow behavior, and reuse after reset.
+use arena = include(std/arena.craft);
+
+fn main() -> i32 {
+    var a = arena.Arena.new(64);
+    const s = a.alloc_slice(u32, 4);
+    if s.len != 4 { return 1; }
+    var i: usize = 0;
+    while i < 4 {
+        if s[i] != 0 { return 2; }
+        s[i] = (i + 10) as u32;
+        i = i + 1;
+    }
+    if s[0] != 10 || s[3] != 13 { return 3; }
+
+    const before = a.used();
+    match a.try_alloc_slice(u8, 0) {
+        Some(empty) => { if empty.len != 0 { return 4; } }
+        None => { return 5; }
+    }
+    if a.used() != before { return 6; }
+
+    // n * sizeof(T) overflows: None, no arena space consumed.
+    match a.try_alloc_slice(u32, usize.max_value()) {
+        Some(_) => { return 7; }
+        None => { }
+    }
+    if a.used() != before { return 8; }
+
+    // A successful try_alloc_slice is zeroed and grows the arena if needed.
+    match a.try_alloc_slice(u64, 100) {
+        Some(big) => {
+            if big.len != 100 { return 9; }
+            if big[0] != 0 || big[99] != 0 { return 10; }
+            big[99] = 77;
+            if big[99] != 77 { return 11; }
+        }
+        None => { return 12; }
+    }
+
+    // A fresh allocation after reset reuses space and zeroes it again,
+    // even though the old slice's bytes were non-zero.
+    a.reset();
+    if a.used() != 0 { return 13; }
+    const s2 = a.alloc_slice(u32, 4);
+    if s2.len != 4 { return 14; }
+    var j: usize = 0;
+    while j < 4 {
+        if s2[j] != 0 { return 15; }
+        j = j + 1;
+    }
+    return 0;
+}

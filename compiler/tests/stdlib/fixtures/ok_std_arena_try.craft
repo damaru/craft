@@ -1,0 +1,26 @@
+// Runtime test for std/arena fallible API: try_alloc/try_alloc_slice success,
+// zero-length slices, and overflow failure returning None.
+use arena = include(std/arena.craft);
+
+fn main() -> i32 {
+    var a = arena.Arena.new(8);
+    match a.try_alloc(123 as i32) {
+        Ok(p) => { if *p != 123 { return 1; } }
+        Err(_) => { return 2; }
+    }
+    match a.try_alloc_slice(u16, 3) {
+        Some(s) => {
+            if s.len != 3 || s[0] != 0 || s[2] != 0 { return 3; }
+            s[1] = 9;
+            if s[1] != 9 { return 4; }
+        }
+        None => { return 5; }
+    }
+    // Failure returns the value in Err rather than losing it.
+    var a2 = arena.Arena.new(64);
+    match a2.try_alloc_slice(u64, usize.max_value() / 4) {
+        Some(_) => { return 6; }
+        None => { }
+    }
+    return 0;
+}

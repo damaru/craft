@@ -27,6 +27,8 @@ typedef struct Fix {
     HirDef *arena_ty;
     HirDef *arena_alloc;
     HirDef *arena_alloc_slice;
+    HirDef *arena_try_alloc;
+    HirDef *arena_try_alloc_slice;
 } Fix;
 
 static HirDef *mk_hdef(Fix *x, DefKind k, const char *name, HirDef *parent) {
@@ -53,6 +55,8 @@ static void fix_open(Fix *x) {
     x->arena_ty = mk_hdef(x, DK_STRUCT, "Arena", NULL);
     x->arena_alloc = mk_hdef(x, DK_METHOD, "alloc", x->arena_ty);
     x->arena_alloc_slice = mk_hdef(x, DK_METHOD, "alloc_slice", x->arena_ty);
+    x->arena_try_alloc = mk_hdef(x, DK_METHOD, "try_alloc", x->arena_ty);
+    x->arena_try_alloc_slice = mk_hdef(x, DK_METHOD, "try_alloc_slice", x->arena_ty);
 }
 
 static void fix_close(Fix *x) {
@@ -349,6 +353,33 @@ static void test_arena_alloc(void) {
                    HB_slice_mut(&x.f, x.f.t_i32),
                    HB_gc(&x.f, x.f.t_i32));
     expect(&x, rc, 0, 1, 0);
+    fix_close(&x);
+
+    /* try_alloc of own(i32): E320 (type arg, even though the return type is
+       Result and is not unwrapped). */
+    fix_open(&x);
+    rc = run_alloc(&x, x.arena_try_alloc, HB_mut(&x.f, x.f.t_i32),
+                   HB_own(&x.f, x.f.t_i32));
+    expect(&x, rc, 0, 0, 1);
+    fix_close(&x);
+
+    /* try_alloc_slice of gc(i32): E013. */
+    fix_open(&x);
+    rc = run_alloc(&x, x.arena_try_alloc_slice,
+                   HB_slice_mut(&x.f, x.f.t_i32),
+                   HB_gc(&x.f, x.f.t_i32));
+    expect(&x, rc, 0, 1, 0);
+    fix_close(&x);
+
+    /* try_alloc of i32 and try_alloc_slice of i32: fine. */
+    fix_open(&x);
+    rc = run_alloc(&x, x.arena_try_alloc, HB_mut(&x.f, x.f.t_i32), NULL);
+    expect(&x, rc, 0, 0, 0);
+    fix_close(&x);
+    fix_open(&x);
+    rc = run_alloc(&x, x.arena_try_alloc_slice,
+                   HB_slice_mut(&x.f, x.f.t_i32), NULL);
+    expect(&x, rc, 0, 0, 0);
     fix_close(&x);
 
     /* alloc of i32: fine. */

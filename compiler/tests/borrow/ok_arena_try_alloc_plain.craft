@@ -1,0 +1,15 @@
+// flags: -I tests/lib -I compiler/tests/lib
+// q: Q127
+// memory.md §1: arena try_alloc/try_alloc_slice of plain types are accepted.
+use arena = include(std/arena.craft);
+
+fn ok(a: ref(arena.Arena)) -> void {
+    const p = a.try_alloc(1);
+    match p { Ok(v) => { const x: i32 = *v; }, Err(_) => { } }
+    const s = a.try_alloc_slice(u8, 4);
+    match s { Some(v) => { const n: usize = v.len; }, None => { } }
+}
+
+fn main() -> i32 {
+    return 0;
+}

@@ -1,7 +1,8 @@
 // std/arena.craft -- test-local conformance stub of std/arena for the M5
 // gc/arena diagnostics (spec/lib/arena.md; M8 owns the real unit).  Only
-// the signatures and naming needed by gcroots_run's Arena.alloc /
-// Arena.alloc_slice rules are present; the bodies trap.
+// the signatures and naming needed by gcroots_run's Arena allocation rules
+// are present; the bodies trap.  The Copy bounds of alloc/try_alloc are
+// omitted so the E320 fixtures can reach the gcroots element check.
 pub struct Arena { cap: usize }
 
 pub fn Arena.new(cap: usize) -> Arena {
@@ -13,6 +14,15 @@ pub fn Arena.alloc(T: type, a: lifetime, self: ref(a, Arena), val: T) -> mut(a, 
 }
 
 pub fn Arena.alloc_slice(T: type, a: lifetime, self: ref(a, Arena), n: usize) -> slice_mut(a, T)
+    where Zeroable(T) {
+    return unreachable();
+}
+
+pub fn Arena.try_alloc(T: type, a: lifetime, self: ref(a, Arena), val: T) -> Result(mut(a, T), T) {
+    return unreachable();
+}
+
+pub fn Arena.try_alloc_slice(T: type, a: lifetime, self: ref(a, Arena), n: usize) -> Option(slice_mut(a, T))
     where Zeroable(T) {
     return unreachable();
 }

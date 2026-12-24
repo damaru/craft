@@ -1,0 +1,12 @@
+// q: Q57
+// Arena alloc mutates through ref (interior mutability), so Arena is never
+// Sync: the structural check must fail.
+// expect: E505 line 10
+use arena = include(std/arena.craft);
+
+fn need_sync(T: type) -> void where Sync(T) { }
+
+fn main() -> i32 {
+    need_sync(arena.Arena);
+    return 0;
+}

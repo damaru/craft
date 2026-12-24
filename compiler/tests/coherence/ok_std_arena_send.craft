@@ -1,0 +1,11 @@
+// q: Q57
+// std/Arena implements Send via unsafe implement Send(Arena) (the arena owns
+// its chunks and only holds non-gc, non-Drop data).
+use arena = include(std/arena.craft);
+
+fn need_send(T: type) -> void where Send(T) { }
+
+fn main() -> i32 {
+    need_send(arena.Arena);
+    return 0;
+}

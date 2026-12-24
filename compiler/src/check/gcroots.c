@@ -9,8 +9,9 @@
  *         collected heap: the collector runs no finalisers), anywhere in the
  *         body's local and global types; a `gc` closure literal that
  *         captures a value needing a drop; `gc.from_box(p)` with an owner
- *         payload; and an arena allocation (`Arena.alloc`/`alloc_slice`) of
- *         a GC-carrying element type (the arena buffer is not traced);
+ *         payload; and an arena allocation (`Arena.alloc`, `alloc_slice`,
+ *         `try_alloc`, `try_alloc_slice`) of a GC-carrying element type (the
+ *         arena buffer is not traced);
  *   E320 an arena allocation of an element type that needs a drop (`own(T)`
  *         or a `Drop` type at any depth; no `reset` destructors run);
  *   E012 `free` applied to a `gc(T)` value (ST_FREE, or the `free`
@@ -21,7 +22,8 @@
  *         for hand-built and elaborated SIR too.
  *
  * Arena allocation is identified by the qualified method spelling of the
- * library API (`Arena.alloc` / `Arena.alloc_slice`, spec/memory.md §1); the
+ * library API (`Arena.alloc`, `Arena.try_alloc`, `Arena.alloc_slice`,
+ * `Arena.try_alloc_slice`, spec/memory.md §1); the
  * element type is the method's instantiated type argument, or the pointee of
  * the destination `mut(a, T)` / `slice_mut(a, T)` return type. The element
  * is checked with the body's `TyView` predicates `needs_drop` and
@@ -251,8 +253,9 @@ static const char *gr_sym(const CheckCx *cx, Sym s) {
     return p ? p : "";
 }
 
-/* Qualified spelling `Arena.alloc` / `Arena.alloc_slice` of a call target.
- * Returns the method name ("alloc" or "alloc_slice") or NULL. */
+/* Qualified spelling `Arena.alloc` / `Arena.try_alloc` / `Arena.alloc_slice`
+ * / `Arena.try_alloc_slice` of a call target.  Returns the method name or
+ * NULL. */
 static const char *gr_arena_method(const GcR *r, const SirCallee *cal) {
     const HirDef *d;
     const char *name, *head = NULL;
@@ -262,7 +265,9 @@ static const char *gr_arena_method(const GcR *r, const SirCallee *cal) {
     d = cal->def;
     name = gr_sym(r->cx, d->name);
     if (!name || (strcmp(name, "alloc") != 0 &&
-                  strcmp(name, "alloc_slice") != 0))
+                  strcmp(name, "alloc_slice") != 0 &&
+                  strcmp(name, "try_alloc") != 0 &&
+                  strcmp(name, "try_alloc_slice") != 0))
         return NULL;
     if (d->parent && d->parent->name &&
         (d->parent->kind == DK_STRUCT || d->parent->kind == DK_UNION ||
@@ -299,8 +304,9 @@ static void gr_check_arena_call(GcR *r, const SirTerm *t, Pos at) {
         if (own_place_type(r->b, &t->u.call.dest, &dty))
             elem = gr_unwrap_excl(r, dty);
     }
-    if (!elem && strcmp(method, "alloc") == 0 && t->u.call.nargs > 0 &&
-        t->u.call.args)
+    if (!elem && (strcmp(method, "alloc") == 0 ||
+                  strcmp(method, "try_alloc") == 0) &&
+        t->u.call.nargs > 0 && t->u.call.args)
         elem = gr_op_type(r, &t->u.call.args[t->u.call.nargs - 1]);
     if (!elem)
         return;

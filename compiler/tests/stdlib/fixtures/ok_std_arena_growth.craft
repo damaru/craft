@@ -1,0 +1,61 @@
+// Runtime test for std/arena: chunk growth, amortized allocation, alignment,
+// used/capacity bookkeeping, reset reuse, and drop of multiple chunks.
+use arena = include(std/arena.craft);
+
+fn bump_round() -> i32 {
+    var a = arena.Arena.new(16);
+    if a.capacity() != 16 { return 1; }
+    if a.used() != 0 { return 2; }
+    // A byte followed by a u64 exercises alignment padding in `used`.
+    const b = a.alloc(1 as u8);
+    const u = a.alloc(7 as u64);
+    if *b != 1 || *u != 7 { return 3; }
+    const al: usize = alignof(u64);
+    const pad: usize = (al - (1 % al)) % al;
+    if a.used() != 1 + pad + sizeof(u64) { return 4; }
+
+    // Grow past the 16-byte first chunk; existing allocations never move.
+    var i: usize = 0;
+    while i < 80 {
+        const p = a.alloc((i + 1000) as u32);
+        if *p != (i + 1000) as u32 { return 5; }
+        i = i + 1;
+    }
+    if *b != 1 || *u != 7 { return 6; }
+    if a.capacity() <= 16 { return 7; }
+    if a.used() <= 16 { return 8; }
+
+    const cap_before = a.capacity();
+    a.reset();
+    if a.used() != 0 { return 9; }
+    if a.capacity() < cap_before { return 10; }
+    // Reused chunks are handed out again after reset.
+    const q = a.alloc(42 as u64);
+    if *q != 42 { return 11; }
+    if a.used() < sizeof(u64) { return 12; }
+    return 0;
+}
+
+fn many_arenas() -> i32 {
+    var i: usize = 0;
+    while i < 12 {
+        var a = arena.Arena.new(8);
+        var j: usize = 0;
+        while j < 32 {
+            const p = a.alloc((i * 100 + j) as u64);
+            if *p != (i * 100 + j) as u64 { return 20; }
+            j = j + 1;
+        }
+        a.reset();
+        const z = a.alloc(5 as u64);
+        if *z != 5 { return 21; }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn main() -> i32 {
+    const r = bump_round();
+    if r != 0 { return r; }
+    return many_arenas();
+}

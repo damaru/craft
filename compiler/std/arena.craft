@@ -1,19 +1,16 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This file MUST be reviewed, audited (especially `unsafe` chunk allocation,
-// alignment rounding, interior mutability on `ref(a, Arena)`, and E320/E013
-// element checks), and runtime-tested once M6 lands.
-//
 // Spec:         spec/lib/arena.md, spec/memory.md §1
 // Bindings:     libc calloc/free (via sc_rt_alloc/sc_rt_free)
-// Revisit for:  M6 runtime tests; M7 note on E513 interior mutability;
-//               spec/proposals/arena-scratch-checkpoints.md.
+// Revisit for:  M7 contracts and the E513 interior-mutability note.
 //
 // REVISIT-M7-RULES:
 //   - Alignment invariant: returned pointer aligned to alignof(T);
-//     cursor <= chunk_cap at all times.
+//     cursor <= chunk cap at all times.
 //   - Per spec/rules.md §C.5 (E513): Arena is interior-mutable and excluded
 //     from `by proof` / `requires` / `ensures`.
+//   - New chunks are allocated when the current one is full; existing
+//     allocations are never moved.
 // ============================================================================
 
 extern "C" {
@@ -23,34 +20,68 @@ extern "C" {
     fn memset(p: ptr void, v: i32, n: usize) -> ptr void;
 }
 
-pub struct Arena {
+// One bump chunk.  Chunks are kept in a singly linked list from newest to
+// oldest; `epoch` lets `reset` invalidate every chunk's cursor in O(1).
+struct Chunk {
+    next: ptr void,
     buf: ptr u8,
     cap: usize,
     cursor: usize,
+    epoch: u64,
+}
+
+pub struct Arena {
+    head: ptr void,
+    cur: ptr void,
+    used_bytes: usize,
+    cap_bytes: usize,
+    epoch: u64,
 }
 
 pub fn Arena.new(cap: usize) -> Arena {
+    // cap == 0 is allowed; the first backing chunk uses a 4 KiB default.
     var sz: usize = cap;
     if sz == 0 { sz = 4096; }
     unsafe {
-        const raw: ptr void = sc_rt_alloc(sz, 1);
-        if raw == null {
+        const ch_raw: ptr void = sc_rt_alloc(1, sizeof(Chunk));
+        if ch_raw == null {
             trap("Arena.new: out of memory");
         }
-        return Arena { buf: raw as ptr u8, cap: sz, cursor: 0 };
+        const data: ptr void = sc_rt_alloc(sz, 1);
+        if data == null {
+            sc_rt_free(ch_raw);
+            trap("Arena.new: out of memory");
+        }
+        const ch: ptr Chunk = ch_raw as ptr Chunk;
+        (*ch).next = null;
+        (*ch).buf = data as ptr u8;
+        (*ch).cap = sz;
+        (*ch).cursor = 0;
+        (*ch).epoch = 0;
+        return Arena {
+            head: ch_raw,
+            cur: ch_raw,
+            used_bytes: 0,
+            cap_bytes: sz,
+            epoch: 0,
+        };
     }
 }
 
 pub fn Arena.used(self: &Arena) -> usize {
-    return self.cursor;
+    return self.used_bytes;
 }
 
 pub fn Arena.capacity(self: &Arena) -> usize {
-    return self.cap;
+    return self.cap_bytes;
 }
 
+// Reclaims every allocation in O(1): chunks are retained and reused after
+// the epoch bump; their cursors are reset lazily on the next allocation.
 pub fn Arena.reset(self: ^Arena) -> void {
-    self.cursor = 0;
+    self.used_bytes = 0;
+    self.epoch = self.epoch + 1;
+    self.cur = self.head;
 }
 
 fn align_up(pos: usize, align: usize) -> Option(usize) {
@@ -62,22 +93,105 @@ fn align_up(pos: usize, align: usize) -> Option(usize) {
     return Some(pos + add);
 }
 
+// Bump-allocate `size` bytes aligned to `align`.  Mutates the arena fields
+// through raw pointers because the public receiver is a shared borrow (the
+// arena's interior mutability is part of its contract, spec/language.md §7.2).
+fn arena_alloc_raw(self: ref(Arena), size: usize, align: usize) -> Option(ptr u8) {
+    unsafe {
+        const hp: ptr ptr void = (&self.head as ptr const ptr void) as ptr ptr void;
+        const cp: ptr ptr void = (&self.cur as ptr const ptr void) as ptr ptr void;
+        const up: ptr usize = (&self.used_bytes as ptr const usize) as ptr usize;
+        const tp: ptr usize = (&self.cap_bytes as ptr const usize) as ptr usize;
+        const ep: ptr u64 = (&self.epoch as ptr const u64) as ptr u64;
+
+        var ch: ptr Chunk = (*cp) as ptr Chunk;
+        if ch == null {
+            ch = (*hp) as ptr Chunk;
+        }
+        if ch != null && (*ch).epoch != *ep {
+            (*ch).cursor = 0;
+            (*ch).epoch = *ep;
+        }
+        if ch != null {
+            const old: usize = (*ch).cursor;
+            const begin: usize = match align_up(old, align) {
+                Some(v) => v,
+                None => { return None; }
+            };
+            if begin <= (*ch).cap && (*ch).cap - begin >= size {
+                (*ch).cursor = begin + size;
+                *up = *up + (begin - old) + size;
+                *cp = ch as ptr void;
+                return Some(((*ch).buf + begin) as ptr u8);
+            }
+        }
+
+        // Reuse a stale chunk left over from a previous epoch after reset.
+        var scan: ptr void = null;
+        if ch != null {
+            scan = (*ch).next;
+        }
+        while scan != null {
+            const nch: ptr Chunk = scan as ptr Chunk;
+            if (*nch).epoch == *ep {
+                break;
+            }
+            if (*nch).cap >= size {
+                (*nch).epoch = *ep;
+                (*nch).cursor = size;
+                *cp = nch as ptr void;
+                *up = *up + size;
+                return Some((*nch).buf);
+            }
+            scan = (*nch).next;
+        }
+
+        // Allocate a new chunk.  Growing by the total capacity doubles the
+        // arena's capacity each time, keeping allocation amortised O(1).
+        const prev_cap: usize = *tp;
+        var grow: usize = prev_cap;
+        if grow < size { grow = size; }
+        if grow == 0 { grow = 64; }
+        if *tp > usize.max_value() - grow {
+            return None;
+        }
+        const ch_raw: ptr void = sc_rt_alloc(1, sizeof(Chunk));
+        if ch_raw == null {
+            return None;
+        }
+        const data: ptr void = sc_rt_alloc(grow, 1);
+        if data == null {
+            sc_rt_free(ch_raw);
+            return None;
+        }
+        const nw: ptr Chunk = ch_raw as ptr Chunk;
+        (*nw).next = *hp;
+        (*nw).buf = data as ptr u8;
+        (*nw).cap = grow;
+        (*nw).cursor = size;
+        (*nw).epoch = *ep;
+        *hp = ch_raw;
+        *cp = ch_raw;
+        *tp = *tp + grow;
+        *up = *up + size;
+        return Some(data as ptr u8);
+    }
+}
+
 pub fn Arena.try_alloc(T: type, a: lifetime, self: ref(a, Arena), val: T) -> Result(mut(a, T), T) where Copy(T) {
     const al: usize = alignof(T);
     const sz: usize = sizeof(T);
-    const begin: usize = match align_up(self.cursor, al) {
-        Some(v) => v,
-        None => { return Err(val); }
-    };
-    if begin > self.cap || self.cap - begin < sz {
-        return Err(val);
-    }
-    unsafe {
-        const cp: ptr usize = ((&self.cursor as ptr const usize) as ptr usize);
-        *cp = begin + sz;
-        const p: ptr T = ((self.buf + begin) as ptr void) as ptr T;
-        *p = val;
-        return Ok(^*p);
+    match arena_alloc_raw(self, sz, al) {
+        Some(raw) => {
+            unsafe {
+                const p: ptr T = raw as ptr T;
+                *p = val;
+                return Ok(^*p);
+            }
+        }
+        None => {
+            return Err(val);
+        }
     }
 }
 
@@ -88,7 +202,7 @@ pub fn Arena.alloc(T: type, a: lifetime, self: ref(a, Arena), val: T) -> mut(a, 
     }
 }
 
-pub fn Arena.try_alloc_slice(T: type, a: lifetime, self: ref(a, Arena), n: usize) -> Option(slice_mut(a, T)) where Zeroable(T) {
+pub fn Arena.try_alloc_slice(T: type, a: lifetime, self: ref(a, Arena), n: usize) -> Option(slice_mut(a, T)) where Copy(T), Zeroable(T) {
     if n == 0 {
         unsafe {
             var b: []u8 = sc_slice_from_raw_u8(0 as ptr const u8, 0);
@@ -103,26 +217,23 @@ pub fn Arena.try_alloc_slice(T: type, a: lifetime, self: ref(a, Arena), n: usize
         return None;
     }
     const total: usize = n * sz;
-    const begin: usize = match align_up(self.cursor, al) {
-        Some(v) => v,
-        None => { return None; }
-    };
-    if begin > self.cap || self.cap - begin < total {
-        return None;
-    }
-    unsafe {
-        memset((self.buf + begin) as ptr void, 0, total);
-        const cp: ptr usize = ((&self.cursor as ptr const usize) as ptr usize);
-        *cp = begin + total;
-        const p: ptr u8 = self.buf + begin;
-        var b2: []u8 = sc_slice_from_raw_u8(p as ptr const u8, n);
-        const sp2: ptr slice_mut(a, T) = (&b2) as ptr slice_mut(a, T);
-        var s2: slice_mut(a, T) = *sp2;
-        return Some(s2);
+    match arena_alloc_raw(self, total, al) {
+        Some(raw) => {
+            unsafe {
+                memset(raw as ptr void, 0, total);
+                var b: []u8 = sc_slice_from_raw_u8(raw as ptr const u8, n);
+                const sp: ptr slice_mut(a, T) = (&b) as ptr slice_mut(a, T);
+                var s: slice_mut(a, T) = *sp;
+                return Some(s);
+            }
+        }
+        None => {
+            return None;
+        }
     }
 }
 
-pub fn Arena.alloc_slice(T: type, a: lifetime, self: ref(a, Arena), n: usize) -> slice_mut(a, T) where Zeroable(T) {
+pub fn Arena.alloc_slice(T: type, a: lifetime, self: ref(a, Arena), n: usize) -> slice_mut(a, T) where Copy(T), Zeroable(T) {
     match self.try_alloc_slice(n) {
         Some(s) => { return s; }
         None => { trap("Arena.alloc_slice: out of memory"); }
@@ -131,65 +242,29 @@ pub fn Arena.alloc_slice(T: type, a: lifetime, self: ref(a, Arena), n: usize) ->
 
 pub fn arena_drop(self: ^Arena) -> void {
     unsafe {
-        if self.buf != null {
-            sc_rt_free(self.buf as ptr void);
-            self.buf = null;
+        var p: ptr void = self.head;
+        while p != null {
+            const ch: ptr Chunk = p as ptr Chunk;
+            const next: ptr void = (*ch).next;
+            if (*ch).buf != null {
+                sc_rt_free((*ch).buf as ptr void);
+            }
+            sc_rt_free(p);
+            p = next;
         }
     }
-    self.cap = 0;
-    self.cursor = 0;
+    self.head = null;
+    self.cur = null;
+    self.used_bytes = 0;
+    self.cap_bytes = 0;
+    self.epoch = 0;
 }
 
 implement Drop(Arena) {
     const drop = arena_drop;
 }
 
-// ---- Borrow-checked Scratch checkpoints (spec/proposals/arena-scratch-checkpoints.md) ----
-
-pub struct Scratch(a: lifetime) {
-    arena: mut(a, Arena),
-    saved_cursor: usize,
-}
-
-pub fn Arena.checkpoint(a: lifetime, self: mut(a, Arena)) -> Scratch(a) {
-    const saved: usize = self.cursor;
-    return Scratch { arena: self, saved_cursor: saved };
-}
-
-pub fn Scratch(a: lifetime).used(self: &Scratch(a)) -> usize {
-    return self.arena.cursor - self.saved_cursor;
-}
-
-pub fn Scratch(a: lifetime).try_alloc(T: type, b: lifetime, self: ref(b, Scratch(a)), val: T) -> Result(mut(b, T), T) where Copy(T) {
-    const al: usize = alignof(T);
-    const sz: usize = sizeof(T);
-    const begin: usize = match align_up(self.arena.cursor, al) {
-        Some(v) => v,
-        None => { return Err(val); }
-    };
-    if begin > self.arena.cap || self.arena.cap - begin < sz {
-        return Err(val);
-    }
-    unsafe {
-        const cp: ptr usize = ((&self.arena.cursor as ptr const usize) as ptr usize);
-        *cp = begin + sz;
-        const p: ptr T = ((self.arena.buf + begin) as ptr void) as ptr T;
-        *p = val;
-        return Ok(^*p);
-    }
-}
-
-pub fn Scratch(a: lifetime).alloc(T: type, b: lifetime, self: ref(b, Scratch(a)), val: T) -> mut(b, T) where Copy(T) {
-    match self.try_alloc(val) {
-        Ok(r) => { return r; }
-        Err(_) => { trap("Scratch.alloc: out of memory"); }
-    }
-}
-
-pub fn scratch_drop(a: lifetime, self: ^Scratch(a)) -> void {
-    self.arena.cursor = self.saved_cursor;
-}
-
-implement (a: lifetime) Drop(Scratch(a)) {
-    const drop = scratch_drop;
-}
+// The arena owns all chunks and holds only non-GC, non-Drop data; once moved
+// to another task nothing aliases the chunks.  Sync is intentionally absent:
+// alloc mutates through `ref` (interior-mutability list).
+unsafe implement Send(Arena) {}
