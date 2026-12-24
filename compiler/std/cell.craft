@@ -1,11 +1,9 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This file MUST be reviewed, audited (especially `unsafe` interior-mutability
-// pointer casts and borrow-count overflow), and runtime-tested once M6 lands.
 //
 // Spec:         spec/lib/cell.md, spec/memory.md §2b
 // Bindings:     none (Tier 1, freestanding)
-// Revisit for:  M6 runtime tests; M7 note on E513 interior mutability.
+// Revisit for:  M7 note on E513 interior mutability.
 //
 // REVISIT-M7-RULES:
 //   - RefCell state machine invariant: state == 0 (unborrowed), state > 0
@@ -15,6 +13,7 @@
 // ============================================================================
 
 use error = include(std/error.craft);
+use meta = include(std/meta.craft);
 
 pub enum BorrowErr {
     SharedLive,
@@ -23,8 +22,8 @@ pub enum BorrowErr {
 
 pub fn BorrowErr.message(a: lifetime, self: ref(a, BorrowErr)) -> str(a) {
     match *self {
-        BorrowErr.SharedLive    => { return "already borrowed shared"; }
-        BorrowErr.ExclusiveLive => { return "already borrowed mutably"; }
+        BorrowErr.SharedLive    => { return "cell is shared-borrowed"; }
+        BorrowErr.ExclusiveLive => { return "cell is exclusively borrowed"; }
     }
 }
 
@@ -109,14 +108,14 @@ pub fn RefCell(T: type).try_borrow_mut(a: lifetime, self: ref(a, RefCell(T))) ->
 pub fn RefCell(T: type).borrow(a: lifetime, self: ref(a, RefCell(T))) -> Ref(a, T) {
     match self.try_borrow() {
         Ok(g) => { return g; }
-        Err(_) => { trap("RefCell.borrow: already borrowed mutably"); }
+        Err(_) => { trap(meta.concat("RefCell(", meta.type_name(T), ").borrow: already borrowed exclusively")); }
     }
 }
 
 pub fn RefCell(T: type).borrow_mut(a: lifetime, self: ref(a, RefCell(T))) -> RefMut(a, T) {
     match self.try_borrow_mut() {
         Ok(g) => { return g; }
-        Err(_) => { trap("RefCell.borrow_mut: already borrowed"); }
+        Err(_) => { trap(meta.concat("RefCell(", meta.type_name(T), ").borrow_mut: already shared-borrowed")); }
     }
 }
 

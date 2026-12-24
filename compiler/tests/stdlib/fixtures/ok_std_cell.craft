@@ -1,0 +1,32 @@
+// Runtime test for std/cell: Cell operations, RefCell borrowing, guards,
+// replace/into_inner and exact BorrowErr messages.
+use cell = include(std/cell.craft);
+
+fn main() -> i32 {
+    var c: cell.Cell(i32) = cell.Cell.new(5);
+    if c.get() != 5 { return 1; }
+    c.set(7);
+    if c.replace(9) != 7 || c.get() != 9 { return 2; }
+    if c.into_inner() != 9 { return 3; }
+
+    var rc: cell.RefCell(i32) = cell.RefCell.new(10);
+    const r1 = rc.borrow();
+    const r2 = rc.borrow();
+    if *r1 != 10 || *r2 != 10 { return 4; }
+    match rc.try_borrow_mut() {
+        Err(cell.BorrowErr.SharedLive) => { if (cell.BorrowErr.SharedLive).message() != "cell is shared-borrowed" { return 5; } }
+        _ => { return 6; }
+    }
+    drop(r1);
+    drop(r2);
+    var m = rc.borrow_mut();
+    *m = 11;
+    match rc.try_borrow() {
+        Err(cell.BorrowErr.ExclusiveLive) => { if (cell.BorrowErr.ExclusiveLive).message() != "cell is exclusively borrowed" { return 7; } }
+        _ => { return 8; }
+    }
+    drop(m);
+    if rc.replace(12) != 11 { return 9; }
+    if rc.into_inner() != 12 { return 10; }
+    return 0;
+}
