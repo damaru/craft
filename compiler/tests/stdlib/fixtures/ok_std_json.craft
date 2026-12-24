@@ -15,7 +15,13 @@ fn kind_of(s: str) -> i32 {
 }
 
 fn kind_with(s: str, o: j.ParseOpts) -> i32 {
-    match j.parse_str_with(s, o) {
+    var buf: [256]u8;
+    var i: usize = 0;
+    while i < s.len && i < 256 {
+        buf[i] = s[i];
+        i = i + 1;
+    }
+    match j.parse_with(buf[0..i], o) {
         Ok(_) => { return 0; }
         Err(e) => { return e.kind as i32; }
     }
@@ -109,5 +115,63 @@ fn main() -> i32 {
         Err(e) => { unsafe { io.printf("cycle=%d\n", e.kind as i32); } }
         Ok(_) => { return 8; }
     }
+    match j.parse_str("184467440737095516160000") {
+        Ok(v) => { unsafe { io.printf("intbig=%d %d\n", v.tag() as i32, (v.as_f64() > 0.0) as i32); } }
+        Err(_) => { return 9; }
+    }
+    match j.parse_str("-0") {
+        Ok(v) => { unsafe { io.printf("negzero_int=%d %lld\n", v.tag() as i32, v.as_i64() as c_longlong); } }
+        Err(_) => { return 10; }
+    }
+    match j.parse_str("-0.0") {
+        Ok(v) => { unsafe { io.printf("negzero_flt=%d %d\n", v.tag() as i32,
+                                     (j.stringify(v).as_str() == "-0.0") as i32); } }
+        Err(_) => { return 11; }
+    }
+    err_note("inf", "1e309");
+    var empty_map: d.Dyn = d.Dyn.map();
+    var empty_list: d.Dyn = d.Dyn.list();
+    var plist: d.Dyn = d.Dyn.list();
+    plist.push(d.Dyn.from_i64(1));
+    plist.push(d.Dyn.from_i64(2));
+    unsafe {
+        io.printf("pretty0=%d %d %d\n",
+                  (j.stringify_pretty(empty_map, 0).as_str() == "{}") as i32,
+                  (j.stringify_pretty(empty_list, 0).as_str() == "[]") as i32,
+                  (j.stringify_pretty(plist, 0).as_str() == "[\n1,\n2\n]") as i32);
+    }
+    var bad: d.Dyn = d.Dyn.list();
+    bad.push(d.Dyn.from_i64(1));
+    bad.push(d.Dyn.from_fn(noop));
+    var out2: text.String = text.String.new();
+    out2.push_str("pre:");
+    match j.write_into(bad, ^out2) {
+        Err(e) => { unsafe { io.printf("intoerr=%d %d\n", e.kind as i32,
+                                     (out2.as_str() == "pre:[1,") as i32); } }
+        Ok(_) => { return 12; }
+    }
+    var badb: [1]u8;
+    badb[0] = 255;
+    const bstr: text.String = text.String.from_bytes(badb[..]);
+    const dv: d.Dyn = d.Dyn.str_copy(bstr.as_str());
+    unsafe {
+        io.printf("badprint=%d\n", (j.stringify(dv).as_str() == "\"\\ufffd\"") as i32);
+    }
+    const lv: d.Dyn = j.lit(r#"{"a": [1, 2, true, false, null, "hi\n\u00e9"], "b": -3.14e+2, "c": 184467440737095516160000}"#);
+    if lv.len() != 3 { return 13; }
+    var lkey: str = "";
+    match lv.keys().at(d.Dyn.from(0 as i64)) {
+        Some(k) => { lkey = k.as_str(); }
+        None => { return 14; }
+    }
+    const la: d.Dyn = lv.get(d.Dyn.str_copy("a"));
+    const lb: d.Dyn = lv.get(d.Dyn.str_copy("b"));
+    const lc: d.Dyn = lv.get(d.Dyn.str_copy("c"));
+    const ls: str = la.get(d.Dyn.from_i64(5)).as_str();
+    if lkey != "a" || la.len() != 6 || la.get(d.Dyn.from_i64(0)).as_i64() != 1 { return 15; }
+    if !la.get(d.Dyn.from_i64(2)).as_bool() || la.get(d.Dyn.from_i64(3)).as_bool() { return 16; }
+    if !la.get(d.Dyn.from_i64(4)).is_null() || ls != "hi\n\xc3\xa9" { return 17; }
+    if lb.as_f64() != -314.0 || lc.as_f64() <= 0.0 { return 18; }
+    unsafe { io.printf("lit=ok\n"); }
     return 0;
 }

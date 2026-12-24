@@ -1,7 +1,7 @@
 #include "craft_json.h"
+#include "json_float.h"
 
 #include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -90,9 +90,10 @@ static void w_json_string(JsonW *w, const char *s, size_t n) {
         case '\t': w_str(w, "\\t");  i++; break;
         default:
             if (c < 0x20u) {
-                char esc[8];
-                snprintf(esc, sizeof esc, "\\u%04x", (unsigned)c);
-                w_str(w, esc);
+                static const char hexd[] = "0123456789abcdef";
+                w_str(w, "\\u00");
+                w_ch(w, hexd[(c >> 4) & 0xFu]);
+                w_ch(w, hexd[c & 0xFu]);
                 i++;
             } else if (c < 0x80u) {
                 w_ch(w, (char)c);
@@ -133,85 +134,13 @@ static void w_json_string(JsonW *w, const char *s, size_t n) {
     w_ch(w, '"');
 }
 
-/* Format finite f64 per spec/lib/json.md §6.2:
- * - -0.0 -> "-0.0"
- * - shortest decimal that round-trips back to exact f64
- * - fixed notation for 1e-6 <= |x| < 1e21, lowercase e without + or leading 0s outside
- * -.0 appended to integral values */
+/* Format finite f64 per spec/lib/json.md §6.2; helper is locale independent. */
 static void w_json_float(JsonW *w, double f) {
-    uint64_t u;
-    double ax;
-    int prec;
-    char best[64];
-
-    memcpy(&u, &f, sizeof u);
-    if (f == 0.0) {
-        if (u & UINT64_C(0x8000000000000000))
-            w_str(w, "-0.0");
-        else
-            w_str(w, "0.0");
-        return;
-    }
-
-    ax = f < 0.0 ? -f : f;
-    best[0] = '\0';
-
-    if (ax >= 1e-6 && ax < 1e21) {
-        for (prec = 1; prec <= 17; prec++) {
-            char tmp[64];
-            char *end = NULL;
-            snprintf(tmp, sizeof tmp, "%.*g", prec, f);
-            /* If snprintf chose scientific notation inside [1e-6, 1e21), format fixed. */
-            if (strchr(tmp, 'e') || strchr(tmp, 'E')) {
-                int dp = 0;
-                if (ax < 1.0) {
-                    double t = ax;
-                    while (t < 1.0 && dp < 24) { t *= 10.0; dp++; }
-                    dp += prec - 1;
-                }
-                snprintf(tmp, sizeof tmp, "%.*f", dp, f);
-                if (strchr(tmp, '.')) {
-                    size_t l = strlen(tmp);
-                    while (l > 1 && tmp[l - 1] == '0' && tmp[l - 2] != '.')
-                        tmp[--l] = '\0';
-                }
-            }
-            if (strtod(tmp, &end) == f) {
-                strcpy(best, tmp);
-                break;
-            }
-        }
-        if (!strchr(best, '.') && !strchr(best, 'e'))
-            strcat(best, ".0");
-    } else {
-        for (prec = 1; prec <= 17; prec++) {
-            char tmp[64];
-            char *end = NULL;
-            snprintf(tmp, sizeof tmp, "%.*e", prec - 1, f);
-            if (strtod(tmp, &end) == f) {
-                /* Strip trailing zeros before 'e' and normalize exponent (no '+', no leading '0'). */
-                char *ep = strchr(tmp, 'e');
-                if (ep) {
-                    char mant[48];
-                    size_t ml = (size_t)(ep - tmp);
-                    int expv = atoi(ep + 1);
-                    memcpy(mant, tmp, ml);
-                    mant[ml] = '\0';
-                    if (strchr(mant, '.')) {
-                        while (ml > 1 && mant[ml - 1] == '0')
-                            mant[--ml] = '\0';
-                        if (ml > 1 && mant[ml - 1] == '.')
-                            mant[--ml] = '\0';
-                    }
-                    snprintf(best, sizeof best, "%se%d", mant, expv);
-                } else {
-                    strcpy(best, tmp);
-                }
-                break;
-            }
-        }
-    }
-    w_str(w, best);
+    char buf[64];
+    size_t n = scj_fmt_f64(f, buf, sizeof buf);
+    if (n > sizeof buf)
+        n = sizeof buf;
+    w_bytes(w, buf, n);
 }
 
 static int w_value(JsonW *w, sc_dyn v) {
@@ -228,8 +157,20 @@ static int w_value(JsonW *w, sc_dyn v) {
         return 1;
     case SC_DYN_INT: {
         char buf[32];
-        snprintf(buf, sizeof buf, "%lld", (long long)v.v.i);
-        w_str(w, buf);
+        int bp = (int)sizeof buf;
+        uint64_t mag = v.v.i < 0 ? (uint64_t)0 - (uint64_t)v.v.i
+                                 : (uint64_t)v.v.i;
+        if (mag == 0) {
+            buf[--bp] = '0';
+        } else {
+            while (mag > 0) {
+                buf[--bp] = (char)('0' + (mag % 10));
+                mag /= 10;
+            }
+        }
+        if (v.v.i < 0)
+            buf[--bp] = '-';
+        w_bytes(w, buf + bp, sizeof buf - (size_t)bp);
         return 1;
     }
     case SC_DYN_FLOAT:

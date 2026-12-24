@@ -1,11 +1,37 @@
-// M10: json.lit compile-time JSON validator accepts valid RFC 8259 JSON (Q141).
+// M10: json.lit expands to Dyn constructors and type-checks as a Dyn (Q141).
 // q: Q141 Q177 Q196
 use json = include("../../std/json.craft");
-
-const J1: str(static) = json.lit(r#"{"a": [1, 2, true, false, null], "b": -3.14e+2}"#);
-const J2: str(static) = json.lit(r#"[1, "hello\nworld", {}]"#);
+use d = include("../../std/dyn.craft");
 
 fn main() -> i32 {
-    if J1.len > 0 && J2.len > 0 { return 0; }
-    1
+    const j1: d.Dyn = json.lit(r#"{"a": [1, 2, true, false, null], "b": -3.14e+2}"#);
+    if !j1.is_map() || j1.len() != 2 { return 1; }
+    const k0: d.Dyn = j1.keys().get(d.Dyn.from_i64(0));
+    if k0.as_str() != "a" { return 2; }
+    const a: d.Dyn = j1.get(d.Dyn.str_copy("a"));
+    if !a.is_list() || a.len() != 5 { return 3; }
+    if a.get(d.Dyn.from_i64(0)).as_i64() != 1 { return 4; }
+    if a.get(d.Dyn.from_i64(1)).as_i64() != 2 { return 5; }
+    const a2: d.Dyn = a.get(d.Dyn.from_i64(2));
+    const a3: d.Dyn = a.get(d.Dyn.from_i64(3));
+    const a4: d.Dyn = a.get(d.Dyn.from_i64(4));
+    if !a2.as_bool() || a3.as_bool() || !a4.is_null() { return 6; }
+    const b: d.Dyn = j1.get(d.Dyn.str_copy("b"));
+    if !b.is_f64() { return 7; }
+    if b.as_f64() != -314.0 { return 8; }
+    const j2: d.Dyn = json.lit(r#"[1, "hello\nworld", {}]"#);
+    if !j2.is_list() || j2.len() != 3 { return 9; }
+    if j2.get(d.Dyn.from_i64(0)).as_i64() != 1 { return 10; }
+    const s2d: d.Dyn = j2.get(d.Dyn.from_i64(1));
+    const s2: str = s2d.as_str();
+    if s2 != "hello\nworld" { return 11; }
+    const m2: d.Dyn = j2.get(d.Dyn.from_i64(2));
+    if !m2.is_map() || m2.len() != 0 { return 12; }
+    const j3: d.Dyn = json.lit(r#""\uD83D\uDE00\u0000x""#);
+    if j3.as_str().len != 6 { return 13; }
+    const j4: d.Dyn = json.lit(r#"184467440737095516160000"#);
+    if !j4.is_f64() || j4.as_f64() <= 0.0 { return 14; }
+    const j5: d.Dyn = json.lit(r#"-0"#);
+    if !j5.is_i64() || j5.as_i64() != 0 { return 15; }
+    return 0;
 }

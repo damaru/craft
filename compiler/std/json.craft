@@ -1,7 +1,7 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
 // compiler/tests/stdlib/ok_std_json.sh (runtime parse/print over the
-// libcraft sc_json_* routines; json.lit remains the compile-time validator).
+// libcraft sc_json_* routines; json.lit expands at compile time).
 //
 // Spec:         spec/lib/json.md, spec/dyn.md §5
 // Bindings:     GC binding (results are Dyn; sc_json_* uses libsc_json.a)
@@ -16,7 +16,8 @@
 
 use dyn = include(std/dyn.craft);
 use text = include(std/str.craft);
-use error = include(std/error.craft);
+use errmod = include(std/error.craft);
+use meta = include(std/meta.craft);
 
 pub const MAX_DEPTH: usize = 128;
 
@@ -66,7 +67,7 @@ pub fn JsonErr.message(a: lifetime, self: ref(a, JsonErr)) -> str(a) {
     }
 }
 
-implement error.Error(JsonErr) {
+implement errmod.Error(JsonErr) {
     const message = JsonErr.message;
 }
 
@@ -154,12 +155,6 @@ pub fn parse_with(text: []u8, opts: ParseOpts) -> Result(dyn.Dyn, JsonErr) {
     return parse_raw(p, text.len, ^raw as ptr RawOpts);
 }
 
-pub fn parse_str_with(s: str, opts: ParseOpts) -> Result(dyn.Dyn, JsonErr) {
-    var raw: RawOpts = RawOpts { max_depth: opts.max_depth, int_overflow: 0 };
-    if opts.int_overflow == IntOverflow.Error { raw.int_overflow = 1; }
-    return parse_raw(raw_ptr(s) as ptr const u8, s.len, ^raw as ptr RawOpts);
-}
-
 // ---- Serializer ----
 
 fn write_raw(v: dyn.Dyn, opts: ptr const RawWriteOpts, out: mut text.String) -> Result(void, JsonErr) {
@@ -219,29 +214,14 @@ pub fn write_into(d: dyn.Dyn, out: mut text.String) -> Result(void, JsonErr) {
     return write_raw(d, null, out);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// (blank spacing retained so json.lit diagnostics keep their conformance line 498.)
-// ---- Compile-time JSON literal validator & constructor (spec/lib/json.md §6.3, Q141) ----
+// ---- Compile-time JSON literal constructor (spec/lib/json.md §6.3, Q141) ----
+//
+// `lit` is an ordinary `comptime fn` over compile-time strings: it validates
+// the RFC 8259 grammar exactly as the runtime parser does (including UTF-8
+// and surrogate rules) and expands to a block of Dyn constructor calls in
+// source order.  Odd integer literals outside i64 and all non-integer numbers
+// pass their source text to Dyn.float_text, because compile-time code has no
+// floats.  Diagnostics carry the line and column inside the JSON text.
 
 comptime fn ct_ws(c: u8) -> bool {
     return c == 32 || c == 9 || c == 10 || c == 13;
@@ -255,67 +235,232 @@ comptime fn ct_skip_ws(s: str, pos: usize) -> usize {
     return p;
 }
 
-comptime fn ct_parse_str(s: str, pos: usize) -> usize {
+comptime fn ct_fail(s: str, pos: usize, msg: str) -> usize {
+    var line: usize = 1;
+    var col: usize = 1;
+    var i: usize = 0;
+    const lim: usize = if pos > s.len { s.len } else { pos };
+    while i < lim {
+        if s[i] == 10 {
+            line = line + 1;
+            col = 1;
+        } else {
+            col = col + 1;
+        }
+        i = i + 1;
+    }
+    error(meta.concat("json.lit: ", msg, " at line ", meta.to_text(line),
+                      ", column ", meta.to_text(col)));
+    return 0;
+}
+
+comptime fn ct_is_hex(c: u8) -> bool {
+    return (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
+}
+
+comptime fn ct_hexval(c: u8) -> u32 {
+    if c >= 48 && c <= 57 { return (c - 48) as u32; }
+    if c >= 65 && c <= 70 { return (c - 65 + 10) as u32; }
+    return (c - 97 + 10) as u32;
+}
+
+comptime fn ct_hex4(s: str, p: usize) -> u32 {
+    return (ct_hexval(s[p]) << 12) | (ct_hexval(s[p + 1]) << 8)
+         | (ct_hexval(s[p + 2]) << 4) | ct_hexval(s[p + 3]);
+}
+
+// Validate one string literal starting at the opening quote; return the offset
+// just past its closing quote.
+comptime fn ct_valid_str(s: str, pos: usize) -> usize {
     if pos >= s.len || s[pos] != 34 {
-        error("json.lit: expected '\"'");
+        return ct_fail(s, pos, "expected '\"'");
     }
     var p: usize = pos + 1;
     while p < s.len {
         const ch: u8 = s[p];
-        p = p + 1;
         if ch == 34 {
-            return p;
+            return p + 1;
         }
         if ch == 92 {
+            const eoff: usize = p;
+            p = p + 1;
             if p >= s.len {
-                error("json.lit: unterminated escape in string");
+                return ct_fail(s, p, "unterminated escape in string");
             }
             const esc: u8 = s[p];
             p = p + 1;
-            if esc != 34 && esc != 92 && esc != 47 && esc != 110
-                && esc != 114 && esc != 116 && esc != 98 && esc != 102
-                && esc != 117 {
-                error("json.lit: invalid escape sequence in string");
-            }
-            if esc == 117 {
+            if esc == 34 || esc == 92 || esc == 47 || esc == 98
+                || esc == 102 || esc == 110 || esc == 114 || esc == 116 {
+                /* valid single-character escape */
+            } else if esc == 117 {
                 var hi: usize = 0;
                 while hi < 4 {
                     if p >= s.len {
-                        error("json.lit: truncated \\uXXXX escape in string");
+                        return ct_fail(s, p, "truncated \\uXXXX escape in string");
                     }
-                    const hc: u8 = s[p];
-                    const is_hex: bool = (hc >= 48 && hc <= 57)
-                                      || (hc >= 65 && hc <= 70)
-                                      || (hc >= 97 && hc <= 102);
-                    if !is_hex {
-                        error("json.lit: invalid hex digit in \\uXXXX escape");
+                    if !ct_is_hex(s[p]) {
+                        return ct_fail(s, p, "invalid hex digit in \\uXXXX escape");
                     }
                     p = p + 1;
                     hi = hi + 1;
                 }
+                const cp: u32 = ct_hex4(s, p - 4);
+                if cp >= 0xDC00 && cp <= 0xDFFF {
+                    return ct_fail(s, eoff, "unpaired low surrogate in string");
+                }
+                if cp >= 0xD800 && cp <= 0xDBFF {
+                    if p + 2 > s.len || s[p] != 92 || s[p + 1] != 117 {
+                        return ct_fail(s, eoff, "unpaired high surrogate in string");
+                    }
+                    p = p + 2;
+                    var lo: usize = 0;
+                    while lo < 4 {
+                        if p >= s.len {
+                            return ct_fail(s, p, "truncated \\uXXXX escape in string");
+                        }
+                        if !ct_is_hex(s[p]) {
+                            return ct_fail(s, p, "invalid hex digit in \\uXXXX escape");
+                        }
+                        p = p + 1;
+                        lo = lo + 1;
+                    }
+                    const lcp: u32 = ct_hex4(s, p - 4);
+                    if lcp < 0xDC00 || lcp > 0xDFFF {
+                        return ct_fail(s, eoff, "invalid low surrogate in string");
+                    }
+                }
+            } else {
+                return ct_fail(s, eoff, "invalid escape sequence in string");
             }
         } else if ch < 32 {
-            error("json.lit: unescaped control character in string");
+            return ct_fail(s, p, "unescaped control character in string");
+        } else if ch < 0x80 {
+            p = p + 1;
+        } else {
+            const uoff: usize = p;
+            var cp: u32 = 0;
+            var need: usize = 0;
+            if (ch & 0xE0) == 0xC0 {
+                cp = (ch & 0x1F) as u32;
+                need = 2;
+            } else if (ch & 0xF0) == 0xE0 {
+                cp = (ch & 0x0F) as u32;
+                need = 3;
+            } else if (ch & 0xF8) == 0xF0 {
+                cp = (ch & 0x07) as u32;
+                need = 4;
+            } else {
+                return ct_fail(s, uoff, "invalid UTF-8 in string");
+            }
+            if p + need > s.len {
+                return ct_fail(s, uoff, "invalid UTF-8 in string");
+            }
+            var k: usize = 1;
+            while k < need {
+                const cc: u8 = s[p + k];
+                if (cc & 0xC0) != 0x80 {
+                    return ct_fail(s, uoff, "invalid UTF-8 in string");
+                }
+                cp = (cp << 6) | ((cc & 0x3F) as u32);
+                k = k + 1;
+            }
+            if (need == 2 && cp < 0x80)
+                || (need == 3 && (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF)))
+                || (need == 4 && (cp < 0x10000 || cp > 0x10FFFF)) {
+                return ct_fail(s, uoff, "invalid UTF-8 in string");
+            }
+            p = p + need;
         }
     }
-    error("json.lit: unterminated string literal");
+    return ct_fail(s, p, "unterminated string literal");
     return p;
 }
 
-comptime fn ct_parse_num(s: str, pos: usize) -> usize {
+comptime fn ct_num_overflows(s: str, pos: usize, end: usize) -> bool {
+    var p: usize = pos;
+    if p < end && s[p] == 45 {
+        p = p + 1;
+    }
+    var in_frac: bool = false;
+    var started: bool = false;
+    var total_sig: i64 = 0;
+    var frac_count: i64 = 0;
+    var first: u64 = 0;
+    var nd: usize = 0;
+    while p < end && s[p] != 101 && s[p] != 69 {
+        const c: u8 = s[p];
+        if c == 46 {
+            in_frac = true;
+        } else if c >= 48 && c <= 57 {
+            if in_frac {
+                frac_count = frac_count + 1;
+            }
+            if started || c != 48 {
+                started = true;
+                total_sig = total_sig + 1;
+                if nd < 18 {
+                    first = first * 10 + (c - 48) as u64;
+                    nd = nd + 1;
+                }
+            }
+        }
+        p = p + 1;
+    }
+    if !started {
+        return false;
+    }
+    var expv: i64 = 0;
+    if p < end && (s[p] == 101 || s[p] == 69) {
+        p = p + 1;
+        var eneg: bool = false;
+        if p < end && s[p] == 45 {
+            eneg = true;
+            p = p + 1;
+        } else if p < end && s[p] == 43 {
+            p = p + 1;
+        }
+        while p < end && s[p] >= 48 && s[p] <= 57 {
+            if expv < 1000000 {
+                expv = expv * 10 + (s[p] - 48) as i64;
+            }
+            p = p + 1;
+        }
+        if eneg {
+            expv = -expv;
+        }
+    }
+    const msd: i64 = total_sig - 1 + expv - frac_count;
+    if msd > 308 {
+        return true;
+    }
+    if msd < 308 {
+        return false;
+    }
+    while nd < 18 {
+        first = first * 10;
+        nd = nd + 1;
+    }
+    return first > 179769313486231580;
+}
+
+comptime fn ct_valid_num(s: str, pos: usize) -> usize {
+    const s0: usize = pos;
     var p: usize = pos;
     if p < s.len && s[p] == 45 {
         p = p + 1;
     }
-    const dstart: usize = p;
-    while p < s.len && s[p] >= 48 && s[p] <= 57 {
+    if p >= s.len || s[p] < 48 || s[p] > 57 {
+        return ct_fail(s, s0, "invalid number");
+    }
+    if s[p] == 48 {
         p = p + 1;
-    }
-    if p == dstart {
-        error("json.lit: invalid number");
-    }
-    if p - dstart > 1 && s[dstart] == 48 {
-        error("json.lit: leading zero not allowed in JSON number");
+        if p < s.len && s[p] >= 48 && s[p] <= 57 {
+            return ct_fail(s, s0, "leading zero not allowed in JSON number");
+        }
+    } else {
+        while p < s.len && s[p] >= 48 && s[p] <= 57 {
+            p = p + 1;
+        }
     }
     if p < s.len && s[p] == 46 {
         p = p + 1;
@@ -324,7 +469,7 @@ comptime fn ct_parse_num(s: str, pos: usize) -> usize {
             p = p + 1;
         }
         if p == fstart {
-            error("json.lit: invalid fractional number");
+            return ct_fail(s, s0, "invalid fractional number");
         }
     }
     if p < s.len && (s[p] == 101 || s[p] == 69) {
@@ -337,23 +482,258 @@ comptime fn ct_parse_num(s: str, pos: usize) -> usize {
             p = p + 1;
         }
         if p == estart {
-            error("json.lit: invalid exponent");
+            return ct_fail(s, s0, "invalid exponent");
+        }
+    }
+    if ct_num_overflows(s, s0, p) {
+        return ct_fail(s, s0, "number out of range");
+    }
+    return p;
+}
+
+comptime fn ct_expect_word(s: str, pos: usize, w0: u8, w1: u8, w2: u8,
+                           w3: u8, w4: u8, len: usize, word: str) -> usize {
+    var i: usize = 0;
+    while i < len {
+        if pos + i >= s.len {
+            return ct_fail(s, s.len, "unexpected end of JSON input");
+        }
+        const want: u8 = if i == 0 { w0 }
+                         else if i == 1 { w1 }
+                         else if i == 2 { w2 }
+                         else if i == 3 { w3 }
+                         else { w4 };
+        if s[pos + i] != want {
+            return ct_fail(s, pos + i, meta.concat("expected ", word));
+        }
+        i = i + 1;
+    }
+    return pos + len;
+}
+
+comptime fn ct_valid_val(s: str, pos: usize, depth: usize) -> usize {
+    var p: usize = ct_skip_ws(s, pos);
+    if p >= s.len {
+        return ct_fail(s, p, "unexpected end of JSON input");
+    }
+    const ch: u8 = s[p];
+    if ch == 34 {
+        return ct_valid_str(s, p);
+    }
+    if ch == 123 {
+        if depth >= MAX_DEPTH {
+            return ct_fail(s, p, "maximum nesting depth exceeded");
+        }
+        p = ct_skip_ws(s, p + 1);
+        if p < s.len && s[p] == 125 {
+            return p + 1;
+        }
+        while true {
+            p = ct_skip_ws(s, p);
+            if p >= s.len {
+                return ct_fail(s, p, "unexpected end of JSON input");
+            }
+            if s[p] != 34 {
+                return ct_fail(s, p, "expected string key in object");
+            }
+            p = ct_valid_str(s, p);
+            p = ct_skip_ws(s, p);
+            if p >= s.len {
+                return ct_fail(s, p, "unexpected end of JSON input");
+            }
+            if s[p] != 58 {
+                return ct_fail(s, p, "expected ':' after object key");
+            }
+            p = ct_valid_val(s, p + 1, depth + 1);
+            p = ct_skip_ws(s, p);
+            if p >= s.len {
+                return ct_fail(s, p, "unexpected end of JSON input");
+            }
+            if s[p] == 44 {
+                p = p + 1;
+            } else if s[p] == 125 {
+                return p + 1;
+            } else {
+                return ct_fail(s, p, "expected ',' or '}' in object");
+            }
+        }
+    }
+    if ch == 91 {
+        if depth >= MAX_DEPTH {
+            return ct_fail(s, p, "maximum nesting depth exceeded");
+        }
+        p = ct_skip_ws(s, p + 1);
+        if p < s.len && s[p] == 93 {
+            return p + 1;
+        }
+        while true {
+            p = ct_valid_val(s, p, depth + 1);
+            p = ct_skip_ws(s, p);
+            if p >= s.len {
+                return ct_fail(s, p, "unexpected end of JSON input");
+            }
+            if s[p] == 44 {
+                p = p + 1;
+            } else if s[p] == 93 {
+                return p + 1;
+            } else {
+                return ct_fail(s, p, "expected ',' or ']' in array");
+            }
+        }
+    }
+    if ch == 116 {
+        return ct_expect_word(s, p, 116, 114, 117, 101, 0, 4, "true");
+    }
+    if ch == 102 {
+        return ct_expect_word(s, p, 102, 97, 108, 115, 101, 5, "false");
+    }
+    if ch == 110 {
+        return ct_expect_word(s, p, 110, 117, 108, 108, 0, 4, "null");
+    }
+    if ch == 45 || (ch >= 48 && ch <= 57) {
+        return ct_valid_num(s, p);
+    }
+    return ct_fail(s, p, "unexpected character in JSON");
+    return p;
+}
+
+// ---- Expansion emitter ----
+
+comptime fn ct_hex2(b: u8) -> str(static) {
+    const h: str = meta.to_hex(b);
+    if h.len == 1 {
+        return meta.concat("0", h);
+    }
+    return h;
+}
+
+comptime fn ct_esc_byte(out: str, b: u8) -> str(static) {
+    return meta.concat(out, "\\x", ct_hex2(b));
+}
+
+comptime fn ct_esc_cp(out: str, cp: u32) -> str(static) {
+    if cp <= 0x7F {
+        return ct_esc_byte(out, cp as u8);
+    }
+    if cp <= 0x7FF {
+        var o: str = ct_esc_byte(out, (0xC0 | (cp >> 6)) as u8);
+        return ct_esc_byte(o, (0x80 | (cp & 0x3F)) as u8);
+    }
+    if cp <= 0xFFFF {
+        var o: str = ct_esc_byte(out, (0xE0 | (cp >> 12)) as u8);
+        o = ct_esc_byte(o, (0x80 | ((cp >> 6) & 0x3F)) as u8);
+        return ct_esc_byte(o, (0x80 | (cp & 0x3F)) as u8);
+    }
+    var o: str = ct_esc_byte(out, (0xF0 | (cp >> 18)) as u8);
+    o = ct_esc_byte(o, (0x80 | ((cp >> 12) & 0x3F)) as u8);
+    o = ct_esc_byte(o, (0x80 | ((cp >> 6) & 0x3F)) as u8);
+    return ct_esc_byte(o, (0x80 | (cp & 0x3F)) as u8);
+}
+
+// Craft source text for a string literal whose bytes are exactly T.
+comptime fn ct_text_src(t: str) -> str(static) {
+    var out: str = "\"";
+    var i: usize = 0;
+    while i < t.len {
+        out = ct_esc_byte(out, t[i]);
+        i = i + 1;
+    }
+    return meta.concat(out, "\"");
+}
+
+// Craft source text for the decoded JSON string at S[BEG..END) (BEG is the
+// opening quote, END is just past the closing quote).
+comptime fn ct_str_src(s: str, beg: usize, end: usize) -> str(static) {
+    var out: str = "\"";
+    var p: usize = beg + 1;
+    const stop: usize = end - 1;
+    while p < stop {
+        const ch: u8 = s[p];
+        if ch != 92 {
+            out = ct_esc_byte(out, ch);
+            p = p + 1;
+        } else {
+            p = p + 1;
+            const esc: u8 = s[p];
+            p = p + 1;
+            if esc == 34 {
+                out = ct_esc_byte(out, 34);
+            } else if esc == 92 {
+                out = ct_esc_byte(out, 92);
+            } else if esc == 47 {
+                out = ct_esc_byte(out, 47);
+            } else if esc == 98 {
+                out = ct_esc_byte(out, 8);
+            } else if esc == 102 {
+                out = ct_esc_byte(out, 12);
+            } else if esc == 110 {
+                out = ct_esc_byte(out, 10);
+            } else if esc == 114 {
+                out = ct_esc_byte(out, 13);
+            } else if esc == 116 {
+                out = ct_esc_byte(out, 9);
+            } else {
+                var cp: u32 = ct_hex4(s, p);
+                p = p + 4;
+                if cp >= 0xD800 && cp <= 0xDBFF {
+                    p = p + 2;
+                    const lo: u32 = ct_hex4(s, p);
+                    p = p + 4;
+                    cp = 0x10000 + (((cp - 0xD800) << 10) | (lo - 0xDC00));
+                }
+                out = ct_esc_cp(out, cp);
+            }
+        }
+    }
+    return meta.concat(out, "\"");
+}
+
+comptime fn ct_scan_str_end(s: str, pos: usize) -> usize {
+    var p: usize = pos + 1;
+    while p < s.len {
+        if s[p] == 34 {
+            return p + 1;
+        }
+        if s[p] == 92 {
+            p = p + 2;
+        } else {
+            p = p + 1;
         }
     }
     return p;
 }
 
-comptime fn ct_parse_val(s: str, pos: usize, depth: usize) -> usize {
-    if depth > MAX_DEPTH {
-        error("json.lit: maximum nesting depth exceeded");
+comptime fn ct_scan_num(s: str, pos: usize) -> usize {
+    var p: usize = pos;
+    if p < s.len && s[p] == 45 {
+        p = p + 1;
     }
+    while p < s.len && s[p] >= 48 && s[p] <= 57 {
+        p = p + 1;
+    }
+    if p < s.len && s[p] == 46 {
+        p = p + 1;
+        while p < s.len && s[p] >= 48 && s[p] <= 57 {
+            p = p + 1;
+        }
+    }
+    if p < s.len && (s[p] == 101 || s[p] == 69) {
+        p = p + 1;
+        if p < s.len && (s[p] == 43 || s[p] == 45) {
+            p = p + 1;
+        }
+        while p < s.len && s[p] >= 48 && s[p] <= 57 {
+            p = p + 1;
+        }
+    }
+    return p;
+}
+
+comptime fn ct_scan_val(s: str, pos: usize, depth: usize) -> usize {
     var p: usize = ct_skip_ws(s, pos);
-    if p >= s.len {
-        error("json.lit: unexpected end of JSON input");
-    }
     const ch: u8 = s[p];
     if ch == 34 {
-        return ct_parse_str(s, p);
+        return ct_scan_str_end(s, p);
     }
     if ch == 123 {
         p = ct_skip_ws(s, p + 1);
@@ -362,19 +742,15 @@ comptime fn ct_parse_val(s: str, pos: usize, depth: usize) -> usize {
         }
         while true {
             p = ct_skip_ws(s, p);
-            p = ct_parse_str(s, p);
+            p = ct_scan_str_end(s, p);
             p = ct_skip_ws(s, p);
-            if p >= s.len || s[p] != 58 {
-                error("json.lit: expected ':' after object key");
-            }
-            p = ct_parse_val(s, p + 1, depth + 1);
+            p = p + 1;
+            p = ct_scan_val(s, p, depth + 1);
             p = ct_skip_ws(s, p);
-            if p < s.len && s[p] == 44 {
+            if s[p] == 44 {
                 p = p + 1;
-            } else if p < s.len && s[p] == 125 {
-                return p + 1;
             } else {
-                error("json.lit: expected ',' or '}' in object");
+                return p + 1;
             }
         }
     }
@@ -384,37 +760,136 @@ comptime fn ct_parse_val(s: str, pos: usize, depth: usize) -> usize {
             return p + 1;
         }
         while true {
-            p = ct_parse_val(s, p, depth + 1);
+            p = ct_scan_val(s, p, depth + 1);
             p = ct_skip_ws(s, p);
-            if p < s.len && s[p] == 44 {
+            if s[p] == 44 {
                 p = p + 1;
-            } else if p < s.len && s[p] == 93 {
-                return p + 1;
             } else {
-                error("json.lit: expected ',' or ']' in array");
+                return p + 1;
             }
         }
     }
-    if ch == 116 && p + 4 <= s.len && s[p + 1] == 114 && s[p + 2] == 117 && s[p + 3] == 101 {
+    if ch == 116 {
         return p + 4;
     }
-    if ch == 102 && p + 5 <= s.len && s[p + 1] == 97 && s[p + 2] == 108 && s[p + 3] == 115 && s[p + 4] == 101 {
+    if ch == 102 {
         return p + 5;
     }
-    if ch == 110 && p + 4 <= s.len && s[p + 1] == 117 && s[p + 2] == 108 && s[p + 3] == 108 {
+    if ch == 110 {
         return p + 4;
     }
-    if ch == 45 || (ch >= 48 && ch <= 57) {
-        return ct_parse_num(s, p);
-    }
-    error("json.lit: unexpected character in JSON");
-    return p;
+    return ct_scan_num(s, p);
 }
 
-pub comptime fn lit(src: str) -> str(static) {
-    const end: usize = ct_skip_ws(src, ct_parse_val(src, 0, 0));
-    if end != src.len {
-        error("json.lit: trailing tokens after JSON value");
+comptime fn ct_emit_num(s: str, pos: usize) -> str(static) {
+    const p: usize = ct_scan_num(s, pos);
+    const neg: bool = s[pos] == 45;
+    const dstart: usize = if neg { pos + 1 } else { pos };
+    const text_v: str = s[pos..p];
+    var is_float: bool = false;
+    var i: usize = pos;
+    while i < p {
+        const c: u8 = s[i];
+        if c == 46 || c == 101 || c == 69 {
+            is_float = true;
+        }
+        i = i + 1;
     }
-    return src;
+    if !is_float {
+        var acc: u64 = 0;
+        var ovf: bool = false;
+        const limit: u64 = if neg { 9223372036854775808 } else { 9223372036854775807 };
+        var k: usize = dstart;
+        while k < p {
+            const d: u64 = (s[k] - 48) as u64;
+            if acc > (limit - d) / 10 {
+                ovf = true;
+                break;
+            }
+            acc = acc * 10 + d;
+            k = k + 1;
+        }
+        if !ovf {
+            return meta.concat("dyn.Dyn.from(", text_v, " as i64)");
+        }
+    }
+    return meta.concat("dyn.Dyn.float_text(", ct_text_src(text_v), ")");
+}
+
+comptime fn ct_emit_src(s: str, pos: usize, depth: usize) -> str(static) {
+    var p: usize = ct_skip_ws(s, pos);
+    const ch: u8 = s[p];
+    if ch == 34 {
+        const end: usize = ct_scan_str_end(s, p);
+        return meta.concat("dyn.Dyn.str_copy(", ct_str_src(s, p, end), ")");
+    }
+    if ch == 123 {
+        p = ct_skip_ws(s, p + 1);
+        if p < s.len && s[p] == 125 {
+            return "dyn.Dyn.map()";
+        }
+        const vname: str = meta.concat("__json_v", meta.to_text(depth));
+        var out: str = meta.concat("{ var ", vname, " = dyn.Dyn.map(); ");
+        while true {
+            p = ct_skip_ws(s, p);
+            const kend: usize = ct_scan_str_end(s, p);
+            const ksrc: str = ct_str_src(s, p, kend);
+            p = ct_skip_ws(s, kend);
+            p = p + 1;
+            const csrc: str = ct_emit_src(s, p, depth + 1);
+            const cend: usize = ct_scan_val(s, p, depth + 1);
+            out = meta.concat(out, vname, ".set(dyn.Dyn.str_copy(", ksrc, "), ",
+                              csrc, "); ");
+            p = ct_skip_ws(s, cend);
+            if s[p] == 44 {
+                p = p + 1;
+            } else {
+                p = p + 1;
+                break;
+            }
+        }
+        return meta.concat(out, vname, " }");
+    }
+    if ch == 91 {
+        p = ct_skip_ws(s, p + 1);
+        if p < s.len && s[p] == 93 {
+            return "dyn.Dyn.list()";
+        }
+        const vname: str = meta.concat("__json_v", meta.to_text(depth));
+        var out: str = meta.concat("{ var ", vname, " = dyn.Dyn.list(); ");
+        while true {
+            const csrc: str = ct_emit_src(s, p, depth + 1);
+            const cend: usize = ct_scan_val(s, p, depth + 1);
+            out = meta.concat(out, vname, ".push(", csrc, "); ");
+            p = ct_skip_ws(s, cend);
+            if s[p] == 44 {
+                p = p + 1;
+            } else {
+                p = p + 1;
+                break;
+            }
+        }
+        return meta.concat(out, vname, " }");
+    }
+    if ch == 116 {
+        return "dyn.Dyn.from(true)";
+    }
+    if ch == 102 {
+        return "dyn.Dyn.from(false)";
+    }
+    if ch == 110 {
+        return "dyn.Dyn.nil()";
+    }
+    return ct_emit_num(s, p);
+}
+
+pub comptime fn lit(src: str) -> expr {
+    const end: usize = ct_valid_val(src, 0, 0);
+    const tail: usize = ct_skip_ws(src, end);
+    if tail != src.len {
+        const _ = ct_fail(src, tail, "trailing characters after JSON value");
+    }
+    const text_src: str = ct_emit_src(src, 0, 0);
+    const tok: token = meta.parse(text_src, meta.Cat.Expr);
+    return tok;
 }

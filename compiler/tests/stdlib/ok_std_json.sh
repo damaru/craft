@@ -56,6 +56,14 @@ bytes=ok
 into=pre:{"k":5}
 trierr=8 0 0 0
 cycle=9
+intbig=3 1
+negzero_int=2 0
+negzero_flt=3 1
+inf=2:0:1:1
+pretty0=1 1 1
+intoerr=8 1
+badprint=1
+lit=ok
 WANT
 if ! cmp -s "$SCRATCH/run.out" "$SCRATCH/want.out"; then
     printf 'FAIL ok_std_json: stdout mismatch\n--- got ---\n' >&2

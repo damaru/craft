@@ -1,8 +1,7 @@
 #include "craft_json.h"
+#include "json_float.h"
 
-#include <errno.h>
 #include <limits.h>
-#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -280,19 +279,9 @@ static int parse_number(JsonP *p, sc_dyn *out) {
 
     /* Float parse (or overflowing integer promoted to float). */
     {
+        double dv = 0.0;
         size_t n = p->pos - start;
-        char stack_b[128];
-        char *tmp = (n + 1u <= sizeof stack_b) ? stack_b : (char *)malloc(n + 1u);
-        char *end = NULL;
-        double dv;
-
-        if (!tmp) return fail(p, SC_JSON_BAD_NUMBER, start, sline, scol);
-        memcpy(tmp, p->buf + start, n);
-        tmp[n] = '\0';
-        errno = 0;
-        dv = strtod(tmp, &end);
-        if (tmp != stack_b) free(tmp);
-        if (!isfinite(dv))
+        if (!scj_parse_f64((const char *)p->buf + start, n, &dv))
             return fail(p, SC_JSON_BAD_NUMBER, start, sline, scol);
         *out = sc_dyn_from_float(dv);
         return 1;

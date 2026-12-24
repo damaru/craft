@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <locale.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -86,9 +87,29 @@ static void test_parse_errors(void) {
         opts.int_overflow = SC_JSON_OVERFLOW_FLOAT;
         assert(sc_json_parse((const uint8_t *)big, strlen(big), &opts, &v, &err));
         assert(v.tag == SC_DYN_FLOAT);
+        assert(isfinite(v.v.f) && v.v.f > 0.0);
         opts.int_overflow = SC_JSON_OVERFLOW_ERROR;
         assert(!sc_json_parse((const uint8_t *)big, strlen(big), &opts, &v, &err));
         assert(err.kind == SC_JSON_BAD_NUMBER);
+    }
+
+    /* -> infinity is BadNumber; underflow gives signed zero; -0 is Int(0). */
+    {
+        assert(!sc_json_parse((const uint8_t *)"1e309", 5, NULL, &v, &err));
+        assert(err.kind == SC_JSON_BAD_NUMBER && err.offset == 0);
+        assert(!sc_json_parse((const uint8_t *)"-1e400", 6, NULL, &v, &err));
+        assert(err.kind == SC_JSON_BAD_NUMBER);
+        assert(sc_json_parse((const uint8_t *)"1e-400", 6, NULL, &v, &err));
+        assert(v.tag == SC_DYN_FLOAT && v.v.f == 0.0);
+        assert(sc_json_parse((const uint8_t *)"-1e-400", 7, NULL, &v, &err));
+        assert(v.tag == SC_DYN_FLOAT && v.v.f == 0.0 &&
+               (1.0 / v.v.f) < 0.0);
+        assert(sc_json_parse((const uint8_t *)"-0", 2, NULL, &v, &err));
+        assert(v.tag == SC_DYN_INT && v.v.i == 0);
+        assert(sc_json_parse((const uint8_t *)"5e-324", 6, NULL, &v, &err));
+        assert(v.tag == SC_DYN_FLOAT && v.v.f > 0.0);
+        assert(sc_json_parse((const uint8_t *)"1.7976931348623157e308", 22, NULL, &v, &err));
+        assert(v.tag == SC_DYN_FLOAT && isfinite(v.v.f));
     }
 
     /* Empty & trailing data */
@@ -129,6 +150,68 @@ static void test_write_and_errors(void) {
         sc_dyn_list_push(sc_dyn_as_list(cyc), cyc);
         assert(!sc_json_write(cyc, NULL, &out, &len, &err));
         assert(err.kind == SC_JSON_CYCLE);
+        free(out);
+    }
+
+    /* Partial prefix on a mid-value NotSerializable error. */
+    {
+        sc_dyn l = sc_dyn_list_new();
+        sc_dyn_list_push(sc_dyn_as_list(l), sc_dyn_from_int(1));
+        sc_dyn_list_push(sc_dyn_as_list(l), sc_dyn_from_float(NAN));
+        assert(!sc_json_write(l, NULL, &out, &len, &err));
+        assert(err.kind == SC_JSON_NOT_SERIALIZABLE);
+        assert(len == 3 && out && memcmp(out, "[1,", 3) == 0);
+        free(out);
+    }
+
+    /* Invalid UTF-8 in a DynStr is replaced with \ufffd. */
+    {
+        sc_dyn s = sc_dyn_str_copy("\xff", 1);
+        assert(sc_json_write(s, NULL, &out, &len, &err));
+        assert(strcmp(out, "\"\\ufffd\"") == 0);
+        free(out);
+    }
+
+    /* JSON spellings: thresholds, -0.0, subnormal and max finite. */
+    {
+        struct { double x; const char *want; } cases[] = {
+            { 1e-6, "0.000001" },
+            { 1e-7, "1e-7" },
+            { 1.5e-7, "1.5e-7" },
+            { 1e20, "100000000000000000000.0" },
+            { 1e21, "1e21" },
+            { 5e-324, "5e-324" },
+            { 1.7976931348623157e308, "1.7976931348623157e308" },
+            { -0.0, "-0.0" }
+        };
+        size_t i;
+        for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+            assert(sc_json_write(sc_dyn_from_float(cases[i].x), NULL, &out, &len, &err));
+            assert(strcmp(out, cases[i].want) == 0);
+            free(out);
+        }
+    }
+
+    /* Result does not depend on LC_NUMERIC when a comma-decimal locale exists. */
+    {
+        static const char *names[] = { "de_DE.UTF-8", "de_DE.utf8",
+                                       "fr_FR.UTF-8", "fr_FR.utf8" };
+        size_t i;
+        sc_dyn v;
+        for (i = 0; i < sizeof names / sizeof names[0]; i++) {
+            if (setlocale(LC_NUMERIC, names[i]) != NULL) {
+                const uint8_t *t = (const uint8_t *)"[1.5,-2.25]";
+                assert(sc_json_parse(t, strlen((const char *)t), NULL, &v, &err));
+                assert(v.tag == SC_DYN_LIST);
+                assert(sc_dyn_as_float(sc_dyn_list_get(sc_dyn_as_list(v), 0)) == 1.5);
+                assert(sc_json_write(sc_dyn_from_float(1.5), NULL, &out, &len, &err));
+                assert(strcmp(out, "1.5") == 0);
+                free(out);
+                setlocale(LC_NUMERIC, "C");
+                break;
+            }
+        }
+        setlocale(LC_NUMERIC, "C");
     }
 }
 

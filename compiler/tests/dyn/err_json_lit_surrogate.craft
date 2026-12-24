@@ -1,0 +1,10 @@
+// M10: json.lit rejects a lone surrogate at compile time (Q141).
+// expect: E601 line 252 file json.craft
+// q: Q141
+use json = include("../../std/json.craft");
+use dyn = include("../../std/dyn.craft");
+
+fn main() -> i32 {
+    const BAD: dyn.Dyn = json.lit(r#""\uD800""#);
+    return 0;
+}
