@@ -65,7 +65,10 @@ fn test_map_rehash_and_tombstones() -> i32 {
     // Delete odd keys, then re-insert existing even keys to test tombstone probing.
     i = 1;
     while i < 32 {
-        if !m.remove(&i) { return 22; }
+        match m.remove(&i) {
+            Some(v) => { if v != i * 10 { return 22; } }
+            None => { return 22; }
+        }
         i = i + 2;
     }
     if m.len() != 16 { return 23; }

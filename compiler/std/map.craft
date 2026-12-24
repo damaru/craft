@@ -1,87 +1,436 @@
 // ============================================================================
-// STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This file MUST be reviewed, audited (especially tombstone/rehash logic,
-// SipHash keying, and GC-traced storage for GC-carrying K/V), and
-// runtime-tested once M6/M8 land.
+// STATUS: RUNTIME-TESTED — verified with `craft check` and
+// `compiler/tests/stdlib/`.
 //
 // Spec:         spec/lib/map.md
-// Bindings:     none (uses std/vec allocator)
-// Revisit for:  M6 runtime tests; M7 contracts, laws, and theorems.
+// Bindings:     none (uses std/vec allocator; seeded via std/os when present)
 //
 // REVISIT-M7-RULES:
-//   - Load-factor invariant: len < cap when cap > 0 (guarantees linear probe
-//     loop terminates: decreases(cap - probed)).
-//   - Key uniqueness invariant: no two occupied slots implement k1 == k2.
-//   - Drop(HashMap(K, V, H)): note spec/proposals/drop-check-soundness.md (may_dangle(K, V)).
+//   - Index invariant: live entries have a unique index slot; empty slots are
+//     sentinels; lookup/insert loops bound by the table capacity.
+//   - Tombstones are compacted on removal when tomb_count > live count and
+//     whenever the table grows; ordering is first-insertion order.
+//   - Drop(HashMap(K, V, H)): value before key for each live entry, exactly once.
 // ============================================================================
 
+use atomic = include(std/atomic.craft);
 use hash = include(std/hash.craft);
+use mem = include(std/mem.craft);
+use target = include(std/target.craft);
 use vec = include(std/vec.craft);
 
-enum SlotState {
-    Empty,
+enum EntryState {
     Occupied,
     Deleted,
 }
 
 struct Entry(K: type, V: type) {
-    state: SlotState,
+    state: EntryState,
     key: Option(K),
     val: Option(V),
 }
 
-pub struct HashMap(K: type, V: type, H: type) where hash.Hash(K), Eq(K), hash.Hasher(H) {
-    slots: vec.Vec(Entry(K, V)),
-    count: usize,
-    k0: u64,
-    k1: u64,
+struct IdxSlot {
+    entry: usize,
+    hash: u64,
 }
 
-pub fn HashMap(K: type, V: type, H: type).new() -> HashMap(K, V, H) {
-    return HashMap {
-        slots: vec.Vec.new(),
-        count: 0,
-        k0: 0x0706050403020100,
-        k1: 0x0f0e0d0c0b0a0908,
-    };
+fn max_usize() -> usize { return ~(0 as usize); }
+
+fn idx_empty() -> usize { return max_usize(); }
+
+fn empty_slot() -> IdxSlot {
+    return IdxSlot { entry: idx_empty(), hash: 0 };
+}
+
+// ---- Process seed and per-map keys ----
+
+var MAP_COUNTER: atomic.Atomic(u64) = atomic.Atomic(u64).new(0);
+
+when (target.HAS_ENTROPY) {
+    use os = include(std/os.craft);
+
+    var MAP_SEED: atomic.Atomic(u64) = atomic.Atomic(u64).new(0);
+    var MAP_SEED_STATE: atomic.Atomic(u32) = atomic.Atomic(u32).new(0);
+
+    fn entropy_u64() -> u64 {
+        var src: os.OsEntropy = os.OsEntropy.new();
+        var b: [8]u8;
+        match src.fill(^b[0..8]) {
+            Ok(_) => {
+                return (b[0] as u64)
+                     | ((b[1] as u64) << 8)
+                     | ((b[2] as u64) << 16)
+                     | ((b[3] as u64) << 24)
+                     | ((b[4] as u64) << 32)
+                     | ((b[5] as u64) << 40)
+                     | ((b[6] as u64) << 48)
+                     | ((b[7] as u64) << 56);
+            }
+            Err(_) => { return 0x243f6a8885a308d3; }
+        }
+    }
+
+    fn process_seed() -> u64 {
+        const st: u32 = unsafe { MAP_SEED_STATE.load(atomic.Ordering.Acquire) };
+        if st == 2 { return unsafe { MAP_SEED.load(atomic.Ordering.Acquire) }; }
+        if st == 0 {
+            var claimed: bool = false;
+            unsafe {
+                match MAP_SEED_STATE.cas(0 as u32, 1 as u32, atomic.Ordering.Acquire, atomic.Ordering.Acquire) {
+                    Ok(_) => { claimed = true; }
+                    Err(_) => { }
+                }
+            }
+            if claimed {
+                const s: u64 = entropy_u64();
+                unsafe {
+                    MAP_SEED.store(s, atomic.Ordering.Release);
+                    MAP_SEED_STATE.store(2 as u32, atomic.Ordering.Release);
+                }
+                return s;
+            }
+        }
+        while unsafe { MAP_SEED_STATE.load(atomic.Ordering.Acquire) } != 2 { }
+        return unsafe { MAP_SEED.load(atomic.Ordering.Acquire) };
+    }
+} else {
+    fn process_seed() -> u64 {
+        return 0x9e3779b97f4a7c15;
+    }
+}
+
+fn next_map_key() -> (u64, u64) {
+    const seed: u64 = process_seed();
+    const ctr: u64 = unsafe { MAP_COUNTER.fetch_add(1 as u64, atomic.Ordering.Relaxed) };
+    const a: u64 = hash.mix64(seed ^ (ctr * 0x9e3779b97f4a7c15));
+    const b: u64 = hash.mix64(a ^ 0xbf58476d1ce4e5b9);
+    return (a, b);
+}
+
+// ---- Map types ----
+
+pub struct HashMap(K: type, V: type, H: type) where hash.Hash(K), hash.Hasher(H) {
+    entries: vec.Vec(Entry(K, V)),
+    index: vec.Vec(IdxSlot),
+    count: usize,
+    tombs: usize,
+    k0: u64,
+    k1: u64,
+    proto: ptr H,
 }
 
 pub type Map(K: type, V: type) = HashMap(K, V, hash.SipHash13);
 
+fn map_skeleton(K: type, V: type, H: type, k0: u64, k1: u64, proto: ptr H) -> HashMap(K, V, H) where hash.Hash(K), hash.Hasher(H) {
+    return HashMap {
+        entries: vec.Vec.new(),
+        index: vec.Vec.new(),
+        count: 0,
+        tombs: 0,
+        k0: k0,
+        k1: k1,
+        proto: proto,
+    };
+}
+
+pub fn HashMap(K: type, V: type, H: type).new() -> HashMap(K, V, H) {
+    const key: (u64, u64) = next_map_key();
+    const p: ptr H = null;
+    return map_skeleton(K, V, H, key.0, key.1, p);
+}
+
+pub fn HashMap(K: type, V: type, H: type).with_key(k0: u64, k1: u64) -> HashMap(K, V, H) {
+    const p: ptr H = null;
+    return map_skeleton(K, V, H, k0, k1, p);
+}
+
+pub fn HashMap(K: type, V: type, H: type).with_hasher(proto: H) -> HashMap(K, V, H) where Copy(H) {
+    const owned: own(H) = box(proto);
+    const p: ptr H = unsafe { owned as ptr H };
+    return map_skeleton(K, V, H, 0, 0, p);
+}
+
 pub fn HashMap(K: type, V: type, H: type).len(self: &HashMap(K, V, H)) -> usize { return self.count; }
 pub fn HashMap(K: type, V: type, H: type).is_empty(self: &HashMap(K, V, H)) -> bool { return self.count == 0; }
 
-fn hash_key(K: type, H: type, key: &K, k0: u64, k1: u64) -> u64 where hash.Hash(K), hash.Hasher(H) {
-    var h: H = H.keyed(k0, k1);
+pub fn HashMap(K: type, V: type, H: type).capacity(self: &HashMap(K, V, H)) -> usize {
+    const cap: usize = self.index.len();
+    if cap == 0 { return 0; }
+    return (cap / 4) * 3;
+}
+
+// ---- Hashing helpers ----
+
+fn copy_h_value(H: type, p: ptr H) -> H where hash.Hasher(H) {
+    const n: usize = sizeof(H);
+    if n == 0 { return H.keyed(0 as u64, 0 as u64); }
+    var slot: vec.Vec(H) = vec.Vec(H).with_capacity(1);
+    const (raw, _len, _cap) = slot.into_raw_parts();
+    var i: usize = 0;
+    unsafe {
+        const src: ptr u8 = p as ptr u8;
+        const dst: ptr u8 = raw as ptr u8;
+        while i < n {
+            const sp: ptr u8 = (src as usize + i) as ptr u8;
+            const dp: ptr u8 = (dst as usize + i) as ptr u8;
+            volatile_write(dp, volatile_read(sp));
+            i = i + 1;
+        }
+    }
+    var full: vec.Vec(H) = unsafe { vec.Vec(H).from_raw_parts(raw, 1, 1) };
+    match full.pop() {
+        Some(h) => { return h; }
+        None => { trap("Map: prototype copy failed"); }
+    }
+}
+
+fn make_hasher(K: type, V: type, H: type, self: ref(HashMap(K, V, H))) -> H where hash.Hash(K), hash.Hasher(H) {
+    const pr: ptr H = self.proto;
+    if pr != null {
+        return copy_h_value(H, pr);
+    }
+    return H.keyed(self.k0, self.k1);
+}
+
+fn hash_key(K: type, V: type, H: type, self: ref(HashMap(K, V, H)), key: &K) -> u64 where hash.Hash(K), hash.Hasher(H) {
+    var h: H = make_hasher(K, V, H, self);
     hash.Hash.hash(H, key, ^h);
     return h.finish();
 }
 
-// TODO(M7-RULES): Revisit in M7: loop decreases(cap - probed)
-pub fn HashMap(K: type, V: type, H: type).find(a: lifetime, self: ref(a, HashMap(K, V, H)), key: &K) -> Option(ref(a, V)) {
-    const cap: usize = self.slots.len();
+fn hash_str_key(K: type, V: type, H: type, self: ref(HashMap(K, V, H)), key: str) -> u64 where hash.Hash(K), hash.Hasher(H) {
+    var h: H = make_hasher(K, V, H, self);
+    var k: str = key;
+    hash.Hash.hash(H, &k, ^h);
+    return h.finish();
+}
+
+// ---- Index table helpers ----
+
+fn index_cap_for(n: usize) -> usize {
+    if n == 0 { return 0; }
+    var cap: usize = 8;
+    while (cap / 4) * 3 < n {
+        if cap > max_usize() / 2 { return 0; }
+        cap = cap * 2;
+    }
+    return cap;
+}
+
+fn fill_index(K: type, V: type, H: type, self: ref(HashMap(K, V, H)), next: ^vec.Vec(IdxSlot), cap: usize) where hash.Hash(K), hash.Hasher(H) {
+    var i: usize = 0;
+    while i < cap {
+        next.push(empty_slot());
+        i = i + 1;
+    }
+    var j: usize = 0;
+    while j < self.entries.len() {
+        const ent: ref(Entry(K, V)) = self.entries.get_ref(j);
+        if ent.state == EntryState.Occupied {
+            match &ent.key {
+                Some(ek) => {
+                    const h: u64 = hash_key(K, V, H, self, ek);
+                    var pos: usize = (h as usize) % cap;
+                    while next.get(pos).entry != idx_empty() {
+                        pos = (pos + 1) % cap;
+                    }
+                    next.set(pos, IdxSlot { entry: j, hash: h });
+                }
+                None => { }
+            }
+        }
+        j = j + 1;
+    }
+}
+
+fn index_delete(K: type, V: type, H: type, self: ^HashMap(K, V, H), slot: usize) where hash.Hash(K), hash.Hasher(H) {
+    const cap: usize = self.index.len();
+    if cap == 0 { return; }
+    var hole: usize = slot;
+    var pos: usize = (hole + 1) % cap;
+    while self.index.get(pos).entry != idx_empty() {
+        const cur: IdxSlot = self.index.get(pos);
+        const home: usize = (cur.hash as usize) % cap;
+        const dist_pos: usize = if pos >= home { pos - home } else { pos + cap - home };
+        const dist_hole: usize = if hole >= home { hole - home } else { hole + cap - home };
+        if dist_hole < dist_pos {
+            self.index.set(hole, cur);
+            hole = pos;
+        }
+        pos = (pos + 1) % cap;
+    }
+    self.index.set(hole, empty_slot());
+}
+
+fn overlay_index(K: type, V: type, H: type, self: ^HashMap(K, V, H)) where hash.Hash(K), hash.Hasher(H) {
+    const cap: usize = self.index.len();
+    var i: usize = 0;
+    while i < cap {
+        self.index.set(i, empty_slot());
+        i = i + 1;
+    }
+    if cap == 0 { return; }
+    var j: usize = 0;
+    while j < self.entries.len() {
+        const ent: ref(Entry(K, V)) = self.entries.get_ref(j);
+        if ent.state == EntryState.Occupied {
+            match &ent.key {
+                Some(ek) => {
+                    const h: u64 = hash_key(K, V, H, &*self, ek);
+                    var pos: usize = (h as usize) % cap;
+                    while self.index.get(pos).entry != idx_empty() {
+                        pos = (pos + 1) % cap;
+                    }
+                    self.index.set(pos, IdxSlot { entry: j, hash: h });
+                }
+                None => { }
+            }
+        }
+        j = j + 1;
+    }
+}
+
+fn compact_entries(K: type, V: type, H: type, self: ^HashMap(K, V, H)) where hash.Hash(K), hash.Hasher(H) {
+    if self.tombs == 0 { return; }
+    var write: usize = 0;
+    var read: usize = 0;
+    const len: usize = self.entries.len();
+    while read < len {
+        const st: EntryState = self.entries.get_ref(read).state;
+        if st == EntryState.Occupied {
+            if write != read {
+                self.entries.swap(write, read);
+            }
+            write = write + 1;
+        }
+        read = read + 1;
+    }
+    self.entries.truncate(write);
+    self.tombs = 0;
+    overlay_index(K, V, H, self);
+}
+
+fn maybe_compact(K: type, V: type, H: type, self: ^HashMap(K, V, H)) where hash.Hash(K), hash.Hasher(H) {
+    if self.tombs > self.count {
+        compact_entries(K, V, H, self);
+    }
+}
+
+fn try_rehash_to(K: type, V: type, H: type, self: ^HashMap(K, V, H), new_cap: usize) -> Result(void, mem.AllocErr) where hash.Hash(K), hash.Hasher(H) {
+    var next: vec.Vec(IdxSlot) = match vec.Vec(IdxSlot).try_with_capacity(new_cap) {
+        Ok(v) => { v }
+        Err(e) => { return Err(e); }
+    };
+    if self.tombs > 0 {
+        compact_entries(K, V, H, self);
+    }
+    fill_index(K, V, H, &*self, ^next, new_cap);
+    self.index = next;
+    return Ok();
+}
+
+fn rehash_to(K: type, V: type, H: type, self: ^HashMap(K, V, H), new_cap: usize) where hash.Hash(K), hash.Hasher(H) {
+    var next: vec.Vec(IdxSlot) = vec.Vec(IdxSlot).with_capacity(new_cap);
+    if self.tombs > 0 {
+        compact_entries(K, V, H, self);
+    }
+    fill_index(K, V, H, &*self, ^next, new_cap);
+    self.index = next;
+}
+
+fn map_try_reserve(K: type, V: type, H: type, self: ^HashMap(K, V, H), extra: usize) -> Result(void, mem.AllocErr) where hash.Hash(K), hash.Hasher(H) {
+    if extra > max_usize() - self.count {
+        return Err(mem.AllocErr { size: max_usize() });
+    }
+    const need: usize = self.count + extra;
+    match self.entries.try_reserve(extra) {
+        Ok(_) => { }
+        Err(e) => { return Err(e); }
+    }
+    const cap: usize = self.index.len();
+    if need == 0 { return Ok(); }
+    if cap > 0 && need <= (cap / 4) * 3 { return Ok(); }
+    const want: usize = index_cap_for(need);
+    if want == 0 { return Err(mem.AllocErr { size: max_usize() }); }
+    return try_rehash_to(K, V, H, self, want);
+}
+
+pub fn HashMap(K: type, V: type, H: type).try_with_capacity(n: usize) -> Result(HashMap(K, V, H), mem.AllocErr) {
+    var m: HashMap(K, V, H) = HashMap(K, V, H).new();
+    match map_try_reserve(K, V, H, ^m, n) {
+        Ok(_) => { return Ok(m); }
+        Err(e) => { return Err(e); }
+    }
+}
+
+pub fn HashMap(K: type, V: type, H: type).with_capacity(n: usize) -> HashMap(K, V, H) {
+    match HashMap(K, V, H).try_with_capacity(n) {
+        Ok(m) => { return m; }
+        Err(_) => { trap("Map.with_capacity: out of memory"); }
+    }
+}
+
+pub fn HashMap(K: type, V: type, H: type).reserve(self: ^HashMap(K, V, H), extra: usize) -> void {
+    match map_try_reserve(K, V, H, self, extra) {
+        Ok(_) => { }
+        Err(_) => { trap("Map.reserve: out of memory"); }
+    }
+}
+
+pub fn HashMap(K: type, V: type, H: type).shrink_to_fit(self: ^HashMap(K, V, H)) -> void {
+    if self.tombs > 0 {
+        compact_entries(K, V, H, self);
+    }
+    self.entries.shrink_to_fit();
+    if self.count == 0 {
+        const old: vec.Vec(IdxSlot) = replace(^self.index, vec.Vec.new());
+        drop(old);
+        return;
+    }
+    const want: usize = index_cap_for(self.count);
+    if want == 0 { trap("Map.shrink_to_fit: out of memory"); }
+    var next: vec.Vec(IdxSlot) = vec.Vec(IdxSlot).with_capacity(want);
+    fill_index(K, V, H, &*self, ^next, want);
+    const old2: vec.Vec(IdxSlot) = replace(^self.index, next);
+    drop(old2);
+}
+
+pub fn HashMap(K: type, V: type, H: type).clear(self: ^HashMap(K, V, H)) -> void {
+    self.entries.clear();
+    const cap: usize = self.index.len();
+    var i: usize = 0;
+    while i < cap {
+        self.index.set(i, empty_slot());
+        i = i + 1;
+    }
+    self.count = 0;
+    self.tombs = 0;
+}
+
+// ---- Lookup helpers ----
+
+fn find_slot(K: type, V: type, H: type, self: ref(HashMap(K, V, H)), key: &K) -> Option(usize) where hash.Hash(K), hash.Hasher(H) {
+    const cap: usize = self.index.len();
     if cap == 0 { return None; }
-    const h: u64 = hash_key(K, H, key, self.k0, self.k1);
+    const h: u64 = hash_key(K, V, H, self, key);
     var idx: usize = (h as usize) % cap;
     var probed: usize = 0;
     while probed < cap {
-        const ent: ref(a, Entry(K, V)) = self.slots.get_ref(idx);
-        match ent.state {
-            SlotState.Empty => { return None; }
-            SlotState.Occupied => {
+        const sl: IdxSlot = self.index.get(idx);
+        if sl.entry == idx_empty() { return None; }
+        if sl.hash == h {
+            const ent: ref(Entry(K, V)) = self.entries.get_ref(sl.entry);
+            if ent.state == EntryState.Occupied {
                 match &ent.key {
                     Some(ek) => {
                         if PartialEq.equals(ek, key) {
-                            match &ent.val {
-                                Some(ev) => { return Some(ev); }
-                                None => { return None; }
-                            }
+                            return Some(idx);
                         }
                     }
                     None => { }
                 }
             }
-            SlotState.Deleted => { }
         }
         idx = (idx + 1) % cap;
         probed = probed + 1;
@@ -89,40 +438,94 @@ pub fn HashMap(K: type, V: type, H: type).find(a: lifetime, self: ref(a, HashMap
     return None;
 }
 
-pub fn HashMap(K: type, V: type, H: type).find_mut(a: lifetime, self: mut(a, HashMap(K, V, H)), key: &K) -> Option(mut(a, V)) {
-    const cap: usize = self.slots.len();
+fn find_slot_str(K: type, V: type, H: type, self: ref(HashMap(K, V, H)), key: str) -> Option(usize) where hash.Hash(K), hash.Hasher(H), hash.StrKey(K) {
+    const cap: usize = self.index.len();
     if cap == 0 { return None; }
-    const h: u64 = hash_key(K, H, key, self.k0, self.k1);
+    const h: u64 = hash_str_key(K, V, H, self, key);
     var idx: usize = (h as usize) % cap;
     var probed: usize = 0;
     while probed < cap {
-        const ent: mut(a, Entry(K, V)) = self.slots.get_mut(idx);
-        match ent.state {
-            SlotState.Empty => { return None; }
-            SlotState.Occupied => {
+        const sl: IdxSlot = self.index.get(idx);
+        if sl.entry == idx_empty() { return None; }
+        if sl.hash == h {
+            const ent: ref(Entry(K, V)) = self.entries.get_ref(sl.entry);
+            if ent.state == EntryState.Occupied {
                 match &ent.key {
                     Some(ek) => {
-                        if PartialEq.equals(ek, key) {
-                            match ^ent.val {
-                                Some(ev) => { return Some(ev); }
-                                None => { return None; }
-                            }
+                        const view: str = AsStr.as_str(ek);
+                        if view == key {
+                            return Some(idx);
                         }
                     }
                     None => { }
                 }
             }
-            SlotState.Deleted => { }
         }
         idx = (idx + 1) % cap;
         probed = probed + 1;
     }
     return None;
+}
+
+
+// ---- Lookup methods ----
+
+pub fn HashMap(K: type, V: type, H: type).contains(self: ref(HashMap(K, V, H)), key: &K) -> bool {
+    match find_slot(K, V, H, &*self, key) {
+        Some(_) => { return true; }
+        None => { return false; }
+    }
+}
+
+pub fn HashMap(K: type, V: type, H: type).contains_key(self: ref(HashMap(K, V, H)), key: &K) -> bool {
+    return self.contains(key);
+}
+
+pub fn HashMap(K: type, V: type, H: type).find(a: lifetime, self: ref(a, HashMap(K, V, H)), key: &K) -> Option(ref(a, V)) {
+    match find_slot(K, V, H, &*self, key) {
+        Some(slot) => {
+            const idx: usize = self.index.get(slot).entry;
+            const ent: ref(a, Entry(K, V)) = self.entries.get_ref(idx);
+            match &ent.val {
+                Some(ev) => { return Some(ev); }
+                None => { return None; }
+            }
+        }
+        None => { return None; }
+    }
+}
+
+pub fn HashMap(K: type, V: type, H: type).find_mut(a: lifetime, self: mut(a, HashMap(K, V, H)), key: &K) -> Option(mut(a, V)) {
+    match find_slot(K, V, H, &*self, key) {
+        Some(slot) => {
+            const idx: usize = self.index.get(slot).entry;
+            const ent: mut(a, Entry(K, V)) = self.entries.get_mut(idx);
+            match ^ent.val {
+                Some(ev) => { return Some(ev); }
+                None => { return None; }
+            }
+        }
+        None => { return None; }
+    }
+}
+
+pub fn HashMap(K: type, V: type, H: type).find_key(a: lifetime, self: ref(a, HashMap(K, V, H)), key: &K) -> Option(ref(a, K)) {
+    match find_slot(K, V, H, &*self, key) {
+        Some(slot) => {
+            const idx: usize = self.index.get(slot).entry;
+            const ent: ref(a, Entry(K, V)) = self.entries.get_ref(idx);
+            match &ent.key {
+                Some(ek) => { return Some(ek); }
+                None => { return None; }
+            }
+        }
+        None => { return None; }
+    }
 }
 
 pub fn HashMap(K: type, V: type, H: type).get(self: ref(HashMap(K, V, H)), key: &K) -> V where Copy(V) {
     match self.find(key) {
-        Some(v) => { unsafe { return volatile_read((v as ptr const V) as ptr V); } }
+        Some(v) => { unsafe { return *((v as ptr const V) as ptr V); } }
         None => { trap("Map.get: absent key"); }
     }
 }
@@ -141,10 +544,56 @@ pub fn HashMap(K: type, V: type, H: type).get_mut(a: lifetime, self: mut(a, Hash
     }
 }
 
-pub fn HashMap(K: type, V: type, H: type).set(self: mut(HashMap(K, V, H)), key: K, value: V) -> void {
-    const prev = self.insert(key, value);
-    drop(prev);
+pub fn HashMap(K: type, V: type, H: type).contains_str(self: ref(HashMap(K, V, H)), key: str) -> bool where hash.StrKey(K) {
+    match find_slot_str(K, V, H, &*self, key) {
+        Some(_) => { return true; }
+        None => { return false; }
+    }
 }
+
+pub fn HashMap(K: type, V: type, H: type).get_str(self: ref(HashMap(K, V, H)), key: str) -> V where hash.StrKey(K), Copy(V) {
+    match find_slot_str(K, V, H, &*self, key) {
+        Some(slot) => {
+            const idx: usize = self.index.get(slot).entry;
+            const ent: ref(Entry(K, V)) = self.entries.get_ref(idx);
+            match &ent.val {
+                Some(ev) => { unsafe { return *((ev as ptr const V) as ptr V); } }
+                None => { trap("Map.get_str: absent key"); }
+            }
+        }
+        None => { trap("Map.get_str: absent key"); }
+    }
+}
+
+pub fn HashMap(K: type, V: type, H: type).get_ref_str(a: lifetime, self: ref(a, HashMap(K, V, H)), key: str) -> ref(a, V) where hash.StrKey(K) {
+    match find_slot_str(K, V, H, &*self, key) {
+        Some(slot) => {
+            const idx: usize = self.index.get(slot).entry;
+            const ent: ref(a, Entry(K, V)) = self.entries.get_ref(idx);
+            match &ent.val {
+                Some(ev) => { return ev; }
+                None => { trap("Map.get_ref_str: absent key"); }
+            }
+        }
+        None => { trap("Map.get_ref_str: absent key"); }
+    }
+}
+
+pub fn HashMap(K: type, V: type, H: type).get_mut_str(a: lifetime, self: mut(a, HashMap(K, V, H)), key: str) -> mut(a, V) where hash.StrKey(K) {
+    match find_slot_str(K, V, H, &*self, key) {
+        Some(slot) => {
+            const idx: usize = self.index.get(slot).entry;
+            const ent: mut(a, Entry(K, V)) = self.entries.get_mut(idx);
+            match ^ent.val {
+                Some(ev) => { return ev; }
+                None => { trap("Map.get_mut_str: absent key"); }
+            }
+        }
+        None => { trap("Map.get_mut_str: absent key"); }
+    }
+}
+
+// ---- Index adapters ----
 
 pub fn HashMap(K: type, V: type, H: type).index_has(self: ref(HashMap(K, V, H)), key: K) -> bool where Copy(K) {
     return self.contains_key(&key);
@@ -160,17 +609,6 @@ pub fn HashMap(K: type, V: type, H: type).index_get_ref(a: lifetime, self: ref(a
 
 pub fn HashMap(K: type, V: type, H: type).index_get_mut(a: lifetime, self: mut(a, HashMap(K, V, H)), key: K) -> mut(a, V) where Copy(K) {
     return self.get_mut(&key);
-}
-
-pub fn HashMap(K: type, V: type, H: type).contains_key(self: &HashMap(K, V, H), key: &K) -> bool {
-    match self.find(key) {
-        Some(_) => { return true; }
-        None => { return false; }
-    }
-}
-
-pub fn HashMap(K: type, V: type, H: type).contains(self: &HashMap(K, V, H), key: &K) -> bool {
-    return self.contains_key(key);
 }
 
 implement(K: type, V: type, H: type) Index(HashMap(K, V, H), K, V) where Copy(K), Copy(V) {
@@ -192,221 +630,305 @@ implement(K: type, V: type, H: type) IndexSet(HashMap(K, V, H), K, V) {
     const set = HashMap(K, V, H).set;
 }
 
-pub fn HashMap(K: type, V: type, H: type).clear(self: ^HashMap(K, V, H)) -> void {
-    self.slots.clear();
-    self.count = 0;
+// ---- Insertion and removal ----
+
+fn insert_try(K: type, V: type, H: type, self: ^HashMap(K, V, H), key: K, val: V) -> Result(Option(V), (K, V)) where hash.Hash(K), hash.Hasher(H) {
+    match find_slot(K, V, H, &*self, &key) {
+        Some(slot) => {
+            const idx: usize = self.index.get(slot).entry;
+            drop(key);
+            const ent: ^Entry(K, V) = self.entries.get_mut(idx);
+            const old: Option(V) = take(^ent.val);
+            ent.val = Some(val);
+            return Ok(old);
+        }
+        None => { }
+    }
+    match self.entries.try_reserve(1) {
+        Ok(_) => { }
+        Err(_) => { return Err((key, val)); }
+    }
+    const cap: usize = self.index.len();
+    var need_grow: bool = false;
+    if cap == 0 {
+        need_grow = true;
+    } else if self.count + 1 > (cap / 4) * 3 {
+        need_grow = true;
+    }
+    if need_grow {
+        var new_cap: usize = 8;
+        if cap > 0 {
+            if cap > max_usize() / 2 {
+                return Err((key, val));
+            }
+            new_cap = cap * 2;
+        }
+        match try_rehash_to(K, V, H, self, new_cap) {
+            Ok(_) => { }
+            Err(_) => { return Err((key, val)); }
+        }
+    }
+    const h: u64 = hash_key(K, V, H, &*self, &key);
+    const idx: usize = self.entries.len();
+    self.entries.push(Entry {
+        state: EntryState.Occupied,
+        key: Some(key),
+        val: Some(val),
+    });
+    const cap2: usize = self.index.len();
+    var pos: usize = (h as usize) % cap2;
+    while self.index.get(pos).entry != idx_empty() {
+        pos = (pos + 1) % cap2;
+    }
+    self.index.set(pos, IdxSlot { entry: idx, hash: h });
+    self.count = self.count + 1;
+    return Ok(None);
 }
 
-fn map_rehash(K: type, V: type, H: type, self: ^HashMap(K, V, H), new_cap: usize) -> void where hash.Hash(K), Eq(K), hash.Hasher(H) {
-    var next_slots: vec.Vec(Entry(K, V)) = vec.Vec.with_capacity(new_cap);
+pub fn HashMap(K: type, V: type, H: type).insert(self: ^HashMap(K, V, H), key: K, val: V) -> Option(V) {
+    match insert_try(K, V, H, self, key, val) {
+        Ok(prev) => { return prev; }
+        Err(_) => { trap("Map.insert: out of memory"); }
+    }
+}
+
+pub fn HashMap(K: type, V: type, H: type).try_insert(self: ^HashMap(K, V, H), key: K, val: V) -> Result(Option(V), (K, V)) {
+    return insert_try(K, V, H, self, key, val);
+}
+
+pub fn HashMap(K: type, V: type, H: type).set(self: ^HashMap(K, V, H), key: K, value: V) -> void {
+    const prev: Option(V) = self.insert(key, value);
+    drop(prev);
+}
+
+pub fn HashMap(K: type, V: type, H: type).get_or_insert(a: lifetime, self: mut(a, HashMap(K, V, H)), key: K, value: V) -> mut(a, V) {
+    match find_slot(K, V, H, &*self, &key) {
+        Some(slot) => {
+            const idx: usize = self.index.get(slot).entry;
+            drop(key);
+            drop(value);
+            const ent: mut(a, Entry(K, V)) = self.entries.get_mut(idx);
+            match ^ent.val {
+                Some(ev) => { return ev; }
+                None => { trap("Map.get_or_insert: missing value"); }
+            }
+        }
+        None => {
+            const prev: Option(V) = self.insert(key, value);
+            drop(prev);
+            const idx: usize = self.entries.len() - 1;
+            const ent: mut(a, Entry(K, V)) = self.entries.get_mut(idx);
+            match ^ent.val {
+                Some(ev) => { return ev; }
+                None => { trap("Map.get_or_insert: missing value"); }
+            }
+        }
+    }
+}
+
+fn remove_slot_raw(K: type, V: type, H: type, self: ^HashMap(K, V, H), slot: usize) -> (Option(K), Option(V)) where hash.Hash(K), hash.Hasher(H) {
+    const idx: usize = self.index.get(slot).entry;
+    const ent: ^Entry(K, V) = self.entries.get_mut(idx);
+    const vopt: Option(V) = take(^ent.val);
+    const kopt: Option(K) = take(^ent.key);
+    ent.state = EntryState.Deleted;
+    index_delete(K, V, H, self, slot);
+    self.count = self.count - 1;
+    self.tombs = self.tombs + 1;
+    return (kopt, vopt);
+}
+
+pub fn HashMap(K: type, V: type, H: type).remove(self: ^HashMap(K, V, H), key: &K) -> Option(V) {
+    match find_slot(K, V, H, &*self, key) {
+        Some(slot) => {
+            const pair: (Option(K), Option(V)) = remove_slot_raw(K, V, H, self, slot);
+            const (kopt, vopt) = pair;
+            drop(kopt);
+            maybe_compact(K, V, H, self);
+            return vopt;
+        }
+        None => { return None; }
+    }
+}
+
+pub fn HashMap(K: type, V: type, H: type).remove_entry(self: ^HashMap(K, V, H), key: &K) -> Option((K, V)) {
+    match find_slot(K, V, H, &*self, key) {
+        Some(slot) => {
+            const pair: (Option(K), Option(V)) = remove_slot_raw(K, V, H, self, slot);
+            maybe_compact(K, V, H, self);
+            match pair {
+                (Some(k), Some(v)) => { return Some((k, v)); }
+                _ => { return None; }
+            }
+        }
+        None => { return None; }
+    }
+}
+
+pub fn HashMap(K: type, V: type, H: type).remove_str(self: ^HashMap(K, V, H), key: str) -> Option(V) where hash.StrKey(K) {
+    match find_slot_str(K, V, H, &*self, key) {
+        Some(slot) => {
+            const pair: (Option(K), Option(V)) = remove_slot_raw(K, V, H, self, slot);
+            const (kopt, vopt) = pair;
+            drop(kopt);
+            maybe_compact(K, V, H, self);
+            return vopt;
+        }
+        None => { return None; }
+    }
+}
+
+fn index_slot_for_entry(K: type, V: type, H: type, self: ref(HashMap(K, V, H)), idx: usize) -> usize where hash.Hash(K), hash.Hasher(H) {
     var i: usize = 0;
-    while i < new_cap {
-        next_slots.push(Entry { state: SlotState.Empty, key: None, val: None });
+    const cap: usize = self.index.len();
+    while i < cap {
+        if self.index.get(i).entry == idx {
+            return i;
+        }
         i = i + 1;
     }
-    const old_cap: usize = self.slots.len();
-    var old_slots: vec.Vec(Entry(K, V)) = replace(^self.slots, next_slots);
-    self.count = 0;
-    var j: usize = 0;
-    while j < old_cap {
-        const ent: ^Entry(K, V) = old_slots.get_mut(j);
-        if ent.state == SlotState.Occupied {
-            const k_opt: Option(K) = take(^ent.key);
-            const v_opt: Option(V) = take(^ent.val);
-            match k_opt {
-                Some(k) => {
-                    match v_opt {
-                        Some(v) => {
-                            const h: u64 = hash_key(K, H, &k, self.k0, self.k1);
-                            var idx: usize = (h as usize) % new_cap;
-                            while true {
-                                const dst: ^Entry(K, V) = self.slots.get_mut(idx);
-                                if dst.state == SlotState.Empty {
-                                    dst.state = SlotState.Occupied;
-                                    dst.key = Some(k);
-                                    dst.val = Some(v);
-                                    self.count = self.count + 1;
-                                    break;
-                                }
-                                idx = (idx + 1) % new_cap;
-                            }
-                        }
-                        None => { }
-                    }
+    trap("Map: internal index inconsistency");
+}
+
+pub fn HashMap(K: type, V: type, H: type).swap_remove(self: ^HashMap(K, V, H), key: &K) -> Option(V) {
+    match find_slot(K, V, H, &*self, key) {
+        Some(slot) => {
+            const idx: usize = self.index.get(slot).entry;
+            const ent: ^Entry(K, V) = self.entries.get_mut(idx);
+            const vopt: Option(V) = take(^ent.val);
+            const kopt: Option(K) = take(^ent.key);
+            ent.state = EntryState.Deleted;
+            drop(kopt);
+            index_delete(K, V, H, self, slot);
+            self.count = self.count - 1;
+            const len: usize = self.entries.len();
+            var last_live: usize = len;
+            var j: usize = len;
+            while j > 0 {
+                j = j - 1;
+                if self.entries.get_ref(j).state == EntryState.Occupied {
+                    last_live = j;
+                    break;
+                }
+            }
+            if last_live == len {
+                const old_len: usize = self.entries.len();
+                self.entries.clear();
+                self.tombs = 0;
+                const _ = old_len;
+                return vopt;
+            }
+            if last_live != idx {
+                self.entries.swap(idx, last_live);
+                const moved_slot: usize = index_slot_for_entry(K, V, H, &*self, last_live);
+                const old_slot: IdxSlot = self.index.get(moved_slot);
+                self.index.set(moved_slot, IdxSlot { entry: idx, hash: old_slot.hash });
+            }
+            const removed_tail: usize = self.entries.len() - last_live;
+            if removed_tail > 1 {
+                const drop_tombs: usize = removed_tail - 1;
+                if self.tombs >= drop_tombs {
+                    self.tombs = self.tombs - drop_tombs;
+                } else {
+                    self.tombs = 0;
+                }
+            }
+            self.entries.truncate(last_live);
+            return vopt;
+        }
+        None => { return None; }
+    }
+}
+
+// ---- Clone by ----
+
+fn clone_proto(H: type, p: ptr H) -> ptr H where hash.Hasher(H) {
+    if p == null { return null; }
+    const cp: H = copy_h_value(H, p);
+    const owned: own(H) = box(cp);
+    return unsafe { owned as ptr H };
+}
+
+pub fn HashMap(K: type, V: type, H: type).clone_by(self: &HashMap(K, V, H), fk: (ref(K)) -> K, fv: (ref(V)) -> V) -> HashMap(K, V, H) {
+    var out: HashMap(K, V, H) = map_skeleton(K, V, H, self.k0, self.k1, clone_proto(H, self.proto));
+    out.reserve(self.count);
+    var i: usize = 0;
+    while i < self.entries.len() {
+        const ent: ref(Entry(K, V)) = self.entries.get_ref(i);
+        if ent.state == EntryState.Occupied {
+            const kv_opt: Option((K, V)) = clone_entry_values(K, V, ent, fk, fv);
+            match kv_opt {
+                Some(kv) => {
+                    const (k, v) = kv;
+                    const prev: Option(V) = out.insert(k, v);
+                    drop(prev);
                 }
                 None => { }
             }
         }
-        j = j + 1;
+        i = i + 1;
     }
+    return out;
 }
 
-pub fn HashMap(K: type, V: type, H: type).insert(self: ^HashMap(K, V, H), key: K, val: V) -> Option(V) {
-    var cap: usize = self.slots.len();
-    if cap == 0 || (self.count + 1) * 4 >= cap * 3 {
-        const next_cap: usize = if cap == 0 { 8 } else { cap * 2 };
-        map_rehash(^(*self), next_cap);
-        cap = self.slots.len();
-    }
-    const h: u64 = hash_key(K, H, &key, self.k0, self.k1);
-    var idx: usize = (h as usize) % cap;
-    var probed: usize = 0;
-    var first_del: Option(usize) = None;
-    while probed < cap {
-        const ent: ^Entry(K, V) = self.slots.get_mut(idx);
-        match ent.state {
-            SlotState.Empty => {
-                const target_idx: usize = match first_del {
-                    Some(di) => di,
-                    None => idx,
-                };
-                const dst: ^Entry(K, V) = self.slots.get_mut(target_idx);
-                dst.state = SlotState.Occupied;
-                dst.key = Some(key);
-                dst.val = Some(val);
-                self.count = self.count + 1;
-                return None;
-            }
-            SlotState.Occupied => {
-                var same: bool = false;
-                match &ent.key {
-                    Some(ek) => { same = PartialEq.equals(ek, &key); }
-                    None => { }
-                }
-                if same {
-                    return replace(^ent.val, Some(val));
-                }
-            }
-            SlotState.Deleted => {
-                match first_del {
-                    None => { first_del = Some(idx); }
-                    Some(_) => { }
-                }
-            }
-        }
-        idx = (idx + 1) % cap;
-        probed = probed + 1;
-    }
-    match first_del {
-        Some(di) => {
-            const dst: ^Entry(K, V) = self.slots.get_mut(di);
-            dst.state = SlotState.Occupied;
-            dst.key = Some(key);
-            dst.val = Some(val);
-            self.count = self.count + 1;
-            return None;
-        }
-        None => {
-            map_rehash(^(*self), cap * 2);
-            return self.insert(key, val);
-        }
-    }
+// ---- Iteration ----
+
+pub struct MapIter(a: lifetime, K: type, V: type) {
+    entries: ref(a, vec.Vec(Entry(K, V))),
+    pos: usize,
 }
 
-pub fn HashMap(K: type, V: type, H: type).remove(self: ^HashMap(K, V, H), key: &K) -> bool {
-    const cap: usize = self.slots.len();
-    if cap == 0 { return false; }
-    const h: u64 = hash_key(K, H, key, self.k0, self.k1);
-    var idx: usize = (h as usize) % cap;
-    var probed: usize = 0;
-    while probed < cap {
-        const ent: ^Entry(K, V) = self.slots.get_mut(idx);
-        match ent.state {
-            SlotState.Empty => { return false; }
-            SlotState.Occupied => {
-                var same: bool = false;
-                match &ent.key {
-                    Some(ek) => { same = PartialEq.equals(ek, key); }
-                    None => { }
-                }
-                if same {
-                    ent.state = SlotState.Deleted;
-                    const _ = take(^ent.key);
-                    const _ = take(^ent.val);
-                    self.count = self.count - 1;
-                    return true;
-                }
-            }
-            SlotState.Deleted => { }
-        }
-        idx = (idx + 1) % cap;
-        probed = probed + 1;
-    }
-    return false;
+pub struct MapIterMut(a: lifetime, K: type, V: type) {
+    entries: mut(a, vec.Vec(Entry(K, V))),
+    pos: usize,
 }
 
-// ---- Set(K) ----
-
-pub struct Set(K: type) where hash.Hash(K), Eq(K) {
-    inner: Map(K, u8),
+pub struct MapIntoIter(K: type, V: type) {
+    entries: vec.Vec(Entry(K, V)),
+    pos: usize,
 }
 
-pub fn Set(K: type).new() -> Set(K) {
-    return Set { inner: HashMap(K, u8, hash.SipHash13).new() };
+pub struct MapKeys(a: lifetime, K: type, V: type) {
+    entries: ref(a, vec.Vec(Entry(K, V))),
+    pos: usize,
 }
 
-pub fn Set(K: type).len(self: &Set(K)) -> usize { return self.inner.len(); }
-pub fn Set(K: type).is_empty(self: &Set(K)) -> bool { return self.inner.is_empty(); }
-pub fn Set(K: type).contains(self: &Set(K), key: &K) -> bool { return self.inner.contains_key(key); }
-
-pub fn Set(K: type).insert(self: ^Set(K), key: K) -> bool {
-    match self.inner.insert(key, 1) {
-        Some(_) => { return false; }
-        None => { return true; }
-    }
+pub struct MapValues(a: lifetime, K: type, V: type) {
+    entries: ref(a, vec.Vec(Entry(K, V))),
+    pos: usize,
 }
 
-pub fn Set(K: type).remove(self: ^Set(K), key: &K) -> bool {
-    return self.inner.remove(key);
+pub struct MapValuesMut(a: lifetime, K: type, V: type) {
+    entries: mut(a, vec.Vec(Entry(K, V))),
+    pos: usize,
 }
 
-pub fn Set(K: type).clear(self: ^Set(K)) -> void {
-    self.inner.clear();
+pub fn HashMap(K: type, V: type, H: type).iter(a: lifetime, self: ref(a, HashMap(K, V, H))) -> MapIter(a, K, V) {
+    return MapIter { entries: &self.entries, pos: 0 };
 }
 
-// ---- Iterators ----
-
-pub struct MapIter(a: lifetime, K: type, V: type) where hash.Hash(K), Eq(K) {
-    slots: ref(a, vec.Vec(Entry(K, V))),
-    idx: usize,
-    cap: usize,
+pub fn HashMap(K: type, V: type, H: type).iter_mut(a: lifetime, self: mut(a, HashMap(K, V, H))) -> MapIterMut(a, K, V) {
+    return MapIterMut { entries: ^self.entries, pos: 0 };
 }
 
-pub struct MapKeys(a: lifetime, K: type, V: type) where hash.Hash(K), Eq(K) {
-    slots: ref(a, vec.Vec(Entry(K, V))),
-    idx: usize,
-    cap: usize,
+pub fn HashMap(K: type, V: type, H: type).into_iter(var self: HashMap(K, V, H)) -> MapIntoIter(K, V) {
+    const entries: vec.Vec(Entry(K, V)) = replace(^self.entries, vec.Vec.new());
+    return MapIntoIter { entries: entries, pos: 0 };
 }
 
-pub struct MapValues(a: lifetime, K: type, V: type) where hash.Hash(K), Eq(K) {
-    slots: ref(a, vec.Vec(Entry(K, V))),
-    idx: usize,
-    cap: usize,
+pub fn HashMap(K: type, V: type, H: type).keys(a: lifetime, self: ref(a, HashMap(K, V, H))) -> MapKeys(a, K, V) {
+    return MapKeys { entries: &self.entries, pos: 0 };
 }
 
-pub struct SetIter(a: lifetime, K: type) where hash.Hash(K), Eq(K) {
-    m: ref(a, Set(K)),
-    idx: usize,
-    cap: usize,
+pub fn HashMap(K: type, V: type, H: type).values(a: lifetime, self: ref(a, HashMap(K, V, H))) -> MapValues(a, K, V) {
+    return MapValues { entries: &self.entries, pos: 0 };
 }
 
-pub fn HashMap(K: type, V: type, H: type).iter(a: lifetime, self: ref(a, HashMap(K, V, H))) -> MapIter(a, K, V) where hash.Hash(K), Eq(K), hash.Hasher(H) {
-    return MapIter { slots: &self.slots, idx: 0, cap: self.slots.len() };
+pub fn HashMap(K: type, V: type, H: type).values_mut(a: lifetime, self: mut(a, HashMap(K, V, H))) -> MapValuesMut(a, K, V) {
+    return MapValuesMut { entries: ^self.entries, pos: 0 };
 }
 
-pub fn HashMap(K: type, V: type, H: type).keys(a: lifetime, self: ref(a, HashMap(K, V, H))) -> MapKeys(a, K, V) where hash.Hash(K), Eq(K), hash.Hasher(H) {
-    return MapKeys { slots: &self.slots, idx: 0, cap: self.slots.len() };
-}
-
-pub fn HashMap(K: type, V: type, H: type).values(a: lifetime, self: ref(a, HashMap(K, V, H))) -> MapValues(a, K, V) where hash.Hash(K), Eq(K), hash.Hasher(H) {
-    return MapValues { slots: &self.slots, idx: 0, cap: self.slots.len() };
-}
-
-pub fn Set(K: type).iter(a: lifetime, self: ref(a, Set(K))) -> SetIter(a, K) where hash.Hash(K), Eq(K) {
-    return SetIter { m: self, idx: 0, cap: self.inner.slots.len() };
-}
-
-fn entry_kv(a: lifetime, K: type, V: type, ent: ref(a, Entry(K, V))) -> Option((ref(a, K), ref(a, V))) {
+fn entry_ref_kv(a: lifetime, K: type, V: type, ent: ref(a, Entry(K, V))) -> Option((ref(a, K), ref(a, V))) {
     match &ent.key {
         Some(ek) => {
             match &ent.val {
@@ -418,24 +940,94 @@ fn entry_kv(a: lifetime, K: type, V: type, ent: ref(a, Entry(K, V))) -> Option((
     }
 }
 
+fn clone_entry_values(K: type, V: type, ent: ref(Entry(K, V)), fk: (ref(K)) -> K, fv: (ref(V)) -> V) -> Option((K, V)) {
+    match &ent.key {
+        Some(ek) => {
+            match &ent.val {
+                Some(ev) => {
+                    const k: K = fk(ek);
+                    const v: V = fv(ev);
+                    return Some((k, v));
+                }
+                None => { return None; }
+            }
+        }
+        None => { return None; }
+    }
+}
+
 pub fn MapIter(a: lifetime, K: type, V: type).next(self: ^MapIter(a, K, V)) -> Option((ref(a, K), ref(a, V))) {
-    while self.idx < self.cap {
-        const i: usize = self.idx;
-        self.idx = self.idx + 1;
-        const ent: ref(a, Entry(K, V)) = self.slots.get_ref(i);
-        if ent.state == SlotState.Occupied {
-            return entry_kv(ent);
+    while self.pos < self.entries.len() {
+        const i: usize = self.pos;
+        self.pos = i + 1;
+        const ent: ref(a, Entry(K, V)) = self.entries.get_ref(i);
+        if ent.state == EntryState.Occupied {
+            match entry_ref_kv(K, V, ent) {
+                Some(kv) => { return Some(kv); }
+                None => { }
+            }
+        }
+    }
+    return None;
+}
+
+fn entry_mut_kv(a: lifetime, K: type, V: type, ent: mut(a, Entry(K, V))) -> Option((ref(a, K), mut(a, V))) {
+    match &ent.key {
+        Some(ek) => {
+            match ^ent.val {
+                Some(ev) => { return Some((ek, ev)); }
+                None => { return None; }
+            }
+        }
+        None => { return None; }
+    }
+}
+
+pub fn MapIterMut(a: lifetime, K: type, V: type).next(self: ^MapIterMut(a, K, V)) -> Option((ref(a, K), mut(a, V))) {
+    const n: usize = self.entries.len();
+    while self.pos < n {
+        const i: usize = self.pos;
+        self.pos = i + 1;
+        const ent: mut(a, Entry(K, V)) = self.entries.get_mut(i);
+        if ent.state == EntryState.Occupied {
+            match entry_mut_kv(K, V, ent) {
+                Some(kv) => { return Some(kv); }
+                None => { }
+            }
+        }
+    }
+    return None;
+}
+
+pub fn MapIntoIter(K: type, V: type).next(self: ^MapIntoIter(K, V)) -> Option((K, V)) {
+    while self.pos < self.entries.len() {
+        const i: usize = self.pos;
+        self.pos = i + 1;
+        const ent: ^Entry(K, V) = self.entries.get_mut(i);
+        if ent.state == EntryState.Occupied {
+            ent.state = EntryState.Deleted;
+            const kopt: Option(K) = take(^ent.key);
+            const vopt: Option(V) = take(^ent.val);
+            match kopt {
+                Some(k) => {
+                    match vopt {
+                        Some(v) => { return Some((k, v)); }
+                        None => { drop(k); return None; }
+                    }
+                }
+                None => { drop(vopt); }
+            }
         }
     }
     return None;
 }
 
 pub fn MapKeys(a: lifetime, K: type, V: type).next(self: ^MapKeys(a, K, V)) -> Option(ref(a, K)) {
-    while self.idx < self.cap {
-        const i: usize = self.idx;
-        self.idx = self.idx + 1;
-        const ent: ref(a, Entry(K, V)) = self.slots.get_ref(i);
-        if ent.state == SlotState.Occupied {
+    while self.pos < self.entries.len() {
+        const i: usize = self.pos;
+        self.pos = i + 1;
+        const ent: ref(a, Entry(K, V)) = self.entries.get_ref(i);
+        if ent.state == EntryState.Occupied {
             match &ent.key {
                 Some(ek) => { return Some(ek); }
                 None => { }
@@ -446,11 +1038,11 @@ pub fn MapKeys(a: lifetime, K: type, V: type).next(self: ^MapKeys(a, K, V)) -> O
 }
 
 pub fn MapValues(a: lifetime, K: type, V: type).next(self: ^MapValues(a, K, V)) -> Option(ref(a, V)) {
-    while self.idx < self.cap {
-        const i: usize = self.idx;
-        self.idx = self.idx + 1;
-        const ent: ref(a, Entry(K, V)) = self.slots.get_ref(i);
-        if ent.state == SlotState.Occupied {
+    while self.pos < self.entries.len() {
+        const i: usize = self.pos;
+        self.pos = i + 1;
+        const ent: ref(a, Entry(K, V)) = self.entries.get_ref(i);
+        if ent.state == EntryState.Occupied {
             match &ent.val {
                 Some(ev) => { return Some(ev); }
                 None => { }
@@ -460,14 +1052,15 @@ pub fn MapValues(a: lifetime, K: type, V: type).next(self: ^MapValues(a, K, V)) 
     return None;
 }
 
-pub fn SetIter(a: lifetime, K: type).next(self: ^SetIter(a, K)) -> Option(ref(a, K)) {
-    while self.idx < self.cap {
-        const i: usize = self.idx;
-        self.idx = self.idx + 1;
-        const ent: ref(a, Entry(K, u8)) = self.m.inner.slots.get_ref(i);
-        if ent.state == SlotState.Occupied {
-            match &ent.key {
-                Some(ek) => { return Some(ek); }
+pub fn MapValuesMut(a: lifetime, K: type, V: type).next(self: ^MapValuesMut(a, K, V)) -> Option(mut(a, V)) {
+    const n: usize = self.entries.len();
+    while self.pos < n {
+        const i: usize = self.pos;
+        self.pos = i + 1;
+        const ent: mut(a, Entry(K, V)) = self.entries.get_mut(i);
+        if ent.state == EntryState.Occupied {
+            match ^ent.val {
+                Some(ev) => { return Some(ev); }
                 None => { }
             }
         }
@@ -475,12 +1068,30 @@ pub fn SetIter(a: lifetime, K: type).next(self: ^SetIter(a, K)) -> Option(ref(a,
     return None;
 }
 
+// ---- Iterator and IntoIter implementations ----
+
 implement(a: lifetime, K: type, V: type, H: type) IntoIter(ref(a, HashMap(K, V, H)), MapIter(a, K, V)) where hash.Hash(K), Eq(K), hash.Hasher(H) {
     const into_iter = HashMap.iter;
 }
 
+implement(a: lifetime, K: type, V: type, H: type) IntoIter(mut(a, HashMap(K, V, H)), MapIterMut(a, K, V)) where hash.Hash(K), Eq(K), hash.Hasher(H) {
+    const into_iter = HashMap.iter_mut;
+}
+
+implement(K: type, V: type, H: type) IntoIter(HashMap(K, V, H), MapIntoIter(K, V)) where hash.Hash(K), Eq(K), hash.Hasher(H) {
+    const into_iter = HashMap.into_iter;
+}
+
 implement(a: lifetime, K: type, V: type) Iterator(MapIter(a, K, V), (ref(a, K), ref(a, V))) where hash.Hash(K), Eq(K) {
     const next = MapIter.next;
+}
+
+implement(a: lifetime, K: type, V: type) Iterator(MapIterMut(a, K, V), (ref(a, K), mut(a, V))) where hash.Hash(K), Eq(K) {
+    const next = MapIterMut.next;
+}
+
+implement(K: type, V: type) Iterator(MapIntoIter(K, V), (K, V)) where hash.Hash(K), Eq(K) {
+    const next = MapIntoIter.next;
 }
 
 implement(a: lifetime, K: type, V: type) Iterator(MapKeys(a, K, V), ref(a, K)) where hash.Hash(K), Eq(K) {
@@ -491,35 +1102,308 @@ implement(a: lifetime, K: type, V: type) Iterator(MapValues(a, K, V), ref(a, V))
     const next = MapValues.next;
 }
 
-implement(a: lifetime, K: type) IntoIter(ref(a, Set(K)), SetIter(a, K)) where hash.Hash(K), Eq(K) {
-    const into_iter = Set.iter;
+implement(a: lifetime, K: type, V: type) Iterator(MapValuesMut(a, K, V), mut(a, V)) where hash.Hash(K), Eq(K) {
+    const next = MapValuesMut.next;
+}
+
+pub fn MapIter(a: lifetime, K: type, V: type).into_iter(self: MapIter(a, K, V)) -> MapIter(a, K, V) {
+    return self;
+}
+pub fn MapIterMut(a: lifetime, K: type, V: type).into_iter(self: MapIterMut(a, K, V)) -> MapIterMut(a, K, V) {
+    return self;
+}
+pub fn MapKeys(a: lifetime, K: type, V: type).into_iter(self: MapKeys(a, K, V)) -> MapKeys(a, K, V) {
+    return self;
+}
+pub fn MapValues(a: lifetime, K: type, V: type).into_iter(self: MapValues(a, K, V)) -> MapValues(a, K, V) {
+    return self;
+}
+pub fn MapValuesMut(a: lifetime, K: type, V: type).into_iter(self: MapValuesMut(a, K, V)) -> MapValuesMut(a, K, V) {
+    return self;
+}
+
+implement(a: lifetime, K: type, V: type) IntoIter(MapIter(a, K, V), MapIter(a, K, V)) {
+    const into_iter = MapIter.into_iter;
+}
+implement(a: lifetime, K: type, V: type) IntoIter(MapIterMut(a, K, V), MapIterMut(a, K, V)) {
+    const into_iter = MapIterMut.into_iter;
+}
+implement(a: lifetime, K: type, V: type) IntoIter(MapKeys(a, K, V), MapKeys(a, K, V)) {
+    const into_iter = MapKeys.into_iter;
+}
+implement(a: lifetime, K: type, V: type) IntoIter(MapValues(a, K, V), MapValues(a, K, V)) {
+    const into_iter = MapValues.into_iter;
+}
+implement(a: lifetime, K: type, V: type) IntoIter(MapValuesMut(a, K, V), MapValuesMut(a, K, V)) {
+    const into_iter = MapValuesMut.into_iter;
+}
+
+// ---- HashSet(K, H) / Set(K) ----
+
+pub struct HashSet(K: type, H: type) where hash.Hash(K), hash.Hasher(H) {
+    inner: ptr HashMap(K, u8, H),
+}
+
+pub type Set(K: type) = HashSet(K, hash.SipHash13);
+
+fn hs_box(K: type, H: type, m: HashMap(K, u8, H)) -> ptr HashMap(K, u8, H) where hash.Hash(K), hash.Hasher(H) {
+    const owned: own(HashMap(K, u8, H)) = box(m);
+    return unsafe { owned as ptr HashMap(K, u8, H) };
+}
+
+pub fn HashSet(K: type, H: type).new() -> HashSet(K, H) {
+    return HashSet { inner: hs_box(K, H, HashMap(K, u8, H).new()) };
+}
+
+pub fn HashSet(K: type, H: type).with_key(k0: u64, k1: u64) -> HashSet(K, H) {
+    return HashSet { inner: hs_box(K, H, HashMap(K, u8, H).with_key(k0, k1)) };
+}
+
+pub fn HashSet(K: type, H: type).with_hasher(proto: H) -> HashSet(K, H) where Copy(H) {
+    return HashSet { inner: hs_box(K, H, HashMap(K, u8, H).with_hasher(proto)) };
+}
+
+pub fn HashSet(K: type, H: type).try_with_capacity(n: usize) -> Result(HashSet(K, H), mem.AllocErr) {
+    const res: Result(HashMap(K, u8, H), mem.AllocErr) = HashMap(K, u8, H).try_with_capacity(n);
+    match res {
+        Ok(m) => {
+            match try_box(m) {
+                Ok(b) => { return Ok(HashSet { inner: unsafe { b as ptr HashMap(K, u8, H) } }); }
+                Err(m2) => {
+                    drop(m2);
+                    return Err(mem.AllocErr { size: 0 });
+                }
+            }
+        }
+        Err(e) => { return Err(e); }
+    }
+}
+
+pub fn HashSet(K: type, H: type).with_capacity(n: usize) -> HashSet(K, H) {
+    return HashSet { inner: hs_box(K, H, HashMap(K, u8, H).with_capacity(n)) };
+}
+
+pub fn HashSet(K: type, H: type).len(self: ref(HashSet(K, H))) -> usize { return unsafe { (*self.inner).len() }; }
+pub fn HashSet(K: type, H: type).is_empty(self: ref(HashSet(K, H))) -> bool { return unsafe { (*self.inner).is_empty() }; }
+pub fn HashSet(K: type, H: type).capacity(self: ref(HashSet(K, H))) -> usize { return unsafe { (*self.inner).capacity() }; }
+
+pub fn HashSet(K: type, H: type).reserve(self: ^HashSet(K, H), extra: usize) -> void {
+    unsafe { (*self.inner).reserve(extra); }
+}
+
+pub fn HashSet(K: type, H: type).shrink_to_fit(self: ^HashSet(K, H)) -> void {
+    unsafe { (*self.inner).shrink_to_fit(); }
+}
+
+pub fn HashSet(K: type, H: type).contains(self: ref(HashSet(K, H)), key: &K) -> bool {
+    return unsafe { (*self.inner).contains(key) };
+}
+
+pub fn HashSet(K: type, H: type).insert(self: ^HashSet(K, H), key: K) -> bool {
+    const prev: Option(u8) = unsafe { (*self.inner).insert(key, 1 as u8) };
+    match prev {
+        Some(_) => { return false; }
+        None => { return true; }
+    }
+}
+
+pub fn HashSet(K: type, H: type).remove(self: ^HashSet(K, H), key: &K) -> bool {
+    const prev: Option(u8) = unsafe { (*self.inner).remove(key) };
+    match prev {
+        Some(_) => { return true; }
+        None => { return false; }
+    }
+}
+
+pub fn HashSet(K: type, H: type).swap_remove(self: ^HashSet(K, H), key: &K) -> bool {
+    const prev: Option(u8) = unsafe { (*self.inner).swap_remove(key) };
+    match prev {
+        Some(_) => { return true; }
+        None => { return false; }
+    }
+}
+
+pub fn HashSet(K: type, H: type).take_key(self: ^HashSet(K, H), key: &K) -> Option(K) {
+    match unsafe { (*self.inner).remove_entry(key) } {
+        Some((k, _v)) => { return Some(k); }
+        None => { return None; }
+    }
+}
+
+pub fn HashSet(K: type, H: type).clear(self: ^HashSet(K, H)) -> void {
+    unsafe { (*self.inner).clear(); }
+}
+
+pub fn HashSet(K: type, H: type).contains_str(self: ref(HashSet(K, H)), key: str) -> bool where hash.StrKey(K) {
+    return unsafe { (*self.inner).contains_str(key) };
+}
+
+pub fn HashSet(K: type, H: type).remove_str(self: ^HashSet(K, H), key: str) -> bool where hash.StrKey(K) {
+    match unsafe { (*self.inner).remove_str(key) } {
+        Some(_) => { return true; }
+        None => { return false; }
+    }
+}
+
+pub struct SetIter(a: lifetime, K: type) {
+    inner: MapKeys(a, K, u8),
+}
+
+pub struct SetIntoIter(K: type) {
+    inner: MapIntoIter(K, u8),
+}
+
+pub fn HashSet(K: type, H: type).iter(a: lifetime, self: ref(a, HashSet(K, H))) -> SetIter(a, K) {
+    return SetIter { inner: unsafe { (*self.inner).keys() } };
+}
+
+pub fn HashSet(K: type, H: type).into_iter(var self: HashSet(K, H)) -> SetIntoIter(K) {
+    const p: ptr HashMap(K, u8, H) = self.inner;
+    self.inner = null;
+    const om: own(HashMap(K, u8, H)) = unsafe { p as own(HashMap(K, u8, H)) };
+    const m: HashMap(K, u8, H) = unbox(om);
+    return SetIntoIter { inner: m.into_iter() };
+}
+
+fn hashset_drop(K: type, H: type, self: ^HashSet(K, H)) where hash.Hash(K), hash.Hasher(H) {
+    if self.inner != null {
+        const p: ptr HashMap(K, u8, H) = self.inner;
+        self.inner = null;
+        const om: own(HashMap(K, u8, H)) = unsafe { p as own(HashMap(K, u8, H)) };
+        drop(om);
+    }
+}
+
+implement(K: type, H: type) Drop(HashSet(K, H)) {
+    const drop = hashset_drop;
+}
+
+pub fn SetIter(a: lifetime, K: type).next(self: ^SetIter(a, K)) -> Option(ref(a, K)) {
+    return self.inner.next();
+}
+
+pub fn SetIntoIter(K: type).next(self: ^SetIntoIter(K)) -> Option(K) {
+    match self.inner.next() {
+        Some((k, _v)) => { return Some(k); }
+        None => { return None; }
+    }
+}
+
+implement(a: lifetime, K: type, H: type) IntoIter(ref(a, HashSet(K, H)), SetIter(a, K)) where hash.Hash(K), Eq(K), hash.Hasher(H) {
+    const into_iter = HashSet.iter;
+}
+
+implement(K: type, H: type) IntoIter(HashSet(K, H), SetIntoIter(K)) where hash.Hash(K), Eq(K), hash.Hasher(H) {
+    const into_iter = HashSet.into_iter;
 }
 
 implement(a: lifetime, K: type) Iterator(SetIter(a, K), ref(a, K)) where hash.Hash(K), Eq(K) {
     const next = SetIter.next;
 }
 
-
-pub fn MapKeys(a: lifetime, K: type, V: type).into_iter(self: MapKeys(a, K, V)) -> MapKeys(a, K, V) {
-    return self;
-}
-
-pub fn MapValues(a: lifetime, K: type, V: type).into_iter(self: MapValues(a, K, V)) -> MapValues(a, K, V) {
-    return self;
+implement(K: type) Iterator(SetIntoIter(K), K) where hash.Hash(K), Eq(K) {
+    const next = SetIntoIter.next;
 }
 
 pub fn SetIter(a: lifetime, K: type).into_iter(self: SetIter(a, K)) -> SetIter(a, K) {
     return self;
 }
 
-implement(a: lifetime, K: type, V: type) IntoIter(MapKeys(a, K, V), MapKeys(a, K, V)) {
-    const into_iter = MapKeys.into_iter;
-}
-
-implement(a: lifetime, K: type, V: type) IntoIter(MapValues(a, K, V), MapValues(a, K, V)) {
-    const into_iter = MapValues.into_iter;
-}
-
 implement(a: lifetime, K: type) IntoIter(SetIter(a, K), SetIter(a, K)) {
     const into_iter = SetIter.into_iter;
 }
+
+// ---- Drop ----
+
+fn map_proto_free(H: type, p: ptr H) -> void {
+    unsafe { free(p as own(H)); }
+}
+
+fn hashmap_drop(K: type, V: type, H: type, self: ^HashMap(K, V, H)) where hash.Hash(K), hash.Hasher(H) {
+    if self.proto != null {
+        const p: ptr H = self.proto;
+        self.proto = null;
+        map_proto_free(H, p);
+    }
+}
+
+implement(K: type, V: type, H: type) Drop(HashMap(K, V, H)) {
+    const drop = hashmap_drop;
+}
+
+// ---- Equality (order-insensitive) ----
+
+pub fn map_equals(K: type, V: type, H: type, a: &HashMap(K, V, H), b: &HashMap(K, V, H)) -> bool where PartialEq(V) {
+    if a.count != b.count { return false; }
+    var i: usize = 0;
+    while i < a.entries.len() {
+        const ent: ref(Entry(K, V)) = a.entries.get_ref(i);
+        if ent.state == EntryState.Occupied {
+            match &ent.key {
+                Some(ak) => {
+                    match &ent.val {
+                        Some(av) => {
+                            match b.find(ak) {
+                                Some(bv) => {
+                                    if !PartialEq.equals(av, bv) { return false; }
+                                }
+                                None => { return false; }
+                            }
+                        }
+                        None => { }
+                    }
+                }
+                None => { }
+            }
+        }
+        i = i + 1;
+    }
+    return true;
+}
+
+implement(K: type, V: type, H: type) PartialEq(HashMap(K, V, H)) where PartialEq(V) {
+    const equals = map_equals;
+}
+
+implement(K: type, V: type, H: type) Eq(HashMap(K, V, H)) where Eq(V) {
+    theorem reflexive by assume("Map equality is reflexive");
+    theorem symmetric by assume("Map equality is symmetric");
+    theorem transitive by assume("Map equality is transitive");
+}
+
+pub fn set_equals(K: type, H: type, a: &HashSet(K, H), b: &HashSet(K, H)) -> bool {
+    if a.len() != b.len() { return false; }
+    var i: usize = 0;
+    unsafe {
+        while i < (*a.inner).entries.len() {
+            const ent: ref(Entry(K, u8)) = (*a.inner).entries.get_ref(i);
+            if ent.state == EntryState.Occupied {
+                match &ent.key {
+                    Some(ak) => {
+                        if !b.contains(ak) { return false; }
+                    }
+                    None => { }
+                }
+            }
+            i = i + 1;
+        }
+    }
+    return true;
+}
+
+implement(K: type, H: type) PartialEq(HashSet(K, H)) {
+    const equals = set_equals;
+}
+
+implement(K: type, H: type) Eq(HashSet(K, H)) {
+    theorem reflexive by assume("Set equality is reflexive");
+    theorem symmetric by assume("Set equality is symmetric");
+    theorem transitive by assume("Set equality is transitive");
+}
+
+// ---- Thread safety (trusted, as for Vec) ----
+
+unsafe implement(K: type, V: type, H: type) Send(HashMap(K, V, H)) where Send(K), Send(V), Send(H) {}
+unsafe implement(K: type, V: type, H: type) Sync(HashMap(K, V, H)) where Sync(K), Sync(V), Sync(H) {}
+unsafe implement(K: type, H: type) Send(HashSet(K, H)) where Send(K), Send(H) {}
+unsafe implement(K: type, H: type) Sync(HashSet(K, H)) where Sync(K), Sync(H) {}
