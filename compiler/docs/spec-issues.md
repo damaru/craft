@@ -2658,3 +2658,35 @@ Known limits (remaining gaps against §5):
 - `derive_error`/`derive_errfrom` uniqueness now compares both
   `meta.type_name` and type identity (`Q == P`), fixing the duplicate-payload
   E505 regression while retaining the old check.
+
+## SI-112. `std/str` survey resolution: `NulErr.pos`, checked `as_str`, protocol impls and traps
+
+Status: implemented 2026-12-24
+
+Spec: `spec/lib/str.md` §§Types, Protocols, Functions and methods, Errors.
+
+`NulErr` now has `pub pos: usize` and its `Error.message` returns the spec
+literal `"string contains an interior NUL byte"`; all construction sites and
+callers use `pos`.  `CString.as_str` and `CStr.as_str` return
+`Result(str(a), Utf8Err)` via `utf8.validate`; the undocumented `as_utf8`
+aliases were removed.  `CStr` now stores its `slice(a, u8)` view excluding the
+trailing NUL (the pointer+length layout is unchanged and the NUL remains in
+memory immediately after it), making `len`/`as_bytes` O(1) without arithmetic
+and `from_bytes_with_nul` returns that view.  Added `CStr.to_cstring`,
+`Index(String, usize, u8)`, `IndexRef(String, usize, u8)`, `PartialOrd`/`Ord`
+for `String`, and `AsSlice(CString, u8)` / `AsSlice(CStr(a), u8)`.
+
+Other survey fixes: `trim_ascii*` includes `\v`/`\f`; `split` and `split_once`
+trap on an empty separator (the `requires` clause syntax is E499 in this
+compiler, so the runtime trap is written explicitly as in `std/slice`'s
+`chunks`/`windows`); `join` computes total capacity and allocates once;
+`String.format` traps on a formatter error instead of discarding it.  The
+existing extra helpers (`str.bytes`, `str.chars`, `String.iter/bytes/chars/
+lines/split/from_bytes`, `String.from_utf8` already in spec) remain for
+dependent modules; `cstr_lit` remains the compiler expansion target.
+
+Dependent callers updated: `std/errobj.from_errno` and `std/os.Args.get`
+match the checked `CStr.as_str` result, and `ok_std_review_fixes.craft`
+matches `cstr(...).as_str()`.  New tests: `tests/stdlib/ok_std_str.sh` plus
+`ok_std_str.craft` and trap fixtures for empty separators and String index
+out-of-range.

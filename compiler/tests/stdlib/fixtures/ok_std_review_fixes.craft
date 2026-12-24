@@ -127,9 +127,15 @@ fn main() -> i32 {
     // str.cstr (fresh NUL-terminated literal, including a comptime subslice),
     // CStr.to_string, String.fmt and a custom Format operation named fmt.
     const c = text.cstr("hello");
-    if c.as_str() != "hello" || c.len() != 5 { return 25; }
+    match c.as_str() {
+        Ok(cs) => { if cs != "hello" || c.len() != 5 { return 25; } }
+        Err(_) => { return 25; }
+    }
     const sub = text.cstr("hello world"[0..5]);
-    if sub.as_str() != "hello" { return 26; }
+    match sub.as_str() {
+        Ok(ss) => { if ss != "hello" { return 26; } }
+        Err(_) => { return 26; }
+    }
     const st = sub.to_string();
     if st.as_str() != "hello" { return 27; }
     const sf = text.String.format(&st);

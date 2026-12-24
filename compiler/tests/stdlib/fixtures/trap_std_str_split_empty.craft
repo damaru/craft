@@ -1,0 +1,7 @@
+// q: Q93
+use text = include(std/str.craft);
+fn main() -> i32 {
+    const it = text.split("a,b", "");
+    const _ = it;
+    return 0;
+}

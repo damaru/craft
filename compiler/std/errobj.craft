@@ -92,8 +92,10 @@ pub fn ErrObj.from_errno(code: c_int) -> own(ErrObj) {
             return ErrObj.new_at(code as i64, "unknown error", loc);
         }
         const cs: text.CStr(static) = text.CStr.from_ptr(p as ptr const c_char);
-        const s: str(static) = cs.as_str();
-        return ErrObj.new_at(code as i64, s, loc);
+        match cs.as_str() {
+            Ok(s) => { return ErrObj.new_at(code as i64, s, loc); }
+            Err(_) => { return ErrObj.new_at(code as i64, "unknown error", loc); }
+        }
     }
 }
 

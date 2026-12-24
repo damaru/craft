@@ -1,18 +1,18 @@
 // ============================================================================
-// STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// This file MUST be reviewed, audited (especially CStr/CString NUL-termination
-// and unsafe pointer-to-slice views), and runtime-tested once M6 lands.
+// STATUS: RUNTIME-TESTED — verified with `craft check` and
+// compiler/tests/stdlib/ok_std_str.sh.
 //
 // Spec:         spec/lib/str.md, spec/memory.md §4–§4a
 // Bindings:     none (uses std/vec allocator)
-// Revisit for:  M6 runtime tests; M7 contracts, laws, and theorems.
+// Revisit for:  M7 contracts, laws, and theorems.
 //
 // REVISIT-M7-RULES:
 //   - CString invariant: buf.len() >= 1 && buf[buf.len() - 1] == 0 &&
 //     forall i < buf.len() - 1: buf[i] != 0.
+//   - CStr stores a view of the bytes excluding the trailing NUL; the NUL is
+//     still present immediately after it in memory.
 //   - String Eq / Ord / Hash laws (delegated to byte-sequence order).
 //   - trim_ascii / find / rfind: loop decreases(hi - lo) / decreases(s.len - i).
-//   - Note spec/proposals/cstr-as-str-utf8-consistency.md for CStr.as_str.
 // ============================================================================
 
 use error = include(std/error.craft);
@@ -29,11 +29,11 @@ extern "C" {
 }
 
 pub struct NulErr {
-    pub at: usize,
+    pub pos: usize,
 }
 
 pub fn NulErr.message(a: lifetime, self: ref(a, NulErr)) -> str(a) {
-    return "interior NUL byte in C string";
+    return "string contains an interior NUL byte";
 }
 
 implement error.Error(NulErr) {
@@ -212,11 +212,57 @@ implement Eq(String) {
     theorem transitive by assume("byte-wise String equality is transitive");
 }
 
+fn string_lt(a: &String, b: &String) -> bool {
+    return compare(a.as_str(), b.as_str()) < 0;
+}
+
+fn string_le(a: &String, b: &String) -> bool {
+    return compare(a.as_str(), b.as_str()) <= 0;
+}
+
+implement PartialOrd(String) {
+    const lt = string_lt;
+    const le = string_le;
+}
+
+implement Ord(String) {
+    theorem irreflexive by assume("byte-wise String order is irreflexive");
+    theorem transitive by assume("byte-wise String order is transitive");
+    theorem le_total by assume("byte-wise String order is total");
+    theorem lt_equals by assume("byte-wise String order follows equality");
+}
+
+fn string_has(self: ref(String), i: usize) -> bool {
+    return i < self.buf.len();
+}
+
+fn string_get(self: ref(String), i: usize) -> u8 {
+    if i >= self.buf.len() { trap("String.get: index out of bounds"); }
+    return self.buf.get(i);
+}
+
+fn string_get_ref(a: lifetime, self: ref(a, String), i: usize) -> ref(a, u8) {
+    if i >= self.buf.len() { trap("String.get_ref: index out of bounds"); }
+    return self.buf.get_ref(i);
+}
+
+implement Index(String, usize, u8) {
+    const has = string_has;
+    const get = string_get;
+}
+
+implement IndexRef(String, usize, u8) {
+    const has = string_has;
+    const get_ref = string_get_ref;
+}
+
 pub fn String.format(T: type, v: &T) -> String where fmt.Format(T) {
     var s: String = String.new();
     var fm = fmt.Formatter.new(^s);
-    const _ = fm.put(v);
-    return s;
+    match fm.put(v) {
+        Ok(_) => { return s; }
+        Err(_) => { trap("String.format: formatting failed"); }
+    }
 }
 
 pub fn String.fmt(a: lifetime, self: &String, f: ^fmt.Formatter(a)) -> Result(void, fmt.FmtErr) {
@@ -253,7 +299,7 @@ pub fn CString.from_bytes(b: []u8) -> Result(CString, NulErr) {
     var i: usize = 0;
     while i < b.len {
         if b[i] == 0 {
-            return Err(NulErr { at: i });
+            return Err(NulErr { pos: i });
         }
         i = i + 1;
     }
@@ -267,7 +313,7 @@ pub fn CString.from_str(s: str) -> Result(CString, NulErr) {
     var i: usize = 0;
     while i < s.len {
         if s[i] == 0 {
-            return Err(NulErr { at: i });
+            return Err(NulErr { pos: i });
         }
         i = i + 1;
     }
@@ -305,12 +351,12 @@ pub fn CString.as_bytes(a: lifetime, self: ref(a, CString)) -> slice(a, u8) {
     return all[0..all.len - 1];
 }
 
-pub fn CString.as_str(a: lifetime, self: ref(a, CString)) -> str(a) {
-    return str.from_bytes(self.as_bytes());
+pub fn CString.as_str(a: lifetime, self: ref(a, CString)) -> Result(str(a), utf8.Utf8Err) {
+    return utf8.validate(self.as_bytes());
 }
 
-pub fn CString.as_utf8(a: lifetime, self: ref(a, CString)) -> Result(str(a), utf8.Utf8Err) {
-    return utf8.validate(self.as_bytes());
+implement AsSlice(CString, u8) {
+    const as_slice = CString.as_bytes;
 }
 
 pub fn CString.from_string(s: String) -> Result(CString, NulErr) {
@@ -348,7 +394,7 @@ pub fn String.into_cstring(self: String) -> Result(CString, NulErr) {
     const n: usize = self.buf.len();
     while i < n {
         if self.buf[i] == 0 {
-            return Err(NulErr { at: i });
+            return Err(NulErr { pos: i });
         }
         i = i + 1;
     }
@@ -397,7 +443,7 @@ pub comptime fn cstr(s: str) -> CStr(static);
 // string literal with a trailing NUL and splices a call to this helper.
 pub unsafe fn cstr_lit(s: str(static)) -> CStr(static) {
     unsafe {
-        const b: slice(static, u8) = sc_slice_from_raw_u8(raw_ptr(s) as ptr const u8, s.len + 1);
+        const b: slice(static, u8) = sc_slice_from_raw_u8(raw_ptr(s) as ptr const u8, s.len);
         return CStr { bytes: b };
     }
 }
@@ -405,28 +451,27 @@ pub unsafe fn cstr_lit(s: str(static)) -> CStr(static) {
 pub unsafe fn CStr.from_ptr(a: lifetime, p: ptr const c_char) -> CStr(a) {
     unsafe {
         const n: usize = strlen(p);
-        const b: slice(a, u8) = sc_slice_from_raw_u8(p as ptr const u8, n + 1);
+        const b: slice(a, u8) = sc_slice_from_raw_u8(p as ptr const u8, n);
         return CStr { bytes: b };
     }
 }
 
 pub fn CStr.from_bytes_with_nul(a: lifetime, b: slice(a, u8)) -> Result(CStr(a), NulErr) {
     if b.len == 0 || b[b.len - 1] != 0 {
-        return Err(NulErr { at: b.len });
+        return Err(NulErr { pos: b.len });
     }
     var i: usize = 0;
     while i + 1 < b.len {
         if b[i] == 0 {
-            return Err(NulErr { at: i });
+            return Err(NulErr { pos: i });
         }
         i = i + 1;
     }
-    return Ok(CStr { bytes: b });
+    return Ok(CStr { bytes: b[0..b.len - 1] });
 }
 
 pub fn CStr(a: lifetime).len(self: CStr(a)) -> usize {
-    if self.bytes.len == 0 { return 0; }
-    return self.bytes.len - 1;
+    return self.bytes.len;
 }
 
 pub fn CStr(a: lifetime).as_ptr(self: CStr(a)) -> ptr const c_char {
@@ -434,19 +479,17 @@ pub fn CStr(a: lifetime).as_ptr(self: CStr(a)) -> ptr const c_char {
 }
 
 pub fn CStr(a: lifetime).as_bytes(self: CStr(a)) -> slice(a, u8) {
-    if self.bytes.len == 0 { return self.bytes; }
-    return self.bytes[0..self.bytes.len - 1];
-}
-
-pub fn CStr(a: lifetime).as_bytes_with_nul(self: CStr(a)) -> slice(a, u8) {
     return self.bytes;
 }
 
-pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> str(a) {
-    return str.from_bytes(self.as_bytes());
+pub fn CStr(a: lifetime).as_bytes_with_nul(self: CStr(a)) -> slice(a, u8) {
+    unsafe {
+        const p: ptr const u8 = raw_ptr(self.bytes) as ptr const u8;
+        return sc_slice_from_raw_u8(p, self.bytes.len + 1);
+    }
 }
 
-pub fn CStr(a: lifetime).as_utf8(self: CStr(a)) -> Result(str(a), utf8.Utf8Err) {
+pub fn CStr(a: lifetime).as_str(self: CStr(a)) -> Result(str(a), utf8.Utf8Err) {
     return utf8.validate(self.as_bytes());
 }
 
@@ -458,6 +501,24 @@ pub fn CStr(a: lifetime).to_string(self: CStr(a)) -> String {
         i = i + 1;
     }
     return out;
+}
+
+pub fn CStr(a: lifetime).to_cstring(self: CStr(a)) -> CString {
+    var v: vec.Vec(u8) = vec.Vec.with_capacity(self.len() + 1);
+    v.extend_from_slice(self.as_bytes());
+    v.push(0);
+    return CString { buf: v };
+}
+
+fn cstr_as_slice(a: lifetime, b: lifetime, self: ref(b, CStr(a))) -> slice(b, u8) {
+    unsafe {
+        const p: ptr const u8 = raw_ptr(self.bytes) as ptr const u8;
+        return sc_slice_from_raw_u8(p, self.bytes.len);
+    }
+}
+
+implement(a: lifetime) AsSlice(CStr(a), u8) {
+    const as_slice = cstr_as_slice;
 }
 
 // ---- str slice helpers ----
@@ -546,7 +607,7 @@ pub fn strip_suffix(a: lifetime, s: str(a), suffix: str) -> Option(str(a)) {
 }
 
 fn is_ascii_ws(b: u8) -> bool {
-    return b == 32 || b == 9 || b == 10 || b == 13;
+    return b == 32 || b == 9 || b == 10 || b == 11 || b == 12 || b == 13;
 }
 
 pub fn trim_ascii_start(a: lifetime, s: str(a)) -> str(a) {
@@ -635,7 +696,7 @@ pub fn ascii_upper(s: str) -> String {
 // ---- split / lines / join ----
 
 pub fn split_once(a: lifetime, s: str(a), sep: str) -> Option((str(a), str(a))) {
-    if sep.len == 0 { return None; }
+    if sep.len == 0 { trap("str.split_once: separator must be non-empty"); }
     var i: usize = 0;
     while i + sep.len <= s.len {
         var ok: bool = true;
@@ -655,6 +716,7 @@ pub fn split_once(a: lifetime, s: str(a), sep: str) -> Option((str(a), str(a))) 
 }
 
 pub fn split(a: lifetime, s: str(a), sep: str(a)) -> Split(a) {
+    if sep.len == 0 { trap("str.split: separator must be non-empty"); }
     return Split { rest: s, sep: sep, done: false };
 }
 
@@ -671,7 +733,14 @@ pub fn chars(a: lifetime, s: str(a)) -> utf8.Utf8Chars(a) {
 }
 
 pub fn join(parts: []str, sep: str) -> String {
-    var out: String = String.new();
+    var total: usize = 0;
+    var k: usize = 0;
+    while k < parts.len {
+        if k > 0 { total = total + sep.len; }
+        total = total + parts[k].len;
+        k = k + 1;
+    }
+    var out: String = String.with_capacity(total);
     var i: usize = 0;
     while i < parts.len {
         if i > 0 { out.push_str(sep); }
@@ -683,7 +752,7 @@ pub fn join(parts: []str, sep: str) -> String {
 
 pub fn Split(a: lifetime).next(self: ^Split(a)) -> Option(str(a)) {
     if self.done { return None; }
-    if self.sep.len == 0 { self.done = true; return Some(self.rest); }
+    if self.sep.len == 0 { trap("str.Split: separator must be non-empty"); }
     var i: usize = 0;
     while i + self.sep.len <= self.rest.len {
         var ok: bool = true;

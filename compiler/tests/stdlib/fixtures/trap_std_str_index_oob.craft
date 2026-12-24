@@ -1,0 +1,6 @@
+// q: Q93
+use text = include(std/str.craft);
+fn main() -> i32 {
+    const s = text.String.from_str("abc");
+    return s[3] as i32;
+}

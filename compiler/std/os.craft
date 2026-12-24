@@ -82,7 +82,10 @@ pub fn Args.get(self: Args, i: usize) -> Option(str(static)) {
             const p: ptr const u8 = self.raw[i];
             if p == (0 as ptr const u8) { return None; }
             const cs: text.CStr(static) = text.CStr.from_ptr(p as ptr const c_char);
-            return Some(cs.as_str());
+            match cs.as_str() {
+                Ok(s) => { return Some(s); }
+                Err(_) => { return None; }
+            }
         }
     }
     var p: ptr u8;

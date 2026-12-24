@@ -1,0 +1,253 @@
+// q: Q93 Q126
+// Runtime coverage for std/str: NulErr.pos/message, CString/CStr checked
+// as_str, CStr.to_cstring, String Index/IndexRef/PartialOrd/Ord, byte helpers,
+// split/lines/join, ASCII classification and String allocation/writer methods.
+use text = include(std/str.craft);
+use utf8 = include(std/utf8.craft);
+use fmt = include(std/fmt.craft);
+use rw = include(std/rw.craft);
+use vec = include(std/vec.craft);
+
+fn opt_u(o: Option(usize), v: usize) -> bool {
+    match o { Some(x) => { return x == v; } None => { return false; } }
+}
+fn none_u(o: Option(usize)) -> bool {
+    match o { Some(_) => { return false; } None => { return true; } }
+}
+fn opt_s(o: Option(str), v: str) -> bool {
+    match o { Some(x) => { return x == v; } None => { return false; } }
+}
+fn none_s(o: Option(str)) -> bool {
+    match o { Some(_) => { return false; } None => { return true; } }
+}
+fn none_pair(o: Option((str, str))) -> bool {
+    match o { Some(_) => { return false; } None => { return true; } }
+}
+
+fn main() -> i32 {
+    // ---- NulErr.pos and Error.message ----
+    match text.CString.from_str("a\x00b") {
+        Ok(_) => { return 1; }
+        Err(e) => {
+            if e.pos != 1 { return 2; }
+            if e.message() != "string contains an interior NUL byte" { return 3; }
+        }
+    }
+    var nb: [4]u8 = [97, 98, 0, 99];
+    match text.CString.from_bytes(nb[..]) {
+        Ok(_) => { return 4; }
+        Err(e) => { if e.pos != 2 { return 5; } }
+    }
+    const xs = text.String.from_str("x\x00y");
+    match xs.to_cstring() {
+        Ok(_) => { return 6; }
+        Err(e) => { if e.pos != 1 { return 7; } }
+    }
+    const ys = text.String.from_str("ab\x00c");
+    match ys.into_cstring() {
+        Ok(_) => { return 8; }
+        Err(e) => { if e.pos != 2 { return 9; } }
+    }
+
+    // ---- CString valid/invalid, as_str fallible ----
+    const cs = text.CString.from_str("ok") or else (e) { const _ = e; return 10; };
+    if cs.len() != 2 { return 11; }
+    if cs.as_bytes().len != 2 || cs.as_bytes()[0] != 111 { return 12; }
+    if cs.as_bytes_with_nul().len != 3 || cs.as_bytes_with_nul()[2] != 0 { return 13; }
+    match cs.as_str() {
+        Ok(s) => { if s != "ok" { return 14; } }
+        Err(_) => { return 15; }
+    }
+    const cs2 = text.CString.from_string(text.String.from_str("copy")) or else (e) { const _ = e; return 16; };
+    if cs2.into_string().as_str() != "copy" { return 17; }
+    var raw: [3]u8 = [104, 105, 0];
+    const fromp: text.CStr(static) = unsafe { text.CStr.from_ptr(raw_ptr(raw) as ptr const c_char) };
+    if fromp.len() != 2 || fromp.as_ptr() == (null as ptr const c_char) { return 18; }
+    var badc: [2]u8 = [0xff, 65];
+    const cbad = text.CString.from_bytes(badc[..]) or else (e) { const _ = e; return 19; };
+    match cbad.as_str() {
+        Ok(_) => { return 20; }
+        Err(e) => { if e.kind != utf8.Utf8ErrKind.InvalidLead || e.at != 0 { return 21; } }
+    }
+
+    // ---- CStr: cstr, from_bytes_with_nul, as_str, to_cstring ----
+    const lit = text.cstr("hello");
+    if lit.len() != 5 || lit.as_bytes()[1] != 101 { return 22; }
+    if lit.as_bytes_with_nul().len != 6 || lit.as_bytes_with_nul()[5] != 0 { return 23; }
+    match lit.as_str() {
+        Ok(s) => { if s != "hello" { return 24; } }
+        Err(_) => { return 25; }
+    }
+    const empty = text.cstr("");
+    if empty.len() != 0 { return 26; }
+    match empty.as_str() { Ok(s) => { if s != "" { return 27; } } Err(_) => { return 27; } }
+    const own = lit.to_cstring();
+    if own.len() != 5 { return 28; }
+    match own.as_str() { Ok(s) => { if s != "hello" { return 29; } } Err(_) => { return 29; } }
+    if lit.to_string().as_str() != "hello" { return 30; }
+
+    var wb: [4]u8 = [97, 0, 98, 0];
+    match text.CStr.from_bytes_with_nul(wb[..]) {
+        Ok(_) => { return 31; }
+        Err(e) => { if e.pos != 1 { return 32; } }
+    }
+    var missing: [3]u8 = [97, 98, 99];
+    match text.CStr.from_bytes_with_nul(missing[..]) {
+        Ok(_) => { return 33; }
+        Err(e) => { if e.pos != 3 { return 34; } }
+    }
+    var emptyb: [1]u8 = [0];
+    match text.CStr.from_bytes_with_nul(emptyb[0..0]) {
+        Ok(_) => { return 35; }
+        Err(e) => { if e.pos != 0 { return 36; } }
+    }
+    var goodc: [3]u8 = [111, 107, 0];
+    const gc = text.CStr.from_bytes_with_nul(goodc[..]) or else (e) { const _ = e; return 37; };
+    if gc.len() != 2 { return 38; }
+    match gc.as_str() { Ok(s) => { if s != "ok" { return 39; } } Err(_) => { return 39; } }
+    if gc.to_cstring().len() != 2 { return 40; }
+    var badcstr: [2]u8 = [0xff, 0];
+    const bc = text.CStr.from_bytes_with_nul(badcstr[..]) or else (e) { const _ = e; return 41; };
+    match bc.as_str() {
+        Ok(_) => { return 42; }
+        Err(e) => { if e.kind != utf8.Utf8ErrKind.InvalidLead { return 43; } }
+    }
+    // AsSlice(CStr) / AsSlice(CString) ranges
+    const cr = lit[1..4];
+    if cr.len != 3 || cr[0] != 101 || cr[2] != 108 { return 44; }
+    const cbr = cs[0..2];
+    if cbr[0] != 111 || cbr[1] != 107 { return 45; }
+
+    // ---- String Index/IndexRef/PartialOrd/Ord ----
+    var s = text.String.from_str("abc");
+    if s[0] != 97 || s[2] != 99 { return 46; }
+    const r0: &u8 = &s[1];
+    if *r0 != 98 { return 48; }
+    const s1 = text.String.from_str("abd");
+    const sp = text.String.from_str("ab");
+    if !(s < s1) || !(s <= s) || s1 < s { return 49; }
+    if !(sp < s) || s < sp { return 50; }
+    if s == s1 || !(s == s) { return 51; }
+
+    // ---- String allocation/UTF-8/writer/format ----
+    var es = text.String.new();
+    if !es.is_empty() || es.len() != 0 { return 52; }
+    es.reserve(8);
+    if es.capacity() < 8 { return 53; }
+    es.push_byte(65);
+    es.push_str("bc");
+    es.push_char('é');
+    if es.len() != 5 { return 54; }
+    es.truncate(3);
+    if es.as_str() != "Abc" { return 55; }
+    const cl = es.clone();
+    if cl.as_str() != "Abc" { return 56; }
+    es.clear();
+    if !es.is_empty() { return 57; }
+    const fv: [3]u8 = [102, 111, 111];
+    const fs = text.String.from_bytes(fv[..]);
+    if fs.as_str() != "foo" { return 58; }
+    match text.String.from_utf8(badc[..]) {
+        Ok(_) => { return 59; }
+        Err(err) => { if err.kind != utf8.Utf8ErrKind.InvalidLead { return 60; } }
+    }
+    const good = text.String.from_str("ok");
+    const vv: vec.Vec(u8) = good.into_bytes();
+    const back = text.String.from_vec(vv);
+    if back.as_str() != "ok" { return 61; }
+    var wt = text.String.with_capacity(2);
+    var wbytes: [3]u8 = [120, 121, 122];
+    match rw.write_all(^wt, wbytes[..]) { Ok(_) => { } Err(_) => { return 62; } }
+    if wt.as_str() != "xyz" { return 63; }
+    match wt.flush() { Ok(_) => { } Err(_) => { return 64; } }
+    const fmts = text.String.format(&42);
+    if fmts.as_str() != "42" { return 65; }
+    match text.String.try_format(&7) { Ok(v) => { if v.as_str() != "7" { return 66; } } Err(_) => { return 66; } }
+    var fb: [16]u8;
+    match fmt.format_to_str(^fb[..], &back) { Ok(v) => { if v != "ok" { return 67; } } Err(_) => { return 67; } }
+
+    // ---- byte helpers ----
+    if !text.equal("abc", "abc") || text.equal("abc", "abd") { return 68; }
+    if text.compare("a", "b") != -1 || text.compare("b", "a") != 1 || text.compare("a", "a") != 0 { return 69; }
+    if text.compare("ab", "abc") != -1 { return 70; }
+    if !text.starts_with("abc", "ab") || !text.starts_with("abc", "") || text.starts_with("abc", "b") { return 71; }
+    if !text.ends_with("abc", "bc") || !text.ends_with("abc", "") || text.ends_with("abc", "b") { return 72; }
+    if !opt_u(text.find("banana", "ana"), 1) || !opt_u(text.rfind("banana", "ana"), 3) { return 73; }
+    if !opt_u(text.find("abc", ""), 0) || !opt_u(text.rfind("abc", ""), 3) { return 74; }
+    if !opt_u(text.find_byte("abc", 98), 1) || !none_u(text.find_byte("abc", 120)) { return 75; }
+    if !text.contains("abc", "bc") || text.contains("abc", "x") { return 76; }
+    match text.strip_prefix("abc", "ab") { Some(v) => { if v != "c" { return 77; } } None => { return 77; } }
+    match text.strip_suffix("abc", "bc") { Some(v) => { if v != "a" { return 77; } } None => { return 77; } }
+    if !none_s(text.strip_prefix("abc", "x")) { return 78; }
+    if !none_s(text.strip_suffix("abc", "x")) { return 79; }
+
+    // whitespace trimming includes \v and \f
+    var tb: [11]u8 = [32, 9, 10, 11, 12, 13, 97, 98, 99, 32, 11];
+    const tr = text.trim_ascii(str.from_bytes(tb[..]));
+    if tr != "abc" { return 80; }
+    if text.trim_ascii_start(str.from_bytes(tb[..])) != "abc \x0b" { return 81; }
+    if text.trim_ascii_end("abc \x0b") != "abc" { return 82; }
+
+    // split/split_once/lines/join
+    match text.split_once("a=b=c", "=") {
+        Some(p) => { if p.0 != "a" || p.1 != "b=c" { return 83; } }
+        None => { return 83; }
+    }
+    if !none_pair(text.split_once("abc", "x")) { return 84; }
+    var it = text.split("a,,b,", ",");
+    if !opt_s(it.next(), "a") { return 85; }
+    if !opt_s(it.next(), "") { return 86; }
+    if !opt_s(it.next(), "b") { return 87; }
+    if !opt_s(it.next(), "") { return 88; }
+    if !none_s(it.next()) { return 89; }
+    var li = text.lines("a\r\nb\n\n");
+    if !opt_s(li.next(), "a") { return 90; }
+    if !opt_s(li.next(), "b") { return 91; }
+    if !opt_s(li.next(), "") { return 92; }
+    if !none_s(li.next()) { return 93; }
+    const parts: [3]str = ["a", "b", "c"];
+    const joined = text.join(parts[..], "-");
+    if joined.as_str() != "a-b-c" { return 94; }
+    const one: [1]str = ["sol"];
+    if text.join(one[..], "--").as_str() != "sol" { return 95; }
+    if text.join(one[0..0], "--").as_str() != "" { return 96; }
+
+    // ---- ASCII classification/case ----
+    if !text.is_ascii(65) || text.is_ascii(128) || !text.str_is_ascii("abc") || text.str_is_ascii("é") { return 97; }
+    if !text.is_ascii_alpha(65) || text.is_ascii_alpha(48) { return 98; }
+    if !text.is_ascii_digit(48) || !text.is_ascii_alnum(57) { return 99; }
+    if !text.is_ascii_hexdigit(70) || !text.is_ascii_hexdigit(97) { return 100; }
+    if !text.is_ascii_upper(90) || !text.is_ascii_lower(122) { return 101; }
+    if !text.is_ascii_space(11) || !text.is_ascii_space(12) { return 102; }
+    if !text.is_ascii_punct(33) || text.is_ascii_punct(48) { return 103; }
+    if !text.is_ascii_control(0) || !text.is_ascii_control(127) { return 104; }
+    if !text.is_ascii_print(32) || !text.is_ascii_print(126) || text.is_ascii_print(127) { return 105; }
+    if !text.is_ascii_graph(33) || text.is_ascii_graph(32) { return 106; }
+    if text.to_ascii_lower(65) != 97 || text.to_ascii_upper(122) != 90 { return 107; }
+    if !text.equal_ascii_nocase("AbC", "aBc") || text.equal_ascii_nocase("abc", "abd") { return 108; }
+    if text.ascii_lower("AbC").as_str() != "abc" || text.ascii_upper("AbC").as_str() != "ABC" { return 109; }
+
+    // bytes/chars iterators
+    var bn: i32 = 0;
+    for b in text.bytes("abc") { bn = bn + (b as i32); }
+    if bn != 294 { return 110; }
+    var cn: i32 = 0;
+    for ch in text.chars("é") { const _ = ch; cn = cn + 1; }
+    if cn != 1 { return 111; }
+
+    // ---- misc String helpers ----
+    const trunc_src = text.String.from_str("abcdef");
+    var trs = trunc_src.clone();
+    trs.truncate(2);
+    if trs.as_str() != "ab" { return 112; }
+    var pstr = text.String.from_str("x");
+    match pstr.try_push_str("yz") { Ok(_) => { if pstr.as_str() != "xyz" { return 113; } } Err(_) => { return 113; } }
+    match pstr.try_reserve(4) { Ok(_) => { } Err(_) => { return 114; } }
+    const tfs = text.String.try_from_str("try") or else (er) { const _ = er; return 115; };
+    if tfs.as_str() != "try" { return 116; }
+    var bvec: vec.Vec(u8) = vec.Vec.new();
+    bvec.push(104);
+    const fromv = text.String.from_bytes(bvec.as_slice());
+    if fromv.as_str() != "h" { return 117; }
+    return 0;
+}
