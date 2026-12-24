@@ -1,0 +1,8 @@
+// A cyclic list must make deep_copy trap instead of looping or capping depth.
+use d = include(std/dyn.craft);
+fn main() -> i32 {
+    const c: d.Dyn = d.Dyn.list();
+    c.push(c);
+    const _ = c.deep_copy();
+    return 0;
+}

@@ -28,6 +28,15 @@ extern "C" {
     fn sc_dyn_fn_new_raw(f: ([]Dyn) -> Dyn) -> Dyn;
     fn sc_dyn_host_new_vt(p: ptr void, vt: ptr const void) -> Dyn;
     fn sc_dyn_host_parts(d: Dyn, out_vt: ptr ptr const void) -> ptr void;
+    fn sc_dyn_list_handle(d: Dyn) -> gc(DynList);
+    fn sc_dyn_map_handle(d: Dyn) -> gc(DynMap);
+    fn sc_dyn_fn_handle(d: Dyn) -> gc(DynFn);
+    fn sc_dyn_host_handle(d: Dyn) -> gc(HostObj);
+    fn sc_dyn_from_list_handle(p: ref(DynList)) -> Dyn;
+    fn sc_dyn_from_map_handle(p: ref(DynMap)) -> Dyn;
+    fn sc_dyn_from_fn_handle(p: ref(DynFn)) -> Dyn;
+    fn sc_dyn_from_host_handle(p: ref(HostObj)) -> Dyn;
+    fn sc_dyn_deep_copy(d: Dyn) -> Dyn;
 
     fn sc_dyn_call(d: Dyn, args: ptr const Dyn, nargs: usize) -> Dyn;
     fn sc_dyn_truthy(d: Dyn) -> c_int;
@@ -87,11 +96,38 @@ pub struct Dyn {
     payload: u64,
 }
 
-pub struct DynList { p: ptr void }
-pub struct DynMap  { p: ptr void }
-pub struct DynFn   { p: ptr void }
-pub struct HostObj { p: ptr void }
-pub struct DynStr  { p: ptr const u8, n: usize }
+pub struct DynList {
+    data: ptr void,
+    len_v: usize,
+    cap_v: usize,
+}
+
+pub struct DynMap {
+    entries: ptr void,
+    len_v: usize,
+    cap_v: usize,
+    slots: ptr void,
+    slot_cap: usize,
+    slot_used: usize,
+}
+
+pub struct DynFn {
+    fn_p: ptr void,
+    env_p: ptr void,
+    name_p: ptr const u8,
+}
+
+pub struct HostObj {
+    p: ptr void,
+    type_name: ptr const u8,
+    finalizer: ptr void,
+    vt: ptr const void,
+}
+
+pub struct DynStr {
+    len_v: usize,
+    p: ptr const u8,
+}
 
 pub struct HostVtable {
     pub invoke: (ptr void, str, []Dyn) -> Dyn,
@@ -125,7 +161,7 @@ implement error.Error(DynErr) {
     const message = DynErr.message;
 }
 
-fn bytes_as_str(p: ptr const u8, n: usize) -> str(static) {
+fn bytes_as_str(a: lifetime, p: ptr const u8, n: usize) -> str(a) {
     unsafe {
         const sl: []u8 = sc_slice_from_raw_u8(p, n);
         return str.from_bytes(sl);
@@ -442,45 +478,7 @@ pub fn Dyn.at(self: Dyn, key: Dyn) -> Option(Dyn) {
 }
 
 pub fn Dyn.deep_copy(self: Dyn) -> Dyn {
-    return dyn_deep_copy_at(self, 0);
-}
-
-fn dyn_deep_copy_at(d: Dyn, depth: usize) -> Dyn {
-    if depth > 1024 {
-        trap("dyn.deep_copy: cyclic structure");
-    }
-    if d.tag_v == 5 {
-        const old: ptr void = dyn_list_ptr(d);
-        const out: Dyn = Dyn.list();
-        const np: ptr void = dyn_list_ptr(out);
-        const n: usize = dyn_list_len_fn(old);
-        var i: usize = 0;
-        while i < n {
-            const v: Dyn = dyn_list_get_fn(old, i);
-            unsafe { sc_dyn_list_push(np, dyn_deep_copy_at(v, depth + 1)); }
-            i = i + 1;
-        }
-        return out;
-    }
-    if d.tag_v == 6 {
-        const old: ptr void = dyn_map_ptr(d);
-        const out: Dyn = Dyn.map();
-        const np: ptr void = dyn_map_ptr(out);
-        const n: usize = dyn_map_len_fn(old);
-        var i: usize = 0;
-        while i < n {
-            var kp: ptr u8 = null;
-            var kn: usize = 0;
-            var v: Dyn = Dyn.nil();
-            unsafe {
-                sc_dyn_map_entry_at(old, i, ^kp as ptr ptr u8, ^kn as ptr usize, ^v as ptr Dyn);
-                sc_dyn_map_set_str(np, kp as ptr const u8, kn, dyn_deep_copy_at(v, depth + 1));
-            }
-            i = i + 1;
-        }
-        return out;
-    }
-    return d;
+    unsafe { return sc_dyn_deep_copy(self); }
 }
 
 // ---- Indexing (spec/lib/dyn.md §6.4) ----
@@ -603,8 +601,7 @@ pub fn DynIter.next(self: mut(DynIter)) -> Option(Dyn) {
         if self.idx >= pair.1 {
             return None;
         }
-        const s: str = bytes_as_str(pair.0, pair.1);
-        const b: u8 = s[self.idx];
+        const b: u8 = unsafe { pair.0[self.idx] };
         self.idx = self.idx + 1;
         return Some(Dyn.from_i64(b as i64));
     }
@@ -729,15 +726,19 @@ pub fn f64_into_dyn(x: f64) -> Dyn { return Dyn.from_f64(x); }
 pub fn str_into_dyn(x: str(static)) -> Dyn {
     unsafe { return sc_dyn_str_static(raw_ptr(x) as ptr const u8, x.len); }
 }
-pub fn dynlist_into_dyn(x: DynList) -> Dyn { return x.to_dyn(); }
-pub fn dynmap_into_dyn(x: DynMap) -> Dyn { return x.to_dyn(); }
+pub fn dynlist_into_dyn(x: gc(DynList)) -> Dyn { return x.to_dyn(); }
+pub fn dynmap_into_dyn(x: gc(DynMap)) -> Dyn { return x.to_dyn(); }
+pub fn dynfn_into_dyn(x: gc(DynFn)) -> Dyn { return x.to_dyn(); }
+pub fn hostobj_into_dyn(x: gc(HostObj)) -> Dyn { return x.to_dyn(); }
 
 implement IntoDyn(bool) { const into_dyn = bool_into_dyn; }
 implement IntoDyn(i64) { const into_dyn = i64_into_dyn; }
 implement IntoDyn(f64) { const into_dyn = f64_into_dyn; }
 implement IntoDyn(str(static)) { const into_dyn = str_into_dyn; }
-implement IntoDyn(DynList) { const into_dyn = dynlist_into_dyn; }
-implement IntoDyn(DynMap) { const into_dyn = dynmap_into_dyn; }
+implement IntoDyn(gc(DynList)) { const into_dyn = dynlist_into_dyn; }
+implement IntoDyn(gc(DynMap)) { const into_dyn = dynmap_into_dyn; }
+implement IntoDyn(gc(DynFn)) { const into_dyn = dynfn_into_dyn; }
+implement IntoDyn(gc(HostObj)) { const into_dyn = hostobj_into_dyn; }
 
 pub fn bool_from_dyn(d: Dyn) -> Result(bool, DynErr) {
     match d.try_as_bool() {
@@ -772,10 +773,30 @@ pub fn f64_from_dyn(d: Dyn) -> Result(f64, DynErr) {
     }
 }
 
+pub fn dynlist_from_dyn(d: Dyn) -> Result(gc(DynList), DynErr) {
+    return d.as_list();
+}
+
+pub fn dynmap_from_dyn(d: Dyn) -> Result(gc(DynMap), DynErr) {
+    return d.as_map();
+}
+
+pub fn dynfn_from_dyn(d: Dyn) -> Result(gc(DynFn), DynErr) {
+    return d.as_fn();
+}
+
+pub fn hostobj_from_dyn(d: Dyn) -> Result(gc(HostObj), DynErr) {
+    return d.as_host();
+}
+
 implement FromDyn(bool) { const from_dyn = bool_from_dyn; }
 implement FromDyn(i64) { const from_dyn = i64_from_dyn; }
 implement FromDyn(u64) { const from_dyn = u64_from_dyn; }
 implement FromDyn(f64) { const from_dyn = f64_from_dyn; }
+implement FromDyn(gc(DynList)) { const from_dyn = dynlist_from_dyn; }
+implement FromDyn(gc(DynMap)) { const from_dyn = dynmap_from_dyn; }
+implement FromDyn(gc(DynFn)) { const from_dyn = dynfn_from_dyn; }
+implement FromDyn(gc(HostObj)) { const from_dyn = hostobj_from_dyn; }
 
 // ---- Operator and iterator implementations ----
 
@@ -798,87 +819,131 @@ implement IndexSet(Dyn, Dyn, Dyn) { const set = dyn_idx_set; }
 implement IntoIter(Dyn, DynIter) { const into_iter = dyn_into_iter; }
 implement Iterator(DynIter, Dyn) { const next = dyn_iter_next; }
 
-// ---- Draft handle API preserved ----
+// ---- GC-backed handle API ----
 
-pub fn Dyn.as_list(self: Dyn) -> Result(DynList, DynErr) {
+fn dynlist_ptr(self: &DynList) -> ptr void {
+    return unsafe { self as ptr const DynList as ptr void };
+}
+
+fn dynmap_ptr(self: &DynMap) -> ptr void {
+    return unsafe { self as ptr const DynMap as ptr void };
+}
+
+fn dynfn_ptr(self: &DynFn) -> ptr void {
+    return unsafe { self as ptr const DynFn as ptr void };
+}
+
+fn hostobj_ptr(self: &HostObj) -> ptr void {
+    return unsafe { self as ptr const HostObj as ptr void };
+}
+
+pub fn Dyn.as_list(self: Dyn) -> Result(gc(DynList), DynErr) {
     if self.tag_v != 5 {
         return Err(DynErr { kind: DynErrKind.WrongTag, field: "DynList" });
     }
-    return Ok(DynList { p: dyn_list_ptr(self) });
+    return Ok(unsafe { sc_dyn_list_handle(self) });
 }
 
-pub fn Dyn.as_map(self: Dyn) -> Result(DynMap, DynErr) {
+pub fn Dyn.as_map(self: Dyn) -> Result(gc(DynMap), DynErr) {
     if self.tag_v != 6 {
         return Err(DynErr { kind: DynErrKind.WrongTag, field: "DynMap" });
     }
-    return Ok(DynMap { p: dyn_map_ptr(self) });
+    return Ok(unsafe { sc_dyn_map_handle(self) });
 }
 
-pub fn DynList.new() -> DynList {
-    const d: Dyn = Dyn.list();
-    return DynList { p: dyn_list_ptr(d) };
+pub fn Dyn.as_fn(self: Dyn) -> Result(gc(DynFn), DynErr) {
+    if self.tag_v != 7 {
+        return Err(DynErr { kind: DynErrKind.WrongTag, field: "DynFn" });
+    }
+    return Ok(unsafe { sc_dyn_fn_handle(self) });
 }
 
-pub fn DynList.to_dyn(self: DynList) -> Dyn {
-    unsafe {
-        return Dyn { tag_v: 5, aux: 0, payload: self.p as usize as u64 };
+pub fn Dyn.as_host(self: Dyn) -> Result(gc(HostObj), DynErr) {
+    if self.tag_v != 8 {
+        return Err(DynErr { kind: DynErrKind.WrongTag, field: "HostObj" });
+    }
+    return Ok(unsafe { sc_dyn_host_handle(self) });
+}
+
+pub fn DynList.new() -> gc(DynList) {
+    var d: Dyn = Dyn.list();
+    match d.as_list() {
+        Ok(h) => { return h; }
+        Err(_) => { trap("DynList.new: construction failed"); }
     }
 }
 
-pub fn DynList.len(self: DynList) -> usize {
-    unsafe { return sc_dyn_list_len(self.p); }
+pub fn DynList.to_dyn(self: &DynList) -> Dyn {
+    return unsafe { sc_dyn_from_list_handle(self) };
 }
 
-pub fn DynList.push(self: DynList, v: Dyn) -> void {
-    unsafe { sc_dyn_list_push(self.p, v); }
+pub fn DynList.len(self: &DynList) -> usize {
+    return unsafe { sc_dyn_list_len(dynlist_ptr(self)) };
 }
 
-pub fn DynList.get(self: DynList, idx: usize) -> Result(Dyn, DynErr) {
+pub fn DynList.push(self: &DynList, v: Dyn) -> void {
+    unsafe { sc_dyn_list_push(dynlist_ptr(self), v); }
+}
+
+pub fn DynList.get(self: &DynList, idx: usize) -> Result(Dyn, DynErr) {
+    if idx >= self.len() {
+        return Err(DynErr { kind: DynErrKind.OutOfRange, field: "DynList" });
+    }
     var out: Dyn = Dyn.nil();
     unsafe {
-        if sc_dyn_list_at(self.p, idx, ^out as ptr Dyn) == 0 {
+        if sc_dyn_list_at(dynlist_ptr(self), idx, ^out as ptr Dyn) == 0 {
             return Err(DynErr { kind: DynErrKind.OutOfRange, field: "DynList" });
         }
     }
     return Ok(out);
 }
 
-pub fn DynMap.new() -> DynMap {
-    const d: Dyn = Dyn.map();
-    return DynMap { p: dyn_map_ptr(d) };
-}
-
-pub fn DynMap.to_dyn(self: DynMap) -> Dyn {
-    unsafe {
-        return Dyn { tag_v: 6, aux: 0, payload: self.p as usize as u64 };
+pub fn DynMap.new() -> gc(DynMap) {
+    var d: Dyn = Dyn.map();
+    match d.as_map() {
+        Ok(h) => { return h; }
+        Err(_) => { trap("DynMap.new: construction failed"); }
     }
 }
 
-pub fn DynMap.len(self: DynMap) -> usize {
-    unsafe { return sc_dyn_map_len(self.p); }
+pub fn DynMap.to_dyn(self: &DynMap) -> Dyn {
+    return unsafe { sc_dyn_from_map_handle(self) };
 }
 
-pub fn DynMap.set(self: DynMap, k: str, v: Dyn) -> void {
-    unsafe { sc_dyn_map_set_str(self.p, raw_ptr(k) as ptr const u8, k.len, v); }
+pub fn DynMap.len(self: &DynMap) -> usize {
+    return unsafe { sc_dyn_map_len(dynmap_ptr(self)) };
 }
 
-pub fn DynMap.get(self: DynMap, k: str) -> Result(Dyn, DynErr) {
+pub fn DynMap.set(self: &DynMap, k: str, v: Dyn) -> void {
+    unsafe { sc_dyn_map_set_str(dynmap_ptr(self), raw_ptr(k) as ptr const u8, k.len, v); }
+}
+
+pub fn DynMap.get(self: &DynMap, k: str) -> Result(Dyn, DynErr) {
     var out: Dyn = Dyn.nil();
     unsafe {
-        if sc_dyn_map_at(self.p, raw_ptr(k) as ptr const u8, k.len, ^out as ptr Dyn) == 0 {
+        if sc_dyn_map_at(dynmap_ptr(self), raw_ptr(k) as ptr const u8, k.len, ^out as ptr Dyn) == 0 {
             return Err(DynErr { kind: DynErrKind.MissingField, field: "DynMap" });
         }
     }
     return Ok(out);
 }
 
-pub fn DynMap.entry(self: DynMap, idx: usize) -> Option((str(static), Dyn)) {
+pub fn DynMap.entry(a: lifetime, self: ref(a, DynMap), idx: usize) -> Option((str(a), Dyn)) {
     if idx >= self.len() { return None; }
+    var kp: ptr u8 = null;
+    var kn: usize = 0;
+    var out: Dyn = Dyn.nil();
     unsafe {
-        var kp: ptr u8 = null;
-        var kn: usize = 0;
-        var out: Dyn = Dyn.nil();
-        sc_dyn_map_entry_at(self.p, idx, ^kp as ptr ptr u8, ^kn as ptr usize, ^out as ptr Dyn);
-        return Some((bytes_as_str(kp as ptr const u8, kn), out));
+        sc_dyn_map_entry_at(dynmap_ptr(self), idx, ^kp as ptr ptr u8, ^kn as ptr usize, ^out as ptr Dyn);
     }
+    const ks: str(a) = bytes_as_str(kp as ptr const u8, kn);
+    return Some((ks, out));
+}
+
+pub fn DynFn.to_dyn(self: &DynFn) -> Dyn {
+    return unsafe { sc_dyn_from_fn_handle(self) };
+}
+
+pub fn HostObj.to_dyn(self: &HostObj) -> Dyn {
+    return unsafe { sc_dyn_from_host_handle(self) };
 }

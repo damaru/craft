@@ -1,5 +1,6 @@
 #include "dyn_priv.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 /* Exact mathematical comparison between int64_t `i` and IEEE 754 double `f`
@@ -282,16 +283,38 @@ void sc_dyn_index_set(sc_dyn d, sc_dyn key, sc_dyn val) {
     scd_trap_msg("dyn index: tag is not List or Map");
 }
 
-static sc_dyn dyn_deep_copy_rec(sc_dyn d, unsigned depth) {
-    if (depth > 1024u)
-        scd_trap_msg("dyn.deep_copy: cyclic structure");
+typedef struct ScDynCopyPath {
+    const void **v;
+    size_t n;
+    size_t cap;
+} ScDynCopyPath;
+
+static void copy_path_push(ScDynCopyPath *cp, const void *p) {
+    size_t i;
+    for (i = 0; i < cp->n; i++)
+        if (cp->v[i] == p)
+            scd_trap_msg("dyn.deep_copy: cyclic structure");
+    if (cp->n == cp->cap) {
+        size_t ncap = cp->cap * 2u;
+        const void **nv = (const void **)realloc(cp->v, ncap * sizeof *nv);
+        if (!nv)
+            scd_trap_msg("out of memory");
+        cp->v = nv;
+        cp->cap = ncap;
+    }
+    cp->v[cp->n++] = p;
+}
+
+static sc_dyn dyn_deep_copy_rec(sc_dyn d, ScDynCopyPath *cp) {
     if (d.tag == SC_DYN_LIST) {
         const sc_dyn_list_t *old = (const sc_dyn_list_t *)d.v.p;
         sc_dyn out = sc_dyn_list_new();
         sc_dyn_list_t *np = (sc_dyn_list_t *)out.v.p;
         size_t i, n = sc_dyn_list_len(old);
+        copy_path_push(cp, old);
         for (i = 0; i < n; i++)
-            sc_dyn_list_push(np, dyn_deep_copy_rec(sc_dyn_list_get(old, i), depth + 1u));
+            sc_dyn_list_push(np, dyn_deep_copy_rec(sc_dyn_list_get(old, i), cp));
+        cp->n--;
         return out;
     }
     if (d.tag == SC_DYN_MAP) {
@@ -299,17 +322,32 @@ static sc_dyn dyn_deep_copy_rec(sc_dyn d, unsigned depth) {
         sc_dyn out = sc_dyn_map_new();
         sc_dyn_map_t *np = (sc_dyn_map_t *)out.v.p;
         size_t i, n = sc_dyn_map_len(old);
+        copy_path_push(cp, old);
         for (i = 0; i < n; i++) {
             const char *kp = NULL;
             size_t kn = 0;
             sc_dyn v;
             memset(&v, 0, sizeof v);
             sc_dyn_map_entry_at(old, i, &kp, &kn, &v);
-            sc_dyn_map_set_str(np, kp, kn, dyn_deep_copy_rec(v, depth + 1u));
+            sc_dyn_map_set_str(np, kp, kn, dyn_deep_copy_rec(v, cp));
         }
+        cp->n--;
         return out;
     }
     return d;
+}
+
+sc_dyn sc_dyn_deep_copy(sc_dyn d) {
+    ScDynCopyPath cp;
+    sc_dyn out;
+    cp.cap = 64u;
+    cp.n = 0;
+    cp.v = (const void **)malloc(cp.cap * sizeof *cp.v);
+    if (!cp.v)
+        scd_trap_msg("out of memory");
+    out = dyn_deep_copy_rec(d, &cp);
+    free(cp.v);
+    return out;
 }
 
 /* the language HostVtable on the side:
@@ -447,7 +485,7 @@ sc_dyn sc_dyn_invoke(sc_dyn d, const char *name, size_t name_len,
         return sc_dyn_null();
     }
     if (dyn_name_is(name, name_len, "deep_copy"))
-        return dyn_deep_copy_rec(d, 0);
+        return sc_dyn_deep_copy(d);
     scd_trap_msg("dyn.invoke: no method");
     return sc_dyn_null();
 }

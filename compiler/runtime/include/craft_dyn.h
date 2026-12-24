@@ -89,6 +89,16 @@ sc_dyn_list_t *sc_dyn_as_list(sc_dyn d);
 sc_dyn_map_t  *sc_dyn_as_map(sc_dyn d);
 void         *sc_dyn_as_host(sc_dyn d, const char **out_type);
 
+/* GC-backed handle extraction/reconstruction (std/dyn DynList/DynMap/DynFn/HostObj). */
+void *sc_dyn_list_handle(sc_dyn d);
+void *sc_dyn_map_handle(sc_dyn d);
+void *sc_dyn_fn_handle(sc_dyn d);
+void *sc_dyn_host_handle(sc_dyn d);
+sc_dyn sc_dyn_from_list_handle(const void *p);
+sc_dyn sc_dyn_from_map_handle(const void *p);
+sc_dyn sc_dyn_from_fn_handle(const void *p);
+sc_dyn sc_dyn_from_host_handle(const void *p);
+
 int sc_dyn_try_bool(sc_dyn d, int *out);
 int sc_dyn_try_int(sc_dyn d, int64_t *out);
 int sc_dyn_try_float(sc_dyn d, double *out);
@@ -127,6 +137,7 @@ sc_dyn sc_dyn_mul(sc_dyn a, sc_dyn b);
 sc_dyn sc_dyn_div(sc_dyn a, sc_dyn b);
 sc_dyn sc_dyn_rem(sc_dyn a, sc_dyn b);
 sc_dyn sc_dyn_neg(sc_dyn a);
+sc_dyn sc_dyn_deep_copy(sc_dyn d);
 
 /* Host API (spec/dyn.md §4) */
 sc_vm_t *sc_vm_new(void);

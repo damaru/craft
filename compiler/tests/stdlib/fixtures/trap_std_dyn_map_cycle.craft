@@ -1,0 +1,8 @@
+// A cyclic map must make deep_copy trap as cyclic.
+use d = include(std/dyn.craft);
+fn main() -> i32 {
+    var m: d.Dyn = d.Dyn.map();
+    m.set(d.Dyn.str_copy("self"), m);
+    const _ = m.deep_copy();
+    return 0;
+}

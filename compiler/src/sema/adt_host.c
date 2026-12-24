@@ -49,7 +49,8 @@ static bool is_gc_carrying(const AdtSelf *s, const HirDef *d) {
     if (!mod_is_dyn(d->unit))
         return false;
     return decl_named(s, d, "Dyn") || decl_named(s, d, "DynList") ||
-           decl_named(s, d, "DynMap");
+           decl_named(s, d, "DynMap") || decl_named(s, d, "DynFn") ||
+           decl_named(s, d, "HostObj") || decl_named(s, d, "DynStr");
 }
 
 static bool is_has_drop(const AdtSelf *s, const HirDef *d) {

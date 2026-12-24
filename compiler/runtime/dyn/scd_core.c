@@ -297,6 +297,39 @@ void *sc_dyn_as_host(sc_dyn d, const char **out_type) {
     return h ? h->ptr : NULL;
 }
 
+void *sc_dyn_list_handle(sc_dyn d) {
+    return (void *)sc_dyn_as_list(d);
+}
+
+void *sc_dyn_map_handle(sc_dyn d) {
+    return (void *)sc_dyn_as_map(d);
+}
+
+void *sc_dyn_fn_handle(sc_dyn d) {
+    if (d.tag != SC_DYN_FN)
+        scd_trap_tag("Fn", d.tag);
+    return d.v.p;
+}
+
+void *sc_dyn_host_handle(sc_dyn d) {
+    if (d.tag != SC_DYN_HOST)
+        scd_trap_tag("Host", d.tag);
+    return d.v.p;
+}
+
+static sc_dyn sc_dyn_from_handle(uint32_t tag, const void *p) {
+    sc_dyn d;
+    memset(&d, 0, sizeof d);
+    d.tag = tag;
+    d.v.p = (void *)p;
+    return d;
+}
+
+sc_dyn sc_dyn_from_list_handle(const void *p) { return sc_dyn_from_handle(SC_DYN_LIST, p); }
+sc_dyn sc_dyn_from_map_handle(const void *p)  { return sc_dyn_from_handle(SC_DYN_MAP, p); }
+sc_dyn sc_dyn_from_fn_handle(const void *p)   { return sc_dyn_from_handle(SC_DYN_FN, p); }
+sc_dyn sc_dyn_from_host_handle(const void *p) { return sc_dyn_from_handle(SC_DYN_HOST, p); }
+
 int sc_dyn_try_bool(sc_dyn d, int *out) {
     if (d.tag != SC_DYN_BOOL) return 0;
     if (out) *out = (d.aux != 0);

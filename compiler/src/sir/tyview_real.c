@@ -554,7 +554,7 @@ static bool im_walk(ImWalk *w, const Type *t) {
             break;
         }
         if (f & ADF_GC_CARRYING) {
-            res = true;                    /* Dyn, DynList, DynMap */
+            res = true;                    /* Dyn, DynList, DynMap, DynFn, HostObj, DynStr */
             break;
         }
         if (tv_interior_name(w->r, ty)) {

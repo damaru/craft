@@ -1,0 +1,197 @@
+// Focused checks for GC-backed Dyn handles, IntoDyn/FromDyn conversion
+// dispatch, lifetime-safe key views, and cycle-aware deep copy.
+use d = include(std/dyn.craft);
+
+fn to_dyn(T: type, x: T) -> d.Dyn where d.IntoDyn(T) {
+    return d.Dyn.from(T, x);
+}
+
+fn from_dyn(T: type, v: d.Dyn) -> Result(T, d.DynErr) where d.FromDyn(T) {
+    return T.from_dyn(v);
+}
+
+fn add_one(args: []d.Dyn) -> d.Dyn {
+    if args.len != 1 { return d.Dyn.nil(); }
+    match args[0].try_as_i64() {
+        Some(v) => { return d.Dyn.from_i64(v + 1); }
+        None => { return d.Dyn.nil(); }
+    }
+}
+
+fn host_invoke(p: ptr void, name: str, args: []d.Dyn) -> d.Dyn {
+    const _ = p; const _ = name; const _ = args;
+    return d.Dyn.from_i64(77 as i64);
+}
+
+fn host_finalize(p: ptr void) -> void { const _ = p; }
+
+fn first_key(a: lifetime, m: ref(a, d.DynMap)) -> Option((str(a), d.Dyn)) {
+    return m.entry(0);
+}
+
+fn main() -> i32 {
+    // Generic IntoDyn dispatch for builtins and all GC-backed handles.
+    const bi: d.Dyn = to_dyn(bool, true);
+    const ii: d.Dyn = to_dyn(i64, 42 as i64);
+    const fi: d.Dyn = to_dyn(f64, 1.5);
+    const si: d.Dyn = to_dyn(str(static), "hi");
+    if !bi.as_bool() || ii.as_i64() != 42 || fi.as_f64() != 1.5 || si.as_str() != "hi" { return 1; }
+
+    // Generic FromDyn dispatch.
+    var rb: Result(bool, d.DynErr) = from_dyn(bool, bi);
+    match rb { Ok(v) => { if !v { return 2; } } Err(_) => { return 2; } }
+    var ri: Result(i64, d.DynErr) = from_dyn(i64, ii);
+    match ri { Ok(v) => { if v != 42 { return 3; } } Err(_) => { return 3; } }
+    var rf: Result(f64, d.DynErr) = from_dyn(f64, ii);
+    match rf { Ok(v) => { if v != 42.0 { return 4; } } Err(_) => { return 4; } }
+    var ru: Result(u64, d.DynErr) = from_dyn(u64, d.Dyn.from_i64(-1 as i64));
+    match ru {
+        Err(e) => {
+            if e.kind != d.DynErrKind.OutOfRange || e.field != "u64" { return 5; }
+            if e.message() != "integer out of range" { return 6; }
+        }
+        Ok(_) => { return 5; }
+    }
+    var rw: Result(bool, d.DynErr) = from_dyn(bool, ii);
+    match rw {
+        Err(e) => {
+            if e.kind != d.DynErrKind.WrongTag || e.field != "bool" { return 7; }
+            if e.message() != "wrong Dyn tag" { return 8; }
+        }
+        Ok(_) => { return 7; }
+    }
+
+    // GC-backed DynList handle: conversion, aliasing, errors.
+    const dl: gc(d.DynList) = d.DynList.new();
+    const dl_dyn: d.Dyn = to_dyn(gc(d.DynList), dl);
+    match dl_dyn.as_list() {
+        Ok(h) => {
+            h.push(d.Dyn.from_i64(7 as i64));
+            if dl.len() != 1 { return 9; }
+            match dl.get(0) {
+                Ok(v) => { if v.as_i64() != 7 { return 9; } }
+                Err(_) => { return 9; }
+            }
+            dl.push(d.Dyn.from_i64(8 as i64));
+            if h.len() != 2 { return 9; }
+        }
+        Err(_) => { return 10; }
+    }
+    if d.Dyn.from(dl) != dl_dyn { return 11; }
+    if dl.to_dyn().len() != 2 { return 12; }
+    match dl.get(2) {
+        Ok(_) => { return 13; }
+        Err(_) => { }
+    }
+    match dl.get(9) {
+        Err(e) => { if e.kind != d.DynErrKind.OutOfRange || e.field != "DynList" { return 14; } }
+        Ok(_) => { return 13; }
+    }
+    match from_dyn(gc(d.DynList), dl_dyn) {
+        Ok(h2) => { if h2.len() != 2 { return 15; } }
+        Err(_) => { return 15; }
+    }
+    match d.Dyn.nil().as_list() {
+        Err(e) => { if e.kind != d.DynErrKind.WrongTag || e.field != "DynList" { return 16; } }
+        Ok(_) => { return 17; }
+    }
+
+    // GC-backed DynMap handle: set/get, entry, lifetime-tied key view.
+    const dm: gc(d.DynMap) = d.DynMap.new();
+    const dm_dyn: d.Dyn = to_dyn(gc(d.DynMap), dm);
+    dm.set("alpha", d.Dyn.from_i64(10 as i64));
+    dm.set("beta", d.Dyn.from_i64(20 as i64));
+    dm.set("alpha", d.Dyn.from_i64(11 as i64));
+    if dm.len() != 2 { return 20; }
+    match dm.get("alpha") {
+        Ok(v) => { if v.as_i64() != 11 { return 21; } }
+        Err(_) => { return 22; }
+    }
+    match dm.get("missing") {
+        Err(e) => { if e.kind != d.DynErrKind.MissingField || e.field != "DynMap" { return 23; } }
+        Ok(_) => { return 24; }
+    }
+    match dm.entry(0) {
+        Some((k, v)) => {
+            if k != "alpha" || v.as_i64() != 11 { return 25; }
+        }
+        None => { return 26; }
+    }
+    match dm.entry(2) { None => { } Some(_) => { return 27; } }
+    match first_key(&dm) {
+        Some((k, v)) => { if k != "alpha" || v.as_i64() != 11 { return 28; } }
+        None => { return 29; }
+    }
+    if d.Dyn.from(dm) != dm_dyn { return 30; }
+    if dm.to_dyn().len() != 2 { return 31; }
+    match from_dyn(gc(d.DynMap), dm_dyn) {
+        Ok(h) => { if h.len() != 2 { return 32; } }
+        Err(_) => { return 32; }
+    }
+    match d.Dyn.nil().as_map() {
+        Err(e) => { if e.kind != d.DynErrKind.WrongTag || e.field != "DynMap" { return 33; } }
+        Ok(_) => { return 34; }
+    }
+
+    // GC-backed DynFn and HostObj handles.
+    const f: d.Dyn = d.Dyn.from_fn(add_one);
+    match f.as_fn() {
+        Ok(fh) => {
+            if d.Dyn.from(fh) != f { return 40; }
+            if fh.to_dyn() != f { return 41; }
+            const args: [1]d.Dyn = [d.Dyn.from_i64(4 as i64)];
+            if d.Dyn.from(fh).call(args[..]).as_i64() != 5 { return 42; }
+            match from_dyn(gc(d.DynFn), f) {
+                Ok(h2) => { if h2.to_dyn() != f { return 43; } }
+                Err(_) => { return 43; }
+            }
+        }
+        Err(_) => { return 44; }
+    }
+    match d.Dyn.nil().as_fn() {
+        Err(e) => { if e.kind != d.DynErrKind.WrongTag || e.field != "DynFn" { return 45; } }
+        Ok(_) => { return 46; }
+    }
+
+    const vt: d.HostVtable = d.HostVtable { invoke: host_invoke, finalize: host_finalize };
+    var cell: i64 = 7;
+    const hp: ptr void = (&cell) as ptr void;
+    const vp: ptr const d.HostVtable = (&vt) as ptr const d.HostVtable;
+    const hd: d.Dyn = unsafe { d.Dyn.host(hp, vp) };
+    match hd.as_host() {
+        Ok(hh) => {
+            if d.Dyn.from(hh) != hd { return 50; }
+            if hh.to_dyn() != hd { return 51; }
+            const noargs: [1]d.Dyn = [d.Dyn.nil()];
+            if d.Dyn.from(hh).invoke("ping", noargs[..]).as_i64() != 77 { return 52; }
+            match from_dyn(gc(d.HostObj), hd) {
+                Ok(h2) => { if h2.to_dyn() != hd { return 53; } }
+                Err(_) => { return 53; }
+            }
+        }
+        Err(_) => { return 54; }
+    }
+    match d.Dyn.nil().as_host() {
+        Err(e) => { if e.kind != d.DynErrKind.WrongTag || e.field != "HostObj" { return 55; } }
+        Ok(_) => { return 56; }
+    }
+
+    // Acyclic deep copy succeeds beyond the old 1024-node depth bound.
+    var chain: d.Dyn = d.Dyn.list();
+    var i: usize = 0;
+    while i < 1100 {
+        var outer: d.Dyn = d.Dyn.list();
+        outer.push(chain);
+        chain = outer;
+        i = i + 1;
+    }
+    const copied: d.Dyn = chain.deep_copy();
+    var cur: d.Dyn = copied;
+    i = 0;
+    while i < 1100 {
+        cur = cur.get(d.Dyn.from_i64(0 as i64));
+        i = i + 1;
+    }
+    if cur.len() != 0 { return 60; }
+    return 0;
+}

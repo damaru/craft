@@ -90,11 +90,11 @@ fn main() -> i32 {
     while true { match sit.next() { Some(v) => { scnt = scnt + 1; } None => { break; } } }
     unsafe { io.printf("iter=%lld cnt=%zu mapkeys=%zu copy=%zu strcnt=%zu\n", sum as c_longlong, cnt, kn, cp.len(), scnt); }
 
-    const dl: d.DynList = d.DynList.new();
+    const dl: gc(d.DynList) = d.DynList.new();
     dl.push(d.Dyn.from(7 as i64));
     var dlv: i64 = 0;
     match dl.get(0) { Ok(v) => { dlv = v.as_i64(); } Err(_) => { return 5; } }
-    const dm: d.DynMap = d.DynMap.new();
+    const dm: gc(d.DynMap) = d.DynMap.new();
     dm.set("k", d.Dyn.from(8 as i64));
     var dmv: i64 = 0;
     match dm.entry(0) { Some((k, v)) => { if k == "k" { dmv = v.as_i64(); } } None => { return 6; } }
