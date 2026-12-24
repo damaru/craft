@@ -1,20 +1,20 @@
 // mandelbrot port of the simple scalar C version by Greg Buchholz.
-use io = cinclude(./stdio.h);
-use libc = cinclude(./stdlib.h);
+use bench = include(./bench_util.craft);
 use vec = include(std/vec.craft);
 
-fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
-    var w: i32 = 200;
-    if argc > 1 {
-        unsafe { w = libc.atoi(argv[1] as ptr const c_char) as i32; }
-    }
+fn main() -> i32 {
+    const w: i32 = bench.arg_i32(200);
     const h: i32 = w;
     const iter: i32 = 50;
     const limit2: f64 = 4.0;
     const wf: f64 = w as f64;
     const hf: f64 = h as f64;
 
-    unsafe { io.printf("P4\n%d %d\n", w, h); }
+    bench.write_str("P4\n");
+    bench.write_i32(w);
+    bench.write_str(" ");
+    bench.write_i32(h);
+    bench.write_str("\n");
     const cap: usize = ((w as usize) * (h as usize) + 7) / 8;
     var out: vec.Vec(u8) = vec.Vec.with_capacity(cap);
 
@@ -61,10 +61,6 @@ fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
         y = y + 1;
     }
 
-    const sl: []u8 = out.as_slice();
-    unsafe {
-        const p: ptr const u8 = raw_ptr(sl);
-        const _ = io.fwrite(p as ptr void, 1, out.len(), io.stdout);
-    }
+    bench.write_bytes(out.as_slice());
     return 0;
 }

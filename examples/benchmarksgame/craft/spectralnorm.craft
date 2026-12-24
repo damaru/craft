@@ -1,7 +1,6 @@
 // spectral-norm port of the simple C version by Sebastien Loisel.
-use io = cinclude(./stdio.h);
-use libc = cinclude(./stdlib.h);
-use math = cinclude(./math.h);
+use bench = include(./bench_util.craft);
+use math = include(std/math.craft);
 use vec = include(std/vec.craft);
 
 fn make_vec(n: usize, value: f64) -> vec.Vec(f64) {
@@ -53,11 +52,8 @@ fn eval_AtA_times_u(n: i32, u: &vec.Vec(f64), out: ^vec.Vec(f64), tmp: ^vec.Vec(
     eval_At_times_u(n, &*tmp, out);
 }
 
-fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
-    var n: i32 = 100;
-    if argc > 1 {
-        unsafe { n = libc.atoi(argv[1] as ptr const c_char) as i32; }
-    }
+fn main() -> i32 {
+    const n: i32 = bench.arg_i32(100);
     const nu: usize = n as usize;
     var u: vec.Vec(f64) = make_vec(nu, 1.0);
     var v: vec.Vec(f64) = make_vec(nu, 0.0);
@@ -78,6 +74,7 @@ fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
         vv = vv + v[i] * v[i];
         i = i + 1;
     }
-    unsafe { io.printf("%.9f\n", math.sqrt(vBv / vv)); }
+    bench.write_f64_fixed(math.sqrt(vBv / vv), 9);
+    bench.write_str("\n");
     return 0;
 }

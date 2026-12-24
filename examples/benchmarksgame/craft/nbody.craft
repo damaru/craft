@@ -1,7 +1,6 @@
 // n-body port of the C version by Christoph Bauer.
-use io = cinclude(./stdio.h);
-use libc = cinclude(./stdlib.h);
-use math = cinclude(./math.h);
+use bench = include(./bench_util.craft);
+use math = include(std/math.craft);
 
 const PI: f64 = 3.141592653589793;
 const SOLAR_MASS: f64 = 4.0 * PI * PI;
@@ -90,11 +89,8 @@ fn offset_momentum(bodies: ^[5]Planet, nbodies: usize) -> void {
     bodies[0] = b0;
 }
 
-fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
-    var n: i32 = 0;
-    if argc > 1 {
-        unsafe { n = libc.atoi(argv[1] as ptr const c_char) as i32; }
-    }
+fn main() -> i32 {
+    const n: i32 = bench.arg_i32(0);
     var bodies: [5]Planet;
     bodies[0] = Planet {
         x: 0.0, y: 0.0, z: 0.0,
@@ -139,12 +135,14 @@ fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
     };
 
     offset_momentum(^bodies, NBODIES);
-    unsafe { io.printf("%.9f\n", energy(^bodies, NBODIES)); }
+    bench.write_f64_fixed(energy(^bodies, NBODIES), 9);
+    bench.write_str("\n");
     var i: usize = 1;
     while i <= n as usize {
         advance(^bodies, NBODIES, 0.01);
         i = i + 1;
     }
-    unsafe { io.printf("%.9f\n", energy(^bodies, NBODIES)); }
+    bench.write_f64_fixed(energy(^bodies, NBODIES), 9);
+    bench.write_str("\n");
     return 0;
 }

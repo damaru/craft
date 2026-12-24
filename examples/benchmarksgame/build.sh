@@ -28,10 +28,11 @@ done
 
 for src in "$ROOT"/craft/*.craft; do
   name=$(basename "$src" .craft)
+  [ "$name" = bench_util ] && continue
   echo "craft $name"
   mkdir -p "$OUT/craft-obj/$name"
   "$CRAFT" build --target "$TARGET" --release \
-    --build-dir "$OUT/craft-obj/$name" --sci-dir "$OUT/craft-obj/$name" --ld-flag -lm \
+    --build-dir "$OUT/craft-obj/$name" --sci-dir "$OUT/craft-obj/$name" \
     "$src" -o "$OUT/craft/$name"
 done
 

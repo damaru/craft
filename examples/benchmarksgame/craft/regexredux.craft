@@ -1,7 +1,7 @@
 // regex-redux port of the portable C version in ../c/regexredux.c.
 // A small regex engine implements the fixed patterns without external deps:
 // literals, '.', character classes, '*', and '|'.
-use io = cinclude(./stdio.h);
+use bench = include(./bench_util.craft);
 use sio = include(std/io.craft);
 use vec = include(std/vec.craft);
 
@@ -215,7 +215,7 @@ fn count_matches(re: &Regex, s: []u8) -> i64 {
     return count;
 }
 
-fn main() -> c_int {
+fn main() -> i32 {
     const count_patterns: [9]str = [
         "agggtaaa|tttaccct",
         "[cgt]gggtaaa|tttaccc[acg]",
@@ -262,11 +262,18 @@ fn main() -> c_int {
     while ci < 9 {
         const re: Regex = compile_re(count_patterns[ci]);
         const count: i64 = count_matches(&re, seq_slice);
-        unsafe { io.printf("%s %ld\n", count_patterns[ci], count); }
+        bench.write_str(count_patterns[ci]);
+        bench.write_str(" ");
+        bench.write_i64(count);
+        bench.write_str("\n");
         ci = ci + 1;
     }
-    unsafe {
-        io.printf("\n%zu\n%zu\n%zu\n", input.len(), sequences.len(), cur.len());
-    }
+    bench.write_str("\n");
+    bench.write_usize(input.len());
+    bench.write_str("\n");
+    bench.write_usize(sequences.len());
+    bench.write_str("\n");
+    bench.write_usize(cur.len());
+    bench.write_str("\n");
     return 0;
 }

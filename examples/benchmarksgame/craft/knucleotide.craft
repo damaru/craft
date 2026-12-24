@@ -1,12 +1,12 @@
 // k-nucleotide port of the portable C version in ../c/knucleotide.c.
-use io = cinclude(./stdio.h);
+use bench = include(./bench_util.craft);
 use sio = include(std/io.craft);
 use vec = include(std/vec.craft);
 
 struct Entry { code: i32, count: i32 }
 
 
-fn main() -> c_int {
+fn main() -> i32 {
     var inp: sio.Stdin = sio.stdin();
     var input: vec.Vec(u8) = vec.Vec.new();
     match sio.read_to_end(^inp, ^input) {
@@ -145,14 +145,16 @@ fn main() -> c_int {
             var shift: i32 = (k - 1) * 2;
             while shift >= 0 {
                 const bc: usize = ((entries[e as usize].code >> shift) & 3) as usize;
-                const _ = io.putchar(bases[bc] as c_int);
+                bench.write_byte(bases[bc]);
                 shift = shift - 2;
             }
             const pct: f64 = (entries[e as usize].count as f64) * 100.0 / (total as f64);
-            unsafe { io.printf(" %.3f\n", pct); }
+            bench.write_str(" ");
+            bench.write_f64_fixed(pct, 3);
+            bench.write_str("\n");
             e = e + 1;
         }
-        const _ = io.putchar(10);
+        bench.write_str("\n");
         k = k + 1;
     }
 
@@ -186,12 +188,15 @@ fn main() -> c_int {
         }
         qi = qi + 1;
     }
-    unsafe {
-        io.printf("%ld\tGGT\n", q3);
-        io.printf("%ld\tGGTA\n", q4);
-        io.printf("%ld\tGGTATT\n", q6);
-        io.printf("%ld\tGGTATTTTAATT\n", q12);
-        io.printf("%ld\tGGTATTTTAATTTATAGT\n", q18);
-    }
+    bench.write_i64(q3);
+    bench.write_str("\tGGT\n");
+    bench.write_i64(q4);
+    bench.write_str("\tGGTA\n");
+    bench.write_i64(q6);
+    bench.write_str("\tGGTATT\n");
+    bench.write_i64(q12);
+    bench.write_str("\tGGTATTTTAATT\n");
+    bench.write_i64(q18);
+    bench.write_str("\tGGTATTTTAATTTATAGT\n");
     return 0;
 }

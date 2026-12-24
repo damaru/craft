@@ -41,9 +41,9 @@ examples/benchmarksgame/build/craft/mandelbrot 200 > /tmp/mandelbrot.pbm
 
 ## Port notes
 
-- The Craft ports keep the benchmark algorithms in Craft and use `cinclude`
-  bindings to the hosted C library for `stdio`, `stdlib`, and `math` (the build
-  passes `--ld-flag -lm`).
+- The Craft ports use the Craft standard library (`std/io`, `std/rw`,
+  `std/os`, `std/num`, `std/math`, `std/vec`) with no `cinclude`, `extern "C"`,
+  raw pointers, or `unsafe` blocks.
 - `binarytrees` uses a reusable `Vec` arena instead of per-node `malloc`.
 - `knucleotide` counts 1/2-mers with fixed arrays and scans for the five
   requested longer sequences, avoiding a third-party hash table dependency.

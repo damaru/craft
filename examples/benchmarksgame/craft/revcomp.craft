@@ -1,10 +1,10 @@
 // reverse-complement port of the simple C version by Bob W.
-use io = cinclude(./stdio.h);
+use bench = include(./bench_util.craft);
 use sio = include(std/io.craft);
 use vec = include(std/vec.craft);
 
 
-fn main() -> c_int {
+fn main() -> i32 {
     var inp: sio.Stdin = sio.stdin();
     var input: vec.Vec(u8) = vec.Vec.new();
     match sio.read_to_end(^inp, ^input) {
@@ -82,11 +82,7 @@ fn main() -> c_int {
     }
 
     if out.len() > 0 {
-        const sl: []u8 = out.as_slice();
-        unsafe {
-            const p: ptr const u8 = raw_ptr(sl);
-            const _ = io.fwrite(p as ptr void, 1, out.len(), io.stdout);
-        }
+        bench.write_bytes(out.as_slice());
     }
     return 0;
 }

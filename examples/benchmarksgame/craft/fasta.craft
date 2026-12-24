@@ -1,6 +1,5 @@
 // fasta port of the C version by Paul Hsieh / Drake Diedrich.
-use io = cinclude(./stdio.h);
-use libc = cinclude(./stdlib.h);
+use bench = include(./bench_util.craft);
 use vec = include(std/vec.craft);
 
 const IM: u32 = 139968;
@@ -17,11 +16,7 @@ fn fasta_rand(r: ^Rng, max: f64) -> f64 {
 
 fn flush_out(buf: ^vec.Vec(u8)) -> void {
     if buf.len() > 0 {
-        const sl: []u8 = buf.as_slice();
-        unsafe {
-            const p: ptr const u8 = raw_ptr(sl);
-            const _ = io.fwrite(p as ptr void, 1, buf.len(), io.stdout);
-        }
+        bench.write_bytes(buf.as_slice());
         buf.clear();
     }
 }
@@ -78,11 +73,8 @@ fn random_fasta(buf: ^vec.Vec(u8), r: ^Rng, symb: str, probability: []f64, n: i3
     }
 }
 
-fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
-    var n: i32 = 1000;
-    if argc > 1 {
-        unsafe { n = libc.atoi(argv[1] as ptr const c_char) as i32; }
-    }
+fn main() -> i32 {
+    const n: i32 = bench.arg_i32(1000);
     const alu: str =
         "GGCCGGGCGCGGTGGCTCACGCCTGTAATCCCAGCACTTTGGGAGGCCGAGGCGGGCGGATCACCTGAGGTCAGGAGTTCGAGACCAGCCTGGCCAACATGGTGAAACCCCGTCTCTACTAAAAATACAAAAATTAGCCGGGCGTGGTGGCGCGCGCCTGTAATCCCAGCTACTCGGGAGGCTGAGGCAGGAGAATCGCTTGAACCCGGGAGGCGGAGGTTGCAGTGAGCCGAGATCGCGCCACTGCACTCCAGCCTGGGCGACAGAGCGAGACTCCGTCTCAAAAA";
     const iub: str = "acgtBDHKMNRSVWY";

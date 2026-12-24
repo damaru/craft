@@ -1,6 +1,5 @@
 // pidigits using fixed base-10^9 limb arrays (safe Craft).
-use io = cinclude(./stdio.h);
-use libc = cinclude(./stdlib.h);
+use bench = include(./bench_util.craft);
 
 const BASE: u64 = 1000000000;
 const MAXL: usize = 12000;
@@ -119,11 +118,8 @@ fn big_div_digit(a: &Big, d: &Big, tmp: ^Big) -> u32 {
     return 0;
 }
 
-fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
-    var n: i32 = 1000;
-    if argc > 1 {
-        unsafe { n = libc.atoi(argv[1] as ptr const c_char) as i32; }
-    }
+fn main() -> i32 {
+    const n: i32 = bench.arg_i32(1000);
     var k: i32 = 1;
     var i: i32 = 0;
 
@@ -146,10 +142,12 @@ fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
         const q2: u32 = big_div_digit(&n2, &d, ^tmp);
 
         if q1 == q2 {
-            const _ = io.putchar((48 + (q1 as i32)) as c_int);
+            bench.write_byte(48 + (q1 as u8));
             i = i + 1;
             if i % 10 == 0 {
-                unsafe { io.printf("\t:%d\n", i); }
+                bench.write_str("\t:");
+                bench.write_i32(i);
+                bench.write_str("\n");
             }
             if i == n {
                 break;
@@ -178,7 +176,14 @@ fn main(argc: c_int, argv: ptr ptr u8) -> c_int {
     }
 
     if i % 10 != 0 {
-        unsafe { io.printf("%*s\t:%d\n", 10 - (n % 10), "", n); }
+        var pad: i32 = 10 - (n % 10);
+        while pad > 0 {
+            bench.write_byte(32);
+            pad = pad - 1;
+        }
+        bench.write_str("\t:");
+        bench.write_i32(n);
+        bench.write_str("\n");
     }
     return 0;
 }
