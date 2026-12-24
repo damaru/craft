@@ -1,0 +1,243 @@
+// Focused runtime tests for std/num: correctly rounded decimal parsing,
+// ties-to-even, subnormals, overflow/underflow, long digit strings, single
+// rounding of parse_f32, specials and grammar errors.
+use n = include(std/num.craft);
+use math = include(std/math.craft);
+use error = include(std/error.craft);
+
+fn ok64(s: str, want: u64) -> bool {
+    match n.parse_f64(s) {
+        Ok(v) => { return math.to_bits(v) == want; }
+        Err(_) => { return false; }
+    }
+}
+
+fn ok32(s: str, want: u32) -> bool {
+    match n.parse_f32(s) {
+        Ok(v) => { return math.to_bitsf(v) == want; }
+        Err(_) => { return false; }
+    }
+}
+
+fn bad64(s: str, kind: i32, at: usize) -> bool {
+    match n.parse_f64(s) {
+        Err(e) => { return (e.kind as i32) == kind && e.at == at; }
+        Ok(_) => { return false; }
+    }
+}
+
+fn bad32(s: str, kind: i32, at: usize) -> bool {
+    match n.parse_f32(s) {
+        Err(e) => { return (e.kind as i32) == kind && e.at == at; }
+        Ok(_) => { return false; }
+    }
+}
+
+fn test_f64_rounding() -> i32 {
+    // Exactly halfway between 1.0 and the next double: even significand wins.
+    if !ok64("1.00000000000000011102230246251565404236316680908203125",
+             0x3FF0000000000000) { return 1; }
+    // Halfway between 1+ulp (odd) and 1+2ulp (even): rounds up to even.
+    if !ok64("1.00000000000000033306690738754696212708950042724609375",
+             0x3FF0000000000002) { return 2; }
+    // Just above the first midpoint: rounds up to the odd neighbour.
+    if !ok64("1.0000000000000001110223024625156540423631668090820312500001",
+             0x3FF0000000000001) { return 3; }
+    // Known hard cases at the normal/subnormal boundary.
+    if !ok64("2.2250738585072011e-308", 0x000FFFFFFFFFFFFF) { return 4; }
+    if !ok64("2.2250738585072014e-308", 0x0010000000000000) { return 5; }
+    if !ok64("4.9406564584124654e-324", 0x0000000000000001) { return 6; }
+    if !ok64("2.4703282292062327e-324", 0x0000000000000000) { return 7; }
+    if !ok64("2.4703282292062328e-324", 0x0000000000000001) { return 8; }
+    if !ok64("2.4703282292062326e-324", 0x0000000000000000) { return 9; }
+    if !ok64("-4.9406564584124654e-324", 0x8000000000000001) { return 10; }
+    if !ok64("-7.410984687618698e-324", 0x8000000000000001) { return 11; }
+    if !ok64("-7.410984687618699e-324", 0x8000000000000002) { return 12; }
+    // Overflow threshold and infinities.
+    if !ok64("1.7976931348623157e308", 0x7FEFFFFFFFFFFFFF) { return 13; }
+    if !ok64("1.7976931348623158e308", 0x7FEFFFFFFFFFFFFF) { return 14; }
+    if !ok64("1.7976931348623159e308", 0x7FF0000000000000) { return 15; }
+    if !ok64("1e309", 0x7FF0000000000000) { return 16; }
+    if !ok64("-1e309", 0xFFF0000000000000) { return 17; }
+    if !ok64("1e-400", 0x0000000000000000) { return 18; }
+    if !ok64("-1e-400", 0x8000000000000000) { return 19; }
+    // Long mantissas past 19 digits (old parser truncated these).
+    if !ok64("1234567890123456789012345678901234567890.1234567890123456789012345678901234567890",
+             0x480D064903AE06E0) { return 20; }
+    if !ok64("0.1000000000000000055511151231257827021181583404541015625",
+             0x3FB999999999999A) { return 21; }
+    return 0;
+}
+
+fn test_f64_long_and_zero() -> i32 {
+    // More than 800 significant digits: zeros keep the exact tie (even),
+    // a nonzero digit beyond the retained work area sets the sticky flag.
+    if !ok64("1.000000000000000111022302462515654042363166809082031250000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000", 0x3FF0000000000000) { return 1; }
+    if !ok64("1.0000000000000001110223024625156540423631668090820312500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001", 0x3FF0000000000001) { return 2; }
+    if !ok64("-0", 0x8000000000000000) { return 3; }
+    if !ok64("-0.0", 0x8000000000000000) { return 4; }
+    if !ok64("+0", 0x0000000000000000) { return 5; }
+    if !ok64("0e999999999999999999999999999999", 0x0000000000000000) { return 6; }
+    if !ok64("-0e-999999999999999999999999999999", 0x8000000000000000) { return 7; }
+    if !ok64(".5", 0x3FE0000000000000) { return 8; }
+    if !ok64("1.", 0x3FF0000000000000) { return 9; }
+    if !ok64("1.e2", 0x4059000000000000) { return 10; }
+    if !ok64("1e100000000000000000000", 0x7FF0000000000000) { return 11; }
+    if !ok64("-1e-100000000000000000000", 0x8000000000000000) { return 12; }
+    if !ok64("1e-100000000000000000000", 0x0000000000000000) { return 13; }
+    return 0;
+}
+
+fn test_specials() -> i32 {
+    if !ok64("inf", 0x7FF0000000000000) { return 1; }
+    if !ok64("+Inf", 0x7FF0000000000000) { return 2; }
+    if !ok64("-INFINITY", 0xFFF0000000000000) { return 3; }
+    if !ok32("inf", 0x7F800000) { return 4; }
+    if !ok32("-Infinity", 0xFF800000) { return 5; }
+    match n.parse_f64("NaN") {
+        Ok(v) => {
+            if !math.is_nan(v) { return 6; }
+            if (math.to_bits(v) >> 63) != 0 { return 7; }
+        }
+        Err(_) => { return 8; }
+    }
+    match n.parse_f64("-NaN") {
+        Ok(v) => {
+            if !math.is_nan(v) { return 9; }
+            if (math.to_bits(v) >> 63) != 1 { return 10; }
+        }
+        Err(_) => { return 11; }
+    }
+    match n.parse_f32("nAn") {
+        Ok(v) => {
+            if !math.is_nanf(v) { return 12; }
+            if (math.to_bitsf(v) >> 31) != 0 { return 13; }
+        }
+        Err(_) => { return 14; }
+    }
+    match n.parse_f32("-NAN") {
+        Ok(v) => {
+            if !math.is_nanf(v) { return 15; }
+            if (math.to_bitsf(v) >> 31) != 1 { return 16; }
+        }
+        Err(_) => { return 17; }
+    }
+    return 0;
+}
+
+fn test_f32_direct_rounding() -> i32 {
+    // Exactly halfway between 1.0 and 1+2^-23: even 1.0.
+    if !ok32("1.000000059604644775390625", 0x3F800000) { return 1; }
+    // Halfway between 1+2^-23 and 1+2*2^-23: even upper neighbour.
+    if !ok32("1.000000178813934326171875", 0x3F800002) { return 2; }
+    // Double-rounding traps: parse_f64 would round to the exact midpoint
+    // and the cast to f32 would pick the even side; direct rounding picks up
+    // for the positive tail and down (odd) for the negative tail.
+    if !ok32("1.000000059604644775390625000000000000000000000000001",
+             0x3F800001) { return 3; }
+    if !ok32("1.000000178813934326171874999999999999999999999999999",
+             0x3F800001) { return 4; }
+    // f32 max finite / inf boundary.
+    if !ok32("3.4028235e38", 0x7F7FFFFF) { return 5; }
+    if !ok32("3.4028236e38", 0x7F800000) { return 6; }
+    if !ok32("-3.4028236e38", 0xFF800000) { return 7; }
+    // f32 subnormal and signed-zero/overflow boundaries.
+    if !ok32("1.401298464324817e-45", 0x00000001) { return 8; }
+    if !ok32("7.006492321624085e-46", 0x00000000) { return 9; }
+    if !ok32("7.006492321624086e-46", 0x00000001) { return 10; }
+    if !ok32("-0.0", 0x80000000) { return 11; }
+    if !ok32("-1e-100000", 0x80000000) { return 12; }
+    if !ok32("1e100000", 0x7F800000) { return 13; }
+    return 0;
+}
+
+fn test_grammar_errors() -> i32 {
+    if !bad64("", 0, 0) { return 1; }
+    if !bad64("+", 0, 1) { return 2; }
+    if !bad64("-", 0, 1) { return 3; }
+    if !bad64(".", 1, 1) { return 4; }
+    if !bad64(".e1", 1, 1) { return 5; }
+    if !bad64("1e", 1, 2) { return 6; }
+    if !bad64("1e+", 1, 3) { return 7; }
+    if !bad64("1e-", 1, 3) { return 8; }
+    if !bad64("1.2.3", 1, 3) { return 9; }
+    if !bad64("0x10", 1, 1) { return 10; }
+    if !bad64(" 1", 1, 0) { return 11; }
+    if !bad64("1 ", 1, 1) { return 12; }
+    if !bad64("1_0", 1, 1) { return 13; }
+    if !bad64("1,5", 1, 1) { return 14; }
+    if !bad64("infx", 1, 3) { return 15; }
+    if !bad64("nanx", 1, 3) { return 16; }
+    if !bad64("++1", 1, 1) { return 17; }
+    if !bad32("", 0, 0) { return 18; }
+    if !bad32("1e", 1, 2) { return 19; }
+    if !bad32("1.2.3", 1, 3) { return 20; }
+    if !bad32(" 1", 1, 0) { return 21; }
+    if !bad32("1,5", 1, 1) { return 22; }
+    if !bad32("-NaNx", 1, 4) { return 23; }
+    return 0;
+}
+
+fn test_integer_contracts() -> i32 {
+    match n.parse_usize("18446744073709551615") {
+        Ok(v) => { if v != usize.max_value() { return 1; } }
+        Err(_) => { return 2; }
+    }
+    match n.parse_usize("0") {
+        Ok(v) => { if v != 0 { return 3; } }
+        Err(_) => { return 4; }
+    }
+    match n.parse_i64("9223372036854775807") {
+        Ok(v) => { if v != i64.max_value() { return 5; } }
+        Err(_) => { return 6; }
+    }
+    match n.parse_i64("9223372036854775808") {
+        Err(e) => { if (e.kind as i32) != 2 || e.at != 18 { return 7; } }
+        Ok(_) => { return 8; }
+    }
+    match n.parse_i64("-9223372036854775809") {
+        Err(e) => { if (e.kind as i32) != 3 || e.at != 19 { return 9; } }
+        Ok(_) => { return 10; }
+    }
+    match n.parse_u64("18446744073709551616") {
+        Err(e) => { if (e.kind as i32) != 2 || e.at != 19 { return 11; } }
+        Ok(_) => { return 12; }
+    }
+    match n.parse_u64("-1") {
+        Err(e) => { if (e.kind as i32) != 1 || e.at != 0 { return 13; } }
+        Ok(_) => { return 14; }
+    }
+    match n.parse_int_radix(u32, "ff", 16) {
+        Ok(v) => { if v != 255 { return 15; } }
+        Err(_) => { return 16; }
+    }
+    const e0: n.ParseErr = n.ParseErr { kind: n.ParseErrKind.Empty, at: 0 };
+    const e1: n.ParseErr = n.ParseErr { kind: n.ParseErrKind.InvalidDigit, at: 2 };
+    const e2: n.ParseErr = n.ParseErr { kind: n.ParseErrKind.Overflow, at: 3 };
+    const e3: n.ParseErr = n.ParseErr { kind: n.ParseErrKind.Underflow, at: 4 };
+    if e0.message() != "empty number" { return 17; }
+    if e1.message() != "invalid digit" { return 18; }
+    if e2.message() != "number too large" { return 19; }
+    if e3.message() != "number too small" { return 20; }
+    if error.Error.message(&e0) != "empty number" { return 21; }
+    if error.Error.message(&e1) != "invalid digit" { return 22; }
+    if error.Error.message(&e2) != "number too large" { return 23; }
+    if error.Error.message(&e3) != "number too small" { return 24; }
+    return 0;
+}
+
+fn main() -> i32 {
+    var r: i32 = test_f64_rounding();
+    if r != 0 { return 100 + r; }
+    r = test_f64_long_and_zero();
+    if r != 0 { return 200 + r; }
+    r = test_specials();
+    if r != 0 { return 300 + r; }
+    r = test_f32_direct_rounding();
+    if r != 0 { return 400 + r; }
+    r = test_grammar_errors();
+    if r != 0 { return 500 + r; }
+    r = test_integer_contracts();
+    if r != 0 { return 600 + r; }
+    return 0;
+}

@@ -1,0 +1,7 @@
+use n = include(std/num.craft);
+fn main() -> i32 {
+    match n.parse_int_radix(u8, "1", 1) {
+        Ok(_) => { return 1; }
+        Err(_) => { return 0; }
+    }
+}

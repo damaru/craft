@@ -87,6 +87,13 @@ ifneq ($(strip $(RT_OS_STDC_SRC)),)
 ALL_TARGETS += $(RT_B)/libsc_os_stdc.a
 endif
 
+RT_NUM_SRC := $(sort $(wildcard runtime/num/*.c))
+$(call sc_rt_archive,num,$(RT_NUM_SRC),)
+
+ifneq ($(strip $(RT_NUM_SRC)),)
+ALL_TARGETS += $(RT_B)/libsc_num.a
+endif
+
 RT_ARCHIVES :=
 ifneq ($(strip $(RT_TRAP_SRC)),)
 RT_ARCHIVES += $(RT_B)/libsc_trap.a
@@ -105,6 +112,10 @@ RT_ARCHIVES += $(RT_B)/libsc_os_posix.a
 endif
 ifneq ($(strip $(RT_OS_STDC_SRC)),)
 RT_ARCHIVES += $(RT_B)/libsc_os_stdc.a
+endif
+
+ifneq ($(strip $(RT_NUM_SRC)),)
+RT_ARCHIVES += $(RT_B)/libsc_num.a
 endif
 
 rt-archives: $(RT_ARCHIVES)
@@ -209,7 +220,8 @@ test-rt-os: $(RT_OS_BINS)
 
 LIBSC := $(B)/libcraft.a
 RT_NATIVE_SRC := runtime/craft_bounds.c runtime/craft_platform.c \
-                 runtime/craft_poll.c runtime/craft_rt.c runtime/craft_str.c
+                 runtime/craft_poll.c runtime/craft_rt.c runtime/craft_str.c \
+                 $(sort $(wildcard runtime/num/*.c))
 RT_NATIVE_MATH_SRC := $(sort $(wildcard runtime/math/core/*.c) \
                               $(wildcard runtime/math/exact/*.c))
 RT_NATIVE_OBJ := $(patsubst runtime/%.c,$(B)/rt-native/%.o,$(RT_NATIVE_SRC)) \
@@ -230,7 +242,7 @@ $(LIBSC): $(RT_NATIVE_OBJ)
 	@rm -f $@
 	$(AR) rcs $@ $^
 
-libcraft: $(LIBSC)
+libcraft: $(LIBSC) $(RT_B)/libsc_num.a
 
 build: all libcraft
 

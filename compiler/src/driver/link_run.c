@@ -267,6 +267,10 @@ static int collect_inputs(const BuildRunCtx *ctx, const BuildPlan *plan,
     if (set && set->math)
         add_math_archives(in, paths, cfg);
 
+    /* std/num's C99 float parsing helpers (sc_num_parse_f64/f32) are
+       freestanding and referenced directly by generated units. */
+    add_archive(in, paths, "num", NULL);
+
     /* The trap archive is always on the line: static archives pull in only
        referenced members, so programs without traps link nothing. */
     add_archive(in, paths, "trap", NULL);

@@ -22,7 +22,7 @@ fn main() -> i32 {
     match n.parse_int_radix(u32, "ff", 16) { Ok(v) => { unsafe { io.printf("r16=%u ", v as c_uint); } } Err(_) => { return 15; } }
     match n.parse_int_radix(u16, "1010", 2) { Ok(v) => { unsafe { io.printf("r2=%u ", v as c_uint); } } Err(_) => { return 16; } }
     match n.parse_int_radix(u64, "zz", 36) { Ok(v) => { unsafe { io.printf("r36=%llu ", v as c_ulonglong); } } Err(_) => { return 17; } }
-    match n.parse_u64_radix("777", 8) { Ok(v) => { unsafe { io.printf("r8=%llu\n", v as c_ulonglong); } } Err(_) => { return 18; } }
+    match n.parse_int_radix(u64, "777", 8) { Ok(v) => { unsafe { io.printf("r8=%llu\n", v as c_ulonglong); } } Err(_) => { return 18; } }
     match n.parse_int_radix(i8, "-10000000", 2) { Ok(v) => { unsafe { io.printf("i8r=%d ", v as i32); } } Err(_) => { return 19; } }
     match n.parse_int_radix(u8, "2", 2) { Err(e) => { unsafe { io.printf("badr=%d:%zu ", e.kind as i32, e.at); } } Ok(_) => { return 20; } }
     match n.parse_int_radix(u8, "-1", 10) { Err(e) => { unsafe { io.printf("negr=%d:%zu\n", e.kind as i32, e.at); } } Ok(_) => { return 21; } }
@@ -43,7 +43,7 @@ fn main() -> i32 {
     const s5: u8 = n.sat_float_to_int(u8, -5.0);
     const s6: i64 = n.sat_float_to_int(i64, 1.0 / 0.0);
     const s7: u64 = n.sat_float_to_int(u64, 0.0 / 0.0);
-    const s8: i32 = n.sat_f64_to_i64(-1.0 / 0.0) as i32;
+    const s8: i32 = n.sat_float_to_int(i64, -1.0 / 0.0) as i32;
     unsafe { io.printf("sat=%d %d %d %u %u %lld %llu %d\n", s1 as i32, s2 as i32, s3 as i32, s4 as c_uint, s5 as c_uint, s6 as c_longlong, s7 as c_ulonglong, s8); }
 
     match n.parse_f64("0.1") { Ok(v) => { unsafe { io.printf("f1=%d ", (v == 0.1) as i32); } } Err(_) => { return 30; } }
