@@ -1,43 +1,179 @@
-// Runtime test for std/log P2 API surface.
+// Runtime test for std/log: levels, filters, exact text/JSON formats, and sinks.
 use log = include(std/log.craft);
 use text = include(std/str.craft);
 use time = include(std/time.craft);
+use rw = include(std/rw.craft);
 use io = cinclude("stdio.h");
 
+struct FailW { calls: ptr i32 }
+fn fw_write(self: ^FailW, b: []u8) -> Result(usize, rw.IoErr) {
+    const _ = b;
+    unsafe { *self.calls = *self.calls + 1; }
+    return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 });
+}
+fn fw_flush(self: ^FailW) -> Result(void, rw.IoErr) {
+    const _ = self;
+    return Err(rw.IoErr { kind: rw.IoErrKind.Other, os: 0 });
+}
+implement rw.Writer(FailW) { const write = fw_write; const flush = fw_flush; }
+unsafe implement Send(FailW) {}
+unsafe implement Sync(FailW) {}
+
 fn main() -> i32 {
-    if !text.equal(log.Level.name(log.Level.Warn), "warn") { return 1; }
-    match log.Level.parse("WARNING") {
-        Some(l) => { if log.Level.name(l) != "warn" { return 2; } }
-        None => { return 3; }
-    }
-    match log.Level.parse("bogus") {
-        Some(_) => { return 4; }
-        None => { }
-    }
-    const f: log.Filter = log.Filter.parse("warn,net=debug,net.http=off") or else (e) { const _ = e; return 5; };
-    if f.allows("net", log.Level.Warn) != true { return 6; }
-    if f.allows("other", log.Level.Info) != false { return 7; }
-    if f.allows("other", log.Level.Error) != true { return 8; }
+    // ---- Levels ----
+    if !text.equal(log.Level.name(log.Level.Error), "error") { return 1; }
+    if !text.equal(log.Level.name(log.Level.Warn), "warn") { return 2; }
+    if !text.equal(log.Level.name(log.Level.Info), "info") { return 3; }
+    if !text.equal(log.Level.name(log.Level.Debug), "debug") { return 4; }
+    if !text.equal(log.Level.name(log.Level.Trace), "trace") { return 5; }
+    if !(log.Level.Error < log.Level.Warn && log.Level.Warn < log.Level.Info
+          && log.Level.Info < log.Level.Debug && log.Level.Debug < log.Level.Trace) { return 6; }
+    match log.Level.parse("ERROR") { Some(l) => { if l != log.Level.Error { return 7; } } None => { return 7; } }
+    match log.Level.parse("Warning") { Some(l) => { if l != log.Level.Warn { return 8; } } None => { return 8; } }
+    match log.Level.parse("warn ") { Some(_) => { return 9; } None => { } }
+    match log.Level.parse("bogus") { Some(_) => { return 10; } None => { } }
+    const lf = text.String.format(&log.Level.Warn);
+    if lf.as_str() != "warn" { return 11; }
+
+    // ---- Filters ----
+    const f: log.Filter = log.Filter.parse("warn,net=debug,net.http=off") or else (e) { const _ = e; return 12; };
+    if !f.allows("net", log.Level.Debug) { return 13; }
+    if f.allows("net.http", log.Level.Error) { return 14; }
+    if f.allows("network", log.Level.Debug) { return 15; }
+    if !f.allows("network", log.Level.Warn) { return 16; }
+    if f.allows("other", log.Level.Info) { return 17; }
+    if !f.allows("other", log.Level.Error) { return 18; }
     match f.max_level() {
-        Some(l) => { if log.Level.name(l) != "debug" { return 9; } }
-        None => { return 10; }
+        Some(l) => { if l != log.Level.Debug { return 19; } }
+        None => { return 20; }
     }
-    const fields: [2]log.Field(_) = [log.kv_str("peer", "10.0.0.1"), log.kv_u64("fd", 7)];
+    const fdef = log.Filter.parse("net=info") or else (_) { return 21; };
+    match fdef.max_level() { Some(l) => { if l != log.Level.Info { return 22; } } None => { return 22; } }
+    if !fdef.allows("x", log.Level.Error) { return 23; }
+    if fdef.allows("x", log.Level.Warn) { return 24; }
+    const foff = log.Filter.parse(" off , net = info , x=off ") or else (_) { return 25; };
+    if foff.allows("x", log.Level.Error) { return 26; }
+    if !foff.allows("net", log.Level.Info) { return 27; }
+    match foff.max_level() { Some(l) => { if l != log.Level.Info { return 28; } } None => { return 28; } }
+    match log.Filter.parse("bad") {
+        Err(e) => { match e { log.LogErr.UnknownLevel(p) => { if p != 0 { return 29; } } _ => { return 29; } } }
+        Ok(_) => { return 29; }
+    }
+    match log.Filter.parse("=debug") {
+        Err(e) => { match e { log.LogErr.Syntax(p) => { if p != 0 { return 30; } } _ => { return 30; } } }
+        Ok(_) => { return 30; }
+    }
+    match log.Filter.parse("net=") {
+        Err(e) => { match e { log.LogErr.Syntax(p) => { if p != 3 { return 31; } } _ => { return 31; } } }
+        Ok(_) => { return 31; }
+    }
+    match log.Filter.parse("warn,") {
+        Err(e) => { match e { log.LogErr.Syntax(_) => { } _ => { return 32; } } }
+        Ok(_) => { return 32; }
+    }
+    var fmut = log.Filter.new(Some(log.Level.Error));
+    fmut.rule("app", Some(log.Level.Info));
+    if !fmut.allows("app.db", log.Level.Info) || fmut.allows("app.db", log.Level.Debug) { return 33; }
+    match fmut.max_level() { Some(l) => { if l != log.Level.Info { return 34; } } None => { return 34; } }
+
+    // ---- Text formatting (exact) ----
+    const tm = time.SystemTime { secs: 1796465730, nanos: 123456789 };
+    const fields: [2]log.Field(static) = [log.kv_str("peer", "10.0.0.1:5000"), log.kv_u64("fd", 7)];
     const rec: log.Record(_) = log.Record {
-        level: log.Level.Error,
+        level: log.Level.Info,
         target: "net.http",
         msg: "accepted",
         fields: fields[0..2],
-        time: time.SystemTime { secs: 0, nanos: 0 },
-        file: Some("x.craft"),
-        line: 12,
+        time: tm,
+        file: None,
+        line: 0,
     };
     var t: text.String = text.String.new();
     log.format_text(&rec, ^t);
-    if t.len() == 0 { return 11; }
+    if t.as_str() != "2026-12-05T10:15:30.123Z INFO  net.http: accepted peer=\"10.0.0.1:5000\" fd=7\n" { return 40; }
     var j: text.String = text.String.new();
     log.format_json(&rec, ^j);
-    if j.len() == 0 { return 12; }
+    if j.as_str() != "{\"ts\":\"2026-12-05T10:15:30.123Z\",\"level\":\"info\",\"target\":\"net.http\",\"msg\":\"accepted\",\"fields\":{\"peer\":\"10.0.0.1:5000\",\"fd\":7}}\n" { return 41; }
+
+    // level padding, empty target, source position
+    const rec2: log.Record(_) = log.Record {
+        level: log.Level.Warn,
+        target: "",
+        msg: "hello\nworld",
+        fields: fields[0..0],
+        time: tm,
+        file: Some("x.craft"),
+        line: 12,
+    };
+    var t2: text.String = text.String.new();
+    log.format_text(&rec2, ^t2);
+    if t2.as_str() != "2026-12-05T10:15:30.123Z WARN  hello\\nworld at=x.craft:12\n" { return 42; }
+    var j2: text.String = text.String.new();
+    log.format_json(&rec2, ^j2);
+    if j2.as_str() != "{\"ts\":\"2026-12-05T10:15:30.123Z\",\"level\":\"warn\",\"target\":\"\",\"msg\":\"hello\\nworld\",\"fields\":{},\"at\":\"x.craft:12\"}\n" { return 43; }
+
+    // escapes, invalid UTF-8, control characters, F64, bool, i64
+    var bad: [3]u8 = [65, 255, 66];
+    const bs: str = str.from_bytes(bad[0..3]);
+    const f3: [8]log.Field(static) = [
+        log.kv_str("k", "a\"b\\c\nd\te"),
+        log.kv_f64("f", 1.5),
+        log.kv_f64("g", 0.1),
+        log.kv_f64("nan", 0.0 / 0.0),
+        log.kv_f64("inf", 1.0 / 0.0),
+        log.kv_f64("ninf", -1.0 / 0.0),
+        log.kv_bool("ok", true),
+        log.kv_i64("neg", -5),
+    ];
+    const rec3: log.Record(_) = log.Record {
+        level: log.Level.Error,
+        target: "t",
+        msg: bs,
+        fields: f3[0..8],
+        time: time.UNIX_EPOCH,
+        file: None,
+        line: 0,
+    };
+    var t3: text.String = text.String.new();
+    log.format_text(&rec3, ^t3);
+    const want_t3 = "1970-01-01T00:00:00.000Z ERROR t: A\\xffB k=\"a\\\"b\\\\c\\nd\\te\" f=1.5 g=0.1 nan=NaN inf=inf ninf=-inf ok=true neg=-5\n";
+    if t3.as_str() != want_t3 { return 44; }
+    var j3: text.String = text.String.new();
+    log.format_json(&rec3, ^j3);
+    const want_j3 = "{\"ts\":\"1970-01-01T00:00:00.000Z\",\"level\":\"error\",\"target\":\"t\",\"msg\":\"A\\ufffdB\",\"fields\":{\"k\":\"a\\\"b\\\\c\\nd\\te\",\"f\":1.5,\"g\":0.1,\"nan\":null,\"inf\":null,\"ninf\":null,\"ok\":true,\"neg\":-5}}\n";
+    if j3.as_str() != want_j3 { return 45; }
+
+    // control bytes and key escaping
+    var ctl: [2]u8 = [1, 127];
+    const ckey = str.from_bytes(ctl[0..2]);
+    const f4: [1]log.Field(static) = [log.Field { key: ckey, val: log.Value.Str("v") }];
+    const rec4: log.Record(_) = log.Record {
+        level: log.Level.Info, target: "t", msg: ckey, fields: f4[0..1],
+        time: time.UNIX_EPOCH, file: None, line: 0,
+    };
+    var t4: text.String = text.String.new();
+    log.format_text(&rec4, ^t4);
+    if t4.as_str() != "1970-01-01T00:00:00.000Z INFO  t: \\x01\\x7f \\x01\\x7f=v\n" { return 46; }
+    var j4: text.String = text.String.new();
+    log.format_json(&rec4, ^j4);
+    if j4.as_str() != "{\"ts\":\"1970-01-01T00:00:00.000Z\",\"level\":\"info\",\"target\":\"t\",\"msg\":\"\\u0001\\u007f\",\"fields\":{\"\\u0001\\u007f\":\"v\"}}\n" { return 47; }
+
+    // ---- Sinks ----
+    var nulls: log.NullSink = log.NullSink.new();
+    if !log.Sink.write(&nulls, &rec) || !log.Sink.flush(&nulls) { return 50; }
+
+    var ws = log.WriterSink.new(text.String.new(), log.LineFormat.Text);
+    if !ws.write(&rec) { return 51; }
+    if !ws.flush() { return 52; }
+    const written = ws.into_inner();
+    if written.as_str() != "2026-12-05T10:15:30.123Z INFO  net.http: accepted peer=\"10.0.0.1:5000\" fd=7\n" { return 53; }
+
+    var calls: i32 = 0;
+    var fw = log.WriterSink.new(FailW { calls: ^calls as ptr i32 }, log.LineFormat.Json);
+    if fw.write(&rec) { return 54; }
+    if fw.flush() { return 55; }
+    unsafe { if calls != 1 { return 56; } }
+
     unsafe { io.printf("log ok\n"); }
     return 0;
 }

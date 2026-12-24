@@ -186,7 +186,7 @@ fn test_fs_time_path_str_math_hash_log() -> i32 {
     var jout = text.String.new();
     log.format_json(&rec, ^jout);
     const js = jout.as_str();
-    if js != "{\"ts\":\"1.000000005\",\"level\":\"info\",\"target\":\"app\",\"msg\":\"hi\",\"fields\":{\"k\":\"v\"}}\n" {
+    if js != "{\"ts\":\"1970-01-01T00:00:01.000Z\",\"level\":\"info\",\"target\":\"app\",\"msg\":\"hi\",\"fields\":{\"k\":\"v\"}}\n" {
         return 58;
     }
 

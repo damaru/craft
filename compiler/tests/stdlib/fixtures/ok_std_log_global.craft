@@ -1,0 +1,124 @@
+// Global logger, comptime front-ends, Target methods, dropped, flush/atexit.
+use log = include(std/log.craft);
+use io = include(std/io.craft);
+use meta = include(std/meta.craft);
+
+var HITS: u64 = 0;
+var FLUSHES: u64 = 0;
+var NONE_FILES: u64 = 0;
+var SOME_FILES: u64 = 0;
+
+struct Cap { fail: bool }
+fn cap_write(self: &Cap, r: &log.Record(_)) -> bool {
+    match r.file {
+        None => { unsafe { NONE_FILES = NONE_FILES + 1; } }
+        Some(_) => { unsafe { SOME_FILES = SOME_FILES + 1; } }
+    }
+    unsafe { HITS = HITS + 1; }
+    return !self.fail;
+}
+fn cap_flush(self: &Cap) -> bool {
+    const _ = self;
+    unsafe { FLUSHES = FLUSHES + 1; }
+    io.println("cap-flush");
+    return true;
+}
+implement log.Sink(Cap) { const write = cap_write; const flush = cap_flush; }
+unsafe implement Send(Cap) {}
+unsafe implement Sync(Cap) {}
+
+fn bump(var p: ^i32) -> str {
+    unsafe { *p = *p + 1; }
+    return "bumped";
+}
+
+fn main() -> i32 {
+    // Default logger before init: Warn and Error enabled, Info+ disabled.
+    if !log.enabled(log.Level.Warn, "any") { return 1; }
+    if !log.enabled(log.Level.Error, "any") { return 2; }
+    if log.enabled(log.Level.Info, "any") { return 3; }
+    match log.max_level() {
+        Some(l) => { if l != log.Level.Warn { return 4; } }
+        None => { return 5; }
+    }
+    log.err("default-err");
+    log.info("default-info");
+
+    // set_max_level narrows/widens the quick check, never overrides the filter.
+    log.set_max_level(None);
+    if log.enabled(log.Level.Error, "x") { return 6; }
+    match log.max_level() { None => { } Some(_) => { return 7; } }
+    log.set_max_level(Some(log.Level.Trace));
+    if log.enabled(log.Level.Info, "x") { return 8; }
+    if !log.enabled(log.Level.Warn, "x") { return 9; }
+
+    // Local logger ignores the global maximum level and applies its own filter.
+    const filter = log.Filter.parse("warn,net=debug,net.http=off") or else (_) { return 10; };
+    const lg = log.Logger.new(filter, box(Cap { fail: false }));
+    var ef: [1]log.Field(static) = [log.Field { key: "", val: log.Value.Bool(false) }];
+    const at_empty = meta.Location { file: "", line: 0, col: 0 };
+    log.set_max_level(None);
+    lg.emit(log.Level.Debug, at_empty, "net.a", "m", ef[0..0]);
+    lg.emit(log.Level.Info, at_empty, "net.a", "m", ef[0..0]);
+    lg.emit(log.Level.Warn, at_empty, "net.http", "m", ef[0..0]);
+    lg.emit(log.Level.Info, at_empty, "other", "m", ef[0..0]);
+    unsafe { if HITS != 2 { return 11; } }
+    unsafe { if NONE_FILES != 2 { return 12; } }
+
+    // Logger.emit counts a failed sink write in dropped().
+    const lg_fail = log.Logger.new(log.Filter.new(Some(log.Level.Error)), box(Cap { fail: true }));
+    const d0 = log.dropped();
+    lg_fail.emit(log.Level.Error, at_empty, "t", "lost", ef[0..0]);
+    if log.dropped() != d0 + 1 { return 13; }
+
+    // Install once; a second init returns Err(logger) and changes nothing.
+    log.init(lg) or else (_) { return 14; };
+    match log.max_level() {
+        Some(l) => { if l != log.Level.Debug { return 15; } }
+        None => { return 16; }
+    }
+    const lg2 = log.Logger.new(log.Filter.new(Some(log.Level.Error)), box(log.NullSink.new()));
+    log.init(lg2) or else (back) { drop(back); };
+    match log.max_level() {
+        Some(l) => { if l != log.Level.Debug { return 17; } }
+        None => { return 18; }
+    }
+
+    // Global max vs filter interaction.
+    log.set_max_level(Some(log.Level.Warn));
+    if log.enabled(log.Level.Debug, "net.a") { return 19; }
+    log.set_max_level(Some(log.Level.Trace));
+    if log.enabled(log.Level.Info, "other") { return 20; }
+    if !log.enabled(log.Level.Debug, "net.a") { return 21; }
+    if log.enabled(log.Level.Trace, "net.a") { return 22; }
+
+    // Global emit reaches the installed sink.
+    log.emit(log.Level.Debug, "net.a", "m", ef[0..0]);
+    log.emit_at(log.Level.Debug, "net.a", "m", ef[0..0], meta.Location { file: "f.craft", line: 3, col: 1 });
+    unsafe { if HITS != 5 { return 23; } }
+    unsafe { if SOME_FILES != 1 { return 24; } }
+
+    // Target methods and comptime front-ends.
+    const T = log.target("net.a");
+    T.info("tinfo");
+    var kv: [1]log.Field(static) = [log.kv_u64("n", 3)];
+    T.debug_kv("tkv", kv[0..1]);
+    unsafe { if HITS != 7 { return 25; } }
+    log.trace("default-target"); // rejected by the filter
+    unsafe { if HITS != 7 { return 26; } }
+
+    // A disabled macro must not evaluate its message expression.
+    var side: i32 = 0;
+    log.trace(bump(^side));
+    if side != 0 { return 27; }
+    log.warn(bump(^side));
+    if side != 1 { return 28; }
+    unsafe { if HITS != 8 { return 29; } }
+    // An enabled _kv front-end is evaluated.
+    log.warn_kv("kv-warn", kv[0..1]);
+    unsafe { if HITS != 9 { return 30; } }
+
+    if !log.flush() { return 31; }
+    io.println("log global ok");
+    return 0;
+}

@@ -1,9 +1,6 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
 // Spec: spec/lib/log.md
-//
-// REVISIT-M7-RULES:
-//   - Level ordering and filter contract proofs land with M7.
 // ============================================================================
 
 use rw = include(std/rw.craft);
@@ -11,46 +8,48 @@ use fmt = include(std/fmt.craft);
 use text = include(std/str.craft);
 use io = include(std/io.craft);
 use meta = include(std/meta.craft);
-use atomic = include(std/atomic.craft);
+use sync = include(std/sync.craft);
 use time = include(std/time.craft);
 use vec = include(std/vec.craft);
 use error = include(std/error.craft);
+use tgt = include(std/target.craft);
 
+pragma(non_exhaustive)
 pub enum Level {
-    Trace,
-    Debug,
-    Info,
-    Warn,
     Error,
+    Warn,
+    Info,
+    Debug,
+    Trace,
 }
 
 fn level_rank(l: Level) -> u8 {
     match l {
-        Level.Trace => { return 0; }
-        Level.Debug => { return 1; }
+        Level.Error => { return 0; }
+        Level.Warn  => { return 1; }
         Level.Info  => { return 2; }
-        Level.Warn  => { return 3; }
-        Level.Error => { return 4; }
+        Level.Debug => { return 3; }
+        Level.Trace => { return 4; }
     }
 }
 
 pub fn Level.name(self: Level) -> str(static) {
     match self {
-        Level.Trace => { return "trace"; }
-        Level.Debug => { return "debug"; }
-        Level.Info  => { return "info"; }
-        Level.Warn  => { return "warn"; }
         Level.Error => { return "error"; }
+        Level.Warn  => { return "warn"; }
+        Level.Info  => { return "info"; }
+        Level.Debug => { return "debug"; }
+        Level.Trace => { return "trace"; }
     }
 }
 
 pub fn Level.as_str(self: Level) -> str(static) {
     match self {
-        Level.Trace => { return "TRACE"; }
-        Level.Debug => { return "DEBUG"; }
-        Level.Info  => { return "INFO"; }
-        Level.Warn  => { return "WARN"; }
         Level.Error => { return "ERROR"; }
+        Level.Warn  => { return "WARN"; }
+        Level.Info  => { return "INFO"; }
+        Level.Debug => { return "DEBUG"; }
+        Level.Trace => { return "TRACE"; }
     }
 }
 
@@ -172,93 +171,531 @@ fn append_i64(out: ^text.String, v: i64) {
     }
 }
 
+fn append_hex2(out: ^text.String, b: u8) {
+    const hex: str = "0123456789abcdef";
+    out.push_byte(hex[(b >> 4) as usize]);
+    out.push_byte(hex[(b & 15) as usize]);
+}
+
+// Length of a valid UTF-8 sequence at s[i], or 0 when s[i] starts none.
+fn utf8_seq_len(s: str, i: usize) -> usize {
+    const b0: u8 = s[i];
+    const rem: usize = s.len - i;
+    if b0 < 0x80 { return 1; }
+    if b0 < 0xC2 { return 0; }
+    if b0 < 0xE0 {
+        if rem < 2 { return 0; }
+        if (s[i + 1] & 0xC0) != 0x80 { return 0; }
+        return 2;
+    }
+    if b0 < 0xF0 {
+        if rem < 3 { return 0; }
+        const b1: u8 = s[i + 1];
+        const b2: u8 = s[i + 2];
+        if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 { return 0; }
+        if b0 == 0xE0 && b1 < 0xA0 { return 0; }
+        if b0 == 0xED && b1 >= 0xA0 { return 0; }
+        return 3;
+    }
+    if b0 <= 0xF4 {
+        if rem < 4 { return 0; }
+        const b1: u8 = s[i + 1];
+        const b2: u8 = s[i + 2];
+        const b3: u8 = s[i + 3];
+        if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 || (b3 & 0xC0) != 0x80 { return 0; }
+        if b0 == 0xF0 && b1 < 0x90 { return 0; }
+        if b0 == 0xF4 && b1 >= 0x90 { return 0; }
+        return 4;
+    }
+    return 0;
+}
+
+fn is_control_byte(b: u8) -> bool {
+    return b < 32 || b == 127;
+}
+
 fn needs_quote(s: str) -> bool {
+    if s.len == 0 { return true; }
     var i: usize = 0;
     while i < s.len {
         const b: u8 = s[i];
-        if b <= 32 || b == 34 || b == 61 || b == 92 { return true; }
+        if b == 32 || b == 61 || b == 34 || b == 58 || b == 92 || is_control_byte(b) { return true; }
         i = i + 1;
     }
     return false;
 }
 
-fn append_escaped(out: ^text.String, s: str, json: bool) {
+// Text escaping: control bytes and invalid UTF-8 bytes always escape; when
+// `value_escapes` is true, quote and backslash escape as in a quoted string.
+fn append_text_escaped(out: ^text.String, s: str, value_escapes: bool) {
     var i: usize = 0;
     while i < s.len {
         const b: u8 = s[i];
-        if b == 34 {
-            if json { out.push_str("\\\""); } else { out.push_byte(34); }
-        } else if b == 92 {
-            out.push_str("\\\\");
-        } else if b == 10 {
-            if json { out.push_str("\\n"); } else { out.push_byte(10); }
-        } else if b == 13 {
-            if json { out.push_str("\\r"); } else { out.push_byte(13); }
-        } else if b == 9 {
-            if json { out.push_str("\\t"); } else { out.push_byte(9); }
-        } else if b < 32 {
-            if json {
-                const hex: str = "0123456789abcdef";
-                out.push_str("\\u00");
-                out.push_byte(hex[(b >> 4) as usize]);
-                out.push_byte(hex[(b & 15) as usize]);
+        if b < 0x80 {
+            if b == 34 && value_escapes {
+                out.push_str("\\\"");
+            } else if b == 92 && value_escapes {
+                out.push_str("\\\\");
+            } else if b == 10 {
+                out.push_str("\\n");
+            } else if b == 13 {
+                out.push_str("\\r");
+            } else if b == 9 {
+                out.push_str("\\t");
+            } else if is_control_byte(b) {
+                out.push_str("\\x");
+                append_hex2(out, b);
             } else {
-                out.push_byte(63);
+                out.push_byte(b);
             }
+            i = i + 1;
         } else {
-            out.push_byte(b);
+            const n: usize = utf8_seq_len(s, i);
+            if n == 0 {
+                out.push_str("\\x");
+                append_hex2(out, b);
+                i = i + 1;
+            } else {
+                var k: usize = 0;
+                while k < n {
+                    out.push_byte(s[i + k]);
+                    k = k + 1;
+                }
+                i = i + n;
+            }
         }
-        i = i + 1;
     }
 }
 
-fn append_nanos9(out: ^text.String, nanos: u32) {
-    var d: u32 = 100000000;
-    var v: u32 = nanos;
-    while d > 0 {
-        out.push_byte(((v / d) % 10 + 48) as u8);
-        d = d / 10;
+fn append_json_escaped(out: ^text.String, s: str) {
+    var i: usize = 0;
+    while i < s.len {
+        const b: u8 = s[i];
+        if b < 0x80 {
+            if b == 34 {
+                out.push_str("\\\"");
+            } else if b == 92 {
+                out.push_str("\\\\");
+            } else if b == 8 {
+                out.push_str("\\b");
+            } else if b == 12 {
+                out.push_str("\\f");
+            } else if b == 10 {
+                out.push_str("\\n");
+            } else if b == 13 {
+                out.push_str("\\r");
+            } else if b == 9 {
+                out.push_str("\\t");
+            } else if is_control_byte(b) {
+                out.push_str("\\u00");
+                append_hex2(out, b);
+            } else {
+                out.push_byte(b);
+            }
+            i = i + 1;
+        } else {
+            const n: usize = utf8_seq_len(s, i);
+            if n == 0 {
+                out.push_str("\\ufffd");
+                i = i + 1;
+            } else {
+                var k: usize = 0;
+                while k < n {
+                    out.push_byte(s[i + k]);
+                    k = k + 1;
+                }
+                i = i + n;
+            }
+        }
+    }
+}
+
+fn pow10_f64_small(k: u32) -> f64 {
+    var p: f64 = 1.0;
+    var i: u32 = 0;
+    while i < k {
+        p = p * 10.0;
+        i = i + 1;
+    }
+    return p;
+}
+
+fn pow5_u32(k: u32) -> u32 {
+    var p: u32 = 1;
+    var i: u32 = 0;
+    while i < k {
+        p = p * 5;
+        i = i + 1;
+    }
+    return p;
+}
+
+fn digits_to_f64(digits: []u8, n: usize, exp10: i32) -> f64 {
+    var mant: u64 = 0;
+    var i: usize = 0;
+    while i < n {
+        mant = mant * 10 + (digits[i] - 48) as u64;
+        i = i + 1;
+    }
+    var v: f64 = mant as f64;
+    var e: i32 = exp10;
+    while e > 0 {
+        var step: u32 = 22;
+        if e < 22 { step = e as u32; }
+        v = v * pow10_f64_small(step);
+        e = e - (step as i32);
+    }
+    while e < 0 {
+        var step: u32 = 22;
+        if e > -22 { step = (-e) as u32; }
+        v = v / pow10_f64_small(step);
+        e = e + (step as i32);
+    }
+    return v;
+}
+
+union F64Bits { f: f64, u: u64 }
+
+fn f64_bits(x: f64) -> u64 {
+    var b: F64Bits = F64Bits { f: x };
+    unsafe { return b.u; }
+}
+
+fn big_mul_small(var buf: ^[]u32, len_in: usize, m: u32) -> usize {
+    var carry: u64 = 0;
+    var i: usize = 0;
+    while i < len_in {
+        const cur: u64 = (buf[i] as u64) * (m as u64) + carry;
+        buf[i] = (cur % 1000000000) as u32;
+        carry = cur / 1000000000;
+        i = i + 1;
+    }
+    var len: usize = len_in;
+    while carry > 0 {
+        buf[len] = (carry % 1000000000) as u32;
+        carry = carry / 1000000000;
+        len = len + 1;
+    }
+    return len;
+}
+
+fn big_to_digits(buf: ^[]u32, len: usize, var out: ^[]u8) -> usize {
+    var pos: usize = 0;
+    var top: u32 = buf[len - 1];
+    var tmp: [10]u32;
+    var n: usize = 0;
+    if top == 0 {
+        out[0] = 48;
+        return 1;
+    }
+    while top > 0 {
+        tmp[n] = top % 10;
+        top = top / 10;
+        n = n + 1;
+    }
+    while n > 0 {
+        n = n - 1;
+        out[pos] = 48 + (tmp[n] as u8);
+        pos = pos + 1;
+    }
+    var li: usize = len - 1;
+    while li > 0 {
+        li = li - 1;
+        var v: u32 = buf[li];
+        var j: usize = 0;
+        while j < 9 {
+            tmp[j] = v % 10;
+            v = v / 10;
+            j = j + 1;
+        }
+        while j > 0 {
+            j = j - 1;
+            out[pos] = 48 + (tmp[j] as u8);
+            pos = pos + 1;
+        }
+    }
+    return pos;
+}
+
+// Exact decimal digits of a positive finite f64, with trailing zeros removed.
+// Returns (digit count, exponent of the last digit), writing digits to `out`.
+fn f64_exact_digits(mag: f64, var out: ^[]u8) -> (usize, i32) {
+    const bits: u64 = f64_bits(mag);
+    const exp_bits: u32 = ((bits >> 52) & 2047) as u32;
+    var mant: u64 = bits & 4503599627370495;
+    var e: i32 = 0;
+    if exp_bits == 0 {
+        e = -1074;
+    } else {
+        mant = mant | 4503599627370496;
+        e = (exp_bits as i32) - 1075;
+    }
+    var limbs: [128]u32;
+    limbs[0] = (mant % 1000000000) as u32;
+    var len: usize = 1;
+    var rem: u64 = mant / 1000000000;
+    while rem > 0 {
+        limbs[len] = (rem % 1000000000) as u32;
+        rem = rem / 1000000000;
+        len = len + 1;
+    }
+    var q: i32 = 0;
+    if e >= 0 {
+        var left: i32 = e;
+        while left >= 29 {
+            len = big_mul_small(^limbs[..], len, 536870912);
+            left = left - 29;
+        }
+        if left > 0 {
+            len = big_mul_small(^limbs[..], len, (1 as u32) << (left as u32));
+        }
+        q = 0;
+    } else {
+        var k: i32 = -e;
+        q = e;
+        while k >= 12 {
+            len = big_mul_small(^limbs[..], len, 244140625);
+            k = k - 12;
+        }
+        if k > 0 {
+            len = big_mul_small(^limbs[..], len, pow5_u32(k as u32));
+        }
+    }
+    var dlen: usize = big_to_digits(^limbs[..], len, out);
+    while dlen > 1 && out[dlen - 1] == 48 {
+        dlen = dlen - 1;
+        q = q + 1;
+    }
+    return (dlen, q);
+}
+
+fn append_decimal_parts(out: ^text.String, neg: bool, digits: []u8, n: usize, ev: i32) {
+    if neg { out.push_byte(45); }
+    if ev >= -4 && ev <= 15 {
+        if ev >= 0 {
+            const ip: i32 = ev + 1;
+            if ip >= (n as i32) {
+                var k: usize = 0;
+                while k < n {
+                    out.push_byte(digits[k]);
+                    k = k + 1;
+                }
+                var z: i32 = ip - (n as i32);
+                while z > 0 {
+                    out.push_byte(48);
+                    z = z - 1;
+                }
+            } else {
+                var k: usize = 0;
+                const cut: usize = ip as usize;
+                while k < cut {
+                    out.push_byte(digits[k]);
+                    k = k + 1;
+                }
+                out.push_byte(46);
+                while k < n {
+                    out.push_byte(digits[k]);
+                    k = k + 1;
+                }
+            }
+        } else {
+            out.push_str("0.");
+            var z: i32 = -ev - 1;
+            while z > 0 {
+                out.push_byte(48);
+                z = z - 1;
+            }
+            var k: usize = 0;
+            while k < n {
+                out.push_byte(digits[k]);
+                k = k + 1;
+            }
+        }
+    } else {
+        out.push_byte(digits[0]);
+        if n > 1 {
+            out.push_byte(46);
+            var k: usize = 1;
+            while k < n {
+                out.push_byte(digits[k]);
+                k = k + 1;
+            }
+        }
+        out.push_byte(101);
+        append_i64(out, ev as i64);
+    }
+}
+
+// Round `digs[0..dlen]` to `p` significant digits, returning (len, last-exp).
+fn round_sig_digits(digs: []u8, dlen: usize, q: i32, p: usize, var cbuf: ^[]u8) -> (usize, i32) {
+    var clen: usize = p;
+    var k: usize = 0;
+    while k < p {
+        cbuf[k] = digs[k];
+        k = k + 1;
+    }
+    var ce: i32 = q + (dlen as i32) - (p as i32);
+    var round_up: bool = false;
+    if p < dlen {
+        const next: u8 = digs[p];
+        if next > 53 {
+            round_up = true;
+        } else if next == 53 {
+            var rest: bool = false;
+            var j: usize = p + 1;
+            while j < dlen {
+                if digs[j] != 48 { rest = true; break; }
+                j = j + 1;
+            }
+            if rest {
+                round_up = true;
+            } else {
+                // exact tie: round to even
+                const last: u8 = cbuf[p - 1];
+                if ((last - 48) & 1) != 0 { round_up = true; }
+            }
+        }
+    }
+    if round_up {
+        var j: usize = p;
+        var carry: bool = true;
+        while j > 0 && carry {
+            j = j - 1;
+            if cbuf[j] == 57 {
+                cbuf[j] = 48;
+            } else {
+                cbuf[j] = cbuf[j] + 1;
+                carry = false;
+            }
+        }
+        if carry {
+            cbuf[0] = 49;
+            clen = 1;
+            ce = ce + (p as i32);
+        }
+    }
+    while clen > 1 && cbuf[clen - 1] == 48 {
+        clen = clen - 1;
+        ce = ce + 1;
+    }
+    return (clen, ce);
+}
+
+fn append_shortest_f64(out: ^text.String, v: f64) {
+    if v != v {
+        out.push_str("NaN");
+        return;
+    }
+    if v > 1.7976931348623157e308 {
+        out.push_str("inf");
+        return;
+    }
+    if v < -1.7976931348623157e308 {
+        out.push_str("-inf");
+        return;
+    }
+    if v == 0.0 {
+        if (1.0 / v) < 0.0 {
+            out.push_str("-0");
+        } else {
+            out.push_str("0");
+        }
+        return;
+    }
+    var neg: bool = false;
+    var mag: f64 = v;
+    if v < 0.0 {
+        neg = true;
+        mag = -v;
+    }
+    var digs: [800]u8;
+    const dparts = f64_exact_digits(mag, ^digs[..]);
+    const dlen: usize = dparts.0;
+    const q: i32 = dparts.1;
+    var p: usize = 1;
+    while p < 17 && p < dlen {
+        var cbuf: [32]u8;
+        const rp = round_sig_digits(digs[0..800], dlen, q, p, ^cbuf[..]);
+        const clen: usize = rp.0;
+        const ce: i32 = rp.1;
+        if digits_to_f64(cbuf[0..32], clen, ce) == mag {
+            const ev: i32 = ce + (clen as i32) - 1;
+            append_decimal_parts(out, neg, cbuf[0..32], clen, ev);
+            return;
+        }
+        p = p + 1;
+    }
+    const pf: usize = if dlen < 17 { dlen } else { 17 };
+    var cbuf2: [32]u8;
+    const rp2 = round_sig_digits(digs[0..800], dlen, q, pf, ^cbuf2[..]);
+    const clen2: usize = rp2.0;
+    const ce2: i32 = rp2.1;
+    const ev2: i32 = ce2 + (clen2 as i32) - 1;
+    append_decimal_parts(out, neg, cbuf2[0..32], clen2, ev2);
+}
+
+fn append_level_upper(out: ^text.String, l: Level) {
+    const nm: str = l.as_str();
+    out.push_str(nm);
+    var pad: usize = nm.len;
+    while pad < 5 {
+        out.push_byte(32);
+        pad = pad + 1;
     }
 }
 
 fn append_field(a: lifetime, out: ^text.String, f: &Field(a), json: bool) {
     if json {
         out.push_byte(34);
-        append_escaped(out, f.key, true);
+        append_json_escaped(out, f.key);
         out.push_str("\":");
     } else {
-        out.push_str(f.key);
+        append_text_escaped(out, f.key, true);
         out.push_byte(61);
     }
     match f.val {
         Value.Str(s) => {
-            if json || needs_quote(s) {
+            if json {
                 out.push_byte(34);
-                append_escaped(out, s, json);
+                append_json_escaped(out, s);
+                out.push_byte(34);
+            } else if needs_quote(s) {
+                out.push_byte(34);
+                append_text_escaped(out, s, true);
                 out.push_byte(34);
             } else {
-                out.push_str(s);
+                append_text_escaped(out, s, false);
             }
         }
         Value.I64(v) => { append_i64(out, v); }
         Value.U64(v) => { append_u64(out, v); }
-        Value.F64(v) => { append_i64(out, v as i64); }
-        Value.Bool(v) => { if v { out.push_str("true"); } else { out.push_str("false"); } }
+        Value.F64(v) => {
+            if json {
+                if v != v || v > 1.7976931348623157e308 || v < -1.7976931348623157e308 {
+                    out.push_str("null");
+                } else {
+                    append_shortest_f64(out, v);
+                }
+            } else {
+                append_shortest_f64(out, v);
+            }
+        }
+        Value.Bool(v) => {
+            if v { out.push_str("true"); } else { out.push_str("false"); }
+        }
     }
 }
 
 pub fn format_text(a: lifetime, r: ref(a, Record(a)), out: ^text.String) {
-    append_i64(out, r.time.secs);
-    out.push_byte(46);
-    append_nanos9(out, r.time.nanos);
+    const _ = r.time.write_rfc3339(^out, 3);
     out.push_byte(32);
-    out.push_str(r.level.as_str());
+    append_level_upper(out, r.level);
     out.push_byte(32);
     if r.target.len > 0 {
-        out.push_str(r.target);
+        append_text_escaped(out, r.target, false);
         out.push_str(": ");
     }
-    append_escaped(out, r.msg, false);
+    append_text_escaped(out, r.msg, false);
     var i: usize = 0;
     while i < r.fields.len {
         out.push_byte(32);
@@ -268,7 +705,7 @@ pub fn format_text(a: lifetime, r: ref(a, Record(a)), out: ^text.String) {
     match r.file {
         Some(f) => {
             out.push_str(" at=");
-            out.push_str(f);
+            append_text_escaped(out, f, false);
             out.push_byte(58);
             append_u64(out, r.line as u64);
         }
@@ -279,15 +716,13 @@ pub fn format_text(a: lifetime, r: ref(a, Record(a)), out: ^text.String) {
 
 pub fn format_json(a: lifetime, r: ref(a, Record(a)), out: ^text.String) {
     out.push_str("{\"ts\":\"");
-    append_i64(out, r.time.secs);
-    out.push_byte(46);
-    append_nanos9(out, r.time.nanos);
+    const _ = r.time.write_rfc3339(^out, 3);
     out.push_str("\",\"level\":\"");
     out.push_str(r.level.name());
     out.push_str("\",\"target\":\"");
-    append_escaped(out, r.target, true);
+    append_json_escaped(out, r.target);
     out.push_str("\",\"msg\":\"");
-    append_escaped(out, r.msg, true);
+    append_json_escaped(out, r.msg);
     out.push_str("\",\"fields\":{");
     var i: usize = 0;
     while i < r.fields.len {
@@ -299,7 +734,7 @@ pub fn format_json(a: lifetime, r: ref(a, Record(a)), out: ^text.String) {
     match r.file {
         Some(f) => {
             out.push_str(",\"at\":\"");
-            append_escaped(out, f, true);
+            append_json_escaped(out, f);
             out.push_byte(58);
             append_u64(out, r.line as u64);
             out.push_byte(34);
@@ -352,7 +787,7 @@ pub fn Filter.allows(self: &Filter, target: str, level: Level) -> bool {
     }
     match chosen {
         None => { return false; }
-        Some(l) => { return level_rank(level) >= level_rank(l); }
+        Some(l) => { return level_rank(level) <= level_rank(l); }
     }
 }
 
@@ -364,7 +799,7 @@ pub fn Filter.max_level(self: &Filter) -> Option(Level) {
             Some(l) => {
                 match cur {
                     None => { cur = Some(l); }
-                    Some(c) => { if level_rank(l) < level_rank(c) { cur = Some(l); } }
+                    Some(c) => { if level_rank(l) > level_rank(c) { cur = Some(l); } }
                 }
             }
             None => { }
@@ -379,6 +814,17 @@ fn is_ws(b: u8) -> bool { return b == 32 || b == 9 || b == 10 || b == 13; }
 pub fn Filter.parse(spec: str) -> Result(Filter, LogErr) {
     var f: Filter = Filter.new(None);
     var had_default: bool = false;
+    // An all-whitespace (or empty) specification is zero entries.
+    var all_ws: bool = true;
+    var w: usize = 0;
+    while w < spec.len {
+        if !is_ws(spec[w]) { all_ws = false; break; }
+        w = w + 1;
+    }
+    if all_ws {
+        f.dflt = Some(Level.Error);
+        return Ok(f);
+    }
     var i: usize = 0;
     while i <= spec.len {
         var j: usize = i;
@@ -387,39 +833,40 @@ pub fn Filter.parse(spec: str) -> Result(Filter, LogErr) {
         var b: usize = j;
         while a < b && is_ws(spec[a]) { a = a + 1; }
         while b > a && is_ws(spec[b - 1]) { b = b - 1; }
-        if a < b {
-            var eq: usize = a;
-            while eq < b && spec[eq] != 61 { eq = eq + 1; }
-            if eq < b {
-                var pfx: usize = a;
-                while pfx < eq && is_ws(spec[pfx]) { pfx = pfx + 1; }
-                var pe: usize = eq;
-                while pe > pfx && is_ws(spec[pe - 1]) { pe = pe - 1; }
-                if pfx >= pe { return Err(LogErr.Syntax(a)); }
-                var la: usize = eq + 1;
-                while la < b && is_ws(spec[la]) { la = la + 1; }
-                var lb: usize = b;
-                while lb > la && is_ws(spec[lb - 1]) { lb = lb - 1; }
-                if la >= lb { return Err(LogErr.Syntax(eq)); }
-                const lv_s: str = spec[la..lb];
-                if str_eq_ci(lv_s, "off") {
-                    f.rule(spec[pfx..pe], None);
-                } else {
-                    match Level.parse(lv_s) {
-                        Some(l) => { f.rule(spec[pfx..pe], Some(l)); }
-                        None => { return Err(LogErr.UnknownLevel(la)); }
-                    }
-                }
+        if a >= b {
+            return Err(LogErr.Syntax(i));
+        }
+        var eq: usize = a;
+        while eq < b && spec[eq] != 61 { eq = eq + 1; }
+        if eq < b {
+            var pfx: usize = a;
+            while pfx < eq && is_ws(spec[pfx]) { pfx = pfx + 1; }
+            var pe: usize = eq;
+            while pe > pfx && is_ws(spec[pe - 1]) { pe = pe - 1; }
+            if pfx >= pe { return Err(LogErr.Syntax(a)); }
+            var la: usize = eq + 1;
+            while la < b && is_ws(spec[la]) { la = la + 1; }
+            var lb: usize = b;
+            while lb > la && is_ws(spec[lb - 1]) { lb = lb - 1; }
+            if la >= lb { return Err(LogErr.Syntax(eq)); }
+            const lv_s: str = spec[la..lb];
+            if str_eq_ci(lv_s, "off") {
+                f.rule(spec[pfx..pe], None);
             } else {
-                const w: str = spec[a..b];
-                if str_eq_ci(w, "off") {
-                    f.dflt = None;
-                    had_default = true;
-                } else {
-                    match Level.parse(w) {
-                        Some(l) => { f.dflt = Some(l); had_default = true; }
-                        None => { return Err(LogErr.UnknownLevel(a)); }
-                    }
+                match Level.parse(lv_s) {
+                    Some(l) => { f.rule(spec[pfx..pe], Some(l)); }
+                    None => { return Err(LogErr.UnknownLevel(la)); }
+                }
+            }
+        } else {
+            const wd: str = spec[a..b];
+            if str_eq_ci(wd, "off") {
+                f.dflt = None;
+                had_default = true;
+            } else {
+                match Level.parse(wd) {
+                    Some(l) => { f.dflt = Some(l); had_default = true; }
+                    None => { return Err(LogErr.UnknownLevel(a)); }
                 }
             }
         }
@@ -433,8 +880,13 @@ pub fn Filter.parse(spec: str) -> Result(Filter, LogErr) {
 // ---- Sink protocol and built-in sinks ----
 
 pub protocol Sink(T: type) {
-    fn write(self: ref(T), r: ref(Record(_))) -> bool;
+    fn write(a: lifetime, self: ref(T), r: ref(a, Record(a))) -> bool;
     fn flush(self: ref(T)) -> bool;
+}
+
+extern "C" {
+    fn sc_stdio_lock() -> void;
+    fn sc_stdio_unlock() -> void;
 }
 
 pub struct StderrSink { fmt: LineFormat }
@@ -445,11 +897,18 @@ pub fn StderrSink.write(a: lifetime, self: ref(StderrSink), r: ref(Record(a))) -
         LineFormat.Text => { format_text(r, ^line); }
         LineFormat.Json => { format_json(r, ^line); }
     }
-    var st: io.Stderr = io.stderr();
-    match rw.write_str(^st, line.as_str()) {
-        Ok(_) => { return true; }
-        Err(_) => { return false; }
+    const total: usize = line.len();
+    var ok: bool = false;
+    unsafe {
+        sc_stdio_lock();
+        var st: io.Stderr = io.stderr();
+        match io.Stderr.write(^st, line.as_bytes()) {
+            Ok(n) => { if n == total { ok = true; } }
+            Err(_) => { }
+        }
+        sc_stdio_unlock();
     }
+    return ok;
 }
 pub fn StderrSink.flush(self: ref(StderrSink)) -> bool {
     const _ = self;
@@ -460,8 +919,8 @@ implement Sink(StderrSink) {
     const flush = StderrSink.flush;
 }
 
-pub struct NullSink { _unused: u8 }
-pub fn NullSink.new() -> NullSink { return NullSink { _unused: 0 }; }
+pub struct NullSink { }
+pub fn NullSink.new() -> NullSink { return NullSink { }; }
 pub fn NullSink.write(a: lifetime, self: ref(NullSink), r: ref(Record(a))) -> bool {
     const _ = self; const _ = r; return true;
 }
@@ -471,41 +930,39 @@ implement Sink(NullSink) {
     const flush = NullSink.flush;
 }
 
-pub struct WriterSink(W: type) where rw.Writer(W) {
-    w: W,
+pub struct WriterSink(W: type) {
+    w: sync.Mutex(W),
     fmt: LineFormat,
 }
-pub fn WriterSink(W: type).new(w: W, fmt: LineFormat) -> WriterSink(W) where rw.Writer(W) {
-    return WriterSink { w: w, fmt: fmt };
+pub fn WriterSink(W: type).new(w: W, fmt: LineFormat) -> WriterSink(W) where rw.Writer(W), Send(W) {
+    return WriterSink { w: sync.Mutex.new(w), fmt: fmt };
 }
-pub fn WriterSink(W: type).write(a: lifetime, self: ref(WriterSink(W)), r: ref(Record(a))) -> bool where rw.Writer(W) {
+pub fn WriterSink(W: type).write(a: lifetime, self: ref(WriterSink(W)), r: ref(Record(a))) -> bool
+    where rw.Writer(W), Send(W) {
     var out: text.String = text.String.new();
     match self.fmt {
         LineFormat.Text => { format_text(r, ^out); }
         LineFormat.Json => { format_json(r, ^out); }
     }
-    unsafe {
-        const wp: ptr W = (&self.w as ptr const W) as ptr W;
-        match rw.write_all(wp as mut(W), out.as_bytes()) {
-            Ok(_) => { return true; }
-            Err(_) => { return false; }
-        }
+    var g = self.w.lock_nc();
+    match rw.write_all(^g, out.as_bytes()) {
+        Ok(_) => { return true; }
+        Err(_) => { return false; }
     }
 }
-pub fn WriterSink(W: type).flush(self: ref(WriterSink(W))) -> bool where rw.Writer(W) {
-    unsafe {
-        const wp: ptr W = (&self.w as ptr const W) as ptr W;
-        match rw.Writer.flush(wp as mut(W)) {
-            Ok(_) => { return true; }
-            Err(_) => { return false; }
-        }
+pub fn WriterSink(W: type).flush(self: ref(WriterSink(W))) -> bool
+    where rw.Writer(W), Send(W) {
+    var g = self.w.lock_nc();
+    match rw.Writer.flush(^g) {
+        Ok(_) => { return true; }
+        Err(_) => { return false; }
     }
 }
-pub fn WriterSink(W: type).into_inner(self: WriterSink(W)) -> W where rw.Writer(W) {
+pub fn WriterSink(W: type).into_inner(self: WriterSink(W)) -> W {
     const WriterSink { w, fmt: _ } = self;
-    return w;
+    return w.into_inner();
 }
-implement(W: type) Sink(WriterSink(W)) where rw.Writer(W) {
+implement(W: type) Sink(WriterSink(W)) where rw.Writer(W), Send(W) {
     const write = WriterSink(W).write;
     const flush = WriterSink(W).flush;
 }
@@ -521,18 +978,34 @@ pub fn Logger.new(filter: Filter, sink: dyn_own(Sink + Send + Sync)) -> Logger {
     return Logger { filter: filter, sink: sink };
 }
 
+fn now_system_time() -> time.SystemTime {
+    when (tgt.HAS_CLOCK_WALL) {
+        return time.SystemTime.now();
+    } else {
+        return time.UNIX_EPOCH;
+    }
+}
+
+fn inc_dropped() -> void {
+    unsafe {
+        const _ = sc_atomic64_fetch_add((&DROPPED_COUNT as ptr const u64) as ptr sc_atomic64_t, 1, 0);
+    }
+}
+
 pub fn Logger.emit(a: lifetime, self: &Logger, level: Level, at: meta.Location, target: str(a), msg: str(a), fields: []Field(a)) -> void {
     if !self.filter.allows(target, level) { return; }
+    const fopt: Option(str(static)) = if at.file.len > 0 { Some(at.file) } else { None };
     const rec: Record(a) = Record {
         level: level,
         target: target,
         msg: msg,
         fields: fields,
-        time: time.SystemTime.now(),
-        file: Some(at.file),
+        time: now_system_time(),
+        file: fopt,
         line: at.line,
     };
-    const _ = self.sink.write(&rec);
+    const ok: bool = self.sink.write(&rec);
+    if !ok { inc_dropped(); }
 }
 
 extern "C" {
@@ -541,76 +1014,169 @@ extern "C" {
 
     fn sc_atomic32_load(p: ptr const sc_atomic32_t, ord: c_int) -> u32;
     fn sc_atomic32_store(p: ptr sc_atomic32_t, v: u32, ord: c_int) -> void;
+    fn sc_atomic32_cas(p: ptr sc_atomic32_t, exp: ptr u32, des: u32, ok_ord: c_int, fail_ord: c_int) -> c_int;
     fn sc_atomic64_load(p: ptr const sc_atomic64_t, ord: c_int) -> u64;
     fn sc_atomic64_fetch_add(p: ptr sc_atomic64_t, v: u64, ord: c_int) -> u64;
+    fn atexit(cb: () -> void) -> c_int;
 }
 
-var MAX_RANK: u32 = 3;
+// Global logger state. STATE: 0 uninitialised, 1 initialising, 2 ready.
+var GLOBAL: u64 = 0;
+var STATE: u32 = 0;
+var MAX_LEVEL: u32 = 1;
 var DROPPED_COUNT: u64 = 0;
 
-// Direct sink use for the process-default facade.
-fn emit_to_stderr(a: lifetime, level: Level, target: str(a), msg: str(a), fields: []Field(a), file: Option(str(static)), line: u32) -> void {
-    var sink: StderrSink = StderrSink.new(LineFormat.Text);
+fn state_load_acquire() -> u32 {
+    unsafe {
+        return sc_atomic32_load((&STATE as ptr const u32) as ptr const sc_atomic32_t, 1);
+    }
+}
+
+fn max_store(v: u32) -> void {
+    unsafe {
+        sc_atomic32_store((&MAX_LEVEL as ptr const u32) as ptr sc_atomic32_t, v, 0);
+    }
+}
+
+fn max_load() -> u32 {
+    unsafe {
+        return sc_atomic32_load((&MAX_LEVEL as ptr const u32) as ptr const sc_atomic32_t, 0);
+    }
+}
+
+fn atexit_flush_hook() -> void {
+    const _ = flush();
+}
+
+fn emit_default(a: lifetime, level: Level, target: str(a), msg: str(a), fields: []Field(a), at: meta.Location) -> void {
+    const fopt: Option(str(static)) = if at.file.len > 0 { Some(at.file) } else { None };
     const rec: Record(a) = Record {
         level: level,
         target: target,
         msg: msg,
         fields: fields,
-        time: time.SystemTime.now(),
-        file: file,
-        line: line,
+        time: now_system_time(),
+        file: fopt,
+        line: at.line,
     };
+    var sink: StderrSink = StderrSink.new(LineFormat.Text);
     const ok: bool = sink.write(&rec);
-    if !ok {
-        unsafe { const _ = sc_atomic64_fetch_add((&DROPPED_COUNT as ptr const u64) as ptr sc_atomic64_t, 1, 0); }
-    }
+    if !ok { inc_dropped(); }
 }
 
 pub fn emit(a: lifetime, level: Level, target: str(a), msg: str(a), fields: []Field(a)) -> void {
-    if !enabled(level, target) { return; }
-    emit_to_stderr(level, target, msg, fields, None, 0);
+    const at: meta.Location = meta.Location { file: "", line: 0, col: 0 };
+    emit_at(level, target, msg, fields, at);
 }
 
 pub fn emit_at(a: lifetime, level: Level, target: str(a), msg: str(a), fields: []Field(a), at: meta.Location) -> void {
     if !enabled(level, target) { return; }
-    emit_to_stderr(level, target, msg, fields, Some(at.file), at.line);
+    if state_load_acquire() == 2 {
+        unsafe {
+            const p: ptr Logger = GLOBAL as ptr Logger;
+            const g: &Logger = &*p;
+            g.emit(level, at, target, msg, fields);
+        }
+        return;
+    }
+    emit_default(level, target, msg, fields, at);
 }
 
 pub fn enabled(level: Level, target: str) -> bool {
-    const _ = target;
-    unsafe {
-        const mr: u32 = sc_atomic32_load((&MAX_RANK as ptr const u32) as ptr const sc_atomic32_t, 0);
-        return (level_rank(level) as u32) >= mr;
+    const mr: u32 = max_load();
+    if mr == 255 { return false; }
+    if (level_rank(level) as u32) > mr { return false; }
+    if state_load_acquire() == 2 {
+        unsafe {
+            const p: ptr Logger = GLOBAL as ptr Logger;
+            const g: &Logger = &*p;
+            return g.filter.allows(target, level);
+        }
     }
+    // Built-in default filter allows Warn and Error only.
+    return level_rank(level) <= level_rank(Level.Warn);
 }
 
 pub fn init(logger: Logger) -> Result(void, Logger) {
-    const _ = logger;
+    unsafe {
+        var expected: u32 = 0;
+        const stp: ptr sc_atomic32_t = (&STATE as ptr const u32) as ptr sc_atomic32_t;
+        if sc_atomic32_cas(stp, ^expected as ptr u32, 1, 3, 1) == 0 {
+            return Err(logger);
+        }
+    }
+    const ml: Option(Level) = logger.filter.max_level();
+    unsafe {
+        const lp: ptr Logger = box(logger) as ptr Logger;
+        GLOBAL = lp as u64;
+    }
+    match ml {
+        None => { max_store(255); }
+        Some(lv) => { max_store(level_rank(lv) as u32); }
+    }
+    unsafe {
+        const stp: ptr sc_atomic32_t = (&STATE as ptr const u32) as ptr sc_atomic32_t;
+        sc_atomic32_store(stp, 2, 2);
+    }
+    const cb: () -> void = atexit_flush_hook;
+    unsafe {
+        const _ = atexit(cb);
+    }
     return Ok();
 }
 
 pub fn set_max_level(l: Option(Level)) -> void {
-    const v: u32 = match l {
-        None => 255,
-        Some(lv) => level_rank(lv) as u32,
-    };
-    unsafe { sc_atomic32_store((&MAX_RANK as ptr const u32) as ptr sc_atomic32_t, v, 0); }
+    match l {
+        None => { max_store(255); }
+        Some(lv) => { max_store(level_rank(lv) as u32); }
+    }
 }
 
 pub fn max_level() -> Option(Level) {
-    var r: u32 = 255;
-    unsafe { r = sc_atomic32_load((&MAX_RANK as ptr const u32) as ptr const sc_atomic32_t, 0); }
-    if r == 0 { return Some(Level.Trace); }
-    if r == 1 { return Some(Level.Debug); }
+    const r: u32 = max_load();
+    if r == 0 { return Some(Level.Error); }
+    if r == 1 { return Some(Level.Warn); }
     if r == 2 { return Some(Level.Info); }
-    if r == 3 { return Some(Level.Warn); }
-    if r == 4 { return Some(Level.Error); }
+    if r == 3 { return Some(Level.Debug); }
+    if r == 4 { return Some(Level.Trace); }
     return None;
 }
 
-pub fn flush() -> bool { return true; }
+pub fn flush() -> bool {
+    if state_load_acquire() == 2 {
+        unsafe {
+            const p: ptr Logger = GLOBAL as ptr Logger;
+            const g: &Logger = &*p;
+            return g.sink.flush();
+        }
+    }
+    var ds: StderrSink = StderrSink.new(LineFormat.Text);
+    return ds.flush();
+}
+
 pub fn dropped() -> u64 {
     unsafe { return sc_atomic64_load((&DROPPED_COUNT as ptr const u64) as ptr const sc_atomic64_t, 0); }
+}
+
+fn emit_no_fields(a: lifetime, level: Level, target: str(a), msg: str(a)) -> void {
+    var dummy: [1]Field(static) = [Field { key: "", val: Value.Bool(false) }];
+    emit(level, target, msg, dummy[0..0]);
+}
+
+pub fn Target.error(a: lifetime, self: Target, msg: str(a)) -> void {
+    emit_no_fields(Level.Error, self.name, msg);
+}
+pub fn Target.warn(a: lifetime, self: Target, msg: str(a)) -> void {
+    emit_no_fields(Level.Warn, self.name, msg);
+}
+pub fn Target.info(a: lifetime, self: Target, msg: str(a)) -> void {
+    emit_no_fields(Level.Info, self.name, msg);
+}
+pub fn Target.debug(a: lifetime, self: Target, msg: str(a)) -> void {
+    emit_no_fields(Level.Debug, self.name, msg);
+}
+pub fn Target.trace(a: lifetime, self: Target, msg: str(a)) -> void {
+    emit_no_fields(Level.Trace, self.name, msg);
 }
 
 pub fn Target.error_kv(a: lifetime, self: Target, msg: str(a), fields: []Field(a)) -> void {
@@ -629,24 +1195,129 @@ pub fn Target.trace_kv(a: lifetime, self: Target, msg: str(a), fields: []Field(a
     emit(Level.Trace, self.name, msg, fields);
 }
 
-// Convenience free functions on the process-default logger (kept from the draft).
-pub fn trace(target: str, msg: str) -> void {
-    var empty: [1]Field(static) = [Field { key: "", val: Value.Bool(false) }];
-    emit(Level.Trace, target, msg, empty[0..0]);
+// ---- comptime front-ends ----
+
+pub comptime fn err(msg: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            var __f: [1]Field(static) = [Field { key: "", val: Value.Bool(false) }];
+            if enabled(Level.Error, "") {
+                emit_at(Level.Error, "", $msg, __f[0..0], meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+            }
+        }
+    };
 }
-pub fn debug(target: str, msg: str) -> void {
-    var empty: [1]Field(static) = [Field { key: "", val: Value.Bool(false) }];
-    emit(Level.Debug, target, msg, empty[0..0]);
+
+pub comptime fn warn(msg: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            var __f: [1]Field(static) = [Field { key: "", val: Value.Bool(false) }];
+            if enabled(Level.Warn, "") {
+                emit_at(Level.Warn, "", $msg, __f[0..0], meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+            }
+        }
+    };
 }
-pub fn info(target: str, msg: str) -> void {
-    var empty: [1]Field(static) = [Field { key: "", val: Value.Bool(false) }];
-    emit(Level.Info, target, msg, empty[0..0]);
+
+pub comptime fn info(msg: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            var __f: [1]Field(static) = [Field { key: "", val: Value.Bool(false) }];
+            if enabled(Level.Info, "") {
+                emit_at(Level.Info, "", $msg, __f[0..0], meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+            }
+        }
+    };
 }
-pub fn warn(target: str, msg: str) -> void {
-    var empty: [1]Field(static) = [Field { key: "", val: Value.Bool(false) }];
-    emit(Level.Warn, target, msg, empty[0..0]);
+
+pub comptime fn debug(msg: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            var __f: [1]Field(static) = [Field { key: "", val: Value.Bool(false) }];
+            if enabled(Level.Debug, "") {
+                emit_at(Level.Debug, "", $msg, __f[0..0], meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+            }
+        }
+    };
 }
-pub fn err(target: str, msg: str) -> void {
-    var empty: [1]Field(static) = [Field { key: "", val: Value.Bool(false) }];
-    emit(Level.Error, target, msg, empty[0..0]);
+
+pub comptime fn trace(msg: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        {
+            var __f: [1]Field(static) = [Field { key: "", val: Value.Bool(false) }];
+            if enabled(Level.Trace, "") {
+                emit_at(Level.Trace, "", $msg, __f[0..0], meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+            }
+        }
+    };
+}
+
+pub comptime fn error_kv(msg: expr, fields: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        if enabled(Level.Error, "") {
+            emit_at(Level.Error, "", $msg, $fields, meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+        }
+    };
+}
+
+pub comptime fn warn_kv(msg: expr, fields: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        if enabled(Level.Warn, "") {
+            emit_at(Level.Warn, "", $msg, $fields, meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+        }
+    };
+}
+
+pub comptime fn info_kv(msg: expr, fields: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        if enabled(Level.Info, "") {
+            emit_at(Level.Info, "", $msg, $fields, meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+        }
+    };
+}
+
+pub comptime fn debug_kv(msg: expr, fields: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        if enabled(Level.Debug, "") {
+            emit_at(Level.Debug, "", $msg, $fields, meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+        }
+    };
+}
+
+pub comptime fn trace_kv(msg: expr, fields: expr) -> stmt {
+    const __file_v: str(static) = file();
+    const __line_v: u32 = line();
+    const __col_v: u32 = meta.column();
+    return quote {
+        if enabled(Level.Trace, "") {
+            emit_at(Level.Trace, "", $msg, $fields, meta.Location { file: $__file_v, line: $__line_v, col: $__col_v });
+        }
+    };
 }
