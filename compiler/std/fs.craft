@@ -20,6 +20,7 @@ use os = include(std/os.craft);
 use vec = include(std/vec.craft);
 use time = include(std/time.craft);
 use rand = include(std/rand.craft);
+use target = include(std/target.craft);
 
 extern "C" {
     fn sc_fs_open(p: ptr const u8, n: usize, flags: u32, mode: u32, out_h: ptr isize) -> c_int;
@@ -727,6 +728,7 @@ pub fn list_dir(p: str) -> Result(vec.Vec(DirEntry), rw.IoErr) {
 
 // ---- Temporary directories ----
 
+when (!target.HOSTED || (target.HAS_FS && target.HAS_CWD && target.HAS_ENTROPY)) {
 pub struct TempDir {
     dir: path.PathBuf,
 }
@@ -795,4 +797,5 @@ pub fn TempDir.drop(self: ^TempDir) -> void {
 
 implement Drop(TempDir) {
     const drop = TempDir.drop;
+}
 }
