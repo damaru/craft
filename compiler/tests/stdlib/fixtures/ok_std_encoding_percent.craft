@@ -116,5 +116,27 @@ fn main() -> i32 {
         Ok(s) => { if !streq(s, "a+*%7E%21") { return 29; } }
         Err(e) => { return 30; }
     }
+    // Empty input and _str failure leaves dst unmodified.
+    var sempty: [1]u8 = [91];
+    match enc.percent_encode_str(zero[0..0], ^sempty[..], enc.PercentSet.Form) {
+        Ok(s) => {
+            if s.len != 0 { return 31; }
+            if sempty[0] != 91 { return 32; }
+        }
+        Err(e) => { return 33; }
+    }
+    var ssmall: [1]u8 = [240];
+    match enc.percent_encode_str(unres[..], ^ssmall[..], enc.PercentSet.Unreserved) {
+        Ok(s) => { return 34; }
+        Err(e) => {
+            if !is_oos(e) { return 35; }
+            if ssmall[0] != 240 { return 36; }
+        }
+    }
+    // Invalid escapes after a valid escape, and hex case variants.
+    if !bad_escape("%41%zz", 3) { return 37; }
+    if !bad_escape("%41%", 3) { return 38; }
+    if !dec_is("%2b%2B", "++", false, ^buf[..]) { return 39; }
+    if !dec_is("%2b%2B", "++", true, ^buf[..]) { return 40; }
     return 0;
 }

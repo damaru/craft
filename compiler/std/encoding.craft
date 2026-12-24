@@ -39,6 +39,9 @@ pub const BASE64_URL_NOPAD: Base64Cfg = Base64Cfg { url_safe: true, pad: false }
 
 // ---- Error implementation ----
 
+// The `error.Error` message callback for `EncodingErr`.  It returns the
+// static spec message of the variant; public so callers may use the same
+// strings directly as well as through `error.Error`.
 pub fn encoding_err_message(a: lifetime, self: ref(a, EncodingErr)) -> str(a) {
     return match *self {
         EncodingErr.OutOfSpace => { "destination too small" }

@@ -189,5 +189,92 @@ fn main() -> i32 {
         Ok(s) => { if !streq(s, "Zm9v") { return 66; } }
         Err(e) => { return 67; }
     }
+    // Empty input and _str failure leaves dst unmodified.
+    var sempty: [1]u8 = [99];
+    match enc.base64_encode_str(f1[0..0], ^sempty[..], enc.BASE64_STD) {
+        Ok(s) => {
+            if s.len != 0 { return 68; }
+            if sempty[0] != 99 { return 69; }
+        }
+        Err(e) => { return 70; }
+    }
+    var ssmall: [2]u8 = [200, 200];
+    match enc.base64_encode_str(f2[..], ^ssmall[..], enc.BASE64_STD) {
+        Ok(s) => { return 71; }
+        Err(e) => {
+            if !is_oos(e) { return 72; }
+            if ssmall[0] != 200 || ssmall[1] != 200 { return 73; }
+        }
+    }
+    // Padding at the start or too many trailing `=`, and character errors
+    // before padding placement or without padding allowed.
+    match enc.base64_decode("=AAA", ^out[..], enc.BASE64_STD) {
+        Ok(n) => { return 74; }
+        Err(e) => { if !is_pad(e) { return 75; } }
+    }
+    match enc.base64_decode("====", ^out[..], enc.BASE64_STD) {
+        Ok(n) => { return 76; }
+        Err(e) => { if !is_pad(e) { return 77; } }
+    }
+    match enc.base64_decode("=A!A", ^out[..], enc.BASE64_STD) {
+        Ok(n) => { return 78; }
+        Err(e) => { if !invalid_at(e, 2) { return 79; } }
+    }
+    match enc.base64_decode("=AAA", ^out[..], enc.BASE64_URL_NOPAD) {
+        Ok(n) => { return 80; }
+        Err(e) => { if !invalid_at(e, 0) { return 81; } }
+    }
+    // Length overflow boundaries for padded and unpadded encoded lengths.
+    const g: usize = usize.max_value() / 4;
+    const n3: usize = g * 3;
+    const l4: usize = g * 4;
+    if l4 != usize.max_value() - 3 { return 82; }
+    match enc.base64_encoded_len(n3, enc.BASE64_STD) {
+        Some(n) => { if n != l4 { return 83; } }
+        None => { return 84; }
+    }
+    match enc.base64_encoded_len(n3 + 1, enc.BASE64_STD) {
+        Some(n) => { return 85; }
+        None => { }
+    }
+    match enc.base64_encoded_len(n3 + 2, enc.BASE64_STD) {
+        Some(n) => { return 86; }
+        None => { }
+    }
+    match enc.base64_encoded_len(n3 + 3, enc.BASE64_STD) {
+        Some(n) => { return 87; }
+        None => { }
+    }
+    match enc.base64_encoded_len(n3, enc.BASE64_URL_NOPAD) {
+        Some(n) => { if n != l4 { return 88; } }
+        None => { return 89; }
+    }
+    match enc.base64_encoded_len(n3 + 1, enc.BASE64_URL_NOPAD) {
+        Some(n) => { if n != usize.max_value() - 1 { return 90; } }
+        None => { return 91; }
+    }
+    match enc.base64_encoded_len(n3 + 2, enc.BASE64_URL_NOPAD) {
+        Some(n) => { if n != usize.max_value() { return 92; } }
+        None => { return 93; }
+    }
+    match enc.base64_encoded_len(n3 + 3, enc.BASE64_URL_NOPAD) {
+        Some(n) => { return 94; }
+        None => { }
+    }
+    match enc.base64_encoded_len(usize.max_value(), enc.BASE64_STD) {
+        Some(n) => { return 95; }
+        None => { }
+    }
+    match enc.base64_encoded_len(usize.max_value(), enc.BASE64_URL_NOPAD) {
+        Some(n) => { return 96; }
+        None => { }
+    }
+    // Decoded max length remainders 1, 2, 3 and the usize-max bound.
+    if enc.base64_decoded_max_len(1) != 0 { return 97; }
+    if enc.base64_decoded_max_len(2) != 1 { return 98; }
+    if enc.base64_decoded_max_len(3) != 2 { return 99; }
+    if enc.base64_decoded_max_len(5) != 3 { return 100; }
+    if enc.base64_decoded_max_len(7) != 5 { return 101; }
+    if enc.base64_decoded_max_len(usize.max_value()) != g * 3 + 2 { return 102; }
     return 0;
 }

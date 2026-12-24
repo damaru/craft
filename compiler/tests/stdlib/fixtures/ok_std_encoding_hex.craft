@@ -2,6 +2,7 @@
 // p14: hex vectors, lengths, errors and the no-partial-output rule of
 // std/encoding (spec/lib/encoding.md §Hex).
 use enc = include(std/encoding.craft);
+use error = include(std/error.craft);
 use c = cinclude("string.h");
 
 // Byte-wise: a prefix view built by str.from_bytes is not NUL-terminated.
@@ -28,6 +29,10 @@ fn invalid_at(e: enc.EncodingErr, want: usize) -> bool {
         enc.EncodingErr.InvalidChar(i) => { i == want }
         _ => { false }
     };
+}
+
+fn err_msg_is(E: type, e: ref(E), want: str) -> bool where error.Error(E) {
+    return streq(e.message(), want);
 }
 
 fn main() -> i32 {
@@ -134,5 +139,81 @@ fn main() -> i32 {
             if ssmall[0] != 204 || ssmall[1] != 204 { return 38; }
         }
     }
+    // Empty input, zero/even decoded lengths, and invalid digit boundaries.
+    var zero_dst: [1]u8 = [77];
+    match enc.hex_decode("", ^zero_dst[..]) {
+        Ok(n) => {
+            if n != 0 { return 39; }
+            if zero_dst[0] != 77 { return 40; }
+        }
+        Err(e) => { return 41; }
+    }
+    if enc.hex_decoded_len(0) != 0 { return 42; }
+    if enc.hex_decoded_len(1) != 0 { return 43; }
+    if enc.hex_decoded_len(2) != 1 { return 44; }
+    if enc.hex_decoded_len(8) != 4 { return 45; }
+    match enc.hex_encode_str(empty[0..0], ^edst[..], false) {
+        Ok(s) => {
+            if s.len != 0 { return 46; }
+            if edst[0] != 0 { return 47; }
+        }
+        Err(e) => { return 48; }
+    }
+    match enc.hex_digit(47) { Some(v) => { return 49; } None => { } }
+    match enc.hex_digit(58) { Some(v) => { return 50; } None => { } }
+    match enc.hex_digit(64) { Some(v) => { return 51; } None => { } }
+    match enc.hex_digit(71) { Some(v) => { return 52; } None => { } }
+    match enc.hex_digit(96) { Some(v) => { return 53; } None => { } }
+    match enc.hex_digit(103) { Some(v) => { return 54; } None => { } }
+    // Invalid characters at index 0 and later; odd length is checked first.
+    var bad0: [2]u8 = [0, 0];
+    match enc.hex_decode("g0", ^bad0[..]) {
+        Ok(n) => { return 55; }
+        Err(e) => { if !invalid_at(e, 0) { return 56; } }
+    }
+    if bad0[0] != 0 || bad0[1] != 0 { return 57; }
+    var bad3: [4]u8 = [0, 0, 0, 0];
+    match enc.hex_decode("616g", ^bad3[..]) {
+        Ok(n) => { return 58; }
+        Err(e) => { if !invalid_at(e, 3) { return 59; } }
+    }
+    if bad3[0] != 0 || bad3[1] != 0 || bad3[2] != 0 || bad3[3] != 0 { return 60; }
+    var odd: [4]u8 = [0, 0, 0, 0];
+    match enc.hex_decode("abg", ^odd[..]) {
+        Ok(n) => { return 61; }
+        Err(e) => { if !is_length(e) { return 62; } }
+    }
+    // Length overflow boundaries.
+    match enc.hex_encoded_len(0) {
+        Some(n) => { if n != 0 { return 63; } }
+        None => { return 64; }
+    }
+    const half: usize = usize.max_value() / 2;
+    match enc.hex_encoded_len(half) {
+        Some(n) => { if n != usize.max_value() - 1 { return 65; } }
+        None => { return 66; }
+    }
+    match enc.hex_encoded_len(half + 1) {
+        Some(n) => { return 67; }
+        None => { }
+    }
+    match enc.hex_encoded_len(usize.max_value()) {
+        Some(n) => { return 68; }
+        None => { }
+    }
+    // Error(EncodingErr) messages through Error.message and the helper.
+    const e_oos: enc.EncodingErr = enc.EncodingErr.OutOfSpace;
+    const e_len: enc.EncodingErr = enc.EncodingErr.InvalidLength;
+    const e_char: enc.EncodingErr = enc.EncodingErr.InvalidChar(7);
+    const e_pad: enc.EncodingErr = enc.EncodingErr.InvalidPadding;
+    const e_can: enc.EncodingErr = enc.EncodingErr.NonCanonical;
+    const e_esc: enc.EncodingErr = enc.EncodingErr.InvalidEscape(5);
+    if !err_msg_is(enc.EncodingErr, &e_oos, "destination too small") { return 69; }
+    if !err_msg_is(enc.EncodingErr, &e_len, "invalid length") { return 70; }
+    if !err_msg_is(enc.EncodingErr, &e_char, "invalid character") { return 71; }
+    if !err_msg_is(enc.EncodingErr, &e_pad, "invalid padding") { return 72; }
+    if !err_msg_is(enc.EncodingErr, &e_can, "non-canonical encoding") { return 73; }
+    if !err_msg_is(enc.EncodingErr, &e_esc, "invalid percent escape") { return 74; }
+    if !streq(enc.encoding_err_message(&e_oos), "destination too small") { return 75; }
     return 0;
 }

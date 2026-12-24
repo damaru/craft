@@ -3,6 +3,10 @@
 // out-of-range rules (spec/lib/encoding.md §Fixed-width integers).
 use enc = include(std/encoding.craft);
 
+fn is_oos(e: enc.EncodingErr) -> bool {
+    return match e { enc.EncodingErr.OutOfSpace => { true } _ => { false } };
+}
+
 fn main() -> i32 {
     // to_le / to_be exact bytes.
     const a16: [2]u8 = enc.u16_to_le(0x1234);
@@ -82,19 +86,19 @@ fn main() -> i32 {
     while i < 12 { saved[i] = buf[i]; i = i + 1; }
     match enc.put_u16_le(^buf[..], 11, 1) {
         Ok() => { return 43; }
-        Err(e) => { }
+        Err(e) => { if !is_oos(e) { return 43; } }
     }
     match enc.put_u32_be(^buf[..], 9, 1) {
         Ok() => { return 44; }
-        Err(e) => { }
+        Err(e) => { if !is_oos(e) { return 44; } }
     }
     match enc.put_u64_be(^buf[..], 5, 1) {
         Ok() => { return 45; }
-        Err(e) => { }
+        Err(e) => { if !is_oos(e) { return 45; } }
     }
     match enc.put_u16_le(^buf[..], 100, 1) {
         Ok() => { return 46; }
-        Err(e) => { }
+        Err(e) => { if !is_oos(e) { return 46; } }
     }
     i = 0;
     while i < 12 {
@@ -107,5 +111,125 @@ fn main() -> i32 {
     if enc.bswap32(0x12345678) != 0x78563412 { return 49; }
     if enc.bswap64(0x0102030405060708) != 0x0807060504030201 { return 50; }
     if enc.bswap16(0) != 0 { return 51; }
+    // get_u32_le explicitly, with manual little-endian bytes.
+    var le32buf: [8]u8 = [0, 0, 0, 0, 0, 0, 0, 0];
+    match enc.put_u32_le(^le32buf[..], 2, 0x12345678) { Ok() => { } Err(e) => { return 52; } }
+    if le32buf[2] != 0x78 || le32buf[3] != 0x56 || le32buf[4] != 0x34 || le32buf[5] != 0x12 { return 53; }
+    if le32buf[0] != 0 || le32buf[1] != 0 || le32buf[6] != 0 || le32buf[7] != 0 { return 54; }
+    match enc.get_u32_le(le32buf[..], 2) {
+        Some(v) => { if v != 0x12345678 { return 55; } }
+        None => { return 56; }
+    }
+    const manual: [4]u8 = [0x78, 0x56, 0x34, 0x12];
+    match enc.get_u32_le(manual[..], 0) {
+        Some(v) => { if v != 0x12345678 { return 57; } }
+        None => { return 58; }
+    }
+    match enc.get_u32_be(manual[..], 0) {
+        Some(v) => { if v != 0x78563412 { return 59; } }
+        None => { return 60; }
+    }
+    // Exact-fit capacity for put_*/get_* at offset 0 and at the end.
+    var fit16: [2]u8 = [0, 0];
+    match enc.put_u16_le(^fit16[..], 0, 0xABCD) { Ok() => { } Err(e) => { return 61; } }
+    if fit16[0] != 0xCD || fit16[1] != 0xAB { return 62; }
+    match enc.put_u16_be(^fit16[..], 0, 0xABCD) { Ok() => { } Err(e) => { return 63; } }
+    if fit16[0] != 0xAB || fit16[1] != 0xCD { return 64; }
+    var fit32: [4]u8 = [0, 0, 0, 0];
+    match enc.put_u32_le(^fit32[..], 0, 0xCAFEBABE) { Ok() => { } Err(e) => { return 65; } }
+    if fit32[0] != 0xBE || fit32[1] != 0xBA || fit32[2] != 0xFE || fit32[3] != 0xCA { return 66; }
+    match enc.get_u32_le(fit32[..], 0) {
+        Some(v) => { if v != 0xCAFEBABE { return 67; } }
+        None => { return 68; }
+    }
+    match enc.put_u32_be(^fit32[..], 0, 0xCAFEBABE) { Ok() => { } Err(e) => { return 69; } }
+    if fit32[0] != 0xCA || fit32[1] != 0xFE || fit32[2] != 0xBA || fit32[3] != 0xBE { return 70; }
+    var fit64: [8]u8 = [0, 0, 0, 0, 0, 0, 0, 0];
+    match enc.put_u64_le(^fit64[..], 0, 0x0102030405060708) { Ok() => { } Err(e) => { return 71; } }
+    if fit64[0] != 8 || fit64[1] != 7 || fit64[2] != 6 || fit64[3] != 5 ||
+       fit64[4] != 4 || fit64[5] != 3 || fit64[6] != 2 || fit64[7] != 1 { return 72; }
+    match enc.get_u64_le(fit64[..], 0) {
+        Some(v) => { if v != 0x0102030405060708 { return 73; } }
+        None => { return 74; }
+    }
+    match enc.put_u64_be(^fit64[..], 0, 0x0102030405060708) { Ok() => { } Err(e) => { return 75; } }
+    if fit64[0] != 1 || fit64[1] != 2 || fit64[2] != 3 || fit64[3] != 4 ||
+       fit64[4] != 5 || fit64[5] != 6 || fit64[6] != 7 || fit64[7] != 8 { return 76; }
+    match enc.get_u64_be(fit64[..], 0) {
+        Some(v) => { if v != 0x0102030405060708 { return 77; } }
+        None => { return 78; }
+    }
+    var exact: [6]u8 = [0, 0, 0, 0, 0, 0];
+    match enc.put_u32_le(^exact[..], 2, 0xA1B2C3D4) { Ok() => { } Err(e) => { return 79; } }
+    match enc.get_u32_le(exact[..], 2) {
+        Some(v) => { if v != 0xA1B2C3D4 { return 80; } }
+        None => { return 81; }
+    }
+    var exact2: [6]u8 = [0, 0, 0, 0, 0, 0];
+    match enc.put_u32_le(^exact2[..], 3, 0x11223344) {
+        Ok() => { return 82; }
+        Err(e) => { if !is_oos(e) { return 83; } }
+    }
+    if exact2[0] != 0 || exact2[1] != 0 || exact2[2] != 0 ||
+       exact2[3] != 0 || exact2[4] != 0 || exact2[5] != 0 { return 84; }
+
+    // Byte swaps and boundary round trips.
+    if enc.bswap16(0xFFFF) != 0xFFFF { return 85; }
+    if enc.bswap16(0x00FF) != 0xFF00 { return 86; }
+    if enc.bswap32(0xFFFFFFFF) != 0xFFFFFFFF { return 87; }
+    if enc.bswap32(0x000000FF) != 0xFF000000 { return 88; }
+    const m64: u64 = 0xFFFFFFFFFFFFFFFF;
+    if enc.bswap64(m64) != m64 { return 89; }
+    if enc.bswap64(0x00000000000000FF) != 0xFF00000000000000 { return 90; }
+    if enc.u16_from_le(enc.u16_to_le(0xFFFF)) != 0xFFFF { return 91; }
+    if enc.u16_from_be(enc.u16_to_be(0xFFFF)) != 0xFFFF { return 92; }
+    if enc.u16_from_le(enc.u16_to_le(0)) != 0 { return 93; }
+    if enc.u32_from_le(enc.u32_to_le(0xFFFFFFFF)) != 0xFFFFFFFF { return 94; }
+    if enc.u32_from_be(enc.u32_to_be(0xFFFFFFFF)) != 0xFFFFFFFF { return 95; }
+    if enc.u64_from_le(enc.u64_to_le(m64)) != m64 { return 96; }
+    if enc.u64_from_be(enc.u64_to_be(m64)) != m64 { return 97; }
+
+    // Huge offsets must not wrap: None for get_*, OutOfSpace for put_*.
+    match enc.get_u16_le(buf[..], usize.max_value()) { Some(v) => { return 98; } None => { } }
+    match enc.get_u16_be(buf[..], usize.max_value()) { Some(v) => { return 99; } None => { } }
+    match enc.get_u32_le(buf[..], usize.max_value()) { Some(v) => { return 100; } None => { } }
+    match enc.get_u32_be(buf[..], usize.max_value()) { Some(v) => { return 101; } None => { } }
+    match enc.get_u64_le(buf[..], usize.max_value()) { Some(v) => { return 102; } None => { } }
+    match enc.get_u64_be(buf[..], usize.max_value()) { Some(v) => { return 103; } None => { } }
+    match enc.get_u64_le(buf[..], usize.max_value() - 1) { Some(v) => { return 104; } None => { } }
+    var huge: [8]u8 = [17, 17, 17, 17, 17, 17, 17, 17];
+    match enc.put_u16_le(^huge[..], usize.max_value(), 1) {
+        Ok() => { return 105; }
+        Err(e) => { if !is_oos(e) { return 106; } }
+    }
+    match enc.put_u16_be(^huge[..], usize.max_value(), 1) {
+        Ok() => { return 107; }
+        Err(e) => { if !is_oos(e) { return 108; } }
+    }
+    match enc.put_u32_le(^huge[..], usize.max_value(), 1) {
+        Ok() => { return 109; }
+        Err(e) => { if !is_oos(e) { return 110; } }
+    }
+    match enc.put_u32_be(^huge[..], usize.max_value(), 1) {
+        Ok() => { return 111; }
+        Err(e) => { if !is_oos(e) { return 112; } }
+    }
+    match enc.put_u64_le(^huge[..], usize.max_value(), 1) {
+        Ok() => { return 113; }
+        Err(e) => { if !is_oos(e) { return 114; } }
+    }
+    match enc.put_u64_be(^huge[..], usize.max_value(), 1) {
+        Ok() => { return 115; }
+        Err(e) => { if !is_oos(e) { return 116; } }
+    }
+    match enc.put_u64_le(^huge[..], usize.max_value() - 1, 1) {
+        Ok() => { return 117; }
+        Err(e) => { if !is_oos(e) { return 118; } }
+    }
+    var hi: usize = 0;
+    while hi < 8 {
+        if huge[hi] != 17 { return 119; }
+        hi = hi + 1;
+    }
     return 0;
 }

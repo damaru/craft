@@ -52,7 +52,7 @@ pub enum PercentSet { Unreserved, Path, Query, Form }
 
 ## Protocols
 
-None declared. `implement Error(EncodingErr)` is provided (`message` returns `"destination too small"`, `"invalid length"`, `"invalid character"`, `"invalid padding"`, `"non-canonical encoding"`, `"invalid percent escape"` as `str(static)`).
+None declared. `implement Error(EncodingErr)` is provided (`message` returns `"destination too small"`, `"invalid length"`, `"invalid character"`, `"invalid padding"`, `"non-canonical encoding"`, `"invalid percent escape"` as `str(static)`). The implementation callback is also available directly as `pub fn encoding_err_message(a: lifetime, self: ref(a, EncodingErr)) -> str(a)`, returning the same six static strings by variant.
 
 ## Functions
 
@@ -70,7 +70,7 @@ pub fn hex_decoded_len(n: usize) -> usize
 pub fn hex_encode(src: []u8, dst: ^[]u8, upper: bool) -> Result(usize, EncodingErr)
 pub fn hex_decode(src: str, dst: ^[]u8) -> Result(usize, EncodingErr)
 pub fn hex_digit(c: u8) -> Option(u8)
-pub fn hex_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), upper: bool) -> Result(str(a), EncodingErr) // (new)
+pub fn hex_encode_str(a: lifetime, src: []u8, var dst: slice_mut(a, u8), upper: bool) -> Result(str(a), EncodingErr) // (new)
 ```
 
 - `hex_encode_str` is `hex_encode` into `dst` that returns, instead of the count, a `str(a)` over the written prefix `dst[0..n]`, like `fmt.format_to_str`. The result borrows `dst` for `a`; the same errors and the same no-partial-output rule as `hex_encode`.
@@ -90,7 +90,7 @@ pub fn base64_encoded_len(n: usize, cfg: Base64Cfg) -> Option(usize)
 pub fn base64_decoded_max_len(n: usize) -> usize
 pub fn base64_encode(src: []u8, dst: ^[]u8, cfg: Base64Cfg) -> Result(usize, EncodingErr)
 pub fn base64_decode(src: str, dst: ^[]u8, cfg: Base64Cfg) -> Result(usize, EncodingErr)
-pub fn base64_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), cfg: Base64Cfg) -> Result(str(a), EncodingErr) // (new)
+pub fn base64_encode_str(a: lifetime, src: []u8, var dst: slice_mut(a, u8), cfg: Base64Cfg) -> Result(str(a), EncodingErr) // (new)
 ```
 
 - `base64_encode_str` is `base64_encode` into `dst` returning a `str(a)` over the written prefix (see `hex_encode_str`).
@@ -111,7 +111,7 @@ pub fn base64_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), cfg: Bas
 pub fn percent_encoded_len(src: []u8, set: PercentSet) -> Option(usize)
 pub fn percent_encode(src: []u8, dst: ^[]u8, set: PercentSet) -> Result(usize, EncodingErr)
 pub fn percent_decode(src: str, dst: ^[]u8, plus_as_space: bool) -> Result(usize, EncodingErr)
-pub fn percent_encode_str(a: lifetime, src: []u8, dst: slice_mut(a, u8), set: PercentSet) -> Result(str(a), EncodingErr) // (new)
+pub fn percent_encode_str(a: lifetime, src: []u8, var dst: slice_mut(a, u8), set: PercentSet) -> Result(str(a), EncodingErr) // (new)
 ```
 
 - `percent_encode_str` is `percent_encode` into `dst` returning a `str(a)` over the written prefix (see `hex_encode_str`).
