@@ -268,30 +268,39 @@ static int process_body(CheckCx *cx, SirBody *b, BodyFacts **out_facts,
 
     memset(&rcx, 0, sizeof rcx);
     memset(&lf, 0, sizeof lf);
-    CHECK_PASS(cx, errs, regions_run(cx, b, &rcx, &lf));
-    CHECK_PASS(cx, errs, conflict_run(cx, b, &rcx, &lf));
+    {
+        Arena *saved_b_arena = b->arena;
+        Arena *rc_arena = b->arena ? arena_new() : NULL;
 
-    errs += run_registered(cx, b, CP_AFTER_CONFLICT);
+        if (rc_arena)
+            b->arena = rc_arena;
+        CHECK_PASS(cx, errs, regions_run(cx, b, &rcx, &lf));
+        CHECK_PASS(cx, errs, conflict_run(cx, b, &rcx, &lf));
+        b->arena = saved_b_arena;
 
-    if (!cx->opt.skip_unsafe) {
-        CHECK_PASS(cx, errs, unsafe_run(cx, b));
-        CHECK_PASS(cx, errs, sendsync_run(cx, b));
-    }
-    CHECK_PASS(cx, errs, gcroots_run(cx, b));
+        errs += run_registered(cx, b, CP_AFTER_CONFLICT);
 
-    errs += run_registered(cx, b, CP_AFTER_UNSAFE);
+        if (!cx->opt.skip_unsafe) {
+            CHECK_PASS(cx, errs, unsafe_run(cx, b));
+            CHECK_PASS(cx, errs, sendsync_run(cx, b));
+        }
+        CHECK_PASS(cx, errs, gcroots_run(cx, b));
 
-    /* Facts for proof: built when the caller asks for them or when the
-     * `--dump-facts` golden needs them. */
-    if (out_facts || cx->opt.dump_facts) {
-        size_t fb = err_count(cx);
+        errs += run_registered(cx, b, CP_AFTER_UNSAFE);
 
-        facts = facts_build(cx, b, &own, &lf);
-        errs += (int)(err_count(cx) > fb ? err_count(cx) - fb : 0);
-        if (out_facts)
-            *out_facts = facts;
-        if (cx->opt.dump_facts && facts)
-            facts_dump(stdout, facts);
+        /* Facts for proof: built when the caller asks for them or when the
+         * `--dump-facts` golden needs them. */
+        if (out_facts || cx->opt.dump_facts) {
+            size_t fb = err_count(cx);
+
+            facts = facts_build(cx, b, &own, &lf);
+            errs += (int)(err_count(cx) > fb ? err_count(cx) - fb : 0);
+            if (out_facts)
+                *out_facts = facts;
+            if (cx->opt.dump_facts && facts)
+                facts_dump(stdout, facts);
+        }
+        arena_free(rc_arena);
     }
     own_free(&own);
 

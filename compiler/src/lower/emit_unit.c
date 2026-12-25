@@ -730,6 +730,11 @@ static bool emit_closure_body(Emit *e, const SirBody *parent,
                             : NULL;
     if (e->local_name)
         memset(e->local_name, 0, (size_t)nlocals * sizeof *e->local_name);
+    e->stree = NULL;
+    e->local_skip = NULL;
+    e->nlocal_skip = 0;
+    e->inl_expr = NULL;
+    e->ninl_expr = 0;
     (void)emit_struct_prepare(e, cb);
 
     rt = nlocals ? em_ty(e, lv_body_local_ty(cb, 0)) : NULL;

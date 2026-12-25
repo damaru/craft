@@ -146,7 +146,13 @@ static void bs_and(uint64_t *d, const uint64_t *s, uint32_t words) {
 void emit_struct_clear(Emit *e) {
     if (!e)
         return;
-    e->stree = NULL;
+    if (e->stree) {
+        StructCtx *sc = (StructCtx *)e->stree;
+        Arena *a = sc->a;
+
+        e->stree = NULL;
+        arena_free(a);
+    }
     e->local_skip = NULL;
     e->nlocal_skip = 0;
     e->inl_expr = NULL;
@@ -2047,7 +2053,10 @@ static bool emit_tree(StructCtx *sc, SNode *n) {
 /* ---- entry points ---- */
 
 static bool prepare_fail(Emit *e, StructCtx *sc) {
-    (void)sc;
+    if (sc && sc->a) {
+        arena_free(sc->a);
+        sc->a = NULL;
+    }
     e->stree = NULL;
     e->local_skip = NULL;
     e->nlocal_skip = 0;
@@ -2093,7 +2102,7 @@ bool emit_struct_prepare(Emit *e, const SirBody *b) {
     emit_struct_clear(e);
     if (!e || !b || lv_body_nblocks(b) == 0)
         return false;
-    a = e->a ? e->a : cw_arena(e->cw);
+    a = arena_new();
     if (!a)
         return false;
     memset(&sc, 0, sizeof sc);

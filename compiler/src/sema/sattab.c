@@ -35,6 +35,7 @@ struct SatTable {
     GenCtx *g;
     const Sat **sats; uint32_t n, cap;   /* by id - 1, insertion order */
     Map *buckets;                        /* BucketKey* -> SatVec* */
+    SatVec *by_req; uint32_t nreq_cap;   /* indexed by ReqId -> SatVec */
 };
 
 static uint64_t bucket_hash(const void *p) {
@@ -63,9 +64,7 @@ static void sattab_ensure(GenCtx *g) {
     g->sats = t;
 }
 
-static BucketKey *bucket_of(GenCtx *g, ReqId r, const Type *first) {
-    BucketKey *k = arena_alloc(g->ar, sizeof *k);
-
+static void bucket_init(BucketKey *k, ReqId r, const Type *first) {
     k->req = r;
     k->bkind = BK_WILD;
     k->tkind = 0;
@@ -74,7 +73,7 @@ static BucketKey *bucket_of(GenCtx *g, ReqId r, const Type *first) {
     if (!first) {
         k->bkind = BK_BUILTIN;
         k->tkind = (uint8_t)TY_ERR;
-        return k;
+        return;
     }
 
     while (first) {
@@ -94,45 +93,42 @@ static BucketKey *bucket_of(GenCtx *g, ReqId r, const Type *first) {
         break;
     }
     if (!first)
-        return k;
+        return;
     switch (first->kind) {
     case TY_ADT:
         k->bkind = BK_DECL;
         k->decl = first->decl;
-        return k;
+        return;
     case TY_PRIM:
         k->bkind = BK_BUILTIN;
         k->tkind = (uint8_t)TY_PRIM;
         k->prim = first->prim;
-        return k;
+        return;
     case TY_STR:
     case TY_PTR:
     case TY_VEC:
     case TY_MASK:
         k->bkind = BK_BUILTIN;
         k->tkind = first->kind;
-        return k;
+        return;
     default:
         /* TY_PARAM, TY_TUPLE, TY_FN, TY_DYN, TY_CONST, TY_VAR: no head. */
-        return k;
+        return;
     }
 }
 
-static BucketKey *wild_of(GenCtx *g, ReqId r) {
-    BucketKey *k = arena_alloc(g->ar, sizeof *k);
-
-    k->req = r;
-    k->bkind = BK_WILD;
-    return k;
-}
-
-static SatVec *bucket_vec(GenCtx *g, BucketKey *k, bool create) {
+static SatVec *bucket_vec(GenCtx *g, const BucketKey *k, bool create) {
     SatVec *v = map_get(g->sats->buckets, k);
 
     if (v || !create)
         return v;
-    v = arena_alloc(g->ar, sizeof *v);
-    map_put(g->sats->buckets, k, v);
+    {
+        BucketKey *stored = arena_alloc(g->ar, sizeof *stored);
+
+        *stored = *k;
+        v = arena_alloc(g->ar, sizeof *v);
+        map_put(g->sats->buckets, stored, v);
+    }
     return v;
 }
 
@@ -168,8 +164,26 @@ SatId sattab_add(GenCtx *g, const Sat *s) {
     }
     g->sats->sats[g->sats->n++] = copy;
 
-    bucket = bucket_vec(g, bucket_of(g, copy->req, copy->nargs ? copy->args[0] : NULL), true);
-    satvec_push(g, bucket, copy->id);
+    {
+        BucketKey key;
+
+        bucket_init(&key, copy->req, copy->nargs ? copy->args[0] : NULL);
+        bucket = bucket_vec(g, &key, true);
+        satvec_push(g, bucket, copy->id);
+    }
+    if (copy->req >= g->sats->nreq_cap) {
+        uint32_t ncap = g->sats->nreq_cap ? g->sats->nreq_cap * 2u : 32u;
+        SatVec *nv;
+
+        while (ncap <= copy->req)
+            ncap *= 2u;
+        nv = arena_alloc(g->ar, (size_t)ncap * sizeof *nv);
+        if (g->sats->nreq_cap)
+            memcpy(nv, g->sats->by_req, (size_t)g->sats->nreq_cap * sizeof *nv);
+        g->sats->by_req = nv;
+        g->sats->nreq_cap = ncap;
+    }
+    satvec_push(g, &g->sats->by_req[copy->req], copy->id);
     return copy->id;
 }
 
@@ -187,27 +201,43 @@ SatList sattab_candidates(const GenCtx *g, ReqId r, const Type *first_arg) {
     SatList out;
     GenCtx *gg = (GenCtx *)g;
     SatVec *a, *w = NULL;
-    BucketKey *key;
+    BucketKey key;
     uint32_t i;
 
     out.ids = NULL;
     out.n = 0;
     if (!g->sats)
         return out;
-    key = bucket_of(gg, r, first_arg);
-    a = bucket_vec(gg, key, false);
-    if (key->bkind != BK_WILD)
-        w = bucket_vec(gg, wild_of(gg, r), false);
+    bucket_init(&key, r, first_arg);
+    a = bucket_vec(gg, &key, false);
+    if (key.bkind != BK_WILD) {
+        BucketKey wk;
+
+        memset(&wk, 0, sizeof wk);
+        wk.req = r;
+        wk.bkind = BK_WILD;
+        w = bucket_vec(gg, &wk, false);
+    }
     if (!a && !w)
         return out;
+    if (a && !w) {
+        out.ids = a->v;
+        out.n = a->n;
+        return out;
+    }
+    if (w && !a) {
+        out.ids = w->v;
+        out.n = w->n;
+        return out;
+    }
     {
-        uint32_t total = (a ? a->n : 0) + (w ? w->n : 0);
+        uint32_t total = a->n + w->n;
         SatId *ids = arena_alloc(g->ar, (size_t)(total ? total : 1) * sizeof *ids);
         uint32_t n = 0;
 
-        for (i = 0; a && i < a->n; i++)
+        for (i = 0; i < a->n; i++)
             ids[n++] = a->v[i];
-        for (i = 0; w && i < w->n; i++)
+        for (i = 0; i < w->n; i++)
             ids[n++] = w->v[i];
         out.ids = ids;
         out.n = n;
@@ -224,18 +254,12 @@ void sattab_free(SatTable *t) {
 
 SatList sattab_of_req(const GenCtx *g, ReqId r) {
     SatList out;
-    SatId *ids;
-    uint32_t i, n = 0;
 
     out.ids = NULL;
     out.n = 0;
-    if (!g->sats || !g->sats->n)
+    if (!g->sats || r >= g->sats->nreq_cap)
         return out;
-    ids = arena_alloc(g->ar, (size_t)g->sats->n * sizeof *ids);
-    for (i = 0; i < g->sats->n; i++)
-        if (g->sats->sats[i]->req == r)
-            ids[n++] = g->sats->sats[i]->id;
-    out.ids = ids;
-    out.n = n;
+    out.ids = g->sats->by_req[r].v;
+    out.n = g->sats->by_req[r].n;
     return out;
 }
