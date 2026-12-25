@@ -162,6 +162,19 @@ HirUnit *sema_load_main(Sema *s, const char *path) {
 
     if (!text)
         return NULL;                       /* the driver reports the I/O error */
+    if (!s->opts.root_dir || !*s->opts.root_dir) {
+        char *real = fs_realpath(path);
+
+        if (real) {
+            char *d = fs_dirname(real);
+
+            if (d) {
+                s->opts.root_dir = arena_strndup(s->arena, d, strlen(d));
+                free(d);
+            }
+            free(real);
+        }
+    }
     f = srcmap_add(s->map, path, text, len);
     free(text);
     memset(&po, 0, sizeof po);
