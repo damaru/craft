@@ -156,10 +156,20 @@ fn test_core_and_macros() -> void {
     }
 }
 
+fn typed_mul(a: i64, b: i64) -> i64 {
+    return a * b;
+}
+
+fn typed_noop(msg: text.String) -> void {
+    const _ = msg;
+}
+
 fn test_host_callbacks() -> void {
     var v: vm.Vm = vm.Vm.new();
-    const _ = v.register_host("scale", host_scale);
-    const _ = v.register_host("fail", host_fail);
+    const _ = v.register_raw("scale", host_scale);
+    const _ = v.register_raw("fail", host_fail);
+    const _ = vm.register(^v, "tmul", typed_mul, i64, i64);
+    const _ = vm.register_void(^v, "tnoop", typed_noop, text.String);
 
     const src: str = r#"
         fn direct(x) {
@@ -167,6 +177,16 @@ fn test_host_callbacks() -> void {
         }
         fn via_invoke(name, a, b) {
             return host.invoke(name, [a, b]);
+        }
+        fn via_typed(x, y) {
+            host.tnoop("ok");
+            return host.tmul(x, y);
+        }
+        fn typed_bad_arity() {
+            return host.tmul(1);
+        }
+        fn typed_bad_type() {
+            return host.tmul(1, "nope");
         }
         fn boom() {
             return host.fail();
@@ -187,6 +207,28 @@ fn test_host_callbacks() -> void {
     match vm.call_as(i64, ^v, &md, "via_invoke", "scale", 7 as i64, 6 as i64) {
         Ok(n) => { assert_true(n == 42, "host.invoke != 42"); }
         Err(e) => { trap(e.message()); }
+    }
+    match vm.call_as(i64, ^v, &md, "via_typed", 6 as i64, 7 as i64) {
+        Ok(n) => { assert_true(n == 42, "host.tmul != 42"); }
+        Err(e) => { trap(e.message()); }
+    }
+    match vm.invoke(^v, &md, "typed_bad_arity") {
+        Ok(_) => { trap("expected Arity error"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.Arity => {}
+                _ => { trap("expected VmErrKind.Arity"); }
+            }
+        }
+    }
+    match vm.invoke(^v, &md, "typed_bad_type") {
+        Ok(_) => { trap("expected Type error"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.Type => {}
+                _ => { trap("expected VmErrKind.Type"); }
+            }
+        }
     }
     match vm.invoke(^v, &md, "boom") {
         Ok(_) => { trap("expected Host error"); }

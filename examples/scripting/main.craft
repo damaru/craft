@@ -9,34 +9,17 @@ use io = include(std/io.craft);
 use text = include(std/str.craft);
 use vm = include(std/vm.craft);
 
-// Host callback exposed to scripts as `host.tax_rate(region)`.
-fn host_tax_rate(args: []dyn.Dyn) -> Result(dyn.Dyn, vm.VmErr) {
-    if args.len != 1 {
-        return Err(vm.VmErr.new(vm.VmErrKind.Host, "<host>", 0, 0, "tax_rate expects 1 argument"));
-    }
-    match args[0].try_as_str() {
-        Some(region) => {
-            if text.equal(region, "EU") { return Ok(dyn.Dyn.from_i64(20)); }
-            if text.equal(region, "US") { return Ok(dyn.Dyn.from_i64(8)); }
-            return Ok(dyn.Dyn.from_i64(5));
-        }
-        None => {
-            return Err(vm.VmErr.new(vm.VmErrKind.Host, "<host>", 0, 0, "region must be a string"));
-        }
-    }
+// Typed host callback registered via `vm.register` — no manual Dyn unboxing!
+fn tax_rate(region: text.String) -> i64 {
+    const r: str = region.as_str();
+    if text.equal(r, "EU") { return 20; }
+    if text.equal(r, "US") { return 8; }
+    return 5;
 }
 
-// Host callback exposed to scripts as `host.log(msg)`.
-fn host_log(args: []dyn.Dyn) -> Result(dyn.Dyn, vm.VmErr) {
-    if args.len == 1 {
-        match args[0].try_as_str() {
-            Some(msg) => {
-                io.println("[script]", msg);
-            }
-            None => {}
-        }
-    }
-    return Ok(dyn.Dyn.nil());
+// Void host callback registered via `vm.register_void`.
+fn script_log(msg: text.String) -> void {
+    io.println("[script]", msg.as_str());
 }
 
 fn build_sample_order() -> dyn.Dyn {
@@ -64,8 +47,8 @@ fn main() -> i32 {
     lim.max_steps = 50000;
     var engine: vm.Vm = vm.Vm.new_with_limits(lim);
 
-    const _ = engine.register_host("tax_rate", host_tax_rate);
-    const _ = engine.register_host("log", host_log);
+    const _ = vm.register(^engine, "tax_rate", tax_rate, text.String);
+    const _ = vm.register_void(^engine, "log", script_log, text.String);
 
     // 1. Load external script file `examples/scripting/rules.craft`.
     const rules: vm.Module = match engine.load_file("examples/scripting/rules.craft") {

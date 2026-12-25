@@ -6,7 +6,9 @@
 //   - Vm.new(), Vm.new_with_limits(limits)
 //   - Vm.load_source(name, src) -> Result(Module, VmErr)
 //   - Vm.load_file(path)        -> Result(Module, VmErr)
-//   - Vm.register_host(name, f) -> Result(void, VmErr)
+//   - Vm.register_raw(name, f)  -> Result(void, VmErr)  (raw []Dyn callback)
+//   - vm.register(^v, name, f, T1, ...)                 (auto-unboxing macro)
+//   - vm.register_void(^v, name, f, T1, ...)            (auto-unboxing void macro)
 //   - Vm.set_cancel(hook)
 //   - Vm.call(mod, name, args)  -> Result(Dyn, VmErr)
 //   - Vm.call_main(mod, args)   -> Result(Dyn, VmErr)
@@ -67,8 +69,8 @@ pub fn Vm.set_cancel(self: ^Vm, hook: Option(() -> bool)) -> void {
     self.cancel = hook;
 }
 
-pub fn Vm.register_host(self: ^Vm, name: str,
-                        f: ([]dyn.Dyn) -> Result(dyn.Dyn, VmErr)) -> Result(void, VmErr) {
+pub fn Vm.register_raw(self: ^Vm, name: str,
+                       f: ([]dyn.Dyn) -> Result(dyn.Dyn, VmErr)) -> Result(void, VmErr) {
     if name.len == 0 {
         return Err(vt.VmErr.new(vt.VmErrKind.Host, "<host>", 0, 0, "host function name must not be empty"));
     }
@@ -240,4 +242,70 @@ pub comptime fn call_as(Ret: type, v: expr, md: expr, name: expr, xs: ...expr) -
 //   `const n: i64 = vm.eval_as(i64, ^v, "fn main() { return 40 + 2; }")?;`
 pub comptime fn eval_as(Ret: type, v: expr, src: expr) -> expr {
     return quote { unbox_result($Ret, eval_main($v, $src)) };
+}
+
+pub fn unbox_arg(T: type, d: dyn.Dyn) -> Result(T, VmErr) where dyn.FromDyn(T) {
+    match T.from_dyn(d) {
+        Ok(val) => { return Ok(val); }
+        Err(de) => {
+            return Err(vt.VmErr.new(vt.VmErrKind.Type, "<host>", 0, 0, de.message()));
+        }
+    }
+}
+
+// Auto-unboxing host callback registration for functions returning an `IntoDyn` value:
+//   `const _ = vm.register(^engine, "add_tax", add_tax, i64, i64);`
+// Automatically checks arity (`VmErr.Arity`), unboxes each argument via `FromDyn`
+// (`VmErr.Type`), calls `f(...)`, and boxes the return value via `IntoDyn`.
+pub comptime fn register(v: expr, name: expr, f: expr, ptys: ...type) -> expr {
+    const nargs: usize = ptys.len;
+    const raw: ident = meta.ident("vm_raw");
+    var unboxes = meta.Tokens.new();
+    var call_args = meta.Tokens.new();
+    var idx: usize = 0;
+    for T in ptys {
+        const arg_id: ident = meta.ident(meta.concat("vm_a", meta.to_text(idx)));
+        unboxes.push(quote {
+            const $arg_id: $T = unbox_arg($T, $raw[$idx])?;
+        });
+        call_args.push(quote { $arg_id });
+        idx = idx + 1;
+    }
+    return quote {
+        Vm.register_raw($v, $name, ($raw: []dyn.Dyn) -> Result(dyn.Dyn, VmErr) => {
+            if $raw.len != $nargs {
+                return Err(vt.VmErr.new(vt.VmErrKind.Arity, "<host>", 0, 0, "wrong number of host arguments"));
+            }
+            $unboxes
+            return Ok(dyn.Dyn.from($f($call_args)));
+        })
+    };
+}
+
+// Auto-unboxing host callback registration for `-> void` functions:
+//   `const _ = vm.register_void(^engine, "log", my_log, text.String);`
+pub comptime fn register_void(v: expr, name: expr, f: expr, ptys: ...type) -> expr {
+    const nargs: usize = ptys.len;
+    const raw: ident = meta.ident("vm_raw");
+    var unboxes = meta.Tokens.new();
+    var call_args = meta.Tokens.new();
+    var idx: usize = 0;
+    for T in ptys {
+        const arg_id: ident = meta.ident(meta.concat("vm_a", meta.to_text(idx)));
+        unboxes.push(quote {
+            const $arg_id: $T = unbox_arg($T, $raw[$idx])?;
+        });
+        call_args.push(quote { $arg_id });
+        idx = idx + 1;
+    }
+    return quote {
+        Vm.register_raw($v, $name, ($raw: []dyn.Dyn) -> Result(dyn.Dyn, VmErr) => {
+            if $raw.len != $nargs {
+                return Err(vt.VmErr.new(vt.VmErrKind.Arity, "<host>", 0, 0, "wrong number of host arguments"));
+            }
+            $unboxes
+            $f($call_args);
+            return Ok(dyn.Dyn.nil());
+        })
+    };
 }

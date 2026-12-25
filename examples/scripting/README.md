@@ -3,7 +3,7 @@
 Demonstrates embedding Craft's safe bytecode VM (`std/vm`) in a host application:
 
 - Loading an external dynamic Craft script (`rules.craft`) at runtime with `Vm.load_file`
-- Exposing explicit host capabilities (`host.tax_rate`, `host.log`) via `Vm.register_host`
+- Exposing explicit host capabilities (`host.tax_rate`, `host.log`) via auto-unboxing `vm.register` / `vm.register_void` macros (or `Vm.register_raw` for raw `[]Dyn` handlers)
 - Calling script functions with zero boilerplate using comptime macros:
   - `vm.call_as(RetTy, ^v, &md, "fn_name", args...)`
   - `vm.invoke(^v, &md, "fn_name", args...)`

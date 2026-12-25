@@ -14,6 +14,7 @@
 // ============================================================================
 
 use error = include(std/error.craft);
+use text = include(std/str.craft);
 
 extern "C" {
     fn sc_dyn_null() -> Dyn;
@@ -733,9 +734,11 @@ pub fn hostobj_into_dyn(x: gc(HostObj)) -> Dyn { return x.to_dyn(); }
 
 pub fn dyn_into_dyn(x: Dyn) -> Dyn { return x; }
 pub fn i32_into_dyn(x: i32) -> Dyn { return Dyn.from_i64(x as i64); }
+pub fn string_into_dyn(x: text.String) -> Dyn { return Dyn.str_copy(x.as_str()); }
 
 implement IntoDyn(Dyn) { const into_dyn = dyn_into_dyn; }
 implement IntoDyn(i32) { const into_dyn = i32_into_dyn; }
+implement IntoDyn(text.String) { const into_dyn = string_into_dyn; }
 implement IntoDyn(bool) { const into_dyn = bool_into_dyn; }
 implement IntoDyn(i64) { const into_dyn = i64_into_dyn; }
 implement IntoDyn(f64) { const into_dyn = f64_into_dyn; }
@@ -798,7 +801,28 @@ pub fn dyn_from_dyn(d: Dyn) -> Result(Dyn, DynErr) {
     return Ok(d);
 }
 
+pub fn i32_from_dyn(d: Dyn) -> Result(i32, DynErr) {
+    match d.try_as_i64() {
+        Some(v) => {
+            if v < (-2147483647 - 1) || v > 2147483647 {
+                return Err(DynErr { kind: DynErrKind.OutOfRange, field: "i32" });
+            }
+            return Ok(v as i32);
+        }
+        None => { return Err(DynErr { kind: DynErrKind.WrongTag, field: "i32" }); }
+    }
+}
+
+pub fn string_from_dyn(d: Dyn) -> Result(text.String, DynErr) {
+    match d.try_as_str() {
+        Some(s) => { return Ok(text.String.from_str(s)); }
+        None => { return Err(DynErr { kind: DynErrKind.WrongTag, field: "String" }); }
+    }
+}
+
 implement FromDyn(Dyn) { const from_dyn = dyn_from_dyn; }
+implement FromDyn(i32) { const from_dyn = i32_from_dyn; }
+implement FromDyn(text.String) { const from_dyn = string_from_dyn; }
 implement FromDyn(bool) { const from_dyn = bool_from_dyn; }
 implement FromDyn(i64) { const from_dyn = i64_from_dyn; }
 implement FromDyn(u64) { const from_dyn = u64_from_dyn; }
