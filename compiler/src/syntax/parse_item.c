@@ -10,6 +10,11 @@ static bool lifetime_word(Parser *p, const Token *t) {
            strcmp(node_text(p->ast, t->sym), "lifetime") == 0;
 }
 
+static bool ghost_word(Parser *p, const Token *t) {
+    return t->kind == TK_IDENT &&
+           strcmp(node_text(p->ast, t->sym), "ghost") == 0;
+}
+
 static bool two_groups(Parser *p) {
     uint32_t close;
 
@@ -26,6 +31,8 @@ static bool generics_ahead(Parser *p) {
     if (!p_at(p, P_LPAREN))
         return false;
     if (t1->kind == TK_KW && t1->id == KW_CONST)
+        return t2->kind == TK_IDENT && t3->kind == TK_PUNCT && t3->id == P_COLON;
+    if (ghost_word(p, t1))
         return t2->kind == TK_IDENT && t3->kind == TK_PUNCT && t3->id == P_COLON;
     return t1->kind == TK_IDENT && t2->kind == TK_PUNCT && t2->id == P_COLON &&
            ((t3->kind == TK_KW && t3->id == KW_TYPE) || lifetime_word(p, t3));
@@ -68,6 +75,11 @@ NodeList p_param_list(Parser *p) {
             }
             if (p_accept_kw(p, KW_VAR))
                 pa->flags |= NF_VAR;
+            else if (ghost_word(p, p_peek(p)) && p_peekn(p, 1)->kind == TK_IDENT &&
+                     p_peekn(p, 2)->kind == TK_PUNCT && p_peekn(p, 2)->id == P_COLON) {
+                p_take(p);
+                pa->flags |= NF_GHOST;
+            }
             if (p_peek(p)->kind == TK_SPLICE && p_peekn(p, 1)->kind == TK_PUNCT &&
                 p_peekn(p, 1)->id == P_COLON)
                 pa->e = p_splice(p);
@@ -302,6 +314,11 @@ const Node *p_struct(Parser *p, bool pub) {
 
         if (p_accept_kw(p, KW_PUB))
             f->flags |= NF_PUB;
+        if (ghost_word(p, p_peek(p)) && p_peekn(p, 1)->kind == TK_IDENT &&
+            p_peekn(p, 2)->kind == TK_PUNCT && p_peekn(p, 2)->id == P_COLON) {
+            p_take(p);
+            f->flags |= NF_GHOST;
+        }
         f->name = p_ident(p);
         p_expect(p, P_COLON);
         f->a = p_type(p);
@@ -310,6 +327,11 @@ const Node *p_struct(Parser *p, bool pub) {
             break;
     }
     p_expect(p, P_RBRACE);
+    if (p_at_word(p, ast_words(p->ast)->where)) {
+        p_take(p);
+        n->c = p_expr(p);
+        p_expect(p, P_SEMI);
+    }
     n->list = p_freeze(p, &fields);
     return p_end(p, n);
 }
@@ -332,6 +354,11 @@ const Node *p_union(Parser *p, bool pub) {
 
         if (p_accept_kw(p, KW_PUB))
             f->flags |= NF_PUB;
+        if (ghost_word(p, p_peek(p)) && p_peekn(p, 1)->kind == TK_IDENT &&
+            p_peekn(p, 2)->kind == TK_PUNCT && p_peekn(p, 2)->id == P_COLON) {
+            p_take(p);
+            f->flags |= NF_GHOST;
+        }
         f->name = p_ident(p);
         p_expect(p, P_COLON);
         f->a = p_type(p);
@@ -340,6 +367,11 @@ const Node *p_union(Parser *p, bool pub) {
             break;
     }
     p_expect(p, P_RBRACE);
+    if (p_at_word(p, ast_words(p->ast)->where)) {
+        p_take(p);
+        n->c = p_expr(p);
+        p_expect(p, P_SEMI);
+    }
     n->list = p_freeze(p, &fields);
     return p_end(p, n);
 }
@@ -396,7 +428,7 @@ const Node *p_type_alias(Parser *p, bool pub) {
     if (pub)
         n->flags |= NF_PUB;
     n->name = p_ident(p);
-    if (generics_ahead(p))
+    if (p_at(p, P_LPAREN))
         n->a = p_generics(p);
     p_expect(p, P_ASSIGN);
     n->b = p_type(p);
@@ -967,6 +999,16 @@ const Node *p_gparam(Parser *p) {
         n->aux = GP_CONST;
         if (p_peek(p)->kind != TK_IDENT)
             p_unexpected(p, "a const generic parameter");
+        n->name = p_ident(p);
+        p_expect(p, P_COLON);
+        n->a = p_type(p);
+        return p_end(p, n);
+    }
+    if (ghost_word(p, p_peek(p)) && p_peekn(p, 1)->kind == TK_IDENT &&
+        p_peekn(p, 2)->kind == TK_PUNCT && p_peekn(p, 2)->id == P_COLON) {
+        p_take(p);
+        n->aux = GP_CONST;
+        n->flags |= NF_GHOST;
         n->name = p_ident(p);
         p_expect(p, P_COLON);
         n->a = p_type(p);

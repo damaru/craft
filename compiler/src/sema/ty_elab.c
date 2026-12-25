@@ -401,6 +401,18 @@ static bool fill_args(Tc *tc, HirTy *ht, const HirDefs *ps, TypeofCx cx, ArgPack
             }
             break;
         case DK_CPARAM: {
+            if (ps->v[i]->flags & DF_GHOST) {
+                /* Erased ghost value index: accepts runtime or ghost expressions,
+                   erased to 0 for monomorphisation so layout/ABI never depend on it. */
+                if (a && a->expr && !a->expr->ty) {
+                    bool prev_g = tc->in_ghost;
+                    tc->in_ghost = true;
+                    (void)check_expr(tc, a->expr, NULL);
+                    tc->in_ghost = prev_g;
+                }
+                ap->c[ap->nc++] = cterm_val(tc->tctx, 0);
+                break;
+            }
             const ConstTerm *c = ty_const_arg(tc, a);
 
             if (!c) {
@@ -785,6 +797,16 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
         break;
     case HT_TYPEOF:
         r = tc_resolve_typeof(tc, ht, cx);
+        break;
+    case HT_REFINE:
+        /* Refinement type `{ x: T | P(x) }` erases to its base type `T` for
+           layout, ABI, and monomorphisation; predicate obligations are checked
+           in the proof stage. */
+        r = ht->inner ? elab(tc, ht->inner, cx) : ty_err(tc->tctx);
+        break;
+    case HT_PROP:
+        /* Erased proof witness type `prop(P)`: bool during typeck, erased in SIR/C. */
+        r = ty_prim(tc->tctx, P_BOOL);
         break;
     default:
         r = tc_err(tc, ht->pos, E_399, "unknown HirTy kind %d", (int)ht->kind);

@@ -97,6 +97,104 @@ static Sym make_ensures_sym(ProofCx *pcx, Sym fn_name, uint32_t idx) {
     return intern(pcx->in, buf, strlen(buf));
 }
 
+static bool resolve_refine_ty(const HirTy *ht, const HirTy **out_ref,
+                              const HirDef **out_alias, const HirTy **out_app) {
+    int depth = 0;
+
+    if (out_alias) *out_alias = NULL;
+    if (out_app) *out_app = NULL;
+    while (ht && depth++ < 16) {
+        if (ht->kind == HT_REFINE) {
+            if (out_ref) *out_ref = ht;
+            return true;
+        }
+        if (ht->kind == HT_NAME && ht->def && ht->def->kind == DK_ALIAS &&
+            ht->def->as.alias.target) {
+            if (out_alias && !*out_alias) {
+                *out_alias = ht->def;
+                if (out_app) *out_app = ht;
+            }
+            ht = ht->def->as.alias.target;
+            continue;
+        }
+        break;
+    }
+    return false;
+}
+
+static const Node *param_struct_inv(const HirDef *p) {
+    const Type *t = p ? ty_prune(p->ty) : NULL;
+
+    if (!t)
+        return NULL;
+    if (t->kind == TY_REF || t->kind == TY_MUT)
+        t = ty_prune(t->elem);
+    if (t && t->kind == TY_ADT && t->decl) {
+        const HirDef *ad = (const HirDef *)t->decl;
+        if (ad->kind == DK_STRUCT)
+            return ad->as.agg.inv_ast;
+    }
+    return NULL;
+}
+
+static CId translate_refine_pred(ProofCx *pcx, const HirTy *ref_ty,
+                                 const HirDef *alias_def, const HirTy *app_ty,
+                                 VarId target_var, CId target_cty,
+                                 TrEnv *env) {
+    uint32_t saved = env->n;
+    CId pred;
+    VarId alias_vids[8];
+    CId alias_vals[8];
+    uint32_t nalias = 0;
+
+    if (!ref_ty || !ref_ty->ast || !ref_ty->ast->b)
+        return 0;
+    if (alias_def && app_ty) {
+        uint32_t ng = alias_def->as.alias.gen.params.n;
+        for (uint32_t gi = 0; gi < ng && gi < app_ty->args.n && nalias < 8; gi++) {
+            const HirDef *gp = alias_def->as.alias.gen.params.v[gi];
+            const HirTy *ga = app_ty->args.v[gi];
+            if (!gp || gp->kind != DK_CPARAM || !ga)
+                continue;
+            const Node *arg_ast = ga->expr ? ga->expr->ast : ga->ast;
+            if (!arg_ast)
+                continue;
+            CId av = proof_ast_expr(pcx, arg_ast, FM_CONTRACT, env);
+            if (!av)
+                continue;
+            VarId gv = proof_cx_fresh_var(pcx);
+            tr_env_push(env, gp, gp->name, gv, core_ty_int(pcx->core, 64, false));
+            alias_vids[nalias] = gv;
+            alias_vals[nalias] = av;
+            nalias++;
+        }
+    }
+    if (ref_ty->refine_var)
+        tr_env_push(env, NULL, ref_ty->refine_var, target_var, target_cty);
+    pred = proof_ast_expr(pcx, ref_ty->ast->b, FM_CONTRACT, env);
+    env->n = saved;
+    for (uint32_t ai = 0; ai < nalias; ai++)
+        pred = core_subst(pcx->core, pred, alias_vids[ai], alias_vals[ai]);
+    return pred;
+}
+
+static bool fn_has_refinements(const HirDef *d) {
+    if (!d)
+        return false;
+    if (resolve_refine_ty(d->as.fn.ret, NULL, NULL, NULL))
+        return true;
+    for (uint32_t j = 0; j < d->as.fn.params.n; j++) {
+        const HirDef *p = d->as.fn.params.v[j];
+        if (!p || p->kind != DK_PARAM)
+            continue;
+        if (resolve_refine_ty(p->as.local.ty, NULL, NULL, NULL))
+            return true;
+        if (param_struct_inv(p))
+            return true;
+    }
+    return false;
+}
+
 void collect_contracts(ProofCx *pcx, const struct HirUnit *unit) {
     uint32_t i, j, k;
 
@@ -118,7 +216,9 @@ void collect_contracts(ProofCx *pcx, const struct HirUnit *unit) {
         if (!d || (d->kind != DK_FN && d->kind != DK_METHOD))
             continue;
         fn_ast = d->ast;
-        if (!fn_ast || fn_ast->kind != NK_FN || fn_ast->list2.n == 0)
+        if (!fn_ast || fn_ast->kind != NK_FN)
+            continue;
+        if (fn_ast->list2.n == 0 && !fn_has_refinements(d))
             continue;
 
         tr_env_init(&env, d->name);
@@ -135,6 +235,33 @@ void collect_contracts(ProofCx *pcx, const struct HirUnit *unit) {
                           ? tr_type(pcx, p->ty, FM_CONTRACT, d->name, p->pos)
                           : core_ty_int(pcx->core, 32, true);
                 tr_env_push(&env, p, pnames[j], pvars[j], ptys[j]);
+            }
+        }
+
+        /* Collect refinement predicates and struct invariants from parameters as requires clauses. */
+        for (j = 0; j < np && nreqs < 16; j++) {
+            const HirDef *p = d->as.fn.params.v[j];
+            const HirTy *ref_ty = NULL, *app_ty = NULL;
+            const HirDef *alias_def = NULL;
+            const Node *sinv;
+
+            if (!p || p->kind != DK_PARAM)
+                continue;
+            if (resolve_refine_ty(p->as.local.ty, &ref_ty, &alias_def, &app_ty)) {
+                CId rc = translate_refine_pred(pcx, ref_ty, alias_def, app_ty,
+                                               pvars[j], ptys[j], &env);
+                if (rc)
+                    req_buf[nreqs++] = rc;
+            }
+            sinv = param_struct_inv(p);
+            if (sinv && nreqs < 16) {
+                uint32_t saved = env.n;
+                Sym self_sym = intern(pcx->in, "self", 4);
+                tr_env_push(&env, NULL, self_sym, pvars[j], ptys[j]);
+                CId ic = proof_ast_expr(pcx, sinv, FM_CONTRACT, &env);
+                env.n = saved;
+                if (ic)
+                    req_buf[nreqs++] = ic;
             }
         }
 

@@ -28,7 +28,7 @@ X(NK_IMPORT,     "import",      "path","","","","", "","",          AUX_IMPORT) 
 X(NK_BARE_PATH,  "bare-path",   "","","","","", "","",              AUX_NONE) /* name = "std/vec.craft" verbatim */ \
 X(NK_CONST,      "const",       "type","init","","","", "","",      AUX_NONE) /* name; also an implementation member */ \
 X(NK_VAR,        "var",         "type","init","","","", "","",      AUX_NONE) \
-X(NK_STRUCT,     "struct",      "generics","where","","","", "fields","", AUX_NONE) /* NF_INTRINSIC: `struct S;` */ \
+X(NK_STRUCT,     "struct",      "generics","where","inv","","", "fields","", AUX_NONE) /* NF_INTRINSIC: `struct S;`; inv: optional `where expr;` invariant */ \
 X(NK_UNION,      "union",       "generics","where","","","", "fields","", AUX_NONE) \
 X(NK_ENUM,       "enum",        "generics","where","underlying","","", "variants","", AUX_NONE) /* underlying: `: T` type or NULL (Q200) */ \
 X(NK_FIELD,      "field",       "type","","","","", "","",          AUX_NONE) /* name */ \
@@ -70,6 +70,8 @@ X(NK_TY_FN,      "ty-fn",       "result","","","","", "params","",  AUX_NONE) \
 X(NK_TY_RESULT,  "ty-result",   "ok","err","","","", "","",         AUX_NONE) \
 X(NK_TY_HOLE,    "ty-hole",     "","","","","", "","",              AUX_NONE) \
 X(NK_TY_TYPEOF,  "ty-typeof",   "expr","","","","", "","",          AUX_NONE) /* typeof(e) in type position (Q199); expr is a value expression */ \
+X(NK_TY_REFINE,  "ty-refine",   "base","pred","","","", "","",      AUX_NONE) /* { x: T | P(x) } refinement type; name = binder */ \
+X(NK_TY_PROP,    "ty-prop",     "pred","","","","", "","",          AUX_NONE) /* prop(P) erased proof witness type */ \
 X(NK_LIFETIME,   "lifetime",    "","","","","", "","",              AUX_NONE) /* name = "static" */ \
 X(NK_DYN_BOUND,  "dyn-bound",   "","","","","", "bounds","",        AUX_NONE) /* NK_PATH | NK_LIFETIME */ \
 /* expressions */ \
@@ -185,7 +187,8 @@ enum {
     NF_TAIL = 1u << 24,     NF_DYNAMIC = 1u << 25,   NF_REST_SPLICE = 1u << 26, /* reserved for sema */
     NF_OUT = 1u << 27, /* NK_GPARAM: `out` output type parameter of a protocol */
     NF_USING = 1u << 28, /* NK_PARAM / NK_LET: scoped capability parameter or `provide` binding */
-    NF_MACRO_CALL = 1u << 29 /* NK_CALL written with the `callee!(...)` macro-bang sugar */
+    NF_MACRO_CALL = 1u << 29, /* NK_CALL written with the `callee!(...)` macro-bang sugar */
+    NF_GHOST = 1u << 30       /* ghost parameter, field, generic index, or local binding */
 };
 
 struct Node {

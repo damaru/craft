@@ -1,0 +1,21 @@
+// expect: E500 line 11 col 12
+// expect: E500 line 16 col 12
+// expect: E500 line 20 col 13
+// Ghost parameters, ghost locals, and ghost fields cannot flow into runtime expressions.
+struct Boxed {
+    pub x: i32,
+    pub ghost g: usize,
+}
+
+fn bad_param(ghost n: usize) -> usize {
+    return n;
+}
+
+fn bad_local() -> usize {
+    ghost const k: usize = 7;
+    return k;
+}
+
+fn bad_field(b: Boxed) -> usize {
+    return b.g;
+}

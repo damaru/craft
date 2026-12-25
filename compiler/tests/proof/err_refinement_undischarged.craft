@@ -1,0 +1,17 @@
+// flags: --require=proved
+// expect: E514 line 12
+// Calling a function with a `NonZero` refinement parameter without guarding `b != 0`
+// fails under `--require=proved`.
+pub type NonZero = { x: i32 | x != 0 };
+
+fn div_nz(a: i32, b: NonZero) -> i32 {
+    return a / b;
+}
+
+fn unsafe_div(a: i32, b: i32) -> i32 {
+    return div_nz(a, b);
+}
+
+fn main() -> i32 {
+    return unsafe_div(10, 2);
+}

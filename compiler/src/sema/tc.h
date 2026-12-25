@@ -82,6 +82,7 @@ struct Tc {
     int errors;
     bool no_effect;                   /* typeof operand: record no use, loan or temporary */
     bool in_unsafe;
+    bool in_ghost;                    /* inside ghost local init, ghost arg, or refinement predicate */
     uint32_t defer_depth;
     uint32_t loop_depth;
     uint32_t ty_depth;                /* ty_elab recursion: 0 at a top-level type */

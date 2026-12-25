@@ -149,6 +149,7 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                 hdef_hyg(s, pd, (p->e && p->e->kind == NK_IDENT) ? p->e : p);
                 pd->ast = p;
                 pd->parent = d;
+                pd->flags |= (p->flags & NF_GHOST) ? DF_GHOST : 0;
                 /* #4: every compile-time parameter of a function's
                    own list used to become a DK_TPARAM. A `const n: usize`
                    was then a type named n, so `[n]i32` rejected the length
@@ -167,6 +168,10 @@ HirDef *hir_fn(Sema *s, HirScope *sc, const Node *n) {
                 pd->flags |= (p->flags & NF_REST) ? DF_REST : 0;
                 pd->flags |= (p->flags & NF_VAR) ? DF_MUTABLE : 0;
                 pd->flags |= (p->flags & NF_USING) ? DF_USING : 0;
+                pd->flags |= (p->flags & NF_GHOST) ? DF_GHOST : 0;
+                if ((pd->flags & DF_GHOST) && (d->flags & DF_FOREIGN))
+                    sema_diag(s, SEV_ERROR, 300, node_pos(p), 0,
+                              "ghost parameters are not allowed on extern \"C\" functions");
                 /* A parameter named by a `typeof` in its own type must be in
                    scope with its type still unknown, so that self-reference
                    reaches the E325 cycle guard instead of an unresolved name. */

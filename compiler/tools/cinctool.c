@@ -589,6 +589,8 @@ static void hty_sb(Sb *b, Sema *s, const HirTy *t) {
     case HT_HOLE: sb_puts(b, "_"); break;
     case HT_VALUE: sb_puts(b, "<value>"); break;
     case HT_TYPEOF: sb_puts(b, "typeof(...)"); break;
+    case HT_REFINE: hty_sb(b, s, t->inner); break;
+    case HT_PROP: sb_puts(b, "prop(...)"); break;
     }
 }
 

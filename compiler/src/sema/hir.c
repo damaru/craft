@@ -138,6 +138,14 @@ static void ty_print(Sema *s, const HirTy *t, char *buf, size_t n, size_t *off) 
     case HT_HOLE: ty_put(buf, n, off, "_"); break;
     case HT_VALUE: ty_put(buf, n, off, "<value>"); break;
     case HT_TYPEOF: ty_put(buf, n, off, "typeof(...)"); break;
+    case HT_REFINE:
+        ty_put(buf, n, off, "{ ");
+        ty_put(buf, n, off, t->refine_var ? intern_str(s->in, t->refine_var, NULL) : "_");
+        ty_put(buf, n, off, ": ");
+        ty_print(s, t->inner, buf, n, off);
+        ty_put(buf, n, off, " | ... }");
+        break;
+    case HT_PROP: ty_put(buf, n, off, "prop(...)"); break;
     }
 }
 

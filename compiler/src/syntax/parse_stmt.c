@@ -120,6 +120,26 @@ const Node *p_stmt(Parser *p) {
         p_leave(p);
         return it;
     }
+    if (t->kind == TK_IDENT && strcmp(node_text(p->ast, t->sym), "ghost") == 0 &&
+        p_peekn(p, 1)->kind == TK_KW &&
+        (p_peekn(p, 1)->id == KW_CONST || p_peekn(p, 1)->id == KW_VAR)) {
+        const Token *kt;
+        Node *n;
+
+        p_take(p); /* ghost */
+        kt = p_take(p); /* const | var */
+        n = p_node(p, NK_LET, t);
+        n->aux = kt->id == KW_CONST ? LET_CONST : LET_VAR;
+        n->flags |= NF_GHOST;
+        n->a = p_binder(p);
+        if (p_accept(p, P_COLON))
+            n->b = p_type(p);
+        if (p_accept(p, P_ASSIGN))
+            n->c = p_expr(p);
+        p_expect(p, P_SEMI);
+        p_leave(p);
+        return p_end(p, n);
+    }
     if (t->kind == TK_KW && (t->id == KW_CONST || t->id == KW_VAR)) {
         Node *n;
 

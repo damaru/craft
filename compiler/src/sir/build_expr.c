@@ -761,6 +761,9 @@ static void bld_let(Bld *b, const HirStmt *s) {
     if (!b || !b->body)
         return;
     if (!pat || pat->kind == HP_BIND || pat->kind == HP_WILD) {
+        if (pat && pat->kind == HP_BIND && pat->def &&
+            (pat->def->flags & DF_GHOST))
+            return; /* erased ghost local */
         if (pat && pat->kind == HP_BIND && pat->def) {
             SirLocal local = bld_local_of(b, pat->def);
             SirTy lty = (local != SIR_NONE && local < b->body->nlocals)

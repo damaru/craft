@@ -104,6 +104,22 @@ static const char *call_sym_text(Sym s) {
     return s ? intern_str_any(s) : NULL;
 }
 
+static bool def_param_is_ghost(const HirDef *def, uint32_t val_idx) {
+    uint32_t k = 0;
+
+    if (!def || (def->kind != DK_FN && def->kind != DK_METHOD))
+        return false;
+    for (uint32_t i = 0; i < def->as.fn.params.n; i++) {
+        const HirDef *p = def->as.fn.params.v[i];
+        if (!p || p->kind != DK_PARAM)
+            continue;
+        if (k == val_idx)
+            return (p->flags & DF_GHOST) != 0;
+        k++;
+    }
+    return false;
+}
+
 static bool def_is_fn_like(const HirDef *d) {
     if (!d)
         return false;
@@ -1141,6 +1157,8 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
                 recv.flags |= SOF_REBORROW;
             vec_push(&cs->args, recv);
         }
+        {
+        uint32_t val_idx = 0;
         for (i = 0; i < nlist; i++) {
             const HirExpr *arg = call->list.v[i];
             SirOperand op;
@@ -1161,10 +1179,13 @@ static void lower_hx_call(CallState *cs, const HirExpr *call, SirPlace dest) {
                 add_targ(cs, hir_type_arg(arg));
                 continue;
             }
+            if (def_param_is_ghost(def, val_idx++))
+                continue;
             op = eval_arg(cs, arg, allow_act);
             if (cs->dead)
                 return;
             vec_push(&cs->args, op);
+        }
         }
         if (cs->targs.n == 0 && call->tyargs.n > 0) {
             uint32_t ti;

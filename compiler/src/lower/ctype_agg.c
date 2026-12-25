@@ -57,6 +57,16 @@ static bool is_held_ty(Cw *w, const Type *t) {
         return false;
     return (h->flags(h->self, p->decl, NULL) & ADF_HELD) != 0;
 }
+static bool field_is_ghost(const Type *t, uint32_t i) {
+    const HirDef *ad;
+
+    if (!t || t->kind != TY_ADT || !t->decl)
+        return false;
+    ad = (const HirDef *)t->decl;
+    return (ad->kind == DK_STRUCT || ad->kind == DK_UNION) &&
+           i < ad->as.agg.fields.n &&
+           (ad->as.agg.fields.v[i]->flags & DF_GHOST) != 0;
+}
 static bool omit_field(Cw *w, const Type *t) {
     return t == NULL || is_void_ty(t) || is_held_ty(w, t);
 }
@@ -172,7 +182,7 @@ static bool cty_layout_struct(Cw *w, const Type *t, bool is_union, Layout *out, 
         const Type *ft = h->field(h->self, t, i);
         Layout fl;
 
-        if (omit_field(w, ft))
+        if (field_is_ghost(t, i) || omit_field(w, ft))
             continue;
         if (!cty_layout(w, ft, &fl, depth + 1))
             return false;
@@ -480,7 +490,7 @@ void cty_layout_checks(Cw *w, const Type *t, const char *cname_for_checks) {
             Sym s = h->field_name ? h->field_name(h->self, p->decl, i) : 0;
             const char *raw = sym_of(w, s);
 
-            if (omit_field(w, ft) || !raw[0])
+            if (field_is_ghost(p, i) || omit_field(w, ft) || !raw[0])
                 continue;
             {
                 /* A cinclude'd C struct keeps its exact member names, even
@@ -608,7 +618,7 @@ static bool emit_struct(Cw *w, const Type *t, const char *tag, bool is_union) {
         const char *raw = sym_of(w, s);
         const char *fn, *decl;
 
-        if (omit_field(w, ft) || !raw[0])
+        if (field_is_ghost(t, i) || omit_field(w, ft) || !raw[0])
             continue;
         fn = esc_field(w, raw);
         decl = cty_decl(w, ft, fn);

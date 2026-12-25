@@ -37,7 +37,8 @@ enum {  /* HirDef.flags */
     DF_FOREIGN = 32, DF_CINCLUDE = 64, DF_HYGIENIC = 128, DF_GENERATED = 256,
     DF_MUTABLE = 512, DF_COMPTIME_ONLY = 1024, DF_REST = 2048, DF_EXPORT_C = 4096, DF_HIDDEN = 8192,
     DF_OUT = 16384, /* DK_TPARAM of a protocol: `out` output parameter */
-    DF_USING = 32768 /* DK_PARAM / DK_LOCAL: scoped capability (`using` / `provide`) */
+    DF_USING = 32768, /* DK_PARAM / DK_LOCAL: scoped capability (`using` / `provide`) */
+    DF_GHOST = 65536  /* DK_PARAM / DK_FIELD / DK_LOCAL / DK_CPARAM: erased ghost value/index */
 };
 enum { PR_PACKED = 1, PR_ALIGN = 2, PR_NON_EXHAUSTIVE = 4, PR_NO_COPY = 8, PR_COMPTIME_TYPE_ARGS = 16, PR_DYNAMIC = 32, PR_MUST_CONSUME = 64 };
 
@@ -67,7 +68,7 @@ struct HirDef {
     const char *cname;                              /* exact C spelling of a foreign type, when it differs from name */
     uint32_t slot;                                     /* DK_LOCAL/DK_PARAM: frame slot */
     union {
-        struct { HirGenerics gen; HirDefs fields; HirScope *members; uint32_t pragmas; uint64_t align; } agg;   /* struct, union */
+        struct { HirGenerics gen; HirDefs fields; HirScope *members; uint32_t pragmas; uint64_t align; const Node *inv_ast; } agg;   /* struct, union */
         struct { HirGenerics gen; HirDefs variants; HirScope *members; uint32_t pragmas; HirTy *underlying /* `: T` or NULL (Q200) */; } en;
         struct { HirTys payload; uint32_t tag; HirExpr *value /* `= e` or NULL */; uint64_t disc; bool has_disc /* filled by enum_discs (Q200) */; } variant;
         struct { HirTy *ty; } field;
@@ -92,9 +93,11 @@ typedef enum HirTyKind {
     HT_PARAM,               /* def is DK_TPARAM */
     HT_LIFE,                /* def is DK_LPARAM, or NULL for static */
     HT_HOLE, HT_VALUE,      /* HT_VALUE: a const-expression argument (also `R - 1` over const params, Q205) */
-    HT_TYPEOF               /* typeof(e) (Q199): operand in `expr`; typeck replaces the node in place by the resolved type */
+    HT_TYPEOF,              /* typeof(e) (Q199): operand in `expr`; typeck replaces the node in place by the resolved type */
+    HT_REFINE,              /* { x: T | P(x) }: base in `inner`, binder in `refine_var`, pred in `expr` */
+    HT_PROP                 /* prop(P): erased proof witness type, pred in `expr` */
 } HirTyKind;
-struct HirTy { HirTyKind kind; Pos pos; uint32_t hyg; HirDef *def; HirTys args; HirTy *inner; HirTy *inner2; HirExpr *len; HirExpr *expr /* HT_TYPEOF operand */; const Node *ast; const Type *ty; bool variadic; /* HT_FN: a variadic function type */ };
+struct HirTy { HirTyKind kind; Pos pos; uint32_t hyg; HirDef *def; HirTys args; HirTy *inner; HirTy *inner2; HirExpr *len; HirExpr *expr /* HT_TYPEOF/HT_REFINE/HT_PROP */; Sym refine_var; const Node *ast; const Type *ty; bool variadic; /* HT_FN: a variadic function type */ };
 
 typedef enum HirExprKind {     /* values; the field HirExpr.kind is uint32_t (Requirement 37) */
     HX_ERR, HX_INT, HX_FLOAT, HX_STR, HX_CHAR, HX_BOOL, HX_NULL, HX_DURATION,
