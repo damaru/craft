@@ -459,6 +459,9 @@ int cmd_test_build_objects(Session *s, const char *out_dir,
     so.nundefs = (uint32_t)o->nundefs;
     so.std_dir = (o->std_dir && o->std_dir[0]) ? o->std_dir : paths.std_dir;
     so.out_dir = o->sci_dir;
+    so.cache_root = o->cache_dir;
+    so.no_cache = o->no_cache;
+    so.build_dir = o->build_dir;
     so.fuel = o->fuel;
     so.ct_eval_depth = (uint32_t)o->ct_eval_depth;
     so.ct_nodes = o->ct_nodes;
@@ -602,6 +605,9 @@ int cmd_build(Session *s) {
     so.nundefs = (uint32_t)o->nundefs;
     so.std_dir = (o->std_dir && o->std_dir[0]) ? o->std_dir : paths.std_dir;
     so.out_dir = o->sci_dir;
+    so.cache_root = o->cache_dir;
+    so.no_cache = o->no_cache;
+    so.build_dir = o->build_dir;
     so.fuel = o->fuel;
     so.ct_eval_depth = (uint32_t)o->ct_eval_depth;
     so.ct_nodes = o->ct_nodes;

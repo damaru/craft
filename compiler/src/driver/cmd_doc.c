@@ -685,6 +685,9 @@ int cmd_doc(Session *s) {
     so.nundefs = (uint32_t)o->nundefs;
     so.std_dir = (o->std_dir && o->std_dir[0]) ? o->std_dir : paths.std_dir;
     so.out_dir = o->sci_dir;
+    so.cache_root = o->cache_dir;
+    so.no_cache = o->no_cache;
+    so.build_dir = o->build_dir;
     so.tcfg = &tcfg;
     sema = sema_new(&so);
     (void)prelude_load(sema);

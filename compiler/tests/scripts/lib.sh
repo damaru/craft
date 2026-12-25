@@ -12,6 +12,11 @@
 
 set -u
 
+if [ -z "${CRAFT_CACHE_DIR:-}" ]; then
+    CRAFT_CACHE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craft-cache-test.XXXXXX") || exit 2
+    export CRAFT_CACHE_DIR
+fi
+
 SC_ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SC_CRAFT=${CRAFT:-$SC_ROOT/build/craft}
 

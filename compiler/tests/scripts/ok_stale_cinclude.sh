@@ -14,6 +14,7 @@
 #      changed header is SW_CINC.
 
 set -eu
+export CRAFT_IN_TREE_SCI=1
 . "$(dirname "$0")/lib.sh"
 
 SC=$(sc_craft)

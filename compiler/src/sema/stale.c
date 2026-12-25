@@ -27,6 +27,7 @@
 #include <string.h>
 
 #include "cdecl.h"
+#include "driver/build_id.h"
 #include "driver/target.h"
 #include "fsutil.h"
 #include "hash.h"
@@ -493,6 +494,10 @@ bool sci_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *why) {
     }
     if (!sci->version_known || sci->version != SC_SCI_VERSION) {
         why_fmt(s, why, SW_VERSION, "%u", sci->version);
+        return true;
+    }
+    if (!sci->build_id[0] || strcmp(sci->build_id, sc_compiler_build_id) != 0) {
+        why_set(s, why, SW_VERSION, sci->build_id[0] ? sci->build_id : "no build id");
         return true;
     }
     if (source_stale(s, m, sci, why))

@@ -176,6 +176,7 @@ static const Cmd cmd_table[] = {
     { "fmt", cmd_fmt, "format Craft source files" },
     { "doc", cmd_doc, "generate HTML or Markdown API documentation" },
     { "lsp", cmd_lsp, "run the Craft language server over stdio" },
+    { "cache", cmd_cache, "clean or verify the interface cache" },
     { NULL, NULL, NULL },
 };
 

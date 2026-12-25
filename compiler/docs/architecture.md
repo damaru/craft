@@ -77,6 +77,17 @@ records, interface and source hashes). `json.c` is a writer only; `.crafti` and
 target files are text, so no reader is provided until one is needed.
 `strbuf.c` serves compile-time strings, `.crafti` writing and C emission.
 
+**D1a. Compiler build ID and interface cache.** `tools/gen_build_id.sh`
+generates `$(B)/gen/build_id.c` from the version, interface format version,
+git commit, build profile and a deterministic source/runtime-header hash;
+`driver/build_id.h` exposes it. Interfaces record `(build "...")` and a build
+ID mismatch is stale. `sema/cache.c` computes content-addressed cache paths
+(build ID + format + target/semantic configuration + source/import hashes) under
+`--cache-dir` / `CRAFT_CACHE_DIR` / `$XDG_CACHE_HOME/craft` /
+`~/.bash` (default), while `--sci-dir` keeps the explicit layout and
+`--no-cache` uses a temporary cache. `driver/cmd_cache.c` implements clean and
+verify.
+
 **D2. One archive per tree.** `libbase.a` from `src/base/*.c`, `libcomp.a`
 from the rest of `src/*/*.c` except `src/driver/main.c`, both by wildcard.
 Directories are a source-organisation rule, not a link-time layering.

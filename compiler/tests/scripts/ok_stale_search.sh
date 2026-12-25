@@ -11,6 +11,7 @@
 # rebuilds the unit against the newly selected file.
 
 set -eu
+export CRAFT_IN_TREE_SCI=1
 . "$(dirname "$0")/lib.sh"
 
 SC=$(sc_craft)

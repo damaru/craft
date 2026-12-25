@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 
+#include "build_id.h"
 #include "options.h"
 
 #include <errno.h>
@@ -170,6 +171,8 @@ M6_BOOL(keep_c, keep_c)
 M6_BOOL(emit_only, emit_only)
 M6_BOOL(run, run)
 M6_BOOL(verbose, verbose)
+M6_BOOL(no_cache, no_cache)
+M6_BOOL(in_tree_sci, in_tree_sci)
 static bool opt_jobs(Options *o, const char *arg, FILE *err) {
     char *end = NULL;
     long v;
@@ -483,6 +486,37 @@ static bool opt_sci_dir(Options *o, const char *arg, FILE *err) {
     return true;
 }
 
+/* --cache-dir DIR: root of the content-addressed interface cache. Relative
+   values are anchored to the working directory like --sci-dir. */
+static bool opt_cache_dir(Options *o, const char *arg, FILE *err) {
+    char *cwd = NULL, *res;
+    bool escaped = false;
+
+    if (!arg || !*arg) {
+        fprintf(err, "craft: error: --cache-dir needs a directory\n");
+        return false;
+    }
+    if (arg[0] != '/') {
+        cwd = getcwd(NULL, 0);
+        if (!cwd) {
+            fprintf(err, "craft: error: --cache-dir: cannot determine the "
+                    "working directory\n");
+            return false;
+        }
+    }
+    res = resolve_path(cwd, arg, &escaped);
+    free(cwd);
+    if (escaped) {
+        fprintf(err, "craft: error: --cache-dir %s is a relative path that "
+                "climbs out of the working directory\n", arg);
+        free(res);
+        return false;
+    }
+    free((char *)o->cache_dir);
+    o->cache_dir = res;
+    return true;
+}
+
 static const OptRow opt_table[] = {
     { "--version", false, opt_version, "print the version and exit" },
     { "--help", false, opt_help, "print this help and exit" },
@@ -502,6 +536,9 @@ static const OptRow opt_table[] = {
     { "--ptr-bits", true, opt_ptr_bits, "override the pointer width (32 or 64)" },
     { "--target-key", true, opt_target_key, "override one target key (K=V; repeatable)" },
     { "--sci-dir", true, opt_sci_dir, "where interfaces are written" },
+    { "--cache-dir", true, opt_cache_dir, "root of the content-addressed interface cache" },
+    { "--no-cache", false, opt_no_cache, "disable persistent interface cache reads/writes" },
+    { "--in-tree-sci", false, opt_in_tree_sci, "write default interfaces beside their sources (legacy layout)" },
     { "--prelude", true, opt_prelude, "override the prelude file" },
     { "-D", true, opt_def, "define a target macro" },
     { "-U", true, opt_undef, "undefine a target macro" },
@@ -671,6 +708,45 @@ int options_parse(Options *o, int argc, char **argv, FILE *err) {
             return 2;
         }
     }
+    if (!o->in_tree_sci) {
+        const char *env = getenv("CRAFT_IN_TREE_SCI");
+        if (env && *env)
+            o->in_tree_sci = true;
+    }
+    if (!o->cache_dir && !o->in_tree_sci) {
+        const char *env = getenv("CRAFT_CACHE_DIR");
+        char *raw = NULL;
+
+        if (env && *env) {
+            raw = strdup(env);
+        } else {
+            const char *xdg = getenv("XDG_CACHE_HOME");
+            if (xdg && *xdg) {
+                size_t n = strlen(xdg) + 6;
+                raw = xmalloc(n);
+                snprintf(raw, n, "%s/craft", xdg);
+            } else {
+                const char *home = getenv("HOME");
+                if (home && *home) {
+                    size_t n = strlen(home) + 17;
+                    raw = xmalloc(n);
+                    snprintf(raw, n, "%s/.cache/craft", home);
+                }
+            }
+        }
+        if (raw) {
+            if (raw[0] == '/') {
+                o->cache_dir = raw;
+            } else {
+                char *cwd = getcwd(NULL, 0);
+                bool escaped = false;
+                char *res = resolve_path(cwd, raw, &escaped);
+                free(cwd);
+                free(raw);
+                o->cache_dir = res;
+            }
+        }
+    }
     return 0;
 }
 
@@ -682,7 +758,7 @@ void options_usage(FILE *out) {
     fprintf(out, "\n\noptions:\n");
     for (const OptRow *r = opt_table; r->name; r++)
         fprintf(out, "  %-16s %s\n", r->name, r->help);
-    fprintf(out, "\nversion: craft %s\n", CRAFT_VERSION);
+    fprintf(out, "\nversion: craft %s\n", sc_compiler_build_id);
 }
 
 void options_free(Options *o) {
@@ -696,6 +772,7 @@ void options_free(Options *o) {
     free(o->ld_flags);
     free(o->target_keys);
     free((char *)o->sci_dir);
+    free((char *)o->cache_dir);
     o->files = NULL;
     o->inject = NULL;
     o->incdirs = NULL;
@@ -706,6 +783,7 @@ void options_free(Options *o) {
     o->ld_flags = NULL;
     o->target_keys = NULL;
     o->sci_dir = NULL;
+    o->cache_dir = NULL;
     o->nfiles = o->ninject = 0;
     o->nincdirs = o->ndefs = o->nundefs = 0;
     o->nembed_allow = 0;

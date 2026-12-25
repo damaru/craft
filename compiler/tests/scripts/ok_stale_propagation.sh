@@ -15,6 +15,7 @@
 # with no trace line, so its mtime is compared against b's.
 set -eu
 
+export CRAFT_IN_TREE_SCI=1
 . "$(dirname "$0")/lib.sh"
 
 S=$(sc_craft)

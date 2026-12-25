@@ -7,6 +7,7 @@
 # `craft compile` writes the declaring unit's interface from its AST, and a
 # second unit `craft check` imports that interface.
 set -u
+export CRAFT_IN_TREE_SCI=1
 . "$(dirname "$0")/lib.sh"
 
 CRAFT=$(sc_craft)

@@ -9,6 +9,7 @@
 #   newer version line  `(sci 999)` is rebuilt from source when allowed
 #   --no-rebuild        the same stale interface is E404 and is not rewritten
 set -u
+export CRAFT_IN_TREE_SCI=1
 . "$(dirname "$0")/lib.sh"
 
 CRAFT=$(sc_craft)

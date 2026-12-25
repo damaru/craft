@@ -722,6 +722,9 @@ int unit_compile_rel(Session *s, FileId root, const char *unit_name,
     }
     so.root_dir = project_root;
     so.out_dir = o->sci_dir;
+    so.cache_root = o->cache_dir;
+    so.no_cache = o->no_cache;
+    so.build_dir = o->build_dir;
     so.fuel = o->fuel;
     so.ct_eval_depth = (uint32_t)o->ct_eval_depth;
     so.ct_nodes = o->ct_nodes;

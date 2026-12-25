@@ -17,6 +17,7 @@
 # -dM dump and delegate every other invocation to the real `cc`, so the
 # cinclude preprocessing itself keeps working whichever compiler is requested.
 set -eu
+export CRAFT_IN_TREE_SCI=1
 . "$(dirname "$0")/lib.sh"
 
 SC=$(sc_craft)

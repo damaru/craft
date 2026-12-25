@@ -8,6 +8,7 @@
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
+export CRAFT_IN_TREE_SCI=1
 . "$HERE/lib.sh"
 
 CRAFT=$(sc_craft)

@@ -50,7 +50,14 @@ done
 export VERBOSE UPDATE TIMEOUT
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/craft-conf.XXXXXX") || exit 2
-trap 'rm -rf "$WORK"' EXIT HUP INT TERM
+if [ -z "${CRAFT_CACHE_DIR:-}" ]; then
+    CRAFT_CACHE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craft-cache-conf.XXXXXX") || exit 2
+    export CRAFT_CACHE_DIR
+    CACHE_TMP=$CRAFT_CACHE_DIR
+else
+    CACHE_TMP=
+fi
+trap 'rm -rf "$WORK" ${CACHE_TMP:+"$CACHE_TMP"}' EXIT HUP INT TERM
 
 # --- test discovery -----------------------------------------------------
 

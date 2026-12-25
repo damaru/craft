@@ -18,6 +18,7 @@
 # "no absolute path" assertion is about what the compiler writes, not about
 # how the test named its arguments.
 set -eu
+export CRAFT_IN_TREE_SCI=1
 . "$(dirname "$0")/lib.sh"
 
 SC=$(sc_craft)

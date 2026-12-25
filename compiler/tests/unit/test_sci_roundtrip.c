@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "harness.h"
+#include "driver/build_id.h"
 #include "sema/sema.h"
 #include "sema/resolve.h"
 #include "sema/prelude.h"
@@ -230,7 +231,7 @@ int main(void) {
     CHECK(sc != NULL);
     if (sc) {
         sb_init(&rw);
-        sb_printf(&rw, "%s\n", SCI_VERSION_LINE);
+        sb_printf(&rw, "%s\n(build \"%s\")\n", SCI_VERSION_LINE, sc_compiler_build_id);
         for (i = 0; i < (int)sexp_section_count(sc->doc); i++)
             sexp_write_section(&rw, sexp_section_at(sc->doc, (size_t)i));
         CHECK_EQ_U64(sb_len(&rw), n1);
@@ -283,7 +284,7 @@ int main(void) {
         }
 
         sb_init(&rw);
-        sb_printf(&rw, "%s\n", SCI_VERSION_LINE);
+        sb_printf(&rw, "%s\n(build \"%s\")\n", SCI_VERSION_LINE, sc_compiler_build_id);
         for (i = 0; i < (int)sexp_section_count(sc->doc); i++) {
             const SexpSection *sec = sexp_section_at(sc->doc, (size_t)i);
 

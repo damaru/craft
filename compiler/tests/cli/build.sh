@@ -13,6 +13,11 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 CRAFT=${CRAFT:-$ROOT/build/craft}
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/craft-build.XXXXXX") || exit 2
+if [ -z "${CRAFT_CACHE_DIR:-}" ]; then
+    CRAFT_CACHE_DIR="$TMP/cache"
+    mkdir -p "$CRAFT_CACHE_DIR"
+    export CRAFT_CACHE_DIR
+fi
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 pass=0

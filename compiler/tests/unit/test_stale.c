@@ -2,6 +2,7 @@
 #include "harness.h"
 
 #include "base/strbuf.h"
+#include "driver/build_id.h"
 #include "driver/target.h"
 #include "sema/fsutil.h"
 #include "sema/sci_doc.h"
@@ -90,6 +91,7 @@ static void make_sci(Sema *s, Module *m, Sci *sc, Fx *fx) {
     memset(sc, 0, sizeof *sc);
     sc->version_known = true;
     sc->version = SC_SCI_VERSION;
+    snprintf(sc->build_id, sizeof sc->build_id, "%s", sc_compiler_build_id);
     sc->unit_rel = m->rel;
     hash_of(fx->src, sc->source_hash);
     cfg_hash(s, sc->config_hash);

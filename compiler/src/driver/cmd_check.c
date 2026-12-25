@@ -192,6 +192,9 @@ int cmd_check(Session *s) {
     so.std_dir = (s->opt->std_dir && s->opt->std_dir[0]) ? s->opt->std_dir
                                                          : paths.std_dir;
     so.out_dir = s->opt->sci_dir;
+    so.cache_root = s->opt->cache_dir;
+    so.no_cache = s->opt->no_cache;
+    so.build_dir = s->opt->build_dir;
     so.fuel = s->opt->fuel;
     so.ct_eval_depth = (uint32_t)s->opt->ct_eval_depth;
     so.ct_nodes = s->opt->ct_nodes;

@@ -12,6 +12,11 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 CRAFT=${CRAFT:-$ROOT/build/craft}
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/craft-cli.XXXXXX") || exit 2
+if [ -z "${CRAFT_CACHE_DIR:-}" ]; then
+    CRAFT_CACHE_DIR="$TMP/cache"
+    mkdir -p "$CRAFT_CACHE_DIR"
+    export CRAFT_CACHE_DIR
+fi
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
 pass=0
@@ -62,7 +67,11 @@ printf '// a\r\n\t// b\n' >"$TMP/tab.craft"
 
 # --- 21: version, help, list-lints --------------------------------------
 
-expect_out "version" "craft 0.1.0" "$CRAFT" --version
+"$CRAFT" --version >"$TMP/version" 2>/dev/null
+case $(cat "$TMP/version") in
+    "craft 0.1.0+"*) ok ;;
+    *) bad "version" "got [$(cat "$TMP/version")], wanted build ID prefix" ;;
+esac
 expect_rc "version rc" 0 "$CRAFT" --version
 expect_rc "help rc" 0 "$CRAFT" --help
 "$CRAFT" --help >"$TMP/help" 2>&1
@@ -315,7 +324,7 @@ expect_rc "-I file shadows std/... (bare)" 0 "$CRAFT" check \
 mkdir -p "$TMP/pcache/dir"
 cat >"$TMP/pcache/law.craft" <<'SC'
 fn id_u8(x: u8) -> u8 { return x; }
-law id_u8_refl(x: u8) -> eq(u8, id_u8(x), x) by proof;
+theorem id_u8_refl(x: u8) -> eq(u8, id_u8(x), x) by proof;
 theorem add_zero_id(x: u8) -> eq(u8, x + 0, x) by test(all());
 fn main() -> i32 { return id_u8(0) as i32; }
 SC

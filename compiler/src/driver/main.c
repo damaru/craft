@@ -5,6 +5,7 @@
 #include "options.h"
 #include "session.h"
 #include "version.h"
+#include "build_id.h"
 
 static void list_lints(const Options *o) {
     for (LintId id = 0; id < LINT_COUNT; id++) {
@@ -34,7 +35,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (o.version) {
-        printf("craft %s\n", CRAFT_VERSION);
+        printf("craft %s\n", sc_compiler_build_id);
         options_free(&o);
         return 0;
     }

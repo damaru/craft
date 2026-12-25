@@ -163,6 +163,10 @@ mode_exec() {
             fi
         ) > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
+        if [ "$me_dump" = sci ]; then
+            # The per-build compiler ID is intentionally not a golden value.
+            sed -i '/^(build "/d' "$me_tmp/c.out"
+        fi
         return 0
     fi
 

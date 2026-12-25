@@ -13,5 +13,6 @@ int cmd_api(Session *s);
 int cmd_fmt(Session *s);
 int cmd_doc(Session *s);
 int cmd_lsp(Session *s);
+int cmd_cache(Session *s);
 
 #endif

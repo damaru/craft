@@ -1,6 +1,6 @@
 # Plan: Content-Addressed User Interface Cache and Compiler Build ID
 
-**Status:** Proposed implementation plan
+**Status:** Implemented
 **Date:** 2026-12-25
 **Related:** `docs/plans/embedded-toolchain-image.md`, `spec/modules-and-tooling.md` §5, `compiler/src/sema/build_order.c`, `compiler/src/sema/stale.c`, `compiler/src/driver/options.c`, `compiler/src/driver/version.h`
 

@@ -54,6 +54,7 @@ int main(void) {
         CHECK_EQ_INT(parse(&o, "--lint", "implicit_drop=loud", NULL), 2);
         CHECK_EQ_INT(parse(&o, "--lint", NULL, NULL), 2);
         CHECK_EQ_INT(parse(&o, "--lint=implicit_drop=deny", NULL, NULL), 0);
+        options_free(&o);
     }
     {
         Options o = { 0 };

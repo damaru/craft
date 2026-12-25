@@ -43,6 +43,7 @@ struct Sci {
     SexpDoc *doc;
     bool version_known;
     uint32_t version;
+    char build_id[128];             /* recorded compiler build ID */
     const char *unit_rel;           /* the unit's display path */
     bool provided;                  /* a compiler-provided unit */
     char source_hash[65];           /* recorded hash of the unit's source */

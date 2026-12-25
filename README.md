@@ -478,6 +478,14 @@ make -C compiler install
 #  keeps the sanitizer/debug flags for tests)
 # Override the destination with PREFIX=/some/prefix (and DESTDIR=/staging)
 
+# Interfaces default to a per-user content-addressed cache
+# ($CRAFT_CACHE_DIR / --cache-dir, else $XDG_CACHE_HOME/craft, else
+# ~/.cache/craft). Use --sci-dir DIR for an explicit layout, or --no-cache
+# to disable persistent cache reads/writes.
+craft build --cache-dir /tmp/craft-cache main.craft
+craft cache verify --cache-dir /tmp/craft-cache
+craft cache clean  --cache-dir /tmp/craft-cache
+
 # Run the full test suite (unit, conformance, CLI, and fragment tests)
 make -C compiler test
 

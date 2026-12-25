@@ -16,6 +16,7 @@ typedef struct {
     /* sema */
     const char **incdirs; size_t nincdirs;
     const char *std_dir, *sci_dir, *prelude;
+    const char *cache_dir;                   /* explicit --cache-dir / CRAFT_CACHE_DIR */
     const char *root_dir;                    /* canonical project root for module rel identities */
     const char *ptr_bits;
     const char **target_keys; size_t ntarget_keys;   /* --target-key=K=V overrides */
@@ -29,6 +30,8 @@ typedef struct {
     uint64_t embed_max;                              /* --embed-max bytes, 0 = default */
     bool dump_layout_checks;
     bool no_rebuild, force, test_mode, trace_io, stats, dump_consts, dump_expanded, dump_sci;
+    bool no_cache;
+    bool in_tree_sci;
     bool dump_craft_c, dump_cinclude;
     bool check;   /* --check: the `check` command without naming it */
     /* generics */

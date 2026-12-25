@@ -36,6 +36,7 @@
 #include "modules.h"
 #include "resolve.h"
 #include "sci_doc.h"
+#include "cache.h"
 #include "sema.h"
 #include "strbuf.h"
 #include "syntax/ast.h"
@@ -96,6 +97,11 @@ char *iface_path_for(const Sema *s, const Module *m) {
         q = sci_ext(p);
         free(p);
         return q;
+    }
+    if (s && (s->opts.cache_root || s->opts.no_cache)) {
+        q = iface_cache_path((Sema *)(void *)s, m);
+        if (q)
+            return q;
     }
     return sci_ext(src_path(m) ? src_path(m) : "");
 }
@@ -188,7 +194,7 @@ int iface_write_atomic(Sema *s, const HirUnit *u, const char *path) {
         mode_t um = umask(0);
 
         (void)umask(um);
-        (void)fchmod(fd, (mode_t)(0666 & ~um));
+        (void)fchmod(fd, (mode_t)(strstr(path, "/interfaces/") ? 0600 : (0666 & ~um)));
     }
     f = fdopen(fd, "wb");
     if (!f) {

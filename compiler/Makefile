@@ -32,6 +32,9 @@ SRC_COMP := $(filter-out src/driver/main.c,$(filter-out $(SRC_BASE),$(SRC_ALL)))
 
 BASE_OBJ := $(patsubst src/%.c,$(B)/obj/%.o,$(SRC_BASE))
 COMP_OBJ := $(patsubst src/%.c,$(B)/obj/%.o,$(SRC_COMP))
+BUILD_ID_SRC := $(B)/gen/build_id.c
+BUILD_ID_OBJ := $(B)/obj/gen/build_id.o
+COMP_OBJ += $(BUILD_ID_OBJ)
 CRAFT_OBJ := $(B)/obj/driver/main.o
 
 # ar keys members by basename, and basenames may repeat across directories,
@@ -45,6 +48,16 @@ all: $(LIBBASE) $(LIBCOMP) $(B)/craft
 $(B)/obj/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD_ID_SRC): $(SRC_ALL) $(wildcard src/*/*.h) tools/gen_build_id.sh FORCE
+	@mkdir -p $(@D)
+	CRAFT_PROFILE="$(notdir $(CC)) $(OPT) $(SAN)" sh tools/gen_build_id.sh "$@"
+
+$(BUILD_ID_OBJ): $(BUILD_ID_SRC)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+FORCE:
 
 define MEMBER_RULE
 $(call member,$(1)): $(1)

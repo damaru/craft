@@ -226,6 +226,26 @@ static void read_version(Sci *sc, const SexpDoc *doc) {
     }
 }
 
+static void read_build(Sci *sc, const SexpDoc *doc) {
+    const SexpNode *f;
+
+    sc->build_id[0] = 0;
+    for (f = doc->root ? doc->root->kids : NULL; f; f = f->next) {
+        const char *v;
+
+        if (f->kind != SEXP_LIST || !sexp_is_atom(sexp_head(f), "build"))
+            continue;
+        v = text_of(sexp_child(f, 1));
+        if (v) {
+            size_t n = strlen(v);
+            if (n >= sizeof sc->build_id) n = sizeof sc->build_id - 1;
+            memcpy(sc->build_id, v, n);
+            sc->build_id[n] = 0;
+        }
+        return;
+    }
+}
+
 static bool dispatch(Sci *sc, Sema *s, const SexpSection *sec) {
     const char *nm = sec->name;
     const IfaceKind *kind;
@@ -284,6 +304,7 @@ Sci *sci_read(Sema *s, const char *path, const char *text, size_t len) {
     memset(sc, 0, sizeof *sc);
     sc->doc = doc;
     read_version(sc, doc);
+    read_build(sc, doc);
     for (i = 0; i < doc->nsec; i++)
         if (!dispatch(sc, s, &doc->secs[i]))
             return NULL;

@@ -6,6 +6,7 @@
 #include <unistd.h>
 #include <string.h>
 
+#include "driver/build_id.h"
 #include "fsutil.h"
 #include "interface.h"
 #include "sci_sections.h"
@@ -1241,6 +1242,7 @@ int sci_write(Sema *s, const HirUnit *u, FILE *out) {
 
     sb_init(&b);
     sb_printf(&b, "%s\n", SCI_VERSION_LINE);
+    sb_printf(&b, "(build \"%s\")\n", sc_compiler_build_id);
 
     sn_init(&unit, a);
     sn_push(&unit, unit_rec(&w, u));
