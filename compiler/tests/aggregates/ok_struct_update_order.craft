@@ -1,0 +1,55 @@
+// mode: run
+// Regression tests for struct defaults & update:
+// 1. Explicit fields evaluate before `..base`.
+// 2. Non-Copy base can be borrowed in an explicit field before `..base` moves it.
+// 3. Generic struct default naming type parameter `T` explicitly (`Wrap(T).empty()`).
+// 4. Block expression default instantiated multiple times cleanly.
+
+var order: i32 = 0;
+
+struct Pair { a: i32 = 1, b: i32 = 2 }
+
+fn make_a() -> i32 {
+    unsafe { order = order * 10 + 1; }
+    return 10;
+}
+
+fn make_base() -> Pair {
+    unsafe { order = order * 10 + 2; }
+    return Pair { a: 99, b: 20 };
+}
+
+struct Holder {
+    tag: i32,
+    ptr: own(i32),
+}
+
+struct Wrap(T: type) {
+    val: Option(T),
+}
+
+fn Wrap(T: type).empty() -> Wrap(T) {
+    return Wrap(T) { val: None };
+}
+
+struct GenDefault(T: type) {
+    w: Wrap(T) = Wrap(T).empty(),
+    n: i32 = { const k: i32 = 40; k + 2 },
+}
+
+fn main() -> i32 {
+    const p: Pair = Pair { a: make_a(), ..make_base() };
+    if p.a != 10 || p.b != 20 { return 1; }
+    unsafe { if order != 12 { return 2; } }
+
+    const h1: Holder = Holder { tag: 0, ptr: box(77) };
+    const h2: Holder = Holder { tag: *h1.ptr, ..h1 };
+    if h2.tag != 77 || *h2.ptr != 77 { return 3; }
+
+    const g1: GenDefault(i32) = GenDefault(i32) { .. };
+    const g2: GenDefault(u64) = GenDefault(u64) { .. };
+    if g1.n != 42 || g2.n != 42 { return 4; }
+    match g1.w.val { Some(_) => { return 5; } None => { } }
+    match g2.w.val { Some(_) => { return 6; } None => { } }
+    return 0;
+}

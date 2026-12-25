@@ -183,7 +183,12 @@ const Node *p_postfix(Parser *p) {
                     f->b = p_splice(p);
                 else
                     f->name = p_ident(p);
-                if (ft->kind != TK_SPLICE && !p_accept(p, P_COLON)) {
+                if (ft->kind == TK_SPLICE) {
+                    p_expect(p, P_COLON);
+                    p->allow_assign = 0;
+                    f->a = p_expr(p);
+                    p->allow_assign = saved;
+                } else if (!p_accept(p, P_COLON)) {
                     Node *v = p_node(p, NK_IDENT, ft);
 
                     v->name = f->name;

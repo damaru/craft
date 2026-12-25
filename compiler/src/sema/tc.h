@@ -88,6 +88,9 @@ struct Tc {
     uint32_t ty_depth;                /* ty_elab recursion: 0 at a top-level type */
     HirDef **defer_agg;               /* structs/unions deferred during ty_elab */
     uint32_t defer_agg_n;
+    const HirGenerics *subst_gen;     /* active generic-param substitution (field defaults) */
+    const Type *const *subst_args;
+    uint32_t subst_nargs;
     uint32_t defer_agg_cap;
     bool defer_agg_draining;
 };

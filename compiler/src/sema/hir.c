@@ -45,6 +45,64 @@ HirExpr *hexpr_new(Sema *s, HirExprKind kind, Pos pos) {
     return e;
 }
 
+static HirPat *hir_pat_clone(Sema *s, const HirPat *p) {
+    HirPat *n;
+    uint32_t i;
+
+    if (!s || !p)
+        return NULL;
+    n = arena_alloc(s->arena, sizeof *n);
+    *n = *p;
+    n->ty = NULL;
+    n->lit = hir_expr_clone(s, p->lit);
+    n->lit2 = hir_expr_clone(s, p->lit2);
+    if (p->n && p->kids) {
+        n->kids = arena_alloc(s->arena, p->n * sizeof *n->kids);
+        for (i = 0; i < p->n; i++)
+            n->kids[i] = hir_pat_clone(s, p->kids[i]);
+    }
+    if (p->n && p->fnames) {
+        n->fnames = arena_alloc(s->arena, p->n * sizeof *n->fnames);
+        memcpy(n->fnames, p->fnames, p->n * sizeof *n->fnames);
+    }
+    return n;
+}
+
+static HirBlock *hir_block_clone(Sema *s, const HirBlock *b);
+
+static HirStmt *hir_stmt_clone(Sema *s, const HirStmt *st) {
+    HirStmt *n;
+
+    if (!s || !st)
+        return NULL;
+    n = arena_alloc(s->arena, sizeof *n);
+    *n = *st;
+    n->pat = hir_pat_clone(s, st->pat);
+    n->init = hir_expr_clone(s, st->init);
+    n->e = hir_expr_clone(s, st->e);
+    n->then = hir_block_clone(s, st->then);
+    n->els = hir_block_clone(s, st->els);
+    return n;
+}
+
+static HirBlock *hir_block_clone(Sema *s, const HirBlock *b) {
+    HirBlock *n;
+    uint32_t i;
+
+    if (!s || !b)
+        return NULL;
+    n = arena_alloc(s->arena, sizeof *n);
+    *n = *b;
+    if (b->stmts.n && b->stmts.v) {
+        n->stmts.v = arena_alloc(s->arena, b->stmts.n * sizeof *n->stmts.v);
+        for (i = 0; i < b->stmts.n; i++)
+            n->stmts.v[i] = hir_stmt_clone(s, b->stmts.v[i]);
+        n->stmts.n = b->stmts.n;
+    }
+    n->tail = hir_expr_clone(s, b->tail);
+    return n;
+}
+
 /* Deep-clone an expression's HIR shape for a fresh elaboration (field
    defaults are checked at the definition and instantiated afresh at each
    omitted-field site, so typeck state from one use cannot leak into another). */
@@ -57,12 +115,25 @@ HirExpr *hir_expr_clone(Sema *s, const HirExpr *e) {
     n = arena_alloc(s->arena, sizeof *n);
     *n = *e;
     n->ty = NULL;
-    n->ext = NULL;
+    n->ext = (e->kind == HX_ORELSE && e->ext)
+                 ? (void *)hir_pat_clone(s, (const HirPat *)e->ext)
+                 : NULL;
     n->cval = NULL;
     n->flags2 &= ~(uint32_t)(F2_USE_MASK | F2_NEEDS_UNSAFE);
     n->a = hir_expr_clone(s, e->a);
     n->b = hir_expr_clone(s, e->b);
     n->c = hir_expr_clone(s, e->c);
+    if (e->block)
+        n->block = hir_block_clone(s, e->block);
+    if (e->narms && e->arms) {
+        n->arms = arena_alloc(s->arena, e->narms * sizeof *n->arms);
+        for (i = 0; i < e->narms; i++) {
+            n->arms[i] = e->arms[i];
+            n->arms[i].pat = hir_pat_clone(s, e->arms[i].pat);
+            n->arms[i].guard = hir_expr_clone(s, e->arms[i].guard);
+            n->arms[i].body = hir_expr_clone(s, e->arms[i].body);
+        }
+    }
     if (e->list.n && e->list.v) {
         HirExpr **v = arena_alloc(s->arena, e->list.n * sizeof *v);
 
@@ -74,6 +145,14 @@ HirExpr *hir_expr_clone(Sema *s, const HirExpr *e) {
     if (e->fnames && e->list.n) {
         n->fnames = arena_alloc(s->arena, e->list.n * sizeof *n->fnames);
         memcpy(n->fnames, e->fnames, e->list.n * sizeof *n->fnames);
+    }
+    if (e->params.n && e->params.v) {
+        n->params.v = arena_alloc(s->arena, e->params.n * sizeof *n->params.v);
+        memcpy(n->params.v, e->params.v, e->params.n * sizeof *n->params.v);
+    }
+    if (e->ncaps && e->caps) {
+        n->caps = arena_alloc(s->arena, e->ncaps * sizeof *n->caps);
+        memcpy(n->caps, e->caps, e->ncaps * sizeof *n->caps);
     }
     return n;
 }

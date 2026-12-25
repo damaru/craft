@@ -6,7 +6,10 @@
 
 #include "base/codes.h"
 #include "sema/hir_core.h"
+#include "sema/scope.h"
+#include "sema/sema.h"
 #include "sema/sugar.h"
+#include "sema/traits.h"
 #include "ct/hyg_stamp.h"
 #include "ct/ct.h"
 
@@ -698,6 +701,33 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
 
 /* ---- struct literals ---- */
 
+static HirStmt *mk_struct_let(Tc *tc, HirDef *d, HirExpr *init, Pos at) {
+    HirPat *pat = arena_alloc(tc->sema->arena, sizeof *pat);
+    HirStmt *st = arena_alloc(tc->sema->arena, sizeof *st);
+
+    memset(pat, 0, sizeof *pat);
+    pat->kind = HP_BIND;
+    pat->pos = at;
+    pat->ty = d->ty;
+    pat->def = d;
+
+    memset(st, 0, sizeof *st);
+    st->kind = HS_LET;
+    st->pos = at;
+    st->pat = pat;
+    st->def = d;
+    st->init = init;
+    return st;
+}
+
+static HirExpr *mk_struct_local_read(Tc *tc, HirDef *d, Pos at) {
+    HirExpr *rd = hir_mk_local_fresh(tc->sema, at, d, d->ty);
+    const Type *t = ty_prune(d->ty);
+
+    rd->flags2 = (t && ty_is_copy(tc->tctx, t)) ? F2_USE_COPY : F2_USE_MOVE;
+    return rd;
+}
+
 const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
     const Type *adt, *ft;
     const HirDef *decl;
@@ -767,6 +797,15 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
         HirExpr **ov = NULL;
         Sym *on = NULL;
 
+        if (decl->kind == DK_UNION && (has_tail || has_base)) {
+            tc_err(tc, e->pos, E_300,
+                   "'..' and '..base' are only allowed on struct literals, not unions");
+            check_values(tc, e);
+            if (has_base)
+                (void)check_expr(tc, e->b, NULL);
+            return set_err(tc, e, ty_err_of(tc));
+        }
+
         n = field_count(adt);
         for (uint32_t i = 0; i < n; i++) {
             HirDef *f = field_at(adt, i);
@@ -775,29 +814,10 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
                 has_any_default = true;
         }
 
-        if (has_base) {
-            (void)check_expr(tc, e->b, NULL);
-            if (e->b->ty && !has_err(e->b->ty))
-                (void)tc_coerce(tc, e->b, adt);
-            /* A functional update reads every field of the base, so outside
-               the defining unit every field must be public. */
-            for (uint32_t i = 0; i < n; i++) {
-                HirDef *f = field_at(adt, i);
-
-                if (f && !field_visible(tc, f, e->ast)) {
-                    if (!priv_reported) {
-                        report_private(tc, e->pos, f->name);
-                        priv_reported = true;
-                    }
-                    base_all_visible = false;
-                    bad = true;
-                    break;
-                }
-            }
-        }
-
         if (e->list.n && !e->fnames) {
             check_values(tc, e);
+            if (has_base)
+                (void)check_expr(tc, e->b, NULL);
             e->ty = ty_err_of(tc);
             return tc_err(tc, e->pos, E_399,
                           "positional struct literal fields are not implemented");
@@ -849,15 +869,156 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
             }
         }
 
+        if (has_base) {
+            Expect bex;
+
+            bex.ty = adt;
+            bex.cx = CX_VALUE;
+            (void)check_expr(tc, e->b, &bex);
+            if (e->b->ty && !has_err(e->b->ty))
+                (void)tc_coerce(tc, e->b, adt);
+            /* A functional update reads every field of the base, so outside
+               the defining unit every field must be public. */
+            for (uint32_t i = 0; i < n; i++) {
+                HirDef *f = field_at(adt, i);
+
+                if (f && !field_visible(tc, f, e->ast)) {
+                    if (!priv_reported) {
+                        report_private(tc, e->pos, f->name);
+                        priv_reported = true;
+                    }
+                    base_all_visible = false;
+                    bad = true;
+                    break;
+                }
+            }
+        }
+
         out_n = orig_n;
         if (n) {
             uint32_t cap = orig_n + n;
-            ov = arena_alloc(tyctx_arena(tc->tctx), cap * sizeof *ov);
-            on = arena_alloc(tyctx_arena(tc->tctx), cap * sizeof *on);
+            ov = arena_alloc(tc->sema->arena, cap * sizeof *ov);
+            on = arena_alloc(tc->sema->arena, cap * sizeof *on);
             if (orig_n) {
                 memcpy(ov, e->list.v, orig_n * sizeof *ov);
                 memcpy(on, e->fnames, orig_n * sizeof *on);
             }
+        }
+        if (has_base && base_all_visible && !bad) {
+            /* Evaluate explicit fields first in source order, then destructure
+               the base expression once via HP_STRUCT so ownership of omitted
+               fields transfers cleanly and overwritten non-Copy fields drop. */
+            HirScope *bs = scope_new(tc->sema, NULL, 4);
+            HirBlock *blk = arena_alloc(tc->sema->arena, sizeof *blk);
+            HirPat *spat = arena_alloc(tc->sema->arena, sizeof *spat);
+            HirStmt *bst = arena_alloc(tc->sema->arena, sizeof *bst);
+            HirExpr *lit;
+            uint32_t nstmts = orig_n + 1;
+
+            memset(blk, 0, sizeof *blk);
+            blk->scope = bs;
+            blk->pos = e->pos;
+            blk->stmts.v = arena_alloc(tc->sema->arena, nstmts * sizeof *blk->stmts.v);
+            blk->stmts.n = 0;
+
+            for (uint32_t i = 0; i < orig_n; i++) {
+                uint32_t idx = 0;
+                HirDef *fld = field_lookup(adt, on[i], &idx) ? field_at(adt, idx) : NULL;
+
+                if (fld && (fld->flags & DF_GHOST))
+                    continue;
+                if (ov[i] && ov[i]->ty && !has_err(ov[i]->ty)) {
+                    char nbuf[32];
+                    int nlen = snprintf(nbuf, sizeof nbuf, "sc_struct_f%u", i);
+                    Sym fnm = intern(tc->names, nbuf, (size_t)nlen);
+                    HirDef *ftmp = hdef_new(tc->sema, DK_LOCAL, fnm, e->pos, tc->unit);
+
+                    ftmp->flags |= DF_GENERATED;
+                    ftmp->ty = ov[i]->ty;
+                    scope_declare(bs, ftmp);
+                    blk->stmts.v[blk->stmts.n++] = mk_struct_let(tc, ftmp, ov[i], e->pos);
+                    ov[i] = mk_struct_local_read(tc, ftmp, e->pos);
+                }
+            }
+
+            memset(spat, 0, sizeof *spat);
+            spat->kind = HP_STRUCT;
+            spat->pos = e->pos;
+            spat->ty = adt;
+            spat->def = (HirDef *)decl;
+            spat->n = n;
+            if (n) {
+                spat->kids = arena_alloc(tc->sema->arena, n * sizeof *spat->kids);
+                spat->fnames = arena_alloc(tc->sema->arena, n * sizeof *spat->fnames);
+            }
+
+            for (uint32_t i = 0; i < n; i++) {
+                HirDef *f = field_at(adt, i);
+                bool given = false;
+                const Type *fti = field_ty(tc, adt, i);
+                HirPat *kpat = arena_alloc(tc->sema->arena, sizeof *kpat);
+
+                memset(kpat, 0, sizeof *kpat);
+                kpat->pos = e->pos;
+                kpat->ty = fti;
+                spat->fnames[i] = f ? f->name : 0;
+                if (!f) {
+                    kpat->kind = HP_WILD;
+                    spat->kids[i] = kpat;
+                    continue;
+                }
+                for (uint32_t j = 0; j < orig_n; j++)
+                    if (on && on[j] == f->name) {
+                        given = true;
+                        break;
+                    }
+                if (given || (f->flags & DF_GHOST)) {
+                    kpat->kind = HP_WILD;
+                    spat->kids[i] = kpat;
+                    continue;
+                }
+                {
+                    char nbuf[32];
+                    int nlen = snprintf(nbuf, sizeof nbuf, "sc_struct_u%u", i);
+                    Sym unm = intern(tc->names, nbuf, (size_t)nlen);
+                    HirDef *utmp = hdef_new(tc->sema, DK_LOCAL, unm, e->pos, tc->unit);
+
+                    utmp->flags |= DF_GENERATED;
+                    utmp->ty = fti;
+                    scope_declare(bs, utmp);
+                    kpat->kind = HP_BIND;
+                    kpat->def = utmp;
+                    spat->kids[i] = kpat;
+                    ov[out_n] = mk_struct_local_read(tc, utmp, e->pos);
+                    on[out_n] = f->name;
+                    out_n++;
+                }
+            }
+
+            memset(bst, 0, sizeof *bst);
+            bst->kind = HS_LET;
+            bst->pos = e->pos;
+            bst->pat = spat;
+            bst->init = e->b;
+            blk->stmts.v[blk->stmts.n++] = bst;
+
+            lit = arena_alloc(tc->sema->arena, sizeof *lit);
+            *lit = *e;
+            lit->b = NULL;
+            lit->list.v = ov;
+            lit->list.n = out_n;
+            lit->fnames = on;
+            lit->ty = adt;
+
+            memset(e, 0, sizeof *e);
+            e->kind = HX_BLOCK;
+            e->pos = lit->pos;
+            e->ast = lit->ast;
+            e->hyg = lit->hyg;
+            e->block = blk;
+            blk->tail = lit;
+            e->ty = adt;
+            return adt;
         }
         for (uint32_t i = 0; i < n; i++) {
             HirDef *f = field_at(adt, i);
@@ -872,27 +1033,8 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
                 }
             if (given || (f->flags & DF_GHOST))
                 continue;
-            if (has_base) {
-                HirExpr *m;
-
-                if (!base_all_visible)
-                    continue;
-                m = hexpr_new(tc->sema, HX_MEMBER, e->pos);
-                Expect fex;
-
-                m->a = e->b;
-                m->name = f->name;
-                m->ast = NULL;
-                fex.ty = field_ty(tc, adt, i);
-                fex.cx = CX_VALUE;
-                (void)check_expr(tc, m, &fex);
-                if (fex.ty && m->ty && !has_err(m->ty))
-                    (void)tc_coerce(tc, m, fex.ty);
-                ov[out_n] = m;
-                on[out_n] = f->name;
-                out_n++;
+            if (has_base)
                 continue;
-            }
             if (f->as.field.default_expr) {
                 if (!has_tail) {
                     tc_err(tc, e->pos, E_301,
@@ -905,12 +1047,23 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
                 {
                     Expect fex;
                     HirExpr *d = hir_expr_clone(tc->sema, f->as.field.default_expr);
+                    const HirGenerics *prev_gen = tc->subst_gen;
+                    const Type *const *prev_args = tc->subst_args;
+                    uint32_t prev_nargs = tc->subst_nargs;
 
+                    if (decl->as.agg.gen.params.n && adt->n && adt->kids) {
+                        tc->subst_gen = &decl->as.agg.gen;
+                        tc->subst_args = adt->kids;
+                        tc->subst_nargs = adt->n;
+                    }
                     fex.ty = field_ty(tc, adt, i);
                     fex.cx = CX_VALUE;
                     (void)check_expr(tc, d, &fex);
                     if (fex.ty && d->ty && !has_err(d->ty))
                         (void)tc_coerce(tc, d, fex.ty);
+                    tc->subst_gen = prev_gen;
+                    tc->subst_args = prev_args;
+                    tc->subst_nargs = prev_nargs;
                     ov[out_n] = d;
                     on[out_n] = f->name;
                     out_n++;

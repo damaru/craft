@@ -562,7 +562,21 @@ static const Type *elab_name(Tc *tc, HirTy *ht, TypeofCx cx) {
     case DK_ENUM:
     case DK_ALIAS:
     case DK_FOREIGN_TYPE: return adt_ty(tc, ht, d, cx);
-    case DK_TPARAM: return ty_param(tc->tctx, d, ty_param_index(tc, d, DK_TPARAM));
+    case DK_TPARAM:
+        if (tc->subst_gen && tc->subst_args) {
+            uint32_t ti = 0;
+
+            for (uint32_t k = 0; k < tc->subst_gen->params.n; k++) {
+                const HirDef *p = tc->subst_gen->params.v[k];
+
+                if (!p || p->kind != DK_TPARAM)
+                    continue;
+                if (p == d && ti < tc->subst_nargs && tc->subst_args[ti])
+                    return tc->subst_args[ti];
+                ti++;
+            }
+        }
+        return ty_param(tc->tctx, d, ty_param_index(tc, d, DK_TPARAM));
     case DK_CPARAM:
         return tc_err(tc, ht->pos, E_308, "constant '%s' used as a type", n);
     case DK_LPARAM:
@@ -778,6 +792,24 @@ static const Type *elab(Tc *tc, HirTy *ht, TypeofCx cx) {
             r = ty_const(tc->tctx, elab(tc, ht->inner, cx));
         break;
     case HT_PARAM:
+        if (ht->def && tc->subst_gen && tc->subst_args) {
+            uint32_t ti = 0;
+
+            r = NULL;
+            for (uint32_t k = 0; k < tc->subst_gen->params.n; k++) {
+                const HirDef *p = tc->subst_gen->params.v[k];
+
+                if (!p || p->kind != DK_TPARAM)
+                    continue;
+                if (p == ht->def && ti < tc->subst_nargs && tc->subst_args[ti]) {
+                    r = tc->subst_args[ti];
+                    break;
+                }
+                ti++;
+            }
+            if (r)
+                break;
+        }
         r = ht->def ? ty_param(tc->tctx, ht->def, ty_param_index(tc, ht->def, DK_TPARAM))
                     : tc_err(tc, ht->pos, E_300, "unresolved type parameter");
         break;
