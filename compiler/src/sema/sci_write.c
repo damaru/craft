@@ -660,6 +660,7 @@ static SexpNode *foreign_rec(W *w, const HirDef *d) {
 
 static SexpNode *const_rec(W *w, const HirDef *d) {
     Sn b;
+    SexpNode *val;
 
     sn_init(&b, w->a);
     sn_push(&b, atom(w, d->kind == DK_VAR ? "var" : "const"));
@@ -668,6 +669,11 @@ static SexpNode *const_rec(W *w, const HirDef *d) {
     sn_push(&b, sym(w, d->name));
     sn_push(&b, pair(w, "ty", ty(w, d->as.cnst.ty)));
     sn_push(&b, pair(w, "init", term(w, d->as.cnst.init)));
+    /* A public constant's compile-time value belongs in the interface too:
+       consumers fold it instead of re-evaluating a module-private initializer. */
+    val = sci_const_val_record(&w->cx, (HirDef *)d);
+    if (val)
+        sn_push(&b, val);
     return sn_done(&b);
 }
 

@@ -86,6 +86,7 @@ uint32_t sci_config_extras(Sema *, int fp_mode, CfgKV kv[3], Sb *cc, Sb *fp);
    (sci_hash.c); the configuration hash itself is the resolver's iface_config_hash */
 char *iface_path_for(const Sema *s, const Module *m);   /* build_order.c */
 int   sci_write_ct_records(SciCtx *, const HirUnit *, Sb *);   /* sci_write_ct.c */
+SexpNode *sci_const_val_record(SciCtx *, HirDef *);            /* sci_write_ct.c: (val V) or NULL */
 void sci_source_hash(const void *p, size_t n, char out[65]);
 void sci_iface_hash(const void *p, size_t n, char out[65]);
 void sci_item_hash(const char *kind, const char *name, const char *sig, char out[65]);

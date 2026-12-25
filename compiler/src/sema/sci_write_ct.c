@@ -391,6 +391,47 @@ static const CtVal *const_value(SciCtx *cx, HirDef *d) {
     return v;
 }
 
+/* Embedded bytes are dependencies, not interface data: `meta.embed` records
+   the embed entry and the interface staleness check re-reads the file. Do not
+   copy the payload into `(val ...)`, or every .crafti would carry the bytes. */
+static bool val_stores_embed(const CtVal *v) {
+    switch (v->k) {
+    case CV_BYTES:
+        return true;
+    case CV_ARRAY:
+    case CV_TUPLE:
+    case CV_SLICE:
+        for (size_t i = 0; i < v->as.arr.n; i++)
+            if (val_stores_embed(&v->as.arr.v[i]))
+                return true;
+        return false;
+    case CV_STRUCT:
+    case CV_ENUM:
+        for (size_t i = 0; i < v->as.agg.n; i++)
+            if (val_stores_embed(&v->as.agg.v[i]))
+                return true;
+        return false;
+    default:
+        return false;
+    }
+}
+
+/* `(val V)` for a constant record, evaluating the definition when needed;
+   NULL when the constant has no compile-time value. Public const records use
+   this alongside `(init ...)` so importers can fold the value. */
+SexpNode *sci_const_val_record(SciCtx *cx, HirDef *d) {
+    const CtVal *v = const_value(cx, d);
+
+    if (!v || val_stores_embed(v))
+        return NULL;
+    {
+        SexpNode *k[1];
+
+        k[0] = val_sexp(cx, v);
+        return ct_tag(cx, "val", k, 1);
+    }
+}
+
 /* (const [pub] NAME (ty T) (val V)) */
 SexpNode *sci_const_record(SciCtx *cx, HirDef *d) {
     const CtVal *v = const_value(cx, d);

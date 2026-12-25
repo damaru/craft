@@ -9,7 +9,7 @@
 (@decls
   (hidden Secret struct)
   (hidden external fn)
-  (const pub ANSWER (ty (prim i32)) (init 42))
+  (const pub ANSWER (ty (prim i32)) (init 42) (val (int i32 42)))
   (var pub counter (ty (prim u64)) (init 0))
   (struct pub Point (pragmas) (generics) (field pub x (ty (prim i32))) (field pub y (ty (prim i32))))
   (enum pub Mode (underlying (prim u8)) (pragmas) (generics) (variant Idle (payload) (value 0)) (variant Run (payload) (value 1)) (variant Sleep (payload) (value 3)))

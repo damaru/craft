@@ -1,0 +1,23 @@
+// mode: run
+use lib = include("./lib.craft");
+
+comptime fn get() -> str(static) {
+    return lib.MAGIC;
+}
+
+pub const DIRECT: str(static) = lib.MAGIC;
+pub const M: str = get();
+
+macro with_magic(target: item) -> item {
+    const magic: str(static) = lib.MAGIC;
+    if magic.len == 0 { error("empty cross-module const"); }
+    return target;
+}
+
+with_magic!()
+pub fn marker() -> i32 { return 7; }
+
+fn main() -> i32 {
+    if DIRECT.len != 1 || M.len != 1 || M != "X" { return 1; }
+    return marker() - 7;
+}

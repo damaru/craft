@@ -1,0 +1,1 @@
+pub const MAGIC: str(static) = "X";
