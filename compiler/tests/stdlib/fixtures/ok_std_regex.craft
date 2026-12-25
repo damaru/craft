@@ -1,0 +1,159 @@
+use regex = include(std/regex.craft);
+use text = include(std/str.craft);
+
+fn main() -> i32 {
+    // compile simple
+    const re = match regex.compile("a+", regex.Options.new()) {
+        Ok(r) => r,
+        Err(_) => { return 1; }
+    };
+
+    // find
+    match re.find("xaaay") {
+        Some(m) => {
+            if m.s != 1 { return 2; }
+            if m.end != 4 { return 3; }
+            if !m.found { return 4; }
+        }
+        None => { return 5; }
+    }
+
+    // no match
+    match re.find("bbb") {
+        Some(_) => { return 6; }
+        None => { }
+    }
+
+    // groups
+    const re2 = match regex.compile("(a)(b)?", regex.Options.new()) {
+        Ok(r) => r,
+        Err(_) => { return 7; }
+    };
+    var caps = regex.Captures.new();
+    match re2.find_captures("ab") {
+        Some(c) => { caps = c; }
+        None => { return 8; }
+    }
+    if caps.len() != 3 { return 9; }
+    match caps.get(0) { Some(sp) => { if sp.s != 0 || sp.end != 2 { return 10; } } None => { return 11; } }
+    match caps.get(1) { Some(sp) => { if sp.s != 0 || sp.end != 1 { return 12; } } None => { return 13; } }
+    match caps.get(2) { Some(sp) => { if sp.s != 1 || sp.end != 2 { return 14; } } None => { return 15; } }
+
+    // named group
+    const re3 = match regex.compile("(?P<num>\\d+)", regex.Options.new()) {
+        Ok(r) => r,
+        Err(_) => { return 16; }
+    };
+    match re3.group_index("num") { Some(i) => { if i != 1 { return 17; } } None => { return 18; } }
+    match re3.find_captures("x42y") {
+        Some(c) => {
+            match c.get_named(&re3, "num") {
+                Some(sp) => { if sp.s != 1 || sp.end != 3 { return 19; } }
+                None => { return 20; }
+            }
+        }
+        None => { return 21; }
+    }
+
+    // replacement
+    const re4 = match regex.compile("a+", regex.Options.new()) {
+        Ok(r) => r,
+        Err(_) => { return 22; }
+    };
+    const out = re4.replace_all("baaac", "X");
+    if !text.equal(out.as_str(), "bXc") { return 23; }
+
+    // case insensitive
+    var opts = regex.Options.new();
+    opts.case_insensitive = true;
+    const re5 = match regex.compile("abc", opts) {
+        Ok(r) => r,
+        Err(_) => { return 24; }
+    };
+    if !re5.is_match("ABC") { return 25; }
+
+    // syntax error
+    match regex.compile("(", regex.Options.new()) {
+        Ok(_) => { return 26; }
+        Err(e) => {
+            match e {
+                regex.RegexErr.Syntax(off, _) => { if off == 0 { } }
+                _ => { return 27; }
+            }
+        }
+    }
+
+    // find_iter
+    const re6 = match regex.compile("\\d", regex.Options.new()) {
+        Ok(r) => r,
+        Err(_) => { return 28; }
+    };
+    var cnt: usize = 0;
+    for m in re6.find_iter("a1b2") {
+        cnt = cnt + 1;
+    }
+    if cnt != 2 { return 29; }
+
+    // replacement expansion
+    const re7 = match regex.compile("(?P<num>\\d+)", regex.Options.new()) {
+        Ok(r) => r,
+        Err(_) => { return 30; }
+    };
+    const out2 = re7.replace("a1b2", "X${num}Y");
+    if !text.equal(out2.as_str(), "aX1Yb2") { return 31; }
+    const out3 = re7.replace_all("a1b2", "$0");
+    if !text.equal(out3.as_str(), "a1b2") { return 32; }
+    const out4 = re7.replace_all("a1b2", "$$");
+    if !text.equal(out4.as_str(), "a$b$") { return 33; }
+
+    // multiline anchors
+    var mopts = regex.Options.new();
+    mopts.multi_line = true;
+    const rem = match regex.compile("^a", mopts) {
+        Ok(r) => r,
+        Err(_) => { return 34; }
+    };
+    if !rem.is_match("b\na") { return 35; }
+
+    // dotall
+    var dopts = regex.Options.new();
+    dopts.dot_all = true;
+    const red = match regex.compile("a.b", dopts) {
+        Ok(r) => r,
+        Err(_) => { return 36; }
+    };
+    if !red.is_match("a\nb") { return 37; }
+
+    // lazy quantifier
+    const rel = match regex.compile("a+?", regex.Options.new()) {
+        Ok(r) => r,
+        Err(_) => { return 38; }
+    };
+    match rel.find("aaaa") {
+        Some(m) => { if m.s != 0 || m.end != 1 { return 39; } }
+        None => { return 40; }
+    }
+
+    // group_name
+    const re8 = match regex.compile("(?P<x>a)", regex.Options.new()) {
+        Ok(r) => r,
+        Err(_) => { return 41; }
+    };
+    match re8.group_name(1) {
+        Some(nm) => { if !text.equal(nm, "x") { return 42; } }
+        None => { return 43; }
+    }
+
+    // empty match advancing
+    const re9 = match regex.compile("a*", regex.Options.new()) {
+        Ok(r) => r,
+        Err(_) => { return 44; }
+    };
+    var cnt2: usize = 0;
+    for m in re9.find_iter("bbb") {
+        cnt2 = cnt2 + 1;
+    }
+    if cnt2 != 4 { return 45; }
+
+    return 0;
+}

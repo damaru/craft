@@ -52,6 +52,7 @@ dyn.craft
 json.craft
 poll.craft
 proof.craft
+regex.craft
 "
 
 checked=0

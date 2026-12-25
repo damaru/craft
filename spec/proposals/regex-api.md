@@ -1,6 +1,6 @@
 # Proposal: `std/regex` — Byte-Oriented Regular Expressions
 
-Status: **Draft** (not implemented). Prototype lives in `examples/srg/regex.craft`; this proposal promotes the API into a standard-library module.
+Status: **Implemented** (std/regex). Prototype lives in `examples/srg/regex.craft`; this proposal promotes the API into a standard-library module.
 Amends/relates: `spec/stdlib.md` (new module row), new `spec/lib/regex.md`, `compiler/std/regex.craft`, `compiler/prelude/reqs.craft` (`Iterator`/`IntoIter`), `spec/lib/str.md`, `spec/lib/encoding.md`.
 Motivation: `examples/srg` contains a safe, allocation-bounded regex engine (Thompson NFA bytecode plus backtracking VM) used by the search example, and `examples/benchmarksgame/craft/regexredux.craft` carries a separate ad hoc matcher. Applications currently have no library regex API, so each large program either embeds its own engine or drops to C. A small specified byte-oriented engine gives deterministic, portable matching without making regex part of the language.
 
