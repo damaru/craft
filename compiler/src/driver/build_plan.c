@@ -424,11 +424,23 @@ static void evaluate_node(BuildPlan *p, PlanNode *n) {
     StaleWhy why;
     bool stale;
     size_t i;
+    Arena *saved_arena = s->arena;
+    Arena *tmp = NULL;
+    const Sci *sci = n->sci;
 
-    if (n->sci == NULL && n->iface_path && fs_is_regular(n->iface_path))
-        n->sci = iface_load(s, n->iface_path);
     memset(&why, 0, sizeof why);
-    stale = sci_stale(s, n->mod, n->sci, &why);
+    if (sci == NULL && n->iface_path && fs_is_regular(n->iface_path)) {
+        tmp = arena_new();
+        s->arena = tmp;
+        sci = iface_load_header(s, n->iface_path);
+    }
+    stale = sci_stale(s, n->mod, sci, &why);
+    if (tmp) {
+        s->arena = saved_arena;
+        if (why.what)
+            why.what = dup_arena(p->arena, why.what);
+        arena_free(tmp);
+    }
     if (!stale && n->mod && n->mod->rebuilt) {
         stale = true;
         why.reason = SW_SRC;

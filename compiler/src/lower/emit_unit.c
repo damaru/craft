@@ -514,16 +514,18 @@ static bool emit_blocks(Emit *e) {
     LadderLbl *lbls = NULL;
     uint32_t *cand_for_blk = NULL;
     const struct SirBoundsPlan *saved_bounds = e->bounds;
-    Arena *a;
+    Arena *a, *bounds_arena = NULL;
 
     if (!b)
         return false;
     nb = lv_body_nblocks(b);
     a = e->a ? e->a : cw_arena(e->cw);
-    if (e->bounds_checks)
-        e->bounds = sir_bounds_analyze((SirBody *)(uintptr_t)b, a, true);
-    else
+    if (e->bounds_checks) {
+        bounds_arena = arena_new();
+        e->bounds = sir_bounds_analyze((SirBody *)(uintptr_t)b, bounds_arena, true);
+    } else {
         e->bounds = NULL;
+    }
     if (nb > 0 && a) {
         cands = xcalloc(nb, sizeof *cands);
         lbls = xcalloc(nb, sizeof *lbls);
@@ -653,6 +655,7 @@ static bool emit_blocks(Emit *e) {
                 free(cands);
                 free(lbls);
                 free(cand_for_blk);
+                arena_free(bounds_arena);
                 e->bounds = saved_bounds;
                 return false;
             }
@@ -667,6 +670,7 @@ static bool emit_blocks(Emit *e) {
                     free(cands);
                     free(lbls);
                     free(cand_for_blk);
+                    arena_free(bounds_arena);
                     e->bounds = saved_bounds;
                     return false;
                 }
@@ -676,6 +680,7 @@ static bool emit_blocks(Emit *e) {
     free(cands);
     free(lbls);
     free(cand_for_blk);
+    arena_free(bounds_arena);
     e->bounds = saved_bounds;
     return true;
 }
@@ -721,6 +726,8 @@ static bool emit_closure_body(Emit *e, const SirBody *parent,
     e->nhoist = 0;
     e->param_hoist = NULL;
     e->hoist_name = NULL;
+    e->bounds = NULL;
+    e->bounds_arena = NULL;
     emit_fn_analyze(e, cb);
     nlocals = lv_body_nlocals(cb);
     nargs = lv_body_nargs(cb);

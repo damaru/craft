@@ -715,6 +715,8 @@ const SirUnit *check_last_sir(void) {
 int stage_check_hu(Session *s, HirUnit *u) {
     CheckCx *cx;
     SirUnit su;
+    Arena *saved_arena;
+    Arena *tmp;
     size_t before, after;
     int rc;
 
@@ -730,7 +732,12 @@ int stage_check_hu(Session *s, HirUnit *u) {
     cx->opt.dump_facts = s->opt->dump_facts;
     before = err_count(cx);
     memset(&su, 0, sizeof su);
+    saved_arena = cx->sema->arena;
+    tmp = arena_new();
+    cx->sema->arena = tmp;
     rc = check_unit(cx, u, &su);
+    cx->sema->arena = saved_arena;
+    arena_free(tmp);
     after = err_count(cx);
     return rc != 0 || after > before ? 1 : 0;
 }

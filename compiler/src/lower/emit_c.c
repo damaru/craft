@@ -108,8 +108,8 @@ void emit_unit_ctx_done(Emit *e) {
 void emit_printf(Emit *e, const char *fmt, ...) {
     va_list ap, ap2;
     int n;
+    char stack_buf[512];
     char *buf;
-    Arena *a;
     size_t k, i;
     char pad[64];
 
@@ -123,12 +123,7 @@ void emit_printf(Emit *e, const char *fmt, ...) {
         va_end(ap2);
         return;
     }
-    a = e->a ? e->a : cw_arena(e->cw);
-    buf = a ? arena_alloc(a, (size_t)n + 1) : NULL;
-    if (!buf) {
-        va_end(ap2);
-        return;
-    }
+    buf = (size_t)n < sizeof stack_buf ? stack_buf : xmalloc((size_t)n + 1);
     vsnprintf(buf, (size_t)n + 1, fmt, ap2);
     va_end(ap2);
     if (e->org)
@@ -140,6 +135,8 @@ void emit_printf(Emit *e, const char *fmt, ...) {
         pad[i] = ' ';
     pad[k] = 0;
     cw_printf(e->cw, CW_FUNCS, "%s%s\n", pad, buf);
+    if (buf != stack_buf)
+        free(buf);
 }
 
 /* Format one line of drop glue into the active section: CW_FUNCS in a
@@ -149,8 +146,8 @@ static void drop_printf(Emit *e, const char *fmt, ...) {
     va_list ap, ap2;
     CwSec sec;
     int n;
+    char stack_buf[512];
     char *buf;
-    Arena *a;
     size_t k, i;
     char pad[64];
 
@@ -165,12 +162,7 @@ static void drop_printf(Emit *e, const char *fmt, ...) {
         va_end(ap2);
         return;
     }
-    a = e->a ? e->a : cw_arena(e->cw);
-    buf = a ? arena_alloc(a, (size_t)n + 1) : NULL;
-    if (!buf) {
-        va_end(ap2);
-        return;
-    }
+    buf = (size_t)n < sizeof stack_buf ? stack_buf : xmalloc((size_t)n + 1);
     vsnprintf(buf, (size_t)n + 1, fmt, ap2);
     va_end(ap2);
     if (e->org && sec == CW_FUNCS)
@@ -182,6 +174,8 @@ static void drop_printf(Emit *e, const char *fmt, ...) {
         pad[i] = ' ';
     pad[k] = 0;
     cw_printf(e->cw, sec, "%s%s\n", pad, buf);
+    if (buf != stack_buf)
+        free(buf);
 }
 
 /* Emit a call to the user Drop(T) implementation bound function for `ty` on

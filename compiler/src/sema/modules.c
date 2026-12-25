@@ -315,38 +315,45 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
             m->loaded = true;
         }
         ip = iface_path_for(s, m);
-        sci = ip ? iface_load(s, ip) : NULL;
-        free(ip);
-        if (!sci) {
-            sema_diag(s, SEV_ERROR, 404, at, 0, "cannot read interface for '%s'",
-                      m && m->path ? m->path : "?");
-            return 2;
+        {
+            Arena *doc_arena = arena_new();
+
+            sci = ip ? iface_load_into(s, ip, doc_arena) : NULL;
+            free(ip);
+            if (!sci) {
+                arena_free(doc_arena);
+                sema_diag(s, SEV_ERROR, 404, at, 0, "cannot read interface for '%s'",
+                          m && m->path ? m->path : "?");
+                return 2;
+            }
+            /* A relative import can land on the toolchain's std copy; its
+               interface records whether it is compiler-provided, and the
+               intrinsic stubs must keep that flag for binding. */
+            if (sci->provided) {
+                m->provided = true;
+                m->in_std = true;
+                /* Def references in the interface use the unit's rel at write
+                   time; keep it so they resolve when the same file is reached
+                   through a different search root. */
+                if (sci->unit_rel)
+                    m->rel = arena_strndup(s->arena, sci->unit_rel,
+                                           strlen(sci->unit_rel));
+                if (m->unit)
+                    m->unit->provided = true;
+            }
+            exp = exports_from_sci(s, m, sci);
+            if (m)
+                m->exp = exp;
+            /* bodies read from the unit's `@inline` section were queued
+               by `sci_read` (it gets no Module); now that `exports_from_sci` has
+               built the stubs, link them onto `as.fn.body` before the importing
+               unit is resolved or checked. */
+            (void)iface_inline_attach(s, m);
+            /* the imported unit's implementations enter the table with
+               `imported = true` before the importing unit's own coherence check. */
+            (void)iface_sats_attach(s, m);
+            arena_free(doc_arena);
         }
-        /* A relative import can land on the toolchain's std copy; its
-           interface records whether it is compiler-provided, and the
-           intrinsic stubs must keep that flag for binding. */
-        if (sci->provided) {
-            m->provided = true;
-            m->in_std = true;
-            /* Def references in the interface use the unit's rel at write
-               time; keep it so they resolve when the same file is reached
-               through a different search root. */
-            if (sci->unit_rel)
-                m->rel = sci->unit_rel;
-            if (m->unit)
-                m->unit->provided = true;
-        }
-        exp = exports_from_sci(s, m, sci);
-        if (m)
-            m->exp = exp;
-        /* bodies read from the unit's `@inline` section were queued
-           by `sci_read` (it gets no Module); now that `exports_from_sci` has
-           built the stubs, link them onto `as.fn.body` before the importing
-           unit is resolved or checked. */
-        (void)iface_inline_attach(s, m);
-        /* the imported unit's implementations enter the table with
-           `imported = true` before the importing unit's own coherence check. */
-        (void)iface_sats_attach(s, m);
     }
 
     r = arena_alloc(s->arena, sizeof *r);
