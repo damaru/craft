@@ -198,11 +198,17 @@ void emit_fn_analyze(Emit *e, const SirBody *b) {
     if (e->label_used)
         memset(e->label_used, 0, nb);
     e->fn_volatile = false;
+    if (e->bounds_arena) {
+        arena_free(e->bounds_arena);
+        e->bounds_arena = NULL;
+    }
     e->bounds = NULL;
     if (!b)
         return;
-    if (e->bounds_checks)
-        e->bounds = sir_bounds_analyze((SirBody *)(uintptr_t)b, a, true);
+    if (e->bounds_checks) {
+        e->bounds_arena = arena_new();
+        e->bounds = sir_bounds_analyze((SirBody *)(uintptr_t)b, e->bounds_arena, true);
+    }
     for (bi = 0; bi < nb; bi++) {
         uint32_t ns = lv_block_nstmt(b, bi);
 
@@ -589,6 +595,11 @@ void emit_fn_end(Emit *e) {
     if (e->cw)
         cw_printf(e->cw, CW_FUNCS, "}\n\n");
     emit_struct_clear(e);
+    if (e->bounds_arena) {
+        arena_free(e->bounds_arena);
+        e->bounds_arena = NULL;
+    }
+    e->bounds = NULL;
     e->indent = 0;
     e->body = NULL;
     e->fn = NULL;

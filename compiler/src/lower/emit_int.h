@@ -96,6 +96,7 @@ struct Emit {
     Arena *arena;
     const SirOrigin *org;
     const struct SirBoundsPlan *bounds;
+    Arena *bounds_arena;
     SirBlock cur_block;
     bool have_block;
     bool line_directives;

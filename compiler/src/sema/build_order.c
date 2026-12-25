@@ -324,10 +324,22 @@ static int build_one(Sema *s, Module *m, Pos at, BFrame *up) {
     }
 
     ip = iface_path_for(s, m);
-    sci = iface_load(s, ip);
-    if (!sci_stale(s, m, sci, &why)) {
-        free(ip);
-        return 0;
+    {
+        Arena *saved_arena = s->arena;
+        Arena *tmp = arena_new();
+        bool is_stale;
+
+        s->arena = tmp;
+        sci = iface_load_header(s, ip);
+        is_stale = sci_stale(s, m, sci, &why);
+        s->arena = saved_arena;
+        if (is_stale && why.what)
+            why.what = arena_strndup(saved_arena, why.what, strlen(why.what));
+        arena_free(tmp);
+        if (!is_stale) {
+            free(ip);
+            return 0;
+        }
     }
 
     src = src_path(m);

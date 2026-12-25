@@ -369,6 +369,45 @@ static bool embeds_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) 
    have that content: a removed file, a root that moved to another directory,
    or an edited source all make the including unit stale (SW_INCLUDE), and
    `ensure_current` rebuilds the dependency first and then the unit. */
+/* Read only the `(src "<hex>")` field inside `(unit ...)` from a `.crafti`
+   file without parsing the entire s-expression document into `s->arena`. */
+static bool iface_read_source_hash(const char *path, char out[65]) {
+    size_t n = 0;
+    char *buf;
+    const char *u, *p, *q;
+    size_t len;
+
+    out[0] = 0;
+    if (!path)
+        return false;
+    buf = fs_read_all(path, &n);
+    if (!buf)
+        return false;
+    u = strstr(buf, "(unit ");
+    if (!u) {
+        free(buf);
+        return false;
+    }
+    p = strstr(u, "(src \"");
+    if (!p) {
+        free(buf);
+        return false;
+    }
+    p += 6;
+    q = strchr(p, '"');
+    if (!q) {
+        free(buf);
+        return false;
+    }
+    len = (size_t)(q - p);
+    if (len > 64)
+        len = 64;
+    memcpy(out, p, len);
+    out[len] = 0;
+    free(buf);
+    return len > 0;
+}
+
 static bool includes_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w) {
     uint32_t i;
 
@@ -381,13 +420,14 @@ static bool includes_stale(Sema *s, const Module *m, const Sci *sci, StaleWhy *w
 
         if (!bad) {
             char h[65];
+            char rec_h[65];
             char *ip = iface_path(m, im);
-            Sci *is = (ip && fs_is_regular(ip)) ? iface_load(s, ip) : NULL;
+            bool have_rec = (ip && fs_is_regular(ip))
+                          ? iface_read_source_hash(ip, rec_h) : false;
 
             /* An interface without a recorded source hash (a hand-assembled
                fixture) has nothing to compare; the root check still applies. */
-            if (!hash_file(p, h) ||
-                (is && is->source_hash[0] && strcmp(h, is->source_hash) != 0))
+            if (!hash_file(p, h) || (have_rec && strcmp(h, rec_h) != 0))
                 bad = true;
             free(ip);
         }

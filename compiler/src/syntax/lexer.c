@@ -90,21 +90,23 @@ static Punct match_punct(const char *p, size_t n, size_t *len) {
     return best;
 }
 
-TokVec lex_file(Ast *ast, FileId f, unsigned *nerr) {
+TokVec lex_span(Ast *ast, FileId f, uint32_t lo, uint32_t hi, unsigned *nerr) {
     LexCtx c;
     const char *t;
-    size_t len = 0, i = 0;
+    size_t flen = 0, len, i;
     Token *v;
     TokVec tv;
 
-    t = srcmap_text(ast_srcmap(ast), f, &len);
+    t = srcmap_text(ast_srcmap(ast), f, &flen);
+    len = hi < flen ? (size_t)hi : flen;
+    i = lo < len ? (size_t)lo : len;
     memset(&c, 0, sizeof c);
     c.ast = ast;
     c.file = f;
     c.text = t;
     c.len = len;
 
-    if (len >= 3 && memcmp(t, "\xEF\xBB\xBF", 3) == 0)
+    if (i == 0 && len >= 3 && memcmp(t, "\xEF\xBB\xBF", 3) == 0)
         i = 3;
 
     while (i < len) {
@@ -244,4 +246,11 @@ TokVec lex_file(Ast *ast, FileId f, unsigned *nerr) {
     tv.n = (uint32_t)c.toks.n;
     free(c.toks.v);
     return tv;
+}
+
+TokVec lex_file(Ast *ast, FileId f, unsigned *nerr) {
+    size_t len = 0;
+
+    (void)srcmap_text(ast_srcmap(ast), f, &len);
+    return lex_span(ast, f, 0, (uint32_t)len, nerr);
 }

@@ -158,9 +158,13 @@ static SexpNode *iw_str(InlineWr *w, const char *p, size_t n) {
 }
 
 static SexpNode *iw_list(InlineWr *w, const char *tag, SexpNode **kids, size_t n) {
-    SexpNode **v = arena_alloc(w->a, (n + 1) * sizeof *v);
+    SexpNode **v;
     size_t i;
 
+    for (i = 0; i < n; i++)
+        if (!kids[i])
+            return NULL;
+    v = arena_alloc(w->a, (n + 1) * sizeof *v);
     v[0] = iw_atom(w, tag);
     for (i = 0; i < n; i++)
         v[i + 1] = kids[i];
@@ -2382,13 +2386,14 @@ int iface_inline_read(Sema *s, Module *m, const SexpNode *section) {
         if (!rd_block(&rv, 0, sexp_child(body_n, 1)) || rv.bad)
             return 1;
         memset(&p, 0, sizeof p);
-        p.rel = rel;
+        p.rel = arena_strndup(s->arena, rel, strlen(rel));
         p.name = intern(s->in, name_n->text, name_n->len);
         p.method = method;
         p.body = sexp_child(body_n, 1);
         if (m && m->exp) {
             p.done = true;
             (void)inline_record_attach(s, m, &p);
+            p.body = NULL;
         } else {
             inline_q_push(s, p);
         }
@@ -2415,6 +2420,7 @@ uint32_t iface_inline_attach(Sema *s, Module *m) {
         p->done = true;
         if (inline_record_attach(s, m, p))
             n++;
+        p->body = NULL;
     }
     return n;
 }

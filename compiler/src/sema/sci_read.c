@@ -246,7 +246,7 @@ static void read_build(Sci *sc, const SexpDoc *doc) {
     }
 }
 
-static bool dispatch(Sci *sc, Sema *s, const SexpSection *sec) {
+static bool dispatch(Sci *sc, Sema *s, const SexpSection *sec, bool header_only) {
     const char *nm = sec->name;
     const IfaceKind *kind;
 
@@ -260,13 +260,14 @@ static bool dispatch(Sci *sc, Sema *s, const SexpSection *sec) {
         read_embeds(sc, sc->doc->arena, sec->form);
     else if (strcmp(nm, SCI_SECTION_CINCS) == 0)
         read_cincs(sc, sc->doc->arena, sec->form);
-    else if ((kind = iface_kind_find(nm)) != NULL && kind->read)
+    else if (!header_only && (kind = iface_kind_find(nm)) != NULL && kind->read)
         return kind->read(s, NULL, sec->form) == 0;
     /* An unknown section stays in sc->doc as its verbatim raw text. */
     return true;
 }
 
-Sci *sci_read(Sema *s, const char *path, const char *text, size_t len) {
+static Sci *sci_read_opts(Sema *s, const char *path, const char *text, size_t len,
+                          Arena *doc_arena, bool header_only) {
     Arena *a;
     SexpDoc *doc;
     SexpSection *heap;
@@ -277,18 +278,29 @@ Sci *sci_read(Sema *s, const char *path, const char *text, size_t len) {
 
     if (!s || !s->arena || !s->diags || !text)
         return NULL;
-    a = s->arena;
+    a = doc_arena ? doc_arena : s->arena;
     copy = arena_strndup(a, text, len);
-    if (s->map)
-        file = srcmap_add(s->map, path ? path : "<interface>", copy, len);
 
     doc = arena_alloc(a, sizeof *doc);
     memset(doc, 0, sizeof *doc);
     doc->arena = a;
     doc->own_arena = false;
-    if (!sexp_read(doc, s->diags, file, copy, len)) {
-        free(doc->secs);
-        return NULL;
+    {
+        Diags *tmp_d = diags_new(NULL);
+        bool ok = sexp_read(doc, tmp_d, 0, copy, len);
+
+        diags_free(tmp_d);
+        if (!ok) {
+            free(doc->secs);
+            memset(doc, 0, sizeof *doc);
+            doc->arena = a;
+            doc->own_arena = false;
+            if (s->map)
+                file = srcmap_add(s->map, path ? path : "<interface>", copy, len);
+            (void)sexp_read(doc, s->diags, file, copy, len);
+            free(doc->secs);
+            return NULL;
+        }
     }
     heap = doc->secs;
     if (doc->nsec) {
@@ -306,12 +318,16 @@ Sci *sci_read(Sema *s, const char *path, const char *text, size_t len) {
     read_version(sc, doc);
     read_build(sc, doc);
     for (i = 0; i < doc->nsec; i++)
-        if (!dispatch(sc, s, &doc->secs[i]))
+        if (!dispatch(sc, s, &doc->secs[i], header_only))
             return NULL;
     return sc;
 }
 
-Sci *iface_load(Sema *s, const char *path) {
+Sci *sci_read(Sema *s, const char *path, const char *text, size_t len) {
+    return sci_read_opts(s, path, text, len, NULL, false);
+}
+
+static Sci *iface_load_opts(Sema *s, const char *path, Arena *doc_arena, bool header_only) {
     size_t n = 0;
     char *buf;
     Sci *sc;
@@ -323,7 +339,19 @@ Sci *iface_load(Sema *s, const char *path) {
     buf = fs_read_all(path, &n);
     if (!buf)
         return NULL;
-    sc = sci_read(s, path, buf, n);
+    sc = sci_read_opts(s, path, buf, n, doc_arena, header_only);
     free(buf);
     return sc;
+}
+
+Sci *iface_load(Sema *s, const char *path) {
+    return iface_load_opts(s, path, NULL, false);
+}
+
+Sci *iface_load_into(Sema *s, const char *path, Arena *doc_arena) {
+    return iface_load_opts(s, path, doc_arena, false);
+}
+
+Sci *iface_load_header(Sema *s, const char *path) {
+    return iface_load_opts(s, path, NULL, true);
 }
