@@ -16,7 +16,7 @@ LDFLAGS = $(SAN)
 # Repository root and sanitizer options, exported to the scripts and test
 # binaries that the targets below run.
 CRAFT_REPO := $(abspath ..)
-ASAN_OPTIONS = detect_leaks=1
+ASAN_OPTIONS = detect_leaks=1:quarantine_size_mb=16
 UBSAN_OPTIONS = halt_on_error=1
 export CRAFT_REPO ASAN_OPTIONS UBSAN_OPTIONS
 

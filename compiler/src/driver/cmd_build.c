@@ -497,6 +497,8 @@ int cmd_test_build_objects(Session *s, const char *out_dir,
         rc = 2;
         goto done;
     }
+    sema_free(sema);
+    sema = NULL;
     memset(&collect, 0, sizeof collect);
     collect.a = arena_new();
     memset(&ctx, 0, sizeof ctx);
@@ -698,15 +700,20 @@ int cmd_build(Session *s) {
     ctx.diags = NULL;
     ctx.collect = &collect;
 
-    rc = build_run_plan(&ctx, plan);
-    if (rc != 0)
-        goto done;
-
     if (o->emit_header && *o->emit_header) {
         rc = emit_ffi_header(sema, u, o->emit_header);
         if (rc != 0)
             goto done;
     }
+    /* Release the front-end Sema (prelude + all imported ASTs/HIR) before
+       compiling units in build_run_plan, which creates a fresh Sema per unit. */
+    sema_free(sema);
+    sema = NULL;
+    u = NULL;
+
+    rc = build_run_plan(&ctx, plan);
+    if (rc != 0)
+        goto done;
 
     if (o->emit_lib && *o->emit_lib) {
         const char *oname = o->out && *o->out ? o->out : NULL;

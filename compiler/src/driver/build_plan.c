@@ -45,6 +45,7 @@ struct PlanNode {
     bool has_source;
     bool propagated;
     bool skip;
+    bool provided;
 };
 
 struct BuildPlan {
@@ -670,10 +671,11 @@ BuildPlan *build_plan_new(Sema *s, const char *main_path) {
         PlanNode *n = p->order[i];
         const HirUnit *hu = n->mod ? n->mod->unit : NULL;
 
+        if (hu && (unit_is_compiler_provided(hu) || unit_in_std_dir(hu)))
+            n->provided = true;
         if (n == root || !hu)
             continue;
-        if ((unit_is_compiler_provided(hu) || unit_in_std_dir(hu)) &&
-            !lv_unit_has_runtime_defs(hu))
+        if (n->provided && !lv_unit_has_runtime_defs(hu))
             n->skip = true;
     }
     for (i = 0; i < p->norder; i++)
@@ -683,6 +685,13 @@ BuildPlan *build_plan_new(Sema *s, const char *main_path) {
         return NULL;
     }
     assign_names(p);
+    /* Detach from Sema so callers can free the front-end Sema before running
+       per-unit builds. */
+    for (i = 0; i < p->norder; i++) {
+        p->order[i]->mod = NULL;
+        p->order[i]->sci = NULL;
+    }
+    p->s = NULL;
     return p;
 }
 
@@ -807,9 +816,8 @@ bool build_plan_skip(const BuildPlan *p, size_t i) {
 
 bool build_plan_provided(const BuildPlan *p, size_t i) {
     const PlanNode *n = plan_at(p, i);
-    const HirUnit *hu = (n && n->mod) ? n->mod->unit : NULL;
 
-    return hu && (unit_is_compiler_provided(hu) || unit_in_std_dir(hu));
+    return n ? n->provided : false;
 }
 
 int build_plan_why(const BuildPlan *p, size_t i) {

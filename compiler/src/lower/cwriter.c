@@ -4,9 +4,19 @@
 #include <stdarg.h>
 #include <string.h>
 
-typedef struct {
-    char *p;
+#define CW_CHUNK_CAP 4096
+
+typedef struct BufChunk BufChunk;
+struct BufChunk {
+    BufChunk *next;
     size_t n, cap;
+    char data[];
+};
+
+typedef struct {
+    BufChunk *head, *tail;
+    size_t total;
+    char last_ch;
     FileId map_file;
     uint32_t map_line;
     bool map_valid;
@@ -46,34 +56,38 @@ struct Cw {
     unsigned next_chk;
 };
 
-static void buf_grow(Cw *w, Buf *b, size_t need) {
-    size_t c;
-    char *np;
+static BufChunk *buf_ensure(Cw *w, Buf *b, size_t need) {
+    BufChunk *c = b->tail;
+    size_t cap;
 
-    if (need <= b->cap)
-        return;
-    c = b->cap ? b->cap : 128;
-    while (c < need)
-        c *= 2;
-    np = arena_alloc(w->a, c);
-    if (b->n != 0)
-        memcpy(np, b->p, b->n);
-    b->p = np;
-    b->cap = c;
+    if (c && c->cap - c->n >= need)
+        return c;
+    cap = need > CW_CHUNK_CAP ? need : CW_CHUNK_CAP;
+    c = arena_alloc(w->a, sizeof *c + cap);
+    c->cap = cap;
+    if (b->tail)
+        b->tail->next = c;
+    else
+        b->head = c;
+    b->tail = c;
+    return c;
 }
 
 static void buf_putn(Cw *w, Buf *b, const char *s, size_t n) {
+    BufChunk *c;
     size_t i;
 
-    buf_grow(w, b, b->n + n + 1);
-    if (n != 0)
-        memcpy(b->p + b->n, s, n);
+    if (n == 0)
+        return;
+    c = buf_ensure(w, b, n);
+    memcpy(c->data + c->n, s, n);
+    c->n += n;
+    b->total += n;
+    b->last_ch = s[n - 1];
     if (b->map_valid)
         for (i = 0; i < n; i++)
             if (s[i] == '\n')
                 b->map_line++;
-    b->n += n;
-    b->p[b->n] = 0;
 }
 
 static void buf_putc(Cw *w, Buf *b, char c) {
@@ -85,7 +99,7 @@ static void buf_puts(Cw *w, Buf *b, const char *s) {
 }
 
 static void buf_nl(Cw *w, Buf *b) {
-    if (b->n != 0 && b->p[b->n - 1] != '\n')
+    if (b->total != 0 && b->last_ch != '\n')
         buf_putc(w, b, '\n');
 }
 
@@ -200,20 +214,28 @@ void cw_free(Cw *w) {
 void cw_printf(Cw *w, CwSec s, const char *fmt, ...) {
     va_list ap, ap2;
     Buf *b = &w->sec[s];
+    BufChunk *c;
     int n;
 
     va_start(ap, fmt);
     va_copy(ap2, ap);
     n = vsnprintf(NULL, 0, fmt, ap);
     va_end(ap);
-    if (n < 0) {
+    if (n <= 0) {
         va_end(ap2);
         return;
     }
-    buf_grow(w, b, b->n + (size_t)n + 1);
-    vsnprintf(b->p + b->n, b->cap - b->n, fmt, ap2);
+    c = buf_ensure(w, b, (size_t)n + 1);
+    vsnprintf(c->data + c->n, c->cap - c->n, fmt, ap2);
     va_end(ap2);
-    b->n += (size_t)n;
+    if (b->map_valid) {
+        for (int i = 0; i < n; i++)
+            if (c->data[c->n + (size_t)i] == '\n')
+                b->map_line++;
+    }
+    c->n += (size_t)n;
+    b->total += (size_t)n;
+    b->last_ch = c->data[c->n - 1];
 }
 
 bool cw_once_shared(Cw *w, const char *key) {
@@ -379,8 +401,11 @@ static void write_checks(Cw *w, FILE *out) {
 }
 
 static void write_sec(Cw *w, FILE *out, CwSec s) {
-    if (w->sec[s].n != 0)
-        fwrite(w->sec[s].p, 1, w->sec[s].n, out);
+    BufChunk *c;
+
+    for (c = w->sec[s].head; c; c = c->next)
+        if (c->n != 0)
+            fwrite(c->data, 1, c->n, out);
 }
 
 void cw_write(Cw *w, FILE *out) {
