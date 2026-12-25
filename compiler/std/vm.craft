@@ -6,9 +6,8 @@
 //   - Vm.new(), Vm.new_with_limits(limits)
 //   - Vm.load_source(name, src) -> Result(Module, VmErr)
 //   - Vm.load_file(path)        -> Result(Module, VmErr)
-//   - Vm.register_raw(name, f)  -> Result(void, VmErr)  (raw []Dyn callback)
-//   - vm.register(^v, name, f, T1, ...)                 (auto-unboxing macro)
-//   - vm.register_void(^v, name, f, T1, ...)            (auto-unboxing void macro)
+//   - vm.register(^v, name, f)                  (auto-unboxing macro, deduces params & return)
+//   - Vm.register_raw(name, f)                  (raw []Dyn callback)
 //   - Vm.set_cancel(hook)
 //   - Vm.call(mod, name, args)  -> Result(Dyn, VmErr)
 //   - Vm.call_main(mod, args)   -> Result(Dyn, VmErr)
@@ -175,16 +174,87 @@ pub fn Vm.call_main(self: ^Vm, md: &Module, args: []dyn.Dyn) -> Result(dyn.Dyn, 
     return self.call(md, "main", args);
 }
 
-// ---- Typed unboxing helper & ergonomic comptime macros ----
+// ---- Typed boxing/unboxing protocols for VM calls and host callbacks ----
 
-pub fn unbox_result(T: type, r: Result(dyn.Dyn, VmErr)) -> Result(T, VmErr) where dyn.FromDyn(T) {
-    const d: dyn.Dyn = r?;
-    match T.from_dyn(d) {
-        Ok(val) => { return Ok(val); }
-        Err(de) => {
-            return Err(vt.VmErr.new(vt.VmErrKind.Type, "<host>", 0, 0, de.message()));
-        }
+pub protocol VmArg(T: type) {
+    fn from_vm_dyn(d: dyn.Dyn) -> Result(T, VmErr);
+}
+
+pub protocol VmRet(T: type) {
+    fn into_vm_dyn(x: T) -> dyn.Dyn;
+}
+
+pub fn vm_arg_dyn(d: dyn.Dyn) -> Result(dyn.Dyn, VmErr) { return Ok(d); }
+pub fn vm_arg_bool(d: dyn.Dyn) -> Result(bool, VmErr) {
+    match d.try_as_bool() {
+        Some(v) => { return Ok(v); }
+        None => { return Err(vt.VmErr.new(vt.VmErrKind.Type, "<host>", 0, 0, "expected bool")); }
     }
+}
+pub fn vm_arg_i64(d: dyn.Dyn) -> Result(i64, VmErr) {
+    match d.try_as_i64() {
+        Some(v) => { return Ok(v); }
+        None => { return Err(vt.VmErr.new(vt.VmErrKind.Type, "<host>", 0, 0, "expected i64")); }
+    }
+}
+pub fn vm_arg_i32(d: dyn.Dyn) -> Result(i32, VmErr) {
+    match d.try_as_i64() {
+        Some(v) => {
+            if v < (-2147483647 - 1) || v > 2147483647 {
+                return Err(vt.VmErr.new(vt.VmErrKind.Type, "<host>", 0, 0, "i32 out of range"));
+            }
+            return Ok(v as i32);
+        }
+        None => { return Err(vt.VmErr.new(vt.VmErrKind.Type, "<host>", 0, 0, "expected i32")); }
+    }
+}
+pub fn vm_arg_f64(d: dyn.Dyn) -> Result(f64, VmErr) {
+    match d.try_to_f64() {
+        Some(v) => { return Ok(v); }
+        None => { return Err(vt.VmErr.new(vt.VmErrKind.Type, "<host>", 0, 0, "expected f64")); }
+    }
+}
+pub fn vm_arg_string(d: dyn.Dyn) -> Result(text.String, VmErr) {
+    match d.try_as_str() {
+        Some(s) => { return Ok(text.String.from_str(s)); }
+        None => { return Err(vt.VmErr.new(vt.VmErrKind.Type, "<host>", 0, 0, "expected String")); }
+    }
+}
+
+implement VmArg(dyn.Dyn)     { const from_vm_dyn = vm_arg_dyn; }
+implement VmArg(bool)        { const from_vm_dyn = vm_arg_bool; }
+implement VmArg(i64)         { const from_vm_dyn = vm_arg_i64; }
+implement VmArg(i32)         { const from_vm_dyn = vm_arg_i32; }
+implement VmArg(f64)         { const from_vm_dyn = vm_arg_f64; }
+implement VmArg(text.String) { const from_vm_dyn = vm_arg_string; }
+
+pub fn vm_ret_dyn(x: dyn.Dyn) -> dyn.Dyn { return x; }
+pub fn vm_ret_bool(x: bool) -> dyn.Dyn { return dyn.Dyn.from_bool(x); }
+pub fn vm_ret_i64(x: i64) -> dyn.Dyn { return dyn.Dyn.from_i64(x); }
+pub fn vm_ret_i32(x: i32) -> dyn.Dyn { return dyn.Dyn.from_i64(x as i64); }
+pub fn vm_ret_f64(x: f64) -> dyn.Dyn { return dyn.Dyn.from_f64(x); }
+pub fn vm_ret_str(x: str(static)) -> dyn.Dyn { return dyn.Dyn.str_copy(x); }
+pub fn vm_ret_string(x: text.String) -> dyn.Dyn { return dyn.Dyn.str_copy(x.as_str()); }
+
+implement VmRet(dyn.Dyn)     { const into_vm_dyn = vm_ret_dyn; }
+implement VmRet(bool)        { const into_vm_dyn = vm_ret_bool; }
+implement VmRet(i64)         { const into_vm_dyn = vm_ret_i64; }
+implement VmRet(i32)         { const into_vm_dyn = vm_ret_i32; }
+implement VmRet(f64)         { const into_vm_dyn = vm_ret_f64; }
+implement VmRet(str(static)) { const into_vm_dyn = vm_ret_str; }
+implement VmRet(text.String) { const into_vm_dyn = vm_ret_string; }
+
+pub fn box_val(T: type, x: T) -> dyn.Dyn where VmRet(T) {
+    return T.into_vm_dyn(x);
+}
+
+pub fn unbox_arg(T: type, d: dyn.Dyn) -> Result(T, VmErr) where VmArg(T) {
+    return T.from_vm_dyn(d);
+}
+
+pub fn unbox_result(T: type, r: Result(dyn.Dyn, VmErr)) -> Result(T, VmErr) where VmArg(T) {
+    const d: dyn.Dyn = r?;
+    return T.from_vm_dyn(d);
 }
 
 pub fn eval_main(v: ^Vm, src: str) -> Result(dyn.Dyn, VmErr) {
@@ -193,12 +263,12 @@ pub fn eval_main(v: ^Vm, src: str) -> Result(dyn.Dyn, VmErr) {
     return v.call_main(&md, empty.as_slice());
 }
 
-// Build a `Vec(dyn.Dyn)` from any heterogeneous list of `IntoDyn` arguments.
+// Build a `Vec(dyn.Dyn)` from any heterogeneous list of `VmRet` arguments.
 pub comptime fn args_vec(xs: ...expr) -> expr {
     const av: token = quote { vm_args };
     var pushes = meta.Tokens.new();
     for x in xs {
-        pushes.push(quote { $av.push(dyn.Dyn.from($x)); });
+        pushes.push(quote { $av.push(box_val(_, $x)); });
     }
     return meta.block! {
         var $av: vec.Vec(dyn.Dyn) = vec.Vec.new();
@@ -207,13 +277,13 @@ pub comptime fn args_vec(xs: ...expr) -> expr {
     };
 }
 
-// Call a script function with automatically boxed `IntoDyn` arguments:
+// Call a script function with automatically boxed `VmRet` arguments:
 //   `const r = vm.invoke(^v, &md, "add", 20 as i64, 22 as i64)?;`
 pub comptime fn invoke(v: expr, md: expr, name: expr, xs: ...expr) -> expr {
     const av: token = quote { vm_args };
     var pushes = meta.Tokens.new();
     for x in xs {
-        pushes.push(quote { $av.push(dyn.Dyn.from($x)); });
+        pushes.push(quote { $av.push(box_val(_, $x)); });
     }
     return meta.block! {
         var $av: vec.Vec(dyn.Dyn) = vec.Vec.new();
@@ -229,7 +299,7 @@ pub comptime fn call_as(Ret: type, v: expr, md: expr, name: expr, xs: ...expr) -
     const av: token = quote { vm_args };
     var pushes = meta.Tokens.new();
     for x in xs {
-        pushes.push(quote { $av.push(dyn.Dyn.from($x)); });
+        pushes.push(quote { $av.push(box_val(_, $x)); });
     }
     return meta.block! {
         var $av: vec.Vec(dyn.Dyn) = vec.Vec.new();
@@ -244,32 +314,41 @@ pub comptime fn eval_as(Ret: type, v: expr, src: expr) -> expr {
     return quote { unbox_result($Ret, eval_main($v, $src)) };
 }
 
-pub fn unbox_arg(T: type, d: dyn.Dyn) -> Result(T, VmErr) where dyn.FromDyn(T) {
-    match T.from_dyn(d) {
-        Ok(val) => { return Ok(val); }
-        Err(de) => {
-            return Err(vt.VmErr.new(vt.VmErrKind.Type, "<host>", 0, 0, de.message()));
-        }
-    }
-}
-
-// Auto-unboxing host callback registration for functions returning an `IntoDyn` value:
-//   `const _ = vm.register(^engine, "add_tax", add_tax, i64, i64);`
-// Automatically checks arity (`VmErr.Arity`), unboxes each argument via `FromDyn`
-// (`VmErr.Type`), calls `f(...)`, and boxes the return value via `IntoDyn`.
-pub comptime fn register(v: expr, name: expr, f: expr, ptys: ...type) -> expr {
+// Auto-unboxing host callback registration:
+//   `const _ = vm.register(^engine, "tax_rate", tax_rate);`
+//   `const _ = vm.register(^engine, "log", script_log);`
+// Automatically deduces all parameter types and the return type (including `void`)
+// from `f` at compile time, checks arity (`VmErr.Arity`), unboxes each argument
+// via `VmArg` (`VmErr.Type`), calls `f(...)`, and boxes any non-void return via
+// `VmRet` (or returns `Dyn.nil()` for `void`).
+pub comptime fn register(v: expr, name: expr, f: expr) -> expr {
+    const fty: type = meta.type_of(f);
+    const ptys: []type = meta.fn_param_types(fty);
+    const rty: type = meta.fn_return_type(fty);
     const nargs: usize = ptys.len;
     const raw: ident = meta.ident("vm_raw");
     var unboxes = meta.Tokens.new();
     var call_args = meta.Tokens.new();
     var idx: usize = 0;
-    for T in ptys {
+    for _ in ptys {
         const arg_id: ident = meta.ident(meta.concat("vm_a", meta.to_text(idx)));
         unboxes.push(quote {
-            const $arg_id: $T = unbox_arg($T, $raw[$idx])?;
+            const $arg_id = unbox_arg(_, $raw[$idx])?;
         });
         call_args.push(quote { $arg_id });
         idx = idx + 1;
+    }
+    if meta.type_name(rty) == "void" {
+        return quote {
+            Vm.register_raw($v, $name, ($raw: []dyn.Dyn) -> Result(dyn.Dyn, VmErr) => {
+                if $raw.len != $nargs {
+                    return Err(vt.VmErr.new(vt.VmErrKind.Arity, "<host>", 0, 0, "wrong number of host arguments"));
+                }
+                $unboxes
+                $f($call_args);
+                return Ok(dyn.Dyn.nil());
+            })
+        };
     }
     return quote {
         Vm.register_raw($v, $name, ($raw: []dyn.Dyn) -> Result(dyn.Dyn, VmErr) => {
@@ -277,35 +356,7 @@ pub comptime fn register(v: expr, name: expr, f: expr, ptys: ...type) -> expr {
                 return Err(vt.VmErr.new(vt.VmErrKind.Arity, "<host>", 0, 0, "wrong number of host arguments"));
             }
             $unboxes
-            return Ok(dyn.Dyn.from($f($call_args)));
-        })
-    };
-}
-
-// Auto-unboxing host callback registration for `-> void` functions:
-//   `const _ = vm.register_void(^engine, "log", my_log, text.String);`
-pub comptime fn register_void(v: expr, name: expr, f: expr, ptys: ...type) -> expr {
-    const nargs: usize = ptys.len;
-    const raw: ident = meta.ident("vm_raw");
-    var unboxes = meta.Tokens.new();
-    var call_args = meta.Tokens.new();
-    var idx: usize = 0;
-    for T in ptys {
-        const arg_id: ident = meta.ident(meta.concat("vm_a", meta.to_text(idx)));
-        unboxes.push(quote {
-            const $arg_id: $T = unbox_arg($T, $raw[$idx])?;
-        });
-        call_args.push(quote { $arg_id });
-        idx = idx + 1;
-    }
-    return quote {
-        Vm.register_raw($v, $name, ($raw: []dyn.Dyn) -> Result(dyn.Dyn, VmErr) => {
-            if $raw.len != $nargs {
-                return Err(vt.VmErr.new(vt.VmErrKind.Arity, "<host>", 0, 0, "wrong number of host arguments"));
-            }
-            $unboxes
-            $f($call_args);
-            return Ok(dyn.Dyn.nil());
+            return Ok(box_val(_, $f($call_args)));
         })
     };
 }

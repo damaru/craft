@@ -54,6 +54,8 @@ pub comptime fn variants_of(T: type) -> []Variant;
 pub comptime fn underlying_of(E: type) -> type;
 pub comptime fn params_of(T: type) -> []Param;
 pub comptime fn type_params_of(T: type) -> []Param;
+pub comptime fn fn_param_types(T: type) -> []type;
+pub comptime fn fn_return_type(T: type) -> type;
 pub comptime fn uses_param(T: type, P: Param) -> bool;
 // Whether `T` implements the protocol named by `R` (e.g. "error.Error").
 pub comptime fn implements(T: type, R: str) -> bool;

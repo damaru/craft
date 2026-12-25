@@ -1059,6 +1059,61 @@ static int bi_offset_of(CtCtx *cx, const CtCall *call, CtVal *out) {
     return 0;
 }
 
+static int bi_fn_param_types(CtCtx *cx, const CtCall *call, CtVal *out) {
+    const CtVal *v;
+    Tc *tc = NULL;
+    const Type *t = NULL;
+    CtVal *slice;
+
+    if (need_type(cx, call, 0, "fn_param_types", &v))
+        return 1;
+    if (ct_step(cx, call->pos))
+        return 1;
+    if (elaborate(cx, v, &tc, &t))
+        return 1;
+    if (t && (t->kind == TY_REF || t->kind == TY_MUT || t->kind == TY_OWN || t->kind == TY_GC) &&
+        t->elem && t->elem->kind == TY_FN)
+        t = t->elem;
+    if (!t || t->kind != TY_FN) {
+        ct_trap(cx, 607, call->pos, "fn_param_types: the argument is not a function type");
+        return 1;
+    }
+    slice = mk_slice(cx, t->n);
+    for (uint32_t i = 0; i < t->n; i++) {
+        CtVal *el = arr_at(slice, slice->as.arr.n++);
+        el->k = CV_TYPE;
+        el->as.ty = hty_ty(cx->sema, call->pos, t->kids[i]);
+    }
+    *out = *slice;
+    return 0;
+}
+
+static int bi_fn_return_type(CtCtx *cx, const CtCall *call, CtVal *out) {
+    const CtVal *v;
+    Tc *tc = NULL;
+    const Type *t = NULL;
+    const Type *ret;
+
+    if (need_type(cx, call, 0, "fn_return_type", &v))
+        return 1;
+    if (ct_step(cx, call->pos))
+        return 1;
+    if (elaborate(cx, v, &tc, &t))
+        return 1;
+    if (t && (t->kind == TY_REF || t->kind == TY_MUT || t->kind == TY_OWN || t->kind == TY_GC) &&
+        t->elem && t->elem->kind == TY_FN)
+        t = t->elem;
+    if (!t || t->kind != TY_FN) {
+        ct_trap(cx, 607, call->pos, "fn_return_type: the argument is not a function type");
+        return 1;
+    }
+    ret = t->elem ? t->elem : ty_prim(tc->tctx, P_VOID);
+    memset(out, 0, sizeof *out);
+    out->k = CV_TYPE;
+    out->as.ty = hty_ty(cx->sema, call->pos, ret);
+    return 0;
+}
+
 void ct_register_meta_types(void) {
     (void)ct_register_intrinsic("std/meta", "kind_of", bi_kind_of);
     (void)ct_register_intrinsic("std/meta", "type_name", bi_type_name);
@@ -1070,4 +1125,6 @@ void ct_register_meta_types(void) {
     (void)ct_register_intrinsic("std/meta", "uses_param", bi_uses_param);
     (void)ct_register_intrinsic("std/meta", "implements", bi_satisfies);
     (void)ct_register_intrinsic("std/meta", "offset_of", bi_offset_of);
+    (void)ct_register_intrinsic("std/meta", "fn_param_types", bi_fn_param_types);
+    (void)ct_register_intrinsic("std/meta", "fn_return_type", bi_fn_return_type);
 }

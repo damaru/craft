@@ -168,8 +168,8 @@ fn test_host_callbacks() -> void {
     var v: vm.Vm = vm.Vm.new();
     const _ = v.register_raw("scale", host_scale);
     const _ = v.register_raw("fail", host_fail);
-    const _ = vm.register(^v, "tmul", typed_mul, i64, i64);
-    const _ = vm.register_void(^v, "tnoop", typed_noop, text.String);
+    const _ = vm.register(^v, "tmul", typed_mul);
+    const _ = vm.register(^v, "tnoop", typed_noop);
 
     const src: str = r#"
         fn direct(x) {

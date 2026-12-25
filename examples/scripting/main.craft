@@ -17,7 +17,7 @@ fn tax_rate(region: text.String) -> i64 {
     return 5;
 }
 
-// Void host callback registered via `vm.register_void`.
+// Void host callback registered via the same `vm.register` macro.
 fn script_log(msg: text.String) -> void {
     io.println("[script]", msg.as_str());
 }
@@ -47,8 +47,8 @@ fn main() -> i32 {
     lim.max_steps = 50000;
     var engine: vm.Vm = vm.Vm.new_with_limits(lim);
 
-    const _ = vm.register(^engine, "tax_rate", tax_rate, text.String);
-    const _ = vm.register_void(^engine, "log", script_log, text.String);
+    const _ = vm.register(^engine, "tax_rate", tax_rate);
+    const _ = vm.register(^engine, "log", script_log);
 
     // 1. Load external script file `examples/scripting/rules.craft`.
     const rules: vm.Module = match engine.load_file("examples/scripting/rules.craft") {
