@@ -16,6 +16,7 @@ typedef struct {
     /* sema */
     const char **incdirs; size_t nincdirs;
     const char *std_dir, *sci_dir, *prelude;
+    const char *root_dir;                    /* canonical project root for module rel identities */
     const char *ptr_bits;
     const char **target_keys; size_t ntarget_keys;   /* --target-key=K=V overrides */
     const char **defs; size_t ndefs;

@@ -13,6 +13,7 @@
 #include "iface_inline.h"
 #include "syntax/parser.h"
 #include "syntax/ast.h"
+#include "base/strbuf.h"
 
 static struct Module *module_by_real(Sema *s, const char *real) {
     for (uint32_t i = 0; i < s->nmods; i++)
@@ -86,6 +87,67 @@ static bool search_dir(Sema *s, const char *dir, const char *name, ModSearch *ou
     return true;
 }
 
+/* Build a canonical relative path from canonical absolute ROOT to REAL.
+   Both are expected to be realpath-normalized. Components are compared as
+   paths, not as text prefixes. */
+static const char *canonical_rel(Sema *s, const char *real, const char *fallback) {
+    const char *rp[512], *pp[512];
+    size_t rl[512], pl[512];
+    size_t nr = 0, np = 0, i, common = 0;
+    char *root = NULL;
+    Sb b;
+    const char *out;
+
+    if (!s || !real || !s->opts.root_dir || !*s->opts.root_dir)
+        return fallback;
+    if (mod_path_is_toolchain(s, real))
+        return fallback;
+    root = fs_realpath(s->opts.root_dir);
+    if (!root)
+        return fallback;
+    {
+        const char *p = root;
+        while (*p) {
+            while (*p == '/') p++;
+            if (!*p) break;
+            rp[nr] = p;
+            while (*p && *p != '/') p++;
+            rl[nr] = (size_t)(p - rp[nr]);
+            if (nr < 511) nr++;
+        }
+    }
+    {
+        const char *p = real;
+        while (*p) {
+            while (*p == '/') p++;
+            if (!*p) break;
+            pp[np] = p;
+            while (*p && *p != '/') p++;
+            pl[np] = (size_t)(p - pp[np]);
+            if (np < 511) np++;
+        }
+    }
+    while (common < nr && common < np &&
+           rl[common] == pl[common] &&
+           strncmp(rp[common], pp[common], rl[common]) == 0)
+        common++;
+    sb_init(&b);
+    for (i = common; i < nr; i++) {
+        if (b.n) sb_putc(&b, '/');
+        sb_puts(&b, "..");
+    }
+    for (i = common; i < np; i++) {
+        if (b.n) sb_putc(&b, '/');
+        sb_puts(&b, arena_strndup(s->arena, pp[i], pl[i]));
+    }
+    free(root);
+    if (b.n == 0)
+        sb_puts(&b, ".");
+    out = arena_strndup(s->arena, sb_str(&b), b.n);
+    sb_free(&b);
+    return out;
+}
+
 /* The `std/NAME` spelling names a unit in the toolchain std directory: the
    prefix is not a subdirectory inside std_dir. The name as
    written still reaches the file and -I roots first, so a local or -I copy
@@ -113,12 +175,14 @@ int modules_search(Sema *s, const char *from_dir, const char *name, int form, Mo
     if (form == 1 && from_dir && *from_dir && search_dir(s, from_dir, name, out)) {
         out->root_kind = MOD_ROOT_FILE;
         out->root = root_name[MOD_ROOT_FILE];
+        out->rel = canonical_rel(s, out->real, out->rel);
         return 0;
     }
     for (uint32_t i = 0; i < s->opts.nincdirs; i++)
         if (search_dir(s, s->opts.incdirs ? s->opts.incdirs[i] : NULL, name, out)) {
             out->root_kind = MOD_ROOT_INCLUDE;
             out->root = root_name[MOD_ROOT_INCLUDE];
+            out->rel = canonical_rel(s, out->real, out->rel);
             return 0;
         }
     if (search_dir(s, s->opts.std_dir,

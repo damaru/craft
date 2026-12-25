@@ -1,0 +1,8 @@
+use gguf = include("gguf.craft");
+use probe = include("./qwen4/probe.craft");
+
+fn main() -> i32 {
+    const g: gguf.Gguf = gguf.make(7);
+    if probe.probe(&g) != 7 { return 1; }
+    return 0;
+}

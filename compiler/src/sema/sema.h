@@ -12,6 +12,7 @@ struct CcInfo;
 
 typedef struct SemaOpts {
     const char **incdirs; uint32_t nincdirs; const char *std_dir; const char *out_dir;
+    const char *root_dir;              /* canonical project root for module rel paths */
     const char *cc; const char **cflags; uint32_t ncflags;
     const char **defs; uint32_t ndefs; const char **undefs; uint32_t nundefs;
     const char **embed_allow; uint32_t nembed_allow; uint64_t embed_max;

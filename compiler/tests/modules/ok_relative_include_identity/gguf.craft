@@ -1,0 +1,8 @@
+// Shared module loaded both as "gguf.craft" and "../gguf.craft".
+pub struct Gguf {
+    pub n: usize,
+}
+
+pub fn make(n: usize) -> Gguf {
+    return Gguf { n: n };
+}

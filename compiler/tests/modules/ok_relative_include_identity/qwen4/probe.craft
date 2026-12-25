@@ -1,0 +1,5 @@
+use gguf = include("../gguf.craft");
+
+pub fn probe(g: ref(gguf.Gguf)) -> usize {
+    return g.n;
+}

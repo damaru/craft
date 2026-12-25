@@ -357,6 +357,7 @@ int build_run_unit_rel(const BuildRunCtx *ctx, const char *src_path,
     UnitOut *uout = NULL;
     int rc = 0, fp_mode;
     const char *name;
+    char *proj_root = NULL;
 
     if (out)
         memset(out, 0, sizeof *out);
@@ -379,6 +380,17 @@ int build_run_unit_rel(const BuildRunCtx *ctx, const char *src_path,
     strict_obj = build_unit_path(o, name, ".strict.o");
 
     uopt = *o;
+    if (o->root_dir && *o->root_dir) {
+        uopt.root_dir = o->root_dir;
+    } else if (o->files && o->nfiles) {
+        char *real_main = fs_realpath(o->files[0]);
+
+        if (real_main) {
+            proj_root = fs_dirname(real_main);
+            free(real_main);
+        }
+    }
+    uopt.root_dir = (o->root_dir && *o->root_dir) ? o->root_dir : proj_root;
     uopt.files = &src_path;
     uopt.nfiles = 1;
     uopt.out_dir = out_dir;
@@ -433,6 +445,7 @@ keep:
 done:
     if (us)
         sess_free(us);
+    free(proj_root);
     free(c_path);
     free(strict_c);
     free(obj_path);

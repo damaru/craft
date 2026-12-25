@@ -671,6 +671,8 @@ int unit_compile_rel(Session *s, FileId root, const char *unit_name,
     bool have_cc = false;
     Sema *sema = NULL;
     HirUnit *u = NULL;
+    char *root_alloc = NULL;
+    const char *project_root = NULL;
     int rc;
 
     (void)root;
@@ -707,6 +709,18 @@ int unit_compile_rel(Session *s, FileId root, const char *unit_name,
     so.undefs = o->undefs;
     so.nundefs = (uint32_t)o->nundefs;
     so.std_dir = (o->std_dir && o->std_dir[0]) ? o->std_dir : paths.std_dir;
+    if (o->root_dir && *o->root_dir) {
+        project_root = o->root_dir;
+    } else if (o->files && o->nfiles) {
+        char *real_main = fs_realpath(o->files[0]);
+
+        if (real_main) {
+            root_alloc = fs_dirname(real_main);
+            free(real_main);
+            project_root = root_alloc;
+        }
+    }
+    so.root_dir = project_root;
     so.out_dir = o->sci_dir;
     so.fuel = o->fuel;
     so.ct_eval_depth = (uint32_t)o->ct_eval_depth;
@@ -732,6 +746,7 @@ int unit_compile_rel(Session *s, FileId root, const char *unit_name,
         fprintf(stderr, "craft: error: cannot read %s\n", o->files[0]);
         sema_free(sema);
         paths_free(&paths);
+        free(root_alloc);
         if (have_cc) {
             free(cci.path);
             free(cci.name);
@@ -814,6 +829,7 @@ int unit_compile_rel(Session *s, FileId root, const char *unit_name,
     }
     sema_free(sema);
     paths_free(&paths);
+    free(root_alloc);
     if (have_cc) {
         free(cci.path);
         free(cci.name);
