@@ -1,56 +1,56 @@
-fn read decl=23416 at=9:192 entry=B0 locals=1 args=0 blocks=1 points=5 flags=-
+fn read decl=24264 at=9:192 entry=B0 locals=1 args=0 blocks=1 points=5 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
-  global g0 G : i32 var decl=23412 at=9:175
+  global g0 G : i32 var decl=24260 at=9:175
   block B0 first=P0
-    P0: storage-live _0 @9:192#23416
-    P1: unsafe-begin @9:222#23422
-    P2: assign _0 = use copy g0 [unsafe] @9:231#23421
-    P3: storage-dead _0 [unsafe] @9:192#23416/e3
-    P4: return [unsafe] @9:231#23421
+    P0: storage-live _0 @9:192#24264
+    P1: unsafe-begin @9:222#24270
+    P2: assign _0 = use copy g0 [unsafe] @9:231#24269
+    P3: storage-dead _0 [unsafe] @9:192#24264/e3
+    P4: return [unsafe] @9:231#24269
 end
-fn write decl=23425 at=9:239 entry=B0 locals=1 args=0 blocks=1 points=6 flags=-
+fn write decl=24273 at=9:239 entry=B0 locals=1 args=0 blocks=1 points=6 flags=-
   sig recv=none params=() ret=void diverges=0 unsafe=0
   local _0 - : void flags=ret,copy
-  global g0 G : i32 var decl=23412 at=9:175
+  global g0 G : i32 var decl=24260 at=9:175
   block B0 first=P0
-    P0: storage-live _0 @9:239#23425
-    P1: unsafe-begin @9:271#23432
-    P2: assign g0 = use const 3 [unsafe] @9:273#23429
-    P3: unsafe-end @9:271#23432
-    P4: storage-dead _0 @9:239#23425
-    P5: return @9:258#23425
+    P0: storage-live _0 @9:239#24273
+    P1: unsafe-begin @9:271#24280
+    P2: assign g0 = use const 3 [unsafe] @9:273#24277
+    P3: unsafe-end @9:271#24280
+    P4: storage-dead _0 @9:239#24273
+    P5: return @9:258#24273
 end
-fn bump decl=23435 at=9:285 entry=B0 locals=1 args=0 blocks=1 points=6 flags=-
+fn bump decl=24283 at=9:285 entry=B0 locals=1 args=0 blocks=1 points=6 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
-  global g0 G : i32 var decl=23412 at=9:175
+  global g0 G : i32 var decl=24260 at=9:175
   block B0 first=P0
-    P0: storage-live _0 @9:285#23435
-    P1: unsafe-begin @9:315#23444
-    P2: assign g0 = binary op=1 copy g0, const 1 [unsafe] @9:325#23439
-    P3: assign _0 = use copy g0 [unsafe] @9:348#23443
-    P4: storage-dead _0 [unsafe] @9:285#23435/e3
-    P5: return [unsafe] @9:348#23443
+    P0: storage-live _0 @9:285#24283
+    P1: unsafe-begin @9:315#24292
+    P2: assign g0 = binary op=1 copy g0, const 1 [unsafe] @9:325#24287
+    P3: assign _0 = use copy g0 [unsafe] @9:348#24291
+    P4: storage-dead _0 [unsafe] @9:285#24283/e3
+    P5: return [unsafe] @9:348#24291
 end
-fn main decl=23447 at=9:360 entry=B0 locals=3 args=0 blocks=4 points=11 flags=-
+fn main decl=24295 at=9:360 entry=B0 locals=3 args=0 blocks=4 points=11 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 - : i32 flags=temp,copy
   local _2 - : i32 flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:360#23447
-    P1: call fn decl=23425 args=() dest=- target=B1 activate=() @9:388#23451
+    P0: storage-live _0 @9:360#24295
+    P1: call fn decl=24273 args=() dest=- target=B1 activate=() @9:388#24299
   block B1 first=P2
-    P2: storage-live _1 @9:407#23455
-    P3: call fn decl=23416 args=() dest=_1 target=B2 activate=() @9:407#23455
+    P2: storage-live _1 @9:407#24303
+    P3: call fn decl=24264 args=() dest=_1 target=B2 activate=() @9:407#24303
   block B2 first=P4
-    P4: storage-live _2 @9:416#23458
-    P5: call fn decl=23435 args=() dest=_2 target=B3 activate=() @9:416#23458
+    P4: storage-live _2 @9:416#24306
+    P5: call fn decl=24283 args=() dest=_2 target=B3 activate=() @9:416#24306
   block B3 first=P6
-    P6: assign _0 = binary op=1 copy _1, copy _2 @9:410#23456
-    P7: storage-dead _2 @9:416#23458/e3
-    P8: storage-dead _1 @9:407#23455/e3
-    P9: storage-dead _0 @9:360#23447/e3
-    P10: return @9:410#23456
+    P6: assign _0 = binary op=1 copy _1, copy _2 @9:410#24304
+    P7: storage-dead _2 @9:416#24306/e3
+    P8: storage-dead _1 @9:407#24303/e3
+    P9: storage-dead _0 @9:360#24295/e3
+    P10: return @9:410#24304
 end

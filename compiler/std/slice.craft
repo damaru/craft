@@ -266,16 +266,53 @@ pub fn is_sorted_by(T: type, s: []T, less: &((&T, &T) -> bool)) -> bool {
 }
 
 // TODO(M7-RULES): Revisit in M7: requires(i < s.len && j < s.len)
+pub fn fill(T: type, dst: ^[]T, val: T) -> void where Copy(T) {
+    var i: usize = 0;
+    while i < dst.len {
+        dst[i] = val;
+        i = i + 1;
+    }
+}
+
+pub fn copy_from_slice(T: type, dst: ^[]T, src: []T) -> void where Copy(T) {
+    if dst.len != src.len {
+        trap("slice.copy_from_slice: destination and source slice lengths differ");
+    }
+    var i: usize = 0;
+    while i < src.len {
+        dst[i] = src[i];
+        i = i + 1;
+    }
+}
+
+fn swap_slots(T: type, s: ^[]T, i: usize, j: usize) -> void {
+    unsafe {
+        const pi: ptr u8 = ((&s[i] as ptr const T) as ptr const void) as ptr u8;
+        const pj: ptr u8 = ((&s[j] as ptr const T) as ptr const void) as ptr u8;
+        var k: usize = 0;
+        while k < sizeof(T) {
+            const tmp: u8 = pi[k];
+            pi[k] = pj[k];
+            pj[k] = tmp;
+            k = k + 1;
+        }
+    }
+}
+
+pub fn swap(T: type, s: ^[]T, i: usize, j: usize) -> void {
+    if i >= s.len || j >= s.len {
+        trap("slice.swap: index out of bounds");
+    }
+    if i == j { return; }
+    swap_slots(T, s, i, j);
+}
+
 pub fn swap_at(T: type, s: ^[]T, i: usize, j: usize) -> void {
     if i >= s.len || j >= s.len {
         trap("slice.swap_at: index out of bounds");
     }
     if i == j { return; }
-    unsafe {
-        const pi: ptr T = ((&s[i] as ptr const T) as ptr T);
-        const pj: ptr T = ((&s[j] as ptr const T) as ptr T);
-        swap(^*pi, ^*pj);
-    }
+    swap_slots(T, s, i, j);
 }
 
 // TODO(M7-RULES): Revisit in M7:

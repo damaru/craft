@@ -1,0 +1,42 @@
+// Numeric and collection ergonomic helpers from numeric-and-collection-helpers.md.
+use vec = include(std/vec.craft);
+use slice = include(std/slice.craft);
+use math = include(std/math.craft);
+use io = include(std/io.craft);
+
+fn main() -> i32 {
+    const v: vec.Vec(i32) = vec.Vec(i32).filled(4, 7);
+    if v.len() != 4 || v[0] != 7 || v[3] != 7 { return 1; }
+    var w: vec.Vec(i32) = vec.Vec(i32).filled(3, 1);
+    w.fill(9);
+    if w[0] != 9 || w[2] != 9 { return 2; }
+
+    var a: [4]i32 = [1, 2, 3, 4];
+    slice.fill(i32, ^a[..], 5);
+    if a[0] != 5 || a[3] != 5 { return 3; }
+    const b: [4]i32 = [6, 7, 8, 9];
+    slice.copy_from_slice(i32, ^a[..], b[..]);
+    if a[0] != 6 || a[3] != 9 { return 4; }
+    slice.swap(i32, ^a[..], 0, 3);
+    if a[0] != 9 || a[3] != 6 { return 5; }
+
+    const i3: i32 = 3; const i5: i32 = 5; const i10: i32 = 10; const im2: i32 = -2;
+    if i3.min(i5) != 3 || i3.max(i5) != 5 { return 6; }
+    if i10.clamp(0, 5) != 5 || im2.clamp(0, 5) != 0 { return 7; }
+    const u7: u32 = 7; const u2: u32 = 2;
+    if u7.min(u2) != 2 || u7.max(u2) != 7 || u7.clamp(3, 6) != 6 { return 8; }
+
+    const f2: f64 = 2.0; const f3: f64 = 3.0;
+    if f2.min(f3) != 2.0 || f2.max(f3) != 3.0 { return 9; }
+    const f16: f64 = 16.0; const f0: f64 = 0.0; const f1: f64 = 1.0;
+    if f16.sqrt() != 4.0 || f0.exp() != 1.0 || f1.ln() != 0.0 { return 10; }
+    const fn35: f64 = -3.5;
+    if fn35.abs() != 3.5 { return 11; }
+    const g10: f32 = 10.0; const g0: f32 = 0.0; const g5: f32 = 5.0;
+    if g10.clamp(g0, g5) != 5.0 { return 12; }
+    const g16: f32 = 16.0;
+    if g16.sqrt() != 4.0 { return 13; }
+
+    io.println("ok");
+    return 0;
+}

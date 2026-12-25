@@ -147,6 +147,9 @@ emit_methods() {
         ;;
     esac
 
+    printf 'pub fn %s.min(self: %s, other: %s) -> %s;\n' "$T" "$T" "$T" "$T"
+    printf 'pub fn %s.max(self: %s, other: %s) -> %s;\n' "$T" "$T" "$T" "$T"
+    printf 'pub fn %s.clamp(self: %s, lo: %s, hi: %s) -> %s;\n' "$T" "$T" "$T" "$T" "$T"
     printf 'pub fn %s.abs_diff(self: %s, b: %s) -> %s;\n' "$T" "$T" "$T" "$U"
     printf 'pub fn %s.isqrt(self: %s) -> %s;\n' "$T" "$T" "$T"
     printf 'pub fn %s.pow(self: %s, e: u32) -> %s;\n' "$T" "$T" "$T"

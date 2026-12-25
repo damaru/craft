@@ -176,7 +176,7 @@ bool intrin_int_method_emit(Emit *e, const SirTerm *t, const HirDef *def) {
     const char *ct, *uct;
     unsigned bits;
     bool sgn;
-    const char *a0 = NULL, *a1 = NULL;
+    const char *a0 = NULL, *a1 = NULL, *a2 = NULL;
     uint32_t nargs;
 
     if (!e || !e->cw || !t || !def)
@@ -198,6 +198,8 @@ bool intrin_int_method_emit(Emit *e, const SirTerm *t, const HirDef *def) {
         a0 = emitx_operand(e, lv_term_call_arg(t, 0));
     if (nargs > 1)
         a1 = emitx_operand(e, lv_term_call_arg(t, 1));
+    if (nargs > 2)
+        a2 = emitx_operand(e, lv_term_call_arg(t, 2));
     pk = receiver_prim(e, t, def);
     ct = prim_ctype(pk);
     uct = prim_unsigned_ctype(pk);
@@ -288,6 +290,19 @@ bool intrin_int_method_emit(Emit *e, const SirTerm *t, const HirDef *def) {
     } else if (strcmp(mname, "wrapping_shr") == 0) {
         cw_printf(e->cw, CW_FUNCS, "%s = (%s)((%s)(%s) >> (((unsigned)(%s)) & %uu));\n",
                   dname, ct, ct, a0 ? a0 : "0", a1 ? a1 : "0", bits - 1);
+    } else if (strcmp(mname, "min") == 0) {
+        cw_printf(e->cw, CW_FUNCS,
+                  "{ %s _a = (%s); %s _b = (%s); %s = _a < _b ? _a : _b; }\n",
+                  ct, a0 ? a0 : "0", ct, a1 ? a1 : "0", dname);
+    } else if (strcmp(mname, "max") == 0) {
+        cw_printf(e->cw, CW_FUNCS,
+                  "{ %s _a = (%s); %s _b = (%s); %s = _a > _b ? _a : _b; }\n",
+                  ct, a0 ? a0 : "0", ct, a1 ? a1 : "0", dname);
+    } else if (strcmp(mname, "clamp") == 0) {
+        cw_printf(e->cw, CW_FUNCS,
+                  "{ %s _x = (%s); %s _lo = (%s); %s _hi = (%s); "
+                  "%s = _x < _lo ? _lo : (_x > _hi ? _hi : _x); }\n",
+                  ct, a0 ? a0 : "0", ct, a1 ? a1 : "0", ct, a2 ? a2 : "0", dname);
     } else if (strcmp(mname, "abs") == 0) {
         cw_printf(e->cw, CW_FUNCS, "{ %s _v = (%s); %s = _v < 0 ? (%s)(-(%s)_v) : _v; }\n",
                   ct, a0 ? a0 : "0", dname, ct, uct);

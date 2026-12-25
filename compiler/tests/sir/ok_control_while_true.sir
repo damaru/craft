@@ -1,65 +1,65 @@
-fn spin decl=23412 at=9:135 entry=B0 locals=4 args=1 blocks=7 points=22 flags=-
+fn spin decl=24260 at=9:135 entry=B0 locals=4 args=1 blocks=7 points=22 flags=-
   sig recv=none params=(i32) ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 begin : i32 flags=arg,copy
   local _2 n : i32 flags=var,copy
   local _3 - : bool flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:135#23412
-    P1: storage-live _1 @9:143#23413
-    P2: storage-live _2 @9:172#23420
-    P3: assign _2 = use copy _1 @9:181#23423
+    P0: storage-live _0 @9:135#24260
+    P1: storage-live _1 @9:143#24261
+    P2: storage-live _2 @9:172#24268
+    P3: assign _2 = use copy _1 @9:181#24271
     P4: goto B1 @0:0#4294967295
   block B1 first=P5 loop-header
     P5: goto B3 @0:0#4294967295
   block B2 first=P6
-    P6: storage-dead _2 @9:172#23420
-    P7: storage-dead _1 @9:143#23413
-    P8: storage-dead _0 @9:135#23412
-    P9: return @9:162#23412
+    P6: storage-dead _2 @9:172#24268
+    P7: storage-dead _1 @9:143#24261
+    P8: storage-dead _0 @9:135#24260
+    P9: return @9:162#24260
   block B3 first=P10 loop-header
-    P10: storage-live _3 @9:243#23430
-    P11: assign _3 = binary op=13 copy _2, const 0 @9:243#23430
-    P12: storage-dead _3 @9:243#23430
-    P13: switch copy _3 origin=if cond=23430 whole=23430 loop=- cases=(1 -> B5) else B6 @9:243#23430
+    P10: storage-live _3 @9:243#24278
+    P11: assign _3 = binary op=13 copy _2, const 0 @9:243#24278
+    P12: storage-dead _3 @9:243#24278
+    P13: switch copy _3 origin=if cond=24278 whole=24278 loop=- cases=(1 -> B5) else B6 @9:243#24278
   block B4 first=P14
     P14: goto B1 @0:0#4294967295
   block B5 first=P15
-    P15: assign _0 = use copy _2 @9:256#23433
-    P16: storage-dead _2 @9:172#23420/e3
-    P17: storage-dead _1 @9:143#23413/e3
-    P18: storage-dead _0 @9:135#23412/e3
-    P19: return @9:256#23433
+    P15: assign _0 = use copy _2 @9:256#24281
+    P16: storage-dead _2 @9:172#24268/e3
+    P17: storage-dead _1 @9:143#24261/e3
+    P18: storage-dead _0 @9:135#24260/e3
+    P19: return @9:256#24281
   block B6 first=P20
-    P20: assign _2 = binary op=1 copy _2, const 1 @9:273#23435
+    P20: assign _2 = binary op=1 copy _2, const 1 @9:273#24283
     P21: goto B3 @0:0#4294967295
 end
-fn once decl=23441 at=9:300 entry=B0 locals=4 args=1 blocks=5 points=17 flags=-
+fn once decl=24289 at=9:300 entry=B0 locals=4 args=1 blocks=5 points=17 flags=-
   sig recv=none params=(i32) ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 begin : i32 flags=arg,copy
   local _2 n : i32 flags=var,copy
   local _3 - : bool flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:300#23441
-    P1: storage-live _1 @9:308#23442
-    P2: storage-live _2 @9:337#23449
-    P3: assign _2 = use copy _1 @9:346#23452
+    P0: storage-live _0 @9:300#24289
+    P1: storage-live _1 @9:308#24290
+    P2: storage-live _2 @9:337#24297
+    P3: assign _2 = use copy _1 @9:346#24300
     P4: goto B1 @0:0#4294967295
   block B1 first=P5 loop-header
-    P5: assign _2 = binary op=1 copy _2, const 1 @9:378#23455
-    P6: storage-live _3 @9:399#23460
-    P7: assign _3 = binary op=13 copy _2, const 3 @9:399#23460
-    P8: storage-dead _3 @9:399#23460
-    P9: switch copy _3 origin=if cond=23460 whole=23460 loop=- cases=(1 -> B3) else B4 @9:399#23460
+    P5: assign _2 = binary op=1 copy _2, const 1 @9:378#24303
+    P6: storage-live _3 @9:399#24308
+    P7: assign _3 = binary op=13 copy _2, const 3 @9:399#24308
+    P8: storage-dead _3 @9:399#24308
+    P9: switch copy _3 origin=if cond=24308 whole=24308 loop=- cases=(1 -> B3) else B4 @9:399#24308
   block B2 first=P10
-    P10: assign _0 = use copy _2 @9:431#23466
-    P11: storage-dead _2 @9:337#23449/e3
-    P12: storage-dead _1 @9:308#23442/e3
-    P13: storage-dead _0 @9:300#23441/e3
-    P14: return @9:431#23466
+    P10: assign _0 = use copy _2 @9:431#24314
+    P11: storage-dead _2 @9:337#24297/e3
+    P12: storage-dead _1 @9:308#24290/e3
+    P13: storage-dead _0 @9:300#24289/e3
+    P14: return @9:431#24314
   block B3 first=P15
-    P15: goto B2 @9:405#23462
+    P15: goto B2 @9:405#24310
   block B4 first=P16
     P16: goto B1 @0:0#4294967295
 end

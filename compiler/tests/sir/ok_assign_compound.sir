@@ -1,60 +1,60 @@
-fn ints decl=23412 at=9:158 entry=B0 locals=2 args=0 blocks=1 points=12 flags=-
+fn ints decl=24260 at=9:158 entry=B0 locals=2 args=0 blocks=1 points=12 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 x : i32 flags=var,copy
   block B0 first=P0
-    P0: storage-live _0 @9:158#23412
-    P1: storage-live _1 @9:185#23417
-    P2: assign _1 = use const 10 @9:194#23420
-    P3: assign _1 = binary op=1 copy _1, const 5 @9:202#23421
-    P4: assign _1 = binary op=2 copy _1, const 3 @9:214#23424
-    P5: assign _1 = binary op=3 copy _1, const 2 @9:226#23427
-    P6: assign _1 = binary op=4 copy _1, const 4 @9:238#23430
-    P7: assign _1 = binary op=5 copy _1, const 3 @9:250#23433
-    P8: assign _0 = use copy _1 @9:269#23437
-    P9: storage-dead _1 @9:185#23417/e3
-    P10: storage-dead _0 @9:158#23412/e3
-    P11: return @9:269#23437
+    P0: storage-live _0 @9:158#24260
+    P1: storage-live _1 @9:185#24265
+    P2: assign _1 = use const 10 @9:194#24268
+    P3: assign _1 = binary op=1 copy _1, const 5 @9:202#24269
+    P4: assign _1 = binary op=2 copy _1, const 3 @9:214#24272
+    P5: assign _1 = binary op=3 copy _1, const 2 @9:226#24275
+    P6: assign _1 = binary op=4 copy _1, const 4 @9:238#24278
+    P7: assign _1 = binary op=5 copy _1, const 3 @9:250#24281
+    P8: assign _0 = use copy _1 @9:269#24285
+    P9: storage-dead _1 @9:185#24265/e3
+    P10: storage-dead _0 @9:158#24260/e3
+    P11: return @9:269#24285
 end
-fn array_el decl=23439 at=9:275 entry=B0 locals=4 args=0 blocks=1 points=15 flags=-
+fn array_el decl=24287 at=9:275 entry=B0 locals=4 args=0 blocks=1 points=15 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 a : [3]i32 flags=var,copy
   local _2 i : i32 flags=var,copy
   local _3 j : i32 flags=var,copy
   block B0 first=P0
-    P0: storage-live _0 @9:275#23439
-    P1: storage-live _1 @9:306#23444
-    P2: assign _1 = agg array [3]i32 (const 1, const 2) @9:318#23451
-    P3: storage-live _2 @9:338#23454
-    P4: assign _2 = use const 1 @9:347#23457
-    P5: storage-live _3 @9:358#23460
-    P6: assign _3 = use const 0 @9:367#23463
-    P7: assign _1[_2] = binary op=3 copy _1[_2], const 3 @9:375#23465
-    P8: assign _1[_3] = binary op=1 copy _1[_3], copy _1[_2] @9:390#23470
-    P9: assign _0 = use copy _1[_2] @9:415#23478
-    P10: storage-dead _3 @9:358#23460/e3
-    P11: storage-dead _2 @9:338#23454/e3
-    P12: storage-dead _1 @9:306#23444/e3
-    P13: storage-dead _0 @9:275#23439/e3
-    P14: return @9:415#23478
+    P0: storage-live _0 @9:275#24287
+    P1: storage-live _1 @9:306#24292
+    P2: assign _1 = agg array [3]i32 (const 1, const 2) @9:318#24299
+    P3: storage-live _2 @9:338#24302
+    P4: assign _2 = use const 1 @9:347#24305
+    P5: storage-live _3 @9:358#24308
+    P6: assign _3 = use const 0 @9:367#24311
+    P7: assign _1[_2] = binary op=3 copy _1[_2], const 3 @9:375#24313
+    P8: assign _1[_3] = binary op=1 copy _1[_3], copy _1[_2] @9:390#24318
+    P9: assign _0 = use copy _1[_2] @9:415#24326
+    P10: storage-dead _3 @9:358#24308/e3
+    P11: storage-dead _2 @9:338#24302/e3
+    P12: storage-dead _1 @9:306#24292/e3
+    P13: storage-dead _0 @9:275#24287/e3
+    P14: return @9:415#24326
 end
-fn main decl=23481 at=9:423 entry=B0 locals=3 args=0 blocks=3 points=10 flags=-
+fn main decl=24329 at=9:423 entry=B0 locals=3 args=0 blocks=3 points=10 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 - : i32 flags=temp,copy
   local _2 - : i32 flags=temp,copy
   block B0 first=P0
-    P0: storage-live _0 @9:423#23481
-    P1: storage-live _1 @9:457#23486
-    P2: call fn decl=23412 args=() dest=_1 target=B1 activate=() @9:457#23486
+    P0: storage-live _0 @9:423#24329
+    P1: storage-live _1 @9:457#24334
+    P2: call fn decl=24260 args=() dest=_1 target=B1 activate=() @9:457#24334
   block B1 first=P3
-    P3: storage-live _2 @9:470#23489
-    P4: call fn decl=23439 args=() dest=_2 target=B2 activate=() @9:470#23489
+    P3: storage-live _2 @9:470#24337
+    P4: call fn decl=24287 args=() dest=_2 target=B2 activate=() @9:470#24337
   block B2 first=P5
-    P5: assign _0 = binary op=1 copy _1, copy _2 @9:460#23487
-    P6: storage-dead _2 @9:470#23489/e3
-    P7: storage-dead _1 @9:457#23486/e3
-    P8: storage-dead _0 @9:423#23481/e3
-    P9: return @9:460#23487
+    P5: assign _0 = binary op=1 copy _1, copy _2 @9:460#24335
+    P6: storage-dead _2 @9:470#24337/e3
+    P7: storage-dead _1 @9:457#24334/e3
+    P8: storage-dead _0 @9:423#24329/e3
+    P9: return @9:460#24335
 end

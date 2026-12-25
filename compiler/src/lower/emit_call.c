@@ -432,8 +432,13 @@ bool emit_call_direct(Emit *e, const SirTerm *t) {
         return emit_call_foreign(e, t);
     if (def->unit && def->unit->provided && def->kind == DK_METHOD &&
         !lv_fn_body(def)) {
+        extern bool intrin_float_method_emit(Emit *, const SirTerm *, const HirDef *);
+
         if (emit_core_opt_res_method(e, t, def))
             return true;
+        if (def->unit->mod && def->unit->mod->rel &&
+            strcmp(def->unit->mod->rel, "floats.craft") == 0)
+            return intrin_float_method_emit(e, t, def);
         return intrin_int_method_emit(e, t, def);
     }
     if (def->kind == DK_REQ_OP) {

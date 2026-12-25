@@ -1,42 +1,42 @@
-fn wrap_deref decl=23416 at=9:267 entry=B0 locals=3 args=1 blocks=1 points=9 flags=-
+fn wrap_deref decl=24264 at=9:267 entry=B0 locals=3 args=1 blocks=1 points=9 flags=-
   sig recv=none params=(ref(_, Wrap)) ret=ref(_, i32) diverges=0 unsafe=0
   local _0 - : ref(_, i32) flags=ret,copy
   local _1 self : ref(_, Wrap) flags=arg,copy
   local _2 - : ref(_, i32) flags=temp,copy
-  loan l0 shared flavor=user place=_1.*.0 reserve=P3 activate=P3 @9:323#23429
+  loan l0 shared flavor=user place=_1.*.0 reserve=P3 activate=P3 @9:323#24277
   block B0 first=P0
-    P0: storage-live _0 @9:267#23416
-    P1: storage-live _1 @9:281#23417
-    P2: storage-live _2 @9:323#23429
-    P3: assign _2 = ref shared _1.*.0 loan=l0 @9:323#23429
-    P4: assign _0 = use copy _2 @9:323#23429
-    P5: storage-dead _2 @9:323#23429/e3
-    P6: storage-dead _1 @9:281#23417/e3
-    P7: storage-dead _0 @9:267#23416/e3
-    P8: return @9:323#23429
+    P0: storage-live _0 @9:267#24264
+    P1: storage-live _1 @9:281#24265
+    P2: storage-live _2 @9:323#24277
+    P3: assign _2 = ref shared _1.*.0 loan=l0 @9:323#24277
+    P4: assign _0 = use copy _2 @9:323#24277
+    P5: storage-dead _2 @9:323#24277/e3
+    P6: storage-dead _1 @9:281#24265/e3
+    P7: storage-dead _0 @9:267#24264/e3
+    P8: return @9:323#24277
 end
-fn wrap_deref_mut decl=23433 at=9:339 entry=B0 locals=4 args=1 blocks=1 points=12 flags=-
+fn wrap_deref_mut decl=24281 at=9:339 entry=B0 locals=4 args=1 blocks=1 points=12 flags=-
   sig recv=none params=(mut(_, Wrap)) ret=mut(_, i32) diverges=0 unsafe=0
   local _0 - : mut(_, i32) flags=ret,excl-view
   local _1 self : mut(_, Wrap) flags=arg,excl-view
   local _2 w : mut(_, Wrap) flags=var,excl-view
   local _3 - : mut(_, i32) flags=temp,excl-view
-  loan l0 mut flavor=user place=_2.*.0 reserve=P5 activate=P5 @9:428#23455
+  loan l0 mut flavor=user place=_2.*.0 reserve=P5 activate=P5 @9:428#24303
   block B0 first=P0
-    P0: storage-live _0 @9:339#23433
-    P1: storage-live _1 @9:357#23434
-    P2: storage-live _2 @9:396#23447
+    P0: storage-live _0 @9:339#24281
+    P1: storage-live _1 @9:357#24282
+    P2: storage-live _2 @9:396#24295
     P3: assign _2 = use move _1 [reborrow] @9:411#0
-    P4: storage-live _3 @9:428#23455
-    P5: assign _3 = ref mut _2.*.0 loan=l0 @9:428#23455
-    P6: assign _0 = use move _3 @9:428#23455
-    P7: storage-dead _3 @9:428#23455/e3
-    P8: storage-dead _2 @9:396#23447/e3
-    P9: storage-dead _1 @9:357#23434/e3
-    P10: storage-dead _0 @9:339#23433/e3
-    P11: return @9:428#23455
+    P4: storage-live _3 @9:428#24303
+    P5: assign _3 = ref mut _2.*.0 loan=l0 @9:428#24303
+    P6: assign _0 = use move _3 @9:428#24303
+    P7: storage-dead _3 @9:428#24303/e3
+    P8: storage-dead _2 @9:396#24295/e3
+    P9: storage-dead _1 @9:357#24282/e3
+    P10: storage-dead _0 @9:339#24281/e3
+    P11: return @9:428#24303
 end
-fn read decl=23477 at=9:567 entry=B0 locals=4 args=1 blocks=2 points=12 flags=-
+fn read decl=24325 at=9:567 entry=B0 locals=4 args=1 blocks=2 points=12 flags=-
   sig recv=none params=(Wrap) ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 w : Wrap flags=arg,copy
@@ -44,21 +44,21 @@ fn read decl=23477 at=9:567 entry=B0 locals=4 args=1 blocks=2 points=12 flags=-
   local _3 - : ref(_, Wrap) flags=temp,copy
   loan l0 shared flavor=deref-call place=_1 reserve=P4 activate=P4 @9:604#0
   block B0 first=P0
-    P0: storage-live _0 @9:567#23477
-    P1: storage-live _1 @9:575#23478
+    P0: storage-live _0 @9:567#24325
+    P1: storage-live _1 @9:575#24326
     P2: storage-live _2 @9:604#0
     P3: storage-live _3 @9:604#0
     P4: assign _3 = ref shared _1 loan=l0 @9:604#0
     P5: call fn decl=611 targs=(Wrap, i32) args=(copy _3) dest=_2 target=B1 activate=() @9:604#0
   block B1 first=P6
-    P6: assign _0 = use copy _2.* @9:604#23484
+    P6: assign _0 = use copy _2.* @9:604#24332
     P7: storage-dead _3 @9:604#0/e3
     P8: storage-dead _2 @9:604#0/e3
-    P9: storage-dead _1 @9:575#23478/e3
-    P10: storage-dead _0 @9:567#23477/e3
-    P11: return @9:604#23484
+    P9: storage-dead _1 @9:575#24326/e3
+    P10: storage-dead _0 @9:567#24325/e3
+    P11: return @9:604#24332
 end
-fn write decl=23487 at=9:611 entry=B0 locals=4 args=0 blocks=2 points=14 flags=-
+fn write decl=24335 at=9:611 entry=B0 locals=4 args=0 blocks=2 points=14 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   local _1 w : Wrap flags=var,copy
@@ -66,28 +66,28 @@ fn write decl=23487 at=9:611 entry=B0 locals=4 args=0 blocks=2 points=14 flags=-
   local _3 - : mut(_, Wrap) flags=temp,excl-view
   loan l0 mut flavor=deref-call place=_1 reserve=P5 activate=P5 @9:672#0
   block B0 first=P0
-    P0: storage-live _0 @9:611#23487
-    P1: storage-live _1 @9:639#23492
-    P2: assign _1 = agg struct Wrap (const 1) @9:654#23496
+    P0: storage-live _0 @9:611#24335
+    P1: storage-live _1 @9:639#24340
+    P2: assign _1 = agg struct Wrap (const 1) @9:654#24344
     P3: storage-live _2 @9:672#0
     P4: storage-live _3 @9:672#0
     P5: assign _3 = ref mut _1 loan=l0 @9:672#0
     P6: call fn decl=644 targs=(Wrap, i32) args=(move _3) dest=_2 target=B1 activate=() @9:672#0
   block B1 first=P7
-    P7: assign _2.* = use const 5 @9:672#23499
+    P7: assign _2.* = use const 5 @9:672#24347
     P8: storage-dead _3 @9:672#0
     P9: storage-dead _2 @9:672#0
-    P10: assign _0 = use copy _1.0 @9:692#23505
-    P11: storage-dead _1 @9:639#23492/e3
-    P12: storage-dead _0 @9:611#23487/e3
-    P13: return @9:692#23505
+    P10: assign _0 = use copy _1.0 @9:692#24353
+    P11: storage-dead _1 @9:639#24340/e3
+    P12: storage-dead _0 @9:611#24335/e3
+    P13: return @9:692#24353
 end
-fn main decl=23507 at=9:703 entry=B0 locals=1 args=0 blocks=1 points=4 flags=-
+fn main decl=24355 at=9:703 entry=B0 locals=1 args=0 blocks=1 points=4 flags=-
   sig recv=none params=() ret=i32 diverges=0 unsafe=0
   local _0 - : i32 flags=ret,copy
   block B0 first=P0
-    P0: storage-live _0 @9:703#23507
-    P1: assign _0 = use const 0 @9:733#23511
-    P2: storage-dead _0 @9:703#23507/e3
-    P3: return @9:733#23511
+    P0: storage-live _0 @9:703#24355
+    P1: assign _0 = use const 0 @9:733#24359
+    P2: storage-dead _0 @9:703#24355/e3
+    P3: return @9:733#24359
 end

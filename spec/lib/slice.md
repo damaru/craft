@@ -96,6 +96,16 @@ pub fn par_chunks(T: type, a: lifetime, s: slice_mut(a, T), n: usize) -> ChunksM
 `chunks_mut` yields disjoint `slice_mut(a, T)` chunks of `n` elements (the last may be shorter); traps if `n == 0`. `par_chunks` yields the same chunks for use by tasks: each chunk is `Send` when `T` is, so a `scope` may `start` one task per chunk (`spec/concurrency.md` §2). Both rest on the range-disjointness contract of `spec/memory.md` §3, as `split_at_mut` does.
 `iter(s)` and `iter_mut(s)` are compatibility constructors returning `SliceIter(a, T)` and `SliceIterMut(a, T)` over the whole slice; they yield `ref(a, T)` / `mut(a, T)` elements in order and never trap.
 
+### Bulk operations
+
+```
+pub fn fill(T: type, dst: ^[]T, val: T) -> void where Copy(T)
+pub fn copy_from_slice(T: type, dst: ^[]T, src: []T) -> void where Copy(T)
+pub fn swap(T: type, s: ^[]T, i: usize, j: usize) -> void
+```
+
+`fill` overwrites every element of `dst` with copies of `val`; `copy_from_slice` copies elementwise and traps when `dst.len != src.len`; `swap` exchanges `s[i]` and `s[j]` and traps when either index is out of bounds. O(len), O(len), O(1). (`swap_at` remains as the internal/index-checked alias.)
+
 ### Searching
 
 ```

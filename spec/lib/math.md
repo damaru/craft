@@ -18,6 +18,8 @@ Not here: integer arithmetic with overflow control, `abs_diff`, `isqrt`, `gcd`, 
 use math = include(std/math.craft);
 ```
 
+The prelude float types also expose intrinsic convenience methods that lower to the selected math binding: `f32`/`f64` `abs`, `min`, `max`, `clamp`, `sqrt`, `exp`, and `ln` (natural logarithm). `min`/`max` follow IEEE 754 `fmin`/`fmax`, and `clamp` is `min(max(x, lo), hi)`.
+
 Names are reached qualified: `math.sqrt(x)`, `math.PI`. `f32` versions carry the suffix `f` in the C tradition (`math.sqrtf`), because Craft has no overloading and a primitive type takes methods only in the prelude (`spec/language.md` §6.7). The module never declares `trap`, `unreachable` or any prelude name.
 
 ## Types

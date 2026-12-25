@@ -87,12 +87,13 @@ Unless stated, an operation does not allocate, is O(1), and cannot fail. Growth 
 pub fn Vec(T: type).new() -> Vec(T);                                           // anchor: used by map.craft
 pub fn Vec(T: type).with_capacity(cap: usize) -> Vec(T);                       //
 pub fn Vec(T: type).try_with_capacity(cap: usize) -> Result(Vec(T), AllocErr); //
+pub fn Vec(T: type).filled(n: usize, val: T) -> Vec(T) where Copy(T);           //
 pub fn Vec(T: type).from_slice(s: []T) -> Vec(T) where Copy(T);                //
 pub fn Vec(T: type).clone(self: ref(Vec(T))) -> Vec(T) where Copy(T);          //
 pub fn Vec(T: type).clone_by(self: ref(Vec(T)), f: (ref(T)) -> T) -> Vec(T); //
 ```
 
-- `new` returns an empty vector with capacity 0 and performs no allocation.
+- `new` returns an empty vector with capacity 0; `filled(n, val)` pre-allocates `n` elements once and fills them with copies of `val`.
 - `with_capacity` allocates room for `cap` elements; it traps on allocation failure or when `cap * sizeof(T)` overflows `usize` (with a message naming `capacity overflow`). `try_with_capacity` returns `Err(AllocErr)` instead (`size` is `usize.max_value()` on overflow, `mem.md` §Types).
 - `from_slice` and `clone` allocate `len` elements and copy bitwise. Both trap on allocation failure.
 - `clone_by(f)` is the escape hatch for a non-`Copy` `T`, with no prelude `Clone` protocol: it returns a new vector of `f(&e)` for every element `e` in order, so `v.clone_by(String.clone)` works for any `T` that has a copying function. It allocates `len` elements once and calls `f` once per element; it traps on allocation failure. If `f` traps, the elements built so far are dropped. O(len) calls of `f`.
@@ -126,11 +127,13 @@ pub fn Vec(T: type).truncate(self: mut(Vec(T)), n: usize);                      
 pub fn Vec(T: type).clear(self: mut(Vec(T)));                                   // truncate(0); keeps the buffer
 pub fn Vec(T: type).append(self: mut(Vec(T)), other: mut(Vec(T)));             // moves all of other to the end; other becomes empty
 pub fn Vec(T: type).extend_from_slice(self: mut(Vec(T)), s: []T) where Copy(T); //
+pub fn Vec(T: type).fill(self: mut(Vec(T)), val: T) where Copy(T);              // overwrites existing elements [0..len)
 pub fn Vec(T: type).resize(self: mut(Vec(T)), n: usize, fill: T) where Copy(T); // grows with copies of fill, or truncates
 ```
 
 - `push`, `try_push`, `insert`, `append`, `extend_from_slice`, `resize` may grow the buffer: they need `^v` and are E001 while any borrow of an element or slice of `v` is live, reported as E015 when the borrow conflicts with the growth call (`language.md` §11.6).
 - `push` traps on allocation failure (`box` behaviour, `language.md` §11.2). `try_push` never traps for allocation; it hands the element back so no owner is lost (the convention of `try_box`).
+- `fill` overwrites every existing element with `val` without changing length or capacity.
 - `pop`, `remove` and `swap_remove` move the element to the caller; it is not dropped again (`memory.md` §2a). `truncate` and `clear` drop the removed elements, last to first.
 - A violated `requires` is checked at run time unless discharged statically and then traps with a message naming the clause (`language.md` §14.4).
 - `append` with `other` aliasing `self` is excluded by the borrow checker (two `mut` borrows, E001).

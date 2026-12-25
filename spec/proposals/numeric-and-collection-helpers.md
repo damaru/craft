@@ -1,6 +1,6 @@
 # Proposal: Numeric & Collection Ergonomic Helpers (`Vec.filled`, Slice/Math Methods)
 
-Status: **Draft proposal** (not adopted).
+Status: **Implemented** — helpers live in `std/vec`, `std/slice`, the prelude integer/float method tables, and are covered by `stdlib/ok_std_numeric_collection_helpers`.
 Amends/relates: `spec/lib/vec.md`, `spec/lib/slice.md`, `spec/lib/math.md`, `compiler/std/vec.craft`, `compiler/std/slice.craft`, `compiler/std/math.craft`.
 Motivation: Numerical and systems programs (such as `examples/llm/llm.craft`) currently write repetitive manual initialization loops (`zeros_f32(n)`, `filled_u32(n, v)`) and verbose free-function calls for basic operations. Adding small, zero-overhead convenience constructors and numeric methods to `std/vec`, `std/slice`, and `std/math` eliminates boilerplate without adding language complexity.
 

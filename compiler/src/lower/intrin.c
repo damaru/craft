@@ -7,6 +7,9 @@
 
 #include "sir/intrin.h"
 
+extern void intrin_int_method_wrap(Emit *, const SirCall *, const char *);
+extern void intrin_float_method_wrap(Emit *, const SirCall *, const char *);
+
 static IntrinEmitFn intrin_emits[IN_COUNT];
 
 const IntrinDef *intrin_find(const char *unit, const char *name) {
@@ -41,6 +44,12 @@ const IntrinDef *intrin_find(const char *unit, const char *name) {
             "prelude/ints.craft", "*", intrin_int_method_wrap, false
         };
         return &int_method_def;
+    }
+    if (strcmp(unit, "prelude/floats.craft") == 0 && strchr(name, '.') != NULL) {
+        static const IntrinDef float_method_def = {
+            "prelude/floats.craft", "*", intrin_float_method_wrap, false
+        };
+        return &float_method_def;
     }
     return NULL;
 }

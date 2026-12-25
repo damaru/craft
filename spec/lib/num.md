@@ -59,6 +59,9 @@ fn T.wrapping_add(self: T, b: T) -> T;           // also wrapping_sub, _mul, _di
 fn T.wrapping_neg(self: T) -> T;
 fn T.wrapping_shl(self: T, n: u32) -> T;         // also wrapping_shr
 
+fn T.min(self: T, other: T) -> T;                // lesser value; ties return self
+fn T.max(self: T, other: T) -> T;                // greater value; ties return self
+fn T.clamp(self: T, lo: T, hi: T) -> T;          // min(max(self, lo), hi)
 fn T.abs(self: T) -> T;                          // signed types only; traps for MIN
 fn T.checked_abs(self: T) -> Option(T);          // signed types only; None for MIN
 fn T.wrapping_abs(self: T) -> T;                 // signed types only; MIN for MIN
