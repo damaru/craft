@@ -1,4 +1,5 @@
 #include "sema.h"
+#include "cache.h"
 
 #include <stdarg.h>
 #include <stdlib.h>
@@ -61,6 +62,7 @@ void sema_free(Sema *s) {
         return;
     if (s->hooks.free_sema)
         s->hooks.free_sema(s);
+    iface_cache_cleanup(s);
     /* s->seen and its message text are arena-owned (sema_diag). */
     free(s->hyg);
     free(s->mods);

@@ -28,11 +28,17 @@ grep -q '^(build "0\.1\.0+' "$(find "$D/cache/interfaces" -name '*.crafti' | hea
 # explicit --sci-dir still writes exact layout
 sc_cmd 60 "$CRAFT" check --sci-dir "$D/sci" "$D/proj/sub/main.craft" >/dev/null 2>&1 || exit 1
 [ -f "$D/sci/dep.crafti" ] || [ -f "$D/sci/../dep.crafti" ] || find "$D/sci" -name '*.crafti' | grep -q .
-# --no-cache does not read/write the persistent cache
+# --no-cache does not read/write the persistent cache and cleans up its temp dir
+mkdir -p "$D/tmp_nc"
 before=$(find "$D/cache/interfaces" -name '*.crafti' | wc -l)
-sc_cmd 60 "$CRAFT" check --no-cache --cache-dir "$D/cache" "$D/proj/sub/main.craft" >/dev/null 2>&1 || exit 1
+TMPDIR="$D/tmp_nc" sc_cmd 60 "$CRAFT" check --no-cache --cache-dir "$D/cache" "$D/proj/sub/main.craft" >/dev/null 2>&1 || exit 1
 after=$(find "$D/cache/interfaces" -name '*.crafti' | wc -l)
 [ "$before" = "$after" ] || exit 1
+[ -z "$(find "$D/tmp_nc" -maxdepth 1 -name 'craft-cache.*' -print)" ] || { echo 'no-cache temp dir leaked' >&2; exit 1; }
+# XDG_CACHE_HOME appends /craft without truncation
+mkdir -p "$D/xdg"
+sc_cmd 60 env -u CRAFT_CACHE_DIR XDG_CACHE_HOME="$D/xdg" "$CRAFT" check "$D/proj/sub/main.craft" >/dev/null 2>&1 || exit 1
+[ -d "$D/xdg/craft/interfaces" ] || { echo 'XDG_CACHE_HOME/craft/interfaces missing' >&2; exit 1; }
 # source edit changes key
 sed -i 's/42/43/' "$D/proj/dep.craft"
 sc_cmd 60 "$CRAFT" check --cache-dir "$D/cache" "$D/proj/sub/main.craft" >/dev/null 2>&1 || exit 1

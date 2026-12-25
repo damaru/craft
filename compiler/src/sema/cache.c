@@ -3,6 +3,7 @@
 
 #include "cache.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,10 +33,8 @@ static void upd_file(Sha256 *c, const char *tag, const char *path) {
     char hex[65];
 
     if (!buf) {
-        char miss[1] = { 0 };
         sha256_update(c, tag, strlen(tag));
         sha256_update(c, "=missing\n", 9);
-        (void)miss;
         return;
     }
     fs_sha256_hex(buf, n, hex);
@@ -72,6 +71,8 @@ char *iface_cache_key(Sema *s, const Module *m) {
         upd(&c, "def", s->opts.defs && s->opts.defs[i] ? s->opts.defs[i] : "");
     for (uint32_t i = 0; i < s->opts.nundefs; i++)
         upd(&c, "undef", s->opts.undefs && s->opts.undefs[i] ? s->opts.undefs[i] : "");
+    for (uint32_t i = 0; i < s->opts.nincdirs; i++)
+        upd(&c, "incdir", s->opts.incdirs && s->opts.incdirs[i] ? s->opts.incdirs[i] : "");
     if (s->opts.tcfg) {
         const TargetCfg *t = s->opts.tcfg;
 
@@ -90,11 +91,16 @@ char *iface_cache_key(Sema *s, const Module *m) {
             char *dir;
             ModSearch ms;
 
-            if (!n || n->kind != NK_IMPORT || n->aux == IMP_CINCLUDE)
+            if (!n || n->kind != NK_IMPORT)
                 continue;
             p = import_path(n);
             if (!p)
                 continue;
+            if (n->aux == IMP_CINCLUDE) {
+                if (p->kind == NK_STRING)
+                    upd(&c, "cinclude", intern_str(s->in, p->name, NULL));
+                continue;
+            }
             if (p->kind == NK_STRING) {
                 name = intern_str(s->in, p->name, NULL);
                 quoted = true;
@@ -129,37 +135,67 @@ static char *join_path(const char *a, const char *b) {
     return p;
 }
 
-static char *temp_root(const Sema *s) {
-    const char *base = getenv("TMPDIR");
-    char *p;
-    char buf[64];
+static void remove_tree(const char *path) {
+    DIR *d = opendir(path);
+    struct dirent *e;
 
-    if (!base || !*base)
-        base = "/tmp";
-    snprintf(buf, sizeof buf, "craft-cache-%ld", (long)getpid());
-    p = join_path(base, buf);
-    (void)s;
-    return p;
+    if (!d)
+        return;
+    while ((e = readdir(d)) != NULL) {
+        char *p;
+        struct stat st;
+
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0)
+            continue;
+        p = join_path(path, e->d_name);
+        if (lstat(p, &st) == 0 && S_ISDIR(st.st_mode))
+            remove_tree(p);
+        else
+            (void)unlink(p);
+        free(p);
+    }
+    closedir(d);
+    (void)rmdir(path);
 }
 
-static char *usable_root(const Sema *s) {
-    const char *want = s->opts.no_cache ? NULL : s->opts.cache_root;
-    char *root;
+void iface_cache_cleanup(Sema *s) {
+    if (!s || !s->temp_cache_dir)
+        return;
+    remove_tree(s->temp_cache_dir);
+    free(s->temp_cache_dir);
+    s->temp_cache_dir = NULL;
+}
 
-    if (s->opts.no_cache) {
-        root = temp_root(s);
-        (void)fs_mkdirs(root);
-        return root;
+static char *temp_root(Sema *s) {
+    const char *base;
+    char *tmpl;
+
+    if (s->temp_cache_dir)
+        return strdup(s->temp_cache_dir);
+    base = getenv("TMPDIR");
+    if (!base || !*base)
+        base = "/tmp";
+    tmpl = join_path(base, "craft-cache.XXXXXX");
+    if (!mkdtemp(tmpl)) {
+        free(tmpl);
+        return NULL;
     }
+    s->temp_cache_dir = tmpl;
+    return strdup(s->temp_cache_dir);
+}
+
+static char *usable_root(Sema *s) {
+    const char *want = s->opts.no_cache ? NULL : s->opts.cache_root;
+
+    if (s->opts.no_cache)
+        return temp_root(s);
     if (!want || !*want)
         return NULL;
     if (access(want, W_OK) != 0) {
         if (fs_mkdirs(want) != 0 || access(want, W_OK) != 0) {
             if (s->opts.build_dir && s->opts.build_dir[0])
                 return join_path(s->opts.build_dir, ".craft-cache");
-            root = temp_root(s);
-            (void)fs_mkdirs(root);
-            return root;
+            return temp_root(s);
         }
     }
     (void)chmod(want, 0700);

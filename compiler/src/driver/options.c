@@ -722,7 +722,7 @@ int options_parse(Options *o, int argc, char **argv, FILE *err) {
         } else {
             const char *xdg = getenv("XDG_CACHE_HOME");
             if (xdg && *xdg) {
-                size_t n = strlen(xdg) + 6;
+                size_t n = strlen(xdg) + 7;
                 raw = xmalloc(n);
                 snprintf(raw, n, "%s/craft", xdg);
             } else {
@@ -739,11 +739,21 @@ int options_parse(Options *o, int argc, char **argv, FILE *err) {
                 o->cache_dir = raw;
             } else {
                 char *cwd = getcwd(NULL, 0);
-                bool escaped = false;
-                char *res = resolve_path(cwd, raw, &escaped);
-                free(cwd);
-                free(raw);
-                o->cache_dir = res;
+                if (!cwd) {
+                    free(raw);
+                } else {
+                    bool escaped = false;
+                    char *res = resolve_path(cwd, raw, &escaped);
+                    free(cwd);
+                    free(raw);
+                    if (escaped) {
+                        fprintf(err, "craft: error: cache directory climbs "
+                                "out of the working directory\n");
+                        free(res);
+                        return 2;
+                    }
+                    o->cache_dir = res;
+                }
             }
         }
     }

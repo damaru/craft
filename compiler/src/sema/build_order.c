@@ -193,8 +193,11 @@ int iface_write_atomic(Sema *s, const HirUnit *u, const char *path) {
     {
         mode_t um = umask(0);
 
+        bool in_cache = s && !s->opts.out_dir &&
+                        (s->opts.cache_root || s->opts.no_cache);
+
         (void)umask(um);
-        (void)fchmod(fd, (mode_t)(strstr(path, "/interfaces/") ? 0600 : (0666 & ~um)));
+        (void)fchmod(fd, (mode_t)(in_cache ? 0600 : (0666 & ~um)));
     }
     f = fdopen(fd, "wb");
     if (!f) {

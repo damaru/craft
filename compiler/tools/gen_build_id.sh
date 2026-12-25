@@ -12,7 +12,7 @@ src_hash=$(
     printf 'version=%s\nsci=%s\nprofile=%s\n' "$version" "$sci" "$profile"
     find src -type f \( -name '*.c' -o -name '*.h' \) -print | LC_ALL=C sort |
       while IFS= read -r f; do printf '%s\0' "$f"; cat "$f"; done
-    find runtime/include -type f -name '*.h' -print | LC_ALL=C sort |
+    find runtime -type f -name '*.h' -print | LC_ALL=C sort |
       while IFS= read -r f; do printf '%s\0' "$f"; cat "$f"; done
   } | sha256sum | cut -c1-16
 )

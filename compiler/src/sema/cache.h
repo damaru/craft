@@ -7,5 +7,6 @@
 /* Content-addressed interface cache helpers. */
 char *iface_cache_key(Sema *s, const Module *m);
 char *iface_cache_path(Sema *s, const Module *m);
+void  iface_cache_cleanup(Sema *s);
 
 #endif

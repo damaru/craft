@@ -83,6 +83,9 @@ struct Sema {
        until the first `@sats` section is read; `iface_sats_attach` drains it
        right after the interface load. */
     void *iface_sats;
+    /* Temporary cache root created lazily under --no-cache or read-only cache
+       fallback; removed and freed in sema_free. */
+    char *temp_cache_dir;
 };
 
 Ast   *sema_ast(Sema *);

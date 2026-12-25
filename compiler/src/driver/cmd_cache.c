@@ -11,6 +11,7 @@
 
 #include "driver/build_id.h"
 #include "sema/fsutil.h"
+#include "sema/sci_sections.h"
 
 static int remove_tree(const char *path) {
     DIR *d = opendir(path);
@@ -62,10 +63,17 @@ static bool valid_entry(const char *path) {
     bool ok = false;
 
     if (buf) {
-        bool ver = strstr(buf, "(sci 3)") != NULL;
+        size_t vlen = strlen(SCI_VERSION_LINE);
         char want[160];
-        snprintf(want, sizeof want, "(build \"%s\")", sc_compiler_build_id);
-        ok = ver && strstr(buf, want) != NULL;
+        int wn = snprintf(want, sizeof want, "(build \"%s\")\n",
+                          sc_compiler_build_id);
+
+        if (wn > 0 && (size_t)wn < sizeof want &&
+            n >= vlen + 1 + (size_t)wn &&
+            memcmp(buf, SCI_VERSION_LINE, vlen) == 0 &&
+            buf[vlen] == '\n' &&
+            memcmp(buf + vlen + 1, want, (size_t)wn) == 0)
+            ok = true;
         free(buf);
     }
     return ok;
