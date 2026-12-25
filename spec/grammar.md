@@ -90,13 +90,15 @@ var_item       = vis "var" ident ":" type [ "=" expr ] ";" ;
 ### 2.2 Type declarations
 
 ```
-struct_decl    = vis "struct" ident [ generic_params ] [ where_clause ] ( "{" [ field_list ] "}" | ";" ) ;
- (* where on a type declaration: protocol constraints only, generics.md §1;
-                                                      ";" in place of the braces is an intrinsic type declaration, legal only in a
- compiler-provided unit (E116 elsewhere), language.md §3.1;
-                                                      "struct S {}" stays the unit struct *)
+struct_decl    = vis "struct" ident [ generic_params ] [ where_clause ]
+                 ( "{" [ field_list ] "}" [ "where" expr ";" ] | ";" ) ;
+ (* leading where on a type declaration: protocol constraints only, generics.md §1;
+    trailing `where expr ";"` after `}`: struct invariant over `self`;
+    ";" in place of the braces is an intrinsic type declaration, legal only in a
+    compiler-provided unit (E116 elsewhere), language.md §3.1;
+    "struct S {}" stays the unit struct *)
 field_list     = field { "," field } [ "," ] ;
-field          = vis ident ":" type ;
+field          = vis [ "ghost" ] ident ":" type ; (* "ghost" ctx: erased 0-byte field *)
 
 enum_decl      = vis "enum" ident [ generic_params ] [ ":" type ] [ where_clause ] "{" [ variant_list ] "}" ;
  (* ": T" is the underlying integer type, language.md §4.3b *)
@@ -109,7 +111,7 @@ type_alias     = vis "type" ident [ generic_params ] "=" type ";" ;
 generic_params = "(" generic_param { "," generic_param } [ "," ] ")" ;
 generic_param  = ident ":" "type"
                | ident ":" "lifetime" { "+" ident }       (* "lifetime" ctx; b: lifetime + a, §10.6 *)
-               | "const" ident ":" type ;
+               | ( "const" | "ghost" ) ident ":" type ;   (* "ghost" ctx: erased value index *)
 where_clause   = "where" constraint { "," constraint } ;  (* "where" ctx *)
 constraint     = path "(" type_list ")"
                | ident ":" path ;                         (* T: R is sugar for R(T), §9.8 *)
@@ -134,7 +136,7 @@ result         = "->" type
  | "diverges"; (* "diverges" ctx; only in an fn declaration, never returns, §6.3 *)
 param_list     = param { "," param } [ "," [ "..." ] ] | "..." ;
                                                    (* "..." only in a foreign declaration, §13.3 *)
-param          = [ "var" ] ident [ ":" type ]      (* type omitted only in private fns, §6.1 *)
+param          = [ "var" | "ghost" ] ident [ ":" type ] (* type omitted only in private fns, §6.1; "ghost" ctx: erased parameter *)
  | ident ":" "..." type (* rest parameter: last parameter of a comptime fn only, type is token or a refinement, E117 *)
                | generic_param ;                    (* compile-time params come first, §9.8 *)
 contract       = "requires" "(" expr ")"
@@ -202,7 +204,9 @@ result_type    = prefix_type [ "or" prefix_type ] ;         (* T or E, non-assoc
 prefix_type    = prefix_op prefix_type | type_term ;
 prefix_op      = "const" | "&" | "^" | ident ;              (* own, ptr, gc, ref, mut written as a prefix, §4.2 *)
 type_term = "typeof" "(" expr ")" (* contextual: "typeof" immediately before "(", language.md §4.2 *)
- | path [ "(" type_arg_list ")" ] (* constructor call or generic type; vec(T, N), mask(N) *)
+               | "prop" "(" expr ")"                        (* contextual: erased proof witness type *)
+               | "{" ident ":" type "|" expr "}"            (* refinement type { x: T | P(x) } *)
+               | path [ "(" type_arg_list ")" ] (* constructor call or generic type; vec(T, N), mask(N) *)
                | "[" const_expr "]" type                    (* array [N]T *)
                | "[" "]" type                               (* slice []T; ^[]T via prefix "^" *)
                | "(" type ")"                               (* grouping *)
@@ -237,7 +241,7 @@ stmt           = ";"
                | when_form
                | item ;                              (* local const and named items only where language.md allows them *)
 
-let_stmt       = ( "const" | "var" ) binder [ ":" type ] [ "=" expr ] ";" ;
+let_stmt       = [ "ghost" ] ( "const" | "var" ) binder [ ":" type ] [ "=" expr ] ";" ;
 binder         = ident | "_" | "(" binder "," binder { "," binder } [ "," ] ")"
  | struct_pattern; (* tuple and struct destructuring, §6.1; a struct pattern here must be irrefutable, E300 *)
                                                    (* field-pattern syntax is the struct_pattern of §2.7 *)
