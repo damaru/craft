@@ -4,6 +4,8 @@
 #include "base/codes.h"
 #include "sema/hir_core.h"
 #include "syntax/ast.h"
+#include "sema/sema.h"
+#include <string.h>
 
 /* ct/interp_expr.c: records a function-local `const`'s initialiser so the
    compile-time evaluator can fold it when a type names the binding, for
@@ -97,6 +99,8 @@ static bool stmt_diverges(Tc *tc, const HirStmt *st) {
     if (st->kind == HS_RETURN || st->kind == HS_BREAK ||
         st->kind == HS_CONTINUE)
         return true;
+    if (st->kind == HS_ASM)
+        return st->asm_s && (st->asm_s->opts & ASM_OPT_NORETURN) != 0;
     /* A statement-position match diverts when every arm does; hir_build_stmt
        keeps the match expression in st->e. */
     if (st->kind == HS_MATCH)
@@ -505,6 +509,108 @@ static const Type *check_if_stmt(Tc *tc, HirStmt *st) {
 
 /* ---- dispatch ---- */
 
+static void check_asm_template(Tc *tc, const HirAsm *a) {
+    const char *tpl;
+    size_t len = 0, i = 0;
+
+    if (!a || !a->has_tpl)
+        return;
+    tpl = a->tpl ? intern_str(tc->sema->in, a->tpl, &len) : "";
+    while (i < len) {
+        if (tpl[i] == '{') {
+            if (i + 1 < len && tpl[i + 1] == '{') {
+                i += 2;
+                continue;
+            }
+            size_t j = i + 1;
+            uint32_t idx = 0;
+            bool any = false;
+
+            while (j < len && tpl[j] >= '0' && tpl[j] <= '9') {
+                any = true;
+                if (idx < 100000u)
+                    idx = idx * 10u + (uint32_t)(tpl[j] - '0');
+                j++;
+            }
+            if (!any || j >= len || tpl[j] != '}') {
+                (void)tc_err(tc, a->tpl_pos, E_300,
+                             "invalid placeholder in asm template (use '{0}', '{{', or '}}')");
+                return;
+            }
+            if (idx >= a->nops) {
+                (void)tc_err(tc, a->tpl_pos, E_300,
+                             "asm template placeholder '{%u}' out of range (have %u operand%s)",
+                             idx, a->nops, a->nops == 1 ? "" : "s");
+            }
+            i = j + 1;
+        } else if (tpl[i] == '}') {
+            if (i + 1 < len && tpl[i + 1] == '}') {
+                i += 2;
+                continue;
+            }
+            (void)tc_err(tc, a->tpl_pos, E_300,
+                         "unmatched '}' in asm template (escape as '}}')");
+            return;
+        } else {
+            i++;
+        }
+    }
+}
+
+static bool asm_expr_is_place(const HirExpr *e) {
+    if (!e)
+        return false;
+    return e->kind == HX_LOCAL || e->kind == HX_DEF || e->kind == HX_QUAL ||
+           e->kind == HX_MEMBER || e->kind == HX_INDEX || e->kind == HX_UNARY;
+}
+
+static const Type *check_asm_stmt(Tc *tc, HirStmt *st) {
+    const HirAsm *a = st ? st->asm_s : NULL;
+
+    if (!tc->in_unsafe)
+        (void)tc_err(tc, st->pos, E_400, "inline assembly requires `unsafe`");
+    if (!a)
+        return void_ty(tc);
+    check_asm_template(tc, a);
+    for (uint32_t i = 0; i < a->nops; i++) {
+        const HirAsmOp *op = &a->ops[i];
+        Expect sub;
+
+        if (op->kind != HASM_CONST) {
+            const char *rn = op->reg ? intern_str(tc->sema->in, op->reg, NULL) : "";
+
+            if (op->is_phys) {
+                if (!rn[0])
+                    (void)tc_err(tc, op->pos, E_300, "empty physical register name in asm");
+            } else if (strcmp(rn, "reg") != 0 && strcmp(rn, "freg") != 0 &&
+                       strcmp(rn, "vreg") != 0) {
+                (void)tc_err(tc, op->pos, E_300,
+                             "unknown asm register class '%s' (expected 'reg', 'freg', or 'vreg')",
+                             rn);
+            }
+        }
+        if (!op->expr)
+            continue;
+        sub.ty = NULL;
+        if (op->kind == HASM_OUT || op->kind == HASM_INOUT || op->kind == HASM_LATEOUT) {
+            sub.cx = CX_EXCL;
+            (void)check_expr(tc, op->expr, &sub);
+            if (!asm_expr_is_place(op->expr)) {
+                (void)tc_err(tc, op->expr->pos, E_300,
+                             "asm output operand must be a mutable place");
+            } else if (op->expr->kind == HX_LOCAL && op->expr->def &&
+                       !(op->expr->def->flags & DF_MUTABLE)) {
+                (void)tc_err(tc, op->expr->pos, E_003,
+                             "cannot write to immutable binding in asm output");
+            }
+        } else {
+            sub.cx = CX_VALUE;
+            (void)check_expr(tc, op->expr, &sub);
+        }
+    }
+    return void_ty(tc);
+}
+
 const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex) {
     if (!tc || !st)
         return NULL;
@@ -564,6 +670,8 @@ const Type *check_stmt(Tc *tc, HirStmt *st, const Expect *ex) {
                 (void)check_expr(tc, st->then->tail, NULL);
         }
         return void_ty(tc);
+    case HS_ASM:
+        return check_asm_stmt(tc, st);
     case HS_GOTO:
         /* §8.6: `goto` is allowed only inside an `unsafe` block; a `goto`
            outside one is E403 (§12.4). The block and label scope rules,

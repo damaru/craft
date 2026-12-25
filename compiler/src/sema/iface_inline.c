@@ -652,6 +652,7 @@ static SexpNode *wr_stmt(InlineWr *w, const HirStmt *st) {
         return iw_list(w, "block", k, 2);
     case HS_WHEN_CT:
         return iw_tag0(w, "when-ct");
+    case HS_ASM:
     case HS_OTHER:
         k[0] = iw_u64(w, st->ast ? (uint64_t)st->ast->kind : 0u);
         return iw_list(w, "other", k, 1);
@@ -919,7 +920,7 @@ static bool c5_stmt(const Sema *s, const HirStmt *st, int depth) {
     if (st->flags2 & (uint32_t)F2_UNSAFE_BLOCK)
         return false;
     switch ((HirStmtKind)st->kind) {
-    case HS_UNSAFE: case HS_WHEN_CT: case HS_OTHER: case HS_ITEM:
+    case HS_UNSAFE: case HS_WHEN_CT: case HS_ASM: case HS_OTHER: case HS_ITEM:
         return false;
     case HS_EXPR: case HS_RETURN: case HS_GOTO: case HS_BREAK: case HS_CONTINUE:
         return c5_expr(s, st->e, depth + 1);

@@ -44,6 +44,8 @@ static bool stmt_diverges(Tc *tc, const HirStmt *st) {
     case HS_CONTINUE:
     case HS_GOTO:
         return true;
+    case HS_ASM:
+        return st->asm_s && (st->asm_s->opts & ASM_OPT_NORETURN) != 0;
     case HS_EXPR:
         return expr_diverges(tc, st->e);
     case HS_IF:

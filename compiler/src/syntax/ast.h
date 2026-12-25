@@ -128,7 +128,8 @@ X(NK_CONTINUE,   "continue",    "","","","","", "","",              AUX_NONE) /*
 X(NK_DEFER,      "defer",       "body","","","","", "","",          AUX_NONE) /* name = binder of `defer (e)`; NF_ERR_DEFER */ \
 X(NK_GOTO,       "goto",        "","","","","", "","",              AUX_NONE) /* name */ \
 X(NK_LABEL,      "label",       "stmt","","","","", "","",          AUX_NONE) /* name */ \
-X(NK_ASM,        "asm",         "","","","","", "operands","",      AUX_NONE) /* operands[0] = NK_STRING */ \
+X(NK_ASM,        "asm",         "","","","","", "operands","",      AUX_NONE) /* operands[0] = NK_STRING; rest: NK_ASM_OP | expr */ \
+X(NK_ASM_OP,     "asm-op",      "expr","","","","", "items","",     AUX_ASMOP) /* name = reg/class; NF_RAW = physical reg string */ \
 X(NK_WHILE,      "while",       "cond","body","","","decreases", "","", AUX_NONE) \
 X(NK_FOR_IN,     "for-in",      "iter","body","binder","","decreases", "","", AUX_NONE) /* name = simple loop variable; binder: pattern; iter: NK_RANGE | expr */ \
 /* patterns (NK_PAT_BIND, NK_PAT_WILD, NK_PAT_TUPLE also serve as let binders) */ \
@@ -168,6 +169,7 @@ typedef enum { CAP_MOVE = 1, CAP_REF, CAP_MUT } CaptureKind;     /* `x`, `&x`, `
 typedef enum { SEL_OP = 1, SEL_RECV, SEL_TIMEOUT, SEL_CANCELLED, SEL_DEFAULT } SelectOp; /* SEL_RECV: `pat = op` */
 typedef enum { Q_EXISTS = 1, Q_FORALL } QuantKind;
 typedef enum { LET_CONST = 1, LET_VAR } LetKind;
+typedef enum { ASM_IN = 1, ASM_OUT, ASM_INOUT, ASM_LATEOUT, ASM_CONST, ASM_CLOBBER, ASM_OPTIONS } AsmOpKind;
 /* syntactic category of NK_WHEN branches and parse_tokens (same enum as ParseCat) */
 
 /* ---- flags (Node.flags): one bit each, global names ---- */

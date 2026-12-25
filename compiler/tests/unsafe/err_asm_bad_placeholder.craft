@@ -1,0 +1,10 @@
+// expect: E300 line 6 col 13
+// expect: E300 line 7 col 13
+// Out-of-range `{N}` placeholders and unmatched `}` in asm templates are E300.
+fn main() -> i32 {
+    unsafe {
+        asm("add {0}, {2}", in(reg) 1);
+        asm("nop }");
+    }
+    return 0;
+}

@@ -134,11 +134,24 @@ struct HirExpr { uint32_t kind; Pos pos; uint32_t hyg; const Node *ast; const Ty
                const ConstTerm *const *ctargs; uint32_t nctargs; /* Q205: resolved const type arguments of a generic call */
                void *ext; uint32_t flags2; };                    /* owned by the milestone that sets them */
 
+typedef enum { HASM_IN = 1, HASM_OUT, HASM_INOUT, HASM_LATEOUT, HASM_CONST } HirAsmOpKind;
+enum {
+    ASM_OPT_PURE            = 1u << 0,
+    ASM_OPT_NOMEM           = 1u << 1,
+    ASM_OPT_NOSTACK         = 1u << 2,
+    ASM_OPT_PRESERVES_FLAGS = 1u << 3,
+    ASM_OPT_READONLY        = 1u << 4,
+    ASM_OPT_NORETURN        = 1u << 5,
+    ASM_OPT_ATT_SYNTAX      = 1u << 6,
+};
+typedef struct HirAsmOp { uint8_t kind; bool is_phys; Sym reg; HirExpr *expr; Pos pos; } HirAsmOp;
+typedef struct HirAsm { Sym tpl; Pos tpl_pos; bool has_tpl; HirAsmOp *ops; uint32_t nops; Sym *clobbers; uint32_t nclobbers; uint32_t opts; } HirAsm;
+
 typedef enum HirStmtKind { HS_EXPR, HS_LET, HS_ASSIGN, HS_RETURN, HS_IF, HS_WHILE, HS_FOR, HS_MATCH,
                          HS_BREAK, HS_CONTINUE, HS_DEFER, HS_UNSAFE, HS_GOTO, HS_LABEL, HS_BLOCK,
-                         HS_ITEM, HS_WHEN_CT /* lazy when inside comptime fn */, HS_OTHER } HirStmtKind;
+                         HS_ITEM, HS_WHEN_CT /* lazy when inside comptime fn */, HS_ASM, HS_OTHER } HirStmtKind;
 struct HirStmt { uint32_t kind; Pos pos; uint32_t hyg; const Node *ast; HirExpr *e; HirExpr *init; HirStmt *step; HirPat *pat;
-               HirTy *ty; HirBlock *then, *els; HirStmts *kids; HirDef *def; uint32_t op; struct HirWhen *when; void *ext; uint32_t flags2; };
+               HirTy *ty; HirBlock *then, *els; HirStmts *kids; HirDef *def; uint32_t op; struct HirWhen *when; HirAsm *asm_s; void *ext; uint32_t flags2; };
 struct HirBlock { HirScope *scope; HirStmts stmts; HirExpr *tail; Pos pos; };
 typedef enum HirPatKind { HP_ERR, HP_WILD, HP_BIND, HP_LIT, HP_VARIANT, HP_CONST, HP_TUPLE, HP_STRUCT, HP_OR, HP_RANGE, HP_REF, HP_OTHER } HirPatKind;
 struct HirPat { uint32_t kind; Pos pos; uint32_t hyg; const Node *ast; HirDef *def; HirExpr *lit, *lit2; HirPat **kids; uint32_t n; Sym *fnames; const Type *ty; void *ext; uint32_t flags2; };   /* fnames: HP_STRUCT field names */

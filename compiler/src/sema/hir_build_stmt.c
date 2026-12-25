@@ -317,6 +317,92 @@ HirStmt *hir_stmt(Sema *s, HirScope *sc, const Node *n) {
         st = mk(s, HS_UNSAFE, n);
         st->then = hir_block(s, sc, n->b);
         return st;
+    case NK_ASM: {
+        HirAsm *a = arena_alloc(s->arena, sizeof *a);
+        uint32_t nops = 0, nclob = 0;
+
+        memset(a, 0, sizeof *a);
+        st = mk(s, HS_ASM, n);
+        st->asm_s = a;
+        if (n->list.n > 0 && n->list.v[0]) {
+            const Node *t0 = n->list.v[0];
+
+            a->tpl_pos = node_pos(t0);
+            if (t0->kind == NK_STRING) {
+                a->tpl = t0->name;
+                a->has_tpl = true;
+            } else {
+                sema_diag(s, SEV_ERROR, 300, node_pos(t0), 0,
+                          "asm template must be a string literal");
+            }
+        } else {
+            sema_diag(s, SEV_ERROR, 300, node_pos(n), 0,
+                      "asm requires a template string literal");
+        }
+        for (uint32_t i = 1; i < n->list.n; i++) {
+            const Node *it = n->list.v[i];
+
+            if (!it)
+                continue;
+            if (it->kind == NK_ASM_OP && it->aux == ASM_CLOBBER)
+                nclob += it->list.n;
+            else if (it->kind == NK_ASM_OP && it->aux == ASM_OPTIONS)
+                ;
+            else
+                nops++;
+        }
+        if (nops)
+            a->ops = arena_alloc(s->arena, nops * sizeof *a->ops);
+        if (nclob)
+            a->clobbers = arena_alloc(s->arena, nclob * sizeof *a->clobbers);
+        for (uint32_t i = 1; i < n->list.n; i++) {
+            const Node *it = n->list.v[i];
+
+            if (!it)
+                continue;
+            if (it->kind == NK_ASM_OP && it->aux == ASM_CLOBBER) {
+                for (uint32_t k = 0; k < it->list.n; k++)
+                    if (it->list.v[k] && it->list.v[k]->kind == NK_STRING)
+                        a->clobbers[a->nclobbers++] = it->list.v[k]->name;
+            } else if (it->kind == NK_ASM_OP && it->aux == ASM_OPTIONS) {
+                for (uint32_t k = 0; k < it->list.n; k++) {
+                    const Node *opt = it->list.v[k];
+                    const char *nm = (opt && opt->name) ? intern_str(s->in, opt->name, NULL) : "";
+
+                    if (strcmp(nm, "pure") == 0)                 a->opts |= ASM_OPT_PURE;
+                    else if (strcmp(nm, "nomem") == 0)           a->opts |= ASM_OPT_NOMEM;
+                    else if (strcmp(nm, "nostack") == 0)         a->opts |= ASM_OPT_NOSTACK;
+                    else if (strcmp(nm, "preserves_flags") == 0) a->opts |= ASM_OPT_PRESERVES_FLAGS;
+                    else if (strcmp(nm, "readonly") == 0)        a->opts |= ASM_OPT_READONLY;
+                    else if (strcmp(nm, "noreturn") == 0)        a->opts |= ASM_OPT_NORETURN;
+                    else if (strcmp(nm, "att_syntax") == 0)      a->opts |= ASM_OPT_ATT_SYNTAX;
+                    else
+                        sema_diag(s, SEV_ERROR, 300, opt ? node_pos(opt) : node_pos(it), 0,
+                                  "unknown asm option '%s'", nm);
+                }
+            } else if (it->kind == NK_ASM_OP) {
+                HirAsmOp *op = &a->ops[a->nops++];
+
+                memset(op, 0, sizeof *op);
+                op->kind = (uint8_t)it->aux;
+                op->is_phys = (it->flags & NF_RAW) != 0;
+                op->reg = it->name;
+                op->expr = it->a ? hir_expr(s, sc, UINT32_MAX, it->a) : NULL;
+                op->pos = node_pos(it);
+            } else {
+                /* Legacy bare operand: treat as `in(reg) expr`. */
+                HirAsmOp *op = &a->ops[a->nops++];
+
+                memset(op, 0, sizeof *op);
+                op->kind = HASM_IN;
+                op->is_phys = false;
+                op->reg = intern(s->in, "reg", 3);
+                op->expr = hir_expr(s, sc, UINT32_MAX, it);
+                op->pos = node_pos(it);
+            }
+        }
+        return st;
+    }
     case NK_GOTO:
         st = mk(s, HS_GOTO, n);
         st->def = NULL;

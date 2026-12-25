@@ -1,0 +1,84 @@
+// mode: run
+// flags: --strict-c
+// run: 42 50 7 99
+// Extended inline assembly end-to-end test:
+//   - basic `asm("nop")`
+//   - `inout(reg)` + `in(reg)` + `const`
+//   - `out(reg)` initializing an uninitialized `var` (borrow-checker tracked)
+//   - `lateout(reg)`, `clobber(...)`, `options(pure, nomem, nostack, preserves_flags)`
+//   - physical register constraint `out("eax")` / `in("eax")` on x86_64
+use io = cinclude("stdio.h");
+use target = include("std/target.craft");
+
+fn main() -> i32 {
+    var a: i32 = 40;
+    var b: i32;
+    var c: i32;
+    var d: i32;
+
+    unsafe {
+        asm("nop");
+        asm("nop", options(pure, nomem, nostack, preserves_flags));
+
+        when (target.ARCH == target.Arch.X86_64) {
+            asm(
+                "add {1}, {0}",
+                inout(reg) a,
+                const 2,
+                options(nomem, nostack)
+            );
+            asm(
+                "mov {1}, {0}; add {2}, {0}",
+                out(reg) b,
+                in(reg) a,
+                const 8,
+                options(nomem, nostack)
+            );
+            asm(
+                "mov {1}, {0}",
+                lateout(reg) c,
+                const 7,
+                clobber("cc"),
+                options(pure, nomem, nostack)
+            );
+            asm(
+                "mov $99, %eax",
+                out("eax") d,
+                options(nomem, nostack, preserves_flags)
+            );
+        } else when (target.ARCH == target.Arch.Aarch64) {
+            asm(
+                "add {0:w}, {0:w}, {1}",
+                inout(reg) a,
+                const 2,
+                options(nomem, nostack, preserves_flags)
+            );
+            asm(
+                "add {0:w}, {1:w}, {2}",
+                out(reg) b,
+                in(reg) a,
+                const 8,
+                options(nomem, nostack, preserves_flags)
+            );
+            asm(
+                "mov {0:w}, {1}",
+                lateout(reg) c,
+                const 7,
+                options(pure, nomem, nostack, preserves_flags)
+            );
+            asm(
+                "mov w0, #99",
+                out("w0") d,
+                options(nomem, nostack, preserves_flags)
+            );
+        } else {
+            a = 42;
+            b = 50;
+            c = 7;
+            d = 99;
+        }
+    }
+
+    io.printf("%d %d %d %d\n", a, b, c, d);
+    return 0;
+}

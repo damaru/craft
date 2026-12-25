@@ -530,6 +530,17 @@ static void cap_walk_stmt(CapWalk *w, const HirStmt *st) {
         return;
     case HS_BREAK:
     case HS_CONTINUE:
+    case HS_ASM:
+        if (st->asm_s) {
+            for (uint32_t i = 0; i < st->asm_s->nops; i++) {
+                const HirAsmOp *op = &st->asm_s->ops[i];
+                if (op->expr)
+                    cap_walk_expr(w, op->expr,
+                                  (op->kind == HASM_OUT || op->kind == HASM_INOUT ||
+                                   op->kind == HASM_LATEOUT) ? CW_EXCL : CW_VALUE);
+            }
+        }
+        return;
     case HS_GOTO:
     case HS_LABEL:
         cap_walk_block(w, st->then);

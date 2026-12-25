@@ -78,6 +78,7 @@
 #include <string.h>
 
 #include "sirbuild.h"
+#include "sir/intrin.h"
 
 #include "check/check.h"
 #include "sema/hir_core.h"
@@ -827,6 +828,123 @@ static void bld_let(Bld *b, const HirStmt *s) {
     }
 }
 
+static void bld_asm_stmt(Bld *b, const struct HirStmt *s) {
+    const HirAsm *a = s ? s->asm_s : NULL;
+    SirOperand *args = NULL;
+    SirLocal *outs = NULL;
+    SirPlace *out_places = NULL;
+    SirTy void_t = ty_prim(b->cx->tc, P_VOID);
+    SirLocal ret_tmp;
+    SirBlock next = SIR_NONE;
+    SirTerm tm;
+    bool noreturn;
+
+    if (!a)
+        return;
+    noreturn = (a->opts & ASM_OPT_NORETURN) != 0;
+    if (a->nops > 0) {
+        args = (SirOperand *)arena_alloc(b->a, (size_t)a->nops * sizeof *args);
+        outs = (SirLocal *)arena_alloc(b->a, (size_t)a->nops * sizeof *outs);
+        out_places = (SirPlace *)arena_alloc(b->a, (size_t)a->nops * sizeof *out_places);
+        for (uint32_t i = 0; i < a->nops; i++) {
+            const HirAsmOp *op = &a->ops[i];
+            SirTy ty = (op->expr && op->expr->ty) ? op->expr->ty : void_t;
+
+            outs[i] = SIR_NONE;
+            memset(&args[i], 0, sizeof args[i]);
+            memset(&out_places[i], 0, sizeof out_places[i]);
+            if (op->kind == HASM_OUT || op->kind == HASM_LATEOUT) {
+                SirLocal tmp = bld_temp(b, ty, op->expr);
+
+                out_places[i] = bld_place(b, op->expr, BA_EXCL);
+                outs[i] = tmp;
+                args[i].kind = SO_CONST;
+                args[i].ty = void_t;
+            } else if (op->kind == HASM_INOUT) {
+                SirLocal tmp = bld_temp(b, ty, op->expr);
+                SirPlace p = bld_place(b, op->expr, BA_EXCL);
+                SirOperand rd;
+                SirRvalue rv;
+                SirStmt as;
+
+                out_places[i] = p;
+                outs[i] = tmp;
+                memset(&rd, 0, sizeof rd);
+                rd.kind = SO_COPY;
+                rd.place = p;
+                rd.ty = ty;
+                memset(&rv, 0, sizeof rv);
+                rv.kind = RV_USE;
+                rv.ty = ty;
+                rv.n = 1;
+                rv.ops = (SirOperand *)arena_alloc(b->a, sizeof *rv.ops);
+                *(SirOperand *)rv.ops = rd;
+                memset(&as, 0, sizeof as);
+                as.kind = ST_ASSIGN;
+                as.org = bld_origin(b, op->expr);
+                as.u.assign.dst = sir_place_local(b->body, tmp);
+                as.u.assign.rv = rv;
+                bld_emit(b, as);
+
+                args[i].kind = SO_COPY;
+                args[i].place = sir_place_local(b->body, tmp);
+                args[i].ty = ty;
+            } else {
+                args[i] = bld_operand(b, op->expr);
+            }
+        }
+    }
+    ret_tmp = bld_temp(b, void_t, NULL);
+    if (!noreturn)
+        next = sir_new_block(b->body);
+    memset(&tm, 0, sizeof tm);
+    tm.kind = TM_CALL;
+    tm.org = bld_origin(b, NULL);
+    tm.org.pos = s->pos;
+    tm.u.call.callee.kind = CL_INTRINSIC;
+    tm.u.call.callee.intrinsic = (uint16_t)IN_ASM;
+    tm.u.call.callee.is_unsafe = 1;
+    tm.u.call.callee.diverges = noreturn ? 1 : 0;
+    tm.u.call.callee.asm_desc = a;
+    tm.u.call.callee.asm_outs = outs;
+    tm.u.call.callee.nasm_outs = a->nops;
+    tm.u.call.args = args;
+    tm.u.call.nargs = a->nops;
+    tm.u.call.dest = sir_place_local(b->body, ret_tmp);
+    tm.u.call.target = next;
+    bld_term(b, tm);
+    if (noreturn)
+        return;
+    bld_set_cur(b, next);
+    for (uint32_t i = 0; i < a->nops; i++) {
+        const HirAsmOp *op = &a->ops[i];
+
+        if (outs[i] == SIR_NONE)
+            continue;
+        SirTy ty = (op->expr && op->expr->ty) ? op->expr->ty : void_t;
+        SirOperand rd;
+        SirRvalue rv;
+        SirStmt as;
+
+        memset(&rd, 0, sizeof rd);
+        rd.kind = SO_COPY;
+        rd.place = sir_place_local(b->body, outs[i]);
+        rd.ty = ty;
+        memset(&rv, 0, sizeof rv);
+        rv.kind = RV_USE;
+        rv.ty = ty;
+        rv.n = 1;
+        rv.ops = (SirOperand *)arena_alloc(b->a, sizeof *rv.ops);
+        *(SirOperand *)rv.ops = rd;
+        memset(&as, 0, sizeof as);
+        as.kind = ST_ASSIGN;
+        as.org = bld_origin(b, op->expr);
+        as.u.assign.dst = out_places[i];
+        as.u.assign.rv = rv;
+        bld_emit(b, as);
+    }
+}
+
 void bld_stmt(Bld *b, const struct HirStmt *s) {
     size_t d;
 
@@ -895,6 +1013,11 @@ void bld_stmt(Bld *b, const struct HirStmt *s) {
     case HS_UNSAFE:
         d = bld_temp_begin(b);
         bld_ctrl(b, s, NULL, NULL);
+        bld_temp_end(b, d);
+        return;
+    case HS_ASM:
+        d = bld_temp_begin(b);
+        bld_asm_stmt(b, s);
         bld_temp_end(b, d);
         return;
     case HS_GOTO:

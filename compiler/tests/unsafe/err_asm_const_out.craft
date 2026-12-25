@@ -1,0 +1,9 @@
+// expect: E003 line 6 col 38
+// Output operands (`out`/`inout`/`lateout`) require a mutable place.
+fn main() -> i32 {
+    const x: i32 = 1;
+    unsafe {
+        asm("mov {0}, {0}", out(reg) x);
+    }
+    return x;
+}

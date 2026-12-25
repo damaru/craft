@@ -1,0 +1,6 @@
+// expect: E400 line 4 col 5
+// Inline assembly is an unsafe operation and must be rejected outside `unsafe`.
+fn main() -> i32 {
+    asm("nop");
+    return 0;
+}

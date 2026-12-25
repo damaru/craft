@@ -67,6 +67,7 @@ static bool stmt_diverges(Tc *tc, const HirStmt *st) {
     case HS_RETURN:
     case HS_BREAK:
     case HS_CONTINUE:
+    case HS_ASM:
     case HS_GOTO:
         return true;
     case HS_EXPR:

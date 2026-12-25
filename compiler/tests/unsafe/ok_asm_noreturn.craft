@@ -1,0 +1,11 @@
+// `options(noreturn)` marks an `asm` statement as diverging, satisfying any
+// expected return type without a trailing `return`.
+fn halt_forever() -> i32 {
+    unsafe {
+        asm("nop", options(noreturn));
+    }
+}
+fn main() -> i32 {
+    const _ = halt_forever;
+    return 0;
+}

@@ -561,6 +561,11 @@ static void xfer_call(OwnCx *oc, const SirTerm *t, SirPt pt,
                 set_state(oc, state, site, root, OS_OWNED, pt);
         }
     }
+    if (cal->kind == CL_INTRINSIC && cal->intrinsic == (uint16_t)IN_ASM && cal->asm_outs) {
+        for (i = 0; i < cal->nasm_outs; i++)
+            if (cal->asm_outs[i] != SIR_NONE)
+                set_state(oc, state, site, cal->asm_outs[i], OS_OWNED, pt);
+    }
 }
 
 void own_xfer_term(OwnCx *oc, const SirTerm *t, SirPt pt,

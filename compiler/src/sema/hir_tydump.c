@@ -769,6 +769,7 @@ static void dump_stmt(Dump *d, const HirStmt *st, int ind) {
         sb_puts(d->sb, "unsafe");
         dump_block(d, st->then, ind + 1);
         break;
+    case HS_ASM:
     case HS_GOTO:
         sb_puts(d->sb, "goto");
         break;

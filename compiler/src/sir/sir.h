@@ -54,7 +54,8 @@ typedef struct { int64_t value; SirBlock target; } SirCase;
 typedef enum { CL_FN, CL_INDIRECT, CL_INTRINSIC } SirCalleeKind;
 typedef struct { uint8_t kind; HirId decl; const struct HirDef *def; struct SirSig *sig; uint32_t ntargs; const SirTy *targs;
                  uint32_t ncargs; const struct ConstTerm *const *cargs;
-                 SirOperand fnval; uint16_t intrinsic; uint8_t is_unsafe, diverges; } SirCallee;   /* intrinsic: IntrinId */
+                 SirOperand fnval; uint16_t intrinsic; uint8_t is_unsafe, diverges;
+                 const struct HirAsm *asm_desc; const SirLocal *asm_outs; uint32_t nasm_outs; } SirCallee;   /* intrinsic: IntrinId */
 typedef struct SirTerm {
     uint8_t kind, flags; SirOrigin org;
     union {

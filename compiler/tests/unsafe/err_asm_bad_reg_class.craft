@@ -1,0 +1,8 @@
+// expect: E300 line 5 col 20
+// Unknown register class names in asm operands are rejected with E300.
+fn main() -> i32 {
+    unsafe {
+        asm("nop", in(bogus) 1);
+    }
+    return 0;
+}

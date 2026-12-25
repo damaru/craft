@@ -239,11 +239,96 @@ const Node *p_stmt(Parser *p) {
         const Token *at = p_take(p);
         Node *n = p_node(p, NK_ASM, at);
         NodeBuf ops = { 0 };
+        bool first = true;
 
         p_expect(p, P_LPAREN);
         if (!p_at(p, P_RPAREN))
             for (;;) {
-                p_buf_push(p, &ops, p_expr(p));
+                const Token *cur = p_peek(p);
+                const Token *nxt = p_peekn(p, 1);
+
+                if (first) {
+                    first = false;
+                    p_buf_push(p, &ops, p_expr(p));
+                } else if (cur->kind == TK_KW && cur->id == KW_CONST) {
+                    const Token *kw = p_take(p);
+                    Node *op = p_node(p, NK_ASM_OP, kw);
+
+                    op->aux = ASM_CONST;
+                    op->a = p_expr(p);
+                    p_buf_push(p, &ops, p_end(p, op));
+                } else if (((cur->kind == TK_KW && cur->id == KW_IN) ||
+                            (cur->kind == TK_IDENT &&
+                             (strcmp(node_text(p->ast, cur->sym), "out") == 0 ||
+                              strcmp(node_text(p->ast, cur->sym), "inout") == 0 ||
+                              strcmp(node_text(p->ast, cur->sym), "lateout") == 0))) &&
+                           nxt->kind == TK_PUNCT && nxt->id == P_LPAREN) {
+                    const Token *kw = p_take(p);
+                    Node *op = p_node(p, NK_ASM_OP, kw);
+                    const Token *reg;
+
+                    if (kw->kind == TK_KW && kw->id == KW_IN)
+                        op->aux = ASM_IN;
+                    else if (strcmp(node_text(p->ast, kw->sym), "out") == 0)
+                        op->aux = ASM_OUT;
+                    else if (strcmp(node_text(p->ast, kw->sym), "inout") == 0)
+                        op->aux = ASM_INOUT;
+                    else
+                        op->aux = ASM_LATEOUT;
+                    p_expect(p, P_LPAREN);
+                    reg = p_peek(p);
+                    if (reg->kind == TK_IDENT) {
+                        op->name = p_take(p)->sym;
+                    } else if (reg->kind == TK_STRING) {
+                        op->name = p_take(p)->sym;
+                        op->flags |= NF_RAW;
+                    } else {
+                        p_fail(p, 114, reg, "expected register class or physical register name");
+                    }
+                    p_expect(p, P_RPAREN);
+                    op->a = p_expr(p);
+                    p_buf_push(p, &ops, p_end(p, op));
+                } else if (cur->kind == TK_IDENT &&
+                           (strcmp(node_text(p->ast, cur->sym), "clobber") == 0 ||
+                            strcmp(node_text(p->ast, cur->sym), "options") == 0) &&
+                           nxt->kind == TK_PUNCT && nxt->id == P_LPAREN) {
+                    const Token *kw = p_take(p);
+                    bool is_clob = strcmp(node_text(p->ast, kw->sym), "clobber") == 0;
+                    Node *op = p_node(p, NK_ASM_OP, kw);
+                    NodeBuf items = { 0 };
+
+                    op->aux = is_clob ? ASM_CLOBBER : ASM_OPTIONS;
+                    p_expect(p, P_LPAREN);
+                    if (!p_at(p, P_RPAREN))
+                        for (;;) {
+                            const Token *it = p_peek(p);
+                            Node *item;
+
+                            if (is_clob && it->kind == TK_STRING) {
+                                p_take(p);
+                                item = p_node(p, NK_STRING, it);
+                                item->name = it->sym;
+                                p_buf_push(p, &items, p_end(p, item));
+                            } else if (!is_clob && it->kind == TK_IDENT) {
+                                p_take(p);
+                                item = p_node(p, NK_IDENT, it);
+                                item->name = it->sym;
+                                p_buf_push(p, &items, p_end(p, item));
+                            } else {
+                                p_fail(p, 114, it, is_clob ? "expected clobber register string"
+                                                          : "expected asm option name");
+                                if (!p_at(p, P_RPAREN) && !p_at(p, P_COMMA))
+                                    p_take(p);
+                            }
+                            if (!p_accept(p, P_COMMA) || p_at(p, P_RPAREN))
+                                break;
+                        }
+                    p_expect(p, P_RPAREN);
+                    op->list = p_freeze(p, &items);
+                    p_buf_push(p, &ops, p_end(p, op));
+                } else {
+                    p_buf_push(p, &ops, p_expr(p));
+                }
                 if (!p_accept(p, P_COMMA) || p_at(p, P_RPAREN))
                     break;
             }
