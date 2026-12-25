@@ -229,7 +229,7 @@ stmt           = ";"
                | let_stmt
                | assign_stmt
                | expr_stmt
-               | block_stmt
+               | loop_stmt
                | return_stmt | break_stmt | continue_stmt
                | defer_stmt
                | goto_stmt | label_stmt
@@ -244,9 +244,10 @@ binder         = ident | "_" | "(" binder "," binder { "," binder } [ "," ] ")"
 assign_stmt    = place assign_op expr ";" ;
 assign_op      = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ;
 place          = expr ;                             (* must denote a place, §7.2 *)
-expr_stmt      = expr ";" ;
-block_stmt     = if_expr | match_expr | loop_stmt | unsafe_block | scope_block | block ;
-                                                   (* block-bodied forms need no ";", §1.3 *)
+expr_stmt      = expr ";" ;                      (* the trailing ";" may be omitted when expr's
+                                                      syntactic form ends in "}" (if, match, while, for,
+                                                      unsafe, scope, block, select, when, quote, a struct
+                                                      literal, ...), §1.3 *)
 
 return_stmt    = "return" [ expr ] ";" ;
 break_stmt     = "break" [ ident ] ";" ;

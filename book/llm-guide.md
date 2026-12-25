@@ -212,7 +212,7 @@ path             = ident { "." ident } ;
 
 ```ebnf
 block            = "{" { stmt } [ expr ] "}" ;
-stmt             = ";" | let_stmt | assign_stmt | expr ";" | block_stmt
+stmt             = ";" | let_stmt | assign_stmt | expr_stmt | loop_stmt
                  | "return" [ expr ] ";" | "break" [ ident ] ";" | "continue" [ ident ] ";"
                  | "defer" [ "(" ident ")" ] block | "goto" ident ";" | ident ":" stmt
                  | "asm" "(" string_literal { "," expr } ")" ";" | when_form | item ;
@@ -220,7 +220,8 @@ stmt             = ";" | let_stmt | assign_stmt | expr ";" | block_stmt
 let_stmt         = ( "const" | "var" ) binder [ ":" type ] [ "=" expr ] ";" ;
 binder           = ident | "_" | "(" binder "," binder { "," binder } [ "," ] ")" ;
 assign_stmt      = expr ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ) expr ";" ;
-block_stmt       = if_expr | match_expr | while_stmt | for_stmt | "unsafe" block | scope_block | block ;
+expr_stmt        = expr ";" ;   (* ";" may be omitted when expr ends in "}" *)
+loop_stmt        = while_stmt | for_stmt ;
 scope_block      = "scope" [ "timeout" "(" expr ")" ] block ;
 
 if_expr          = "if" cond_expr block [ "else" ( if_expr | block ) ] ;

@@ -1,0 +1,33 @@
+// Tier 3.2: statements whose expression ends in "}" need no trailing ";"
+struct Foo { y: i32 }
+
+fn f(x: i32) -> i32 {
+    var b: i32 = 0;
+    if x == 1 {
+        b = 1;
+    } else if x == 2 {
+        b = 2;
+    } else {
+        b = 3;
+    }
+    match x {
+        1 => { b = 10; }
+        _ => { b = 20; }
+    }
+    unsafe { b += 1; }
+    scope { b += 1; }
+    scope timeout(5) { b += 1; }
+    Foo { y: b }
+    while b < 10 {
+        b += 1;
+    }
+    for i in 0..3 {
+        b += i;
+    }
+    select {
+        _ => { b += 1; }
+    }
+    if b > 0 { b } else { 0 }
+}
+
+fn main() -> i32 { f(1) }

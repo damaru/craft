@@ -185,9 +185,11 @@ const Node *p_stmt(Parser *p) {
     if (t->kind == TK_IDENT && t->sym == ast_words(p->ast)->select &&
         p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_LBRACE) {
         const Node *sel = p_select(p);
+        Node *st = p_node(p, NK_EXPR_STMT, t);
 
+        st->a = sel;
         p_leave(p);
-        return sel;
+        return p_end(p, st);
     }
     if (t->kind == TK_KW && t->id == KW_MATCH) {
         const Node *n = p_match(p);
@@ -392,18 +394,21 @@ const Node *p_stmt(Parser *p) {
         }
         {
             bool tail = false;
+            bool blockish = e->kind == NK_SCOPE || e->kind == NK_UNSAFE ||
+                            e->kind == NK_BLOCK || e->kind == NK_IF ||
+                            e->kind == NK_MATCH;
+            /* Tier 3.2: any expression whose syntactic form ends in "}" needs
+               no trailing ";" in statement position. */
+            const Token *prev_tok = p_prev(p);
+            bool ends_brace = prev_tok && prev_tok->kind == TK_PUNCT &&
+                              prev_tok->id == P_RBRACE;
+            bool pure_splice = e->kind == NK_SPLICE;
 
             if (!p_accept(p, P_SEMI)) {
-                bool blockish = e->kind == NK_SCOPE || e->kind == NK_UNSAFE ||
-                                e->kind == NK_BLOCK || e->kind == NK_IF ||
-                                e->kind == NK_MATCH;
-                bool pure_splice = e->kind == NK_SPLICE;
-
-                if (!blockish && !p_at(p, P_RBRACE) && !p_at(p, P_RPAREN) &&
-                    !pure_splice)
-                    p_expect(p, P_SEMI);
-                else if (!blockish && (p_at(p, P_RBRACE) || p_at(p, P_RPAREN)))
+                if (!blockish && (p_at(p, P_RBRACE) || p_at(p, P_RPAREN)))
                     tail = true;
+                else if (!blockish && !ends_brace && !pure_splice)
+                    p_expect(p, P_SEMI);
             }
             n = p_node(p, NK_EXPR_STMT, t);
             n->a = e;

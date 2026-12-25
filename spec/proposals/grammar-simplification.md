@@ -1,6 +1,6 @@
 # Proposal: Grammar Simplification and Surface Reduction
 
-Status: **Partially adopted**: Tier 1 implemented; Tier 2 items 2.1 (remove C-style `for`), 2.3 option B (`where R(T)` only), and 2.6 (uniform `[...]` / `{...}` dynamic literals) implemented. Item 2.4 is **skipped** (retain current `Result`/`or` forms). Item 2.5 is **implemented**: every surface pointer/borrow spelling is retained and normalized in the parser to ordinary type-constructor application AST. Item 2.2 (remove `default`; scalar `_` wildcard everywhere, including `select` fallback) implemented. Tier 3 remains draft.
+Status: **Partially adopted**: Tier 1 implemented; Tier 2 items 2.1 (remove C-style `for`), 2.3 option B (`where R(T)` only), and 2.6 (uniform `[...]` / `{...}` dynamic literals) implemented. Item 2.4 is **skipped** (retain current `Result`/`or` forms). Item 2.5 is **implemented**: every surface pointer/borrow spelling is retained and normalized in the parser to ordinary type-constructor application AST. Item 2.2 (remove `default`; scalar `_` wildcard everywhere, including `select` fallback) implemented. Tier 3.2 is implemented (brace-ending expressions need no trailing `;`; block constructs may stand as tail values); Tier 3.1 and 3.3 are deferred.
 Amends/relates: `spec/grammar.md`, `spec/language.md` §1.4–§1.5, §4.2, §6–§8, `compiler/src/syntax/tok.h`, `compiler/src/syntax/ast.h`, `compiler/src/syntax/parse_*.c`, `book/`.
 Motivation: Craft's grammar has accumulated **39 reserved keywords**, **~28 contextual keywords**, **13 disambiguation rules**, and multiple synonymous spellings for the same construct. Trimming redundant grammar branches shrinks the parser, simplifies error recovery, reduces the surface area for `libcraft_syntax`, `std/vm`, and future `craft fmt`/`craft lsp` tooling, and makes the language easier for both humans and LLMs to read and write.
 
@@ -92,14 +92,17 @@ Each item below removes a duplicate syntax where Craft currently maintains two w
 These are higher-impact syntax changes; they simplify the grammar significantly but touch more existing code and `book/` examples.
 
 ### 3.1 Move call-shaped primitives out of `primary` into prelude/std intrinsics
+- **Status: Deferred.** Keep `sizeof`, `alignof`, and `typeof` as grammar forms; moving them to prelude intrinsics does not remove compiler layout/typeof support and adds type-vs-value and shadowing complexity.
 - `sizeof(T)`, `alignof(T)`, `typeof(e)` -> prelude/meta intrinsics (already parsed like calls in `arg_term`!). Drops `KW_SIZEOF`, `KW_ALIGNOF`, `NK_SIZEOF`, `NK_ALIGNOF`, `NK_TY_TYPEOF`, and contextual `typeof`.
 - `forall(x: T, p)` / `exists(x: T, p)` -> could remain special forms (since `x: T` is a binder), or use closure syntax `forall((x: T) => p)` which parses as an ordinary call with zero grammar special cases!
 
 ### 3.2 Unify `block_stmt` and `expr_stmt`
+- **Status: Implemented.**
 - In `spec/grammar.md` §2.6, `if`, `match`, `block`, `unsafe`, and `scope` appear in both `block_stmt` (no `;` required) and `primary` (expression).
 - Keep one rule: any expression whose syntactic form ends in `}` needs no trailing `;` in statement position (the same rule Rust uses). This removes the duplicated `block_stmt` list.
 
 ### 3.3 Separate generic arguments from call arguments (`[T]` vs `(T)`) *(Exploratory)*
+- **Status: Deferred.** Not recommended without a major edition boundary.
 - Overloading `(...)` for grouping, tuples, closures, function types, *and* generic arguments is the root cause of neutral `arg_term` parsing (disambiguation rules #4, #5, #6).
 - Using `[T]` for generics (e.g., `Vec[i32]`, `map[K, V]`) would eliminate neutral `arg_term` completely, at the cost of a major syntax migration across all tests, `std/`, and `book/`. Recorded here for completeness; **not recommended** unless a major edition boundary is planned.
 
