@@ -18,18 +18,20 @@ use u = include(./http/util.craft);
 use mt = include(./metrics.craft);
 use tr = include(./transport.craft);
 use dsp = include(./dispatch.craft);
+use ws = include(./http/ws.craft);
+use todo_store = include(./apps/todo_store.craft);
 
 pub fn peer_string(sa: &net.SocketAddr) -> text.String {
     var out: text.String = text.String.new();
     match sa.ip {
         net.IpAddr.V4(a) => {
-            u.append_u64(^out, a.a as u64);
+            u.append_u64(^out, a.octets[0] as u64);
             out.push_byte(46);
-            u.append_u64(^out, a.b as u64);
+            u.append_u64(^out, a.octets[1] as u64);
             out.push_byte(46);
-            u.append_u64(^out, a.c as u64);
+            u.append_u64(^out, a.octets[2] as u64);
             out.push_byte(46);
-            u.append_u64(^out, a.d as u64);
+            u.append_u64(^out, a.octets[3] as u64);
         }
         net.IpAddr.V6(_) => {
             out.push_str("[::1]");
@@ -119,6 +121,17 @@ pub fn handle_conn(T: type, stream: mut(T), peer: str, router: &rtm.SharedRouter
         const rest: text.String = text.String.from_bytes(pb[hlen..pb.len]);
         pending = rest;
         req.remote = text.String.from_str(peer);
+
+        // WebSocket upgrade for live apps (/todo/ws).
+        if ws.is_upgrade(&req) && req.path.as_str() == "/todo/ws" {
+            match router.get_todo() {
+                Some(store) => {
+                    todo_store.serve_ws(T, stream, &req, ^pending, &store, shutdown, metrics);
+                    return;
+                }
+                None => { }
+            }
+        }
 
         // Body framing.
         if req.expect_continue && req.version == reqm.Version.Http11 {

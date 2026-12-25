@@ -289,7 +289,7 @@ fn apply_json(cfg: ^Config, root: &Dyn) -> Result(void, ConfigErr) {
 fn load_config_file(cfg: ^Config) -> Result(void, ConfigErr) {
     if cfg.config_file.len() == 0 { return Ok(); }
     const raw: text.String = match io.read_file(cfg.config_file.as_str()) {
-        Ok(s) => { s }
+        Ok(b) => { text.String.from_bytes(b.as_slice()) }
         Err(_) => { return Err(err("cannot read config file")); }
     };
     const parsed: Dyn = match json.parse_str(raw.as_str()) {

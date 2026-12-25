@@ -36,7 +36,7 @@ fn dyn_echo(req: &reqm.Request, params: &router.Params) -> resp.Response {
 pub fn register(r: ^router.Router, config_path: str) -> Result(void, router.RouteErr) {
     if config_path.len == 0 { return Ok(); }
     const raw: text.String = match io.read_file(config_path) {
-        Ok(s) => { s }
+        Ok(b) => { text.String.from_bytes(b.as_slice()) }
         Err(_) => { return Err(router.RouteErr { kind: router.RouteErrKind.InvalidPattern }); }
     };
     var cfg = json.parse_str(raw.as_str()) or else (e) {

@@ -170,7 +170,11 @@ pub fn static_handler_handle(self: ref(StaticHandler), req: &reqm.Request, param
     var etag: text.String = text.String.from_str("\"");
     u.append_hex_u64(^etag, meta.len);
     etag.push_byte(45);
-    u.append_hex_u64(^etag, meta.modified_ns as u64);
+    const mtime: u64 = match meta.modified {
+        Some(t) => { t.secs as u64 }
+        None => { 0 }
+    };
+    u.append_hex_u64(^etag, mtime);
     etag.push_byte(34);
     match req.header_value("if-none-match") {
         Some(v) => {

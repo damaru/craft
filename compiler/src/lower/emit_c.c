@@ -11,6 +11,7 @@
  * ========================================================================== */
 
 #include "lower/emit_int.h"
+#include "lower/vtable.h"
 #include "lower/closure.h"
 #include "lower/enum_c.h"
 #include "lower/mono.h"
@@ -532,6 +533,7 @@ static void drop_inner(Emit *e, Type *t, const char *place) {
         return;
     }
     if (ty && ty->kind == TY_DYN && (uint8_t)(ty->aux & 3u) == (uint8_t)DYN_OWN) {
+        emit_vtable_type_for_dyn(e, ty);
         drop_printf(e,
                     "if ((%s).vt && (%s).vt->drop) { (%s).vt->drop((%s).data); }",
                     place, place, place, place);

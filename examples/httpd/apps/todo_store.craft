@@ -1,0 +1,366 @@
+// apps/todo_store.craft: singleton in-memory Todo store, comptime JSX views,
+// auto-generated server-side event dispatcher & WebSocket live loop.
+// 100% safe Craft.
+use text = include(std/str.craft);
+use vec = include(std/vec.craft);
+use sync = include(std/sync.craft);
+use rc = include(std/rc.craft);
+use rw = include(std/rw.craft);
+use reqm = include(./http/request.craft);
+use u = include(./http/util.craft);
+use ws = include(./http/ws.craft);
+use jsxm = include(./http/jsx.craft);
+include(./http/jsx.craft);
+use tr = include(./transport.craft);
+use cw = include(./sync_support.craft);
+use mt = include(./metrics.craft);
+
+pub struct TodoItem {
+    pub id: u64,
+    pub title: text.String,
+    pub done: bool,
+}
+
+pub struct TodoState {
+    pub items: vec.Vec(TodoItem),
+    pub next_id: u64,
+    pub version: u64,
+}
+
+fn escape_html(s: str) -> text.String {
+    var out: text.String = text.String.with_capacity(s.len);
+    var i: usize = 0;
+    while i < s.len {
+        const c: u8 = s[i];
+        if c == 38 { out.push_str("&amp;"); }
+        else if c == 60 { out.push_str("&lt;"); }
+        else if c == 62 { out.push_str("&gt;"); }
+        else if c == 34 { out.push_str("&quot;"); }
+        else if c == 39 { out.push_str("&#39;"); }
+        else { out.push_byte(c); }
+        i = i + 1;
+    }
+    return out;
+}
+
+fn u64_to_string(v: u64) -> text.String {
+    var s: text.String = text.String.new();
+    u.append_u64(^s, v);
+    return s;
+}
+
+// ---- Server-side event handlers (wired at compile time by jsx.live_app) ----
+
+fn add_todo(st: ^TodoState, payload: str) -> void {
+    if payload.len == 0 { return; }
+    const id: u64 = st.next_id;
+    st.next_id = st.next_id + 1;
+    st.items.push(TodoItem {
+        id: id,
+        title: text.String.from_str(payload),
+        done: false,
+    });
+    st.version = st.version + 1;
+}
+
+fn toggle_todo(st: ^TodoState, payload: str) -> void {
+    const id: u64 = match u.parse_u64(payload) {
+        Some(v) => { v }
+        None => { return; }
+    };
+    var i: usize = 0;
+    while i < st.items.len() {
+        var it: ^TodoItem = st.items.get_mut(i);
+        if it.id == id {
+            it.done = !it.done;
+            st.version = st.version + 1;
+            return;
+        }
+        i = i + 1;
+    }
+}
+
+fn delete_todo(st: ^TodoState, payload: str) -> void {
+    const id: u64 = match u.parse_u64(payload) {
+        Some(v) => { v }
+        None => { return; }
+    };
+    var kept: vec.Vec(TodoItem) = vec.Vec.new();
+    var removed: bool = false;
+    var i: usize = 0;
+    while i < st.items.len() {
+        const it: &TodoItem = st.items.get_ref(i);
+        if it.id == id {
+            removed = true;
+        } else {
+            kept.push(TodoItem {
+                id: it.id,
+                title: text.String.from_str(it.title.as_str()),
+                done: it.done,
+            });
+        }
+        i = i + 1;
+    }
+    if removed {
+        st.items = kept;
+        st.version = st.version + 1;
+    }
+}
+
+fn clear_done(st: ^TodoState, payload: str) -> void {
+    const _ = payload;
+    var kept: vec.Vec(TodoItem) = vec.Vec.new();
+    var removed: bool = false;
+    var i: usize = 0;
+    while i < st.items.len() {
+        const it: &TodoItem = st.items.get_ref(i);
+        if it.done {
+            removed = true;
+        } else {
+            kept.push(TodoItem {
+                id: it.id,
+                title: text.String.from_str(it.title.as_str()),
+                done: false,
+            });
+        }
+        i = i + 1;
+    }
+    if removed {
+        st.items = kept;
+        st.version = st.version + 1;
+    }
+}
+
+// ---- Comptime JSX view ----
+
+fn render_body(st: &TodoState) -> text.String {
+    var out: text.String = jsx! {
+        <form on:submit={add_todo}>
+            <input type="text" placeholder="Add a new task..." autocomplete="off" />
+            <button type="submit">Add</button>
+        </form>
+    };
+
+    if st.items.len() == 0 {
+        const empty_el: text.String = jsx! {
+            <p class="empty">"No tasks yet. Add one above!"</p>
+        };
+        out.push_str(empty_el.as_str());
+    } else {
+        out.push_str("<ul>");
+        var i: usize = 0;
+        while i < st.items.len() {
+            const it: &TodoItem = st.items.get_ref(i);
+            const id_s: text.String = u64_to_string(it.id);
+            const title_h: text.String = escape_html(it.title.as_str());
+            const item_el: text.String = jsx! {
+                <li class={if it.done { "item done" } else { "item" }}>
+                    <button class="chk" on:click={toggle_todo} data-id={id_s.as_str()}>
+                        {if it.done { "&#10003;" } else { "" }}
+                    </button>
+                    <span class="txt">{title_h.as_str()}</span>
+                    <button class="del" on:click={delete_todo} data-id={id_s.as_str()}>"&times;"</button>
+                </li>
+            };
+            out.push_str(item_el.as_str());
+            i = i + 1;
+        }
+        out.push_str("</ul>");
+    }
+
+    var remaining: u64 = 0;
+    var j: usize = 0;
+    while j < st.items.len() {
+        if !st.items.get_ref(j).done {
+            remaining = remaining + 1;
+        }
+        j = j + 1;
+    }
+    const rem_s: text.String = u64_to_string(remaining);
+    const foot_el: text.String = jsx! {
+        <div class="foot">
+            <span>{rem_s.as_str()} " " {if remaining == 1 { "item left" } else { "items left" }}</span>
+            <button class="clr" on:click={clear_done}>Clear completed</button>
+        </div>
+    };
+    out.push_str(foot_el.as_str());
+    return out;
+}
+
+// Auto-generate `todo_app_dispatch` and `todo_app_page` (HTML + WebSocket JS).
+jsxm.live_app(
+    todo_app,
+    "/todo/ws",
+    "Craft Live Todo",
+    TodoState,
+    render_body,
+    add_todo,
+    toggle_todo,
+    delete_todo,
+    clear_done
+);
+
+// ---- Singleton thread-safe store ----
+
+pub struct SharedTodo {
+    inner: rc.Arc(sync.Mutex(TodoState)),
+}
+
+pub fn SharedTodo.create() -> SharedTodo {
+    var st: TodoState = TodoState {
+        items: vec.Vec.new(),
+        next_id: 1,
+        version: 1,
+    };
+    add_todo(^st, "Try Craft comptime JSX templates");
+    add_todo(^st, "Send live events over WebSocket");
+    return SharedTodo {
+        inner: rc.Arc(sync.Mutex(TodoState)).new(sync.Mutex(TodoState).new(st)),
+    };
+}
+
+pub fn SharedTodo.clone(self: &SharedTodo) -> SharedTodo {
+    return SharedTodo { inner: self.inner.clone() };
+}
+
+pub fn SharedTodo.version(self: &SharedTodo) -> u64 {
+    const m: &sync.Mutex(TodoState) = self.inner.get();
+    const g = match m.lock() {
+        Ok(v) => { v }
+        Err(_) => { return 0; }
+    };
+    return (*g).version;
+}
+
+pub fn SharedTodo.render_page(self: &SharedTodo) -> text.String {
+    const m: &sync.Mutex(TodoState) = self.inner.get();
+    const g = match m.lock() {
+        Ok(v) => { v }
+        Err(_) => { return text.String.new(); }
+    };
+    return todo_app_page(&*g);
+}
+
+pub fn SharedTodo.render_body_snapshot(self: &SharedTodo) -> (u64, text.String) {
+    const m: &sync.Mutex(TodoState) = self.inner.get();
+    const g = match m.lock() {
+        Ok(v) => { v }
+        Err(_) => { return (0, text.String.new()); }
+    };
+    return ((*g).version, render_body(&*g));
+}
+
+pub fn SharedTodo.apply_event(self: &SharedTodo, ev: str, payload: str) -> (u64, text.String) {
+    const m: &sync.Mutex(TodoState) = self.inner.get();
+    var g = match m.lock() {
+        Ok(v) => { v }
+        Err(_) => { return (0, text.String.new()); }
+    };
+    const _ = todo_app_dispatch(^(*g), ev, payload);
+    return ((*g).version, render_body(&*g));
+}
+
+// ---- WebSocket connection handler ----
+
+fn send_ws_text(T: type, stream: mut(T), html: str, metrics: &mt.Metrics) -> bool where tr.Transport(T) {
+    const frame: text.String = ws.encode_text(html);
+    metrics.bytes_out.add(frame.len() as u64);
+    match stream.tr_write(frame.as_bytes()) {
+        Ok(_) => { return true; }
+        Err(_) => { return false; }
+    }
+}
+
+pub fn serve_ws(
+    T: type,
+    stream: mut(T),
+    req: &reqm.Request,
+    pending: ^text.String,
+    store: &SharedTodo,
+    shutdown: &cw.FlagU32,
+    metrics: &mt.Metrics
+) -> void where tr.Transport(T) {
+    const hs: text.String = match ws.handshake_response(req) {
+        Some(h) => { h }
+        None => { return; }
+    };
+    metrics.bytes_out.add(hs.len() as u64);
+    match stream.tr_write(hs.as_bytes()) {
+        Ok(_) => { }
+        Err(_) => { return; }
+    }
+
+    const init_snap = store.render_body_snapshot();
+    var last_ver: u64 = init_snap.0;
+    if !send_ws_text(T, stream, init_snap.1.as_str(), metrics) { return; }
+
+    var buf: [4096]u8;
+    while shutdown.read() == 0 {
+        // Process all complete frames currently in `pending`.
+        var progressed: bool = true;
+        while progressed {
+            progressed = false;
+            match ws.decode_frame(pending.as_bytes()) {
+                Some(fr) => {
+                    const pb: []u8 = pending.as_bytes();
+                    *pending = text.String.from_bytes(pb[fr.consumed..pb.len]);
+                    progressed = true;
+                    match fr.kind {
+                        ws.WsFrameKind.Close => {
+                            const cl = ws.encode_close();
+                            const _ = stream.tr_write(cl.as_bytes());
+                            return;
+                        }
+                        ws.WsFrameKind.Ping => {
+                            const pg = ws.encode_pong(fr.payload.as_str());
+                            const _ = stream.tr_write(pg.as_bytes());
+                        }
+                        ws.WsFrameKind.Text => {
+                            const raw: str = fr.payload.as_str();
+                            var sep: usize = raw.len;
+                            var k: usize = 0;
+                            while k < raw.len {
+                                if raw[k] == 9 { sep = k; break; }
+                                k = k + 1;
+                            }
+                            const ev: str = raw[0..sep];
+                            const pl: str = if sep < raw.len { raw[sep + 1..raw.len] } else { "" };
+                            const snap = store.apply_event(ev, pl);
+                            last_ver = snap.0;
+                            if !send_ws_text(T, stream, snap.1.as_str(), metrics) { return; }
+                        }
+                        _ => { }
+                    }
+                }
+                None => { }
+            }
+        }
+
+        // Cross-tab live sync: push update if another client modified the singleton store.
+        const cur_ver: u64 = store.version();
+        if cur_ver != last_ver {
+            const snap2 = store.render_body_snapshot();
+            last_ver = snap2.0;
+            if !send_ws_text(T, stream, snap2.1.as_str(), metrics) { return; }
+        }
+
+        match stream.tr_read(^buf[..]) {
+            Ok(n) => {
+                if n == 0 { return; }
+                metrics.bytes_in.add(n as u64);
+                var i: usize = 0;
+                while i < n {
+                    pending.push_byte(buf[i]);
+                    i = i + 1;
+                }
+            }
+            Err(e) => {
+                match e.kind {
+                    rw.IoErrKind.TimedOut => { continue; }
+                    rw.IoErrKind.Interrupted => { continue; }
+                    _ => { return; }
+                }
+            }
+        }
+    }
+}

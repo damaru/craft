@@ -1,0 +1,355 @@
+// http/jsx.craft: compile-time JSX-like HTML templating and WebSocket live-app
+// code generator.
+//
+// Features (all expanded at compile time):
+//   1. `jsx.render(^out, "<tag on:click={handler}>{0}</tag>", expr0, ...)`:
+//      - Parses JSX markup at compile time.
+//      - Rewrites `on:click={fn_name}` -> `data-ws-click="fn_name"` and
+//        `on:submit={fn_name}` -> `data-ws-submit="fn_name"`.
+//      - Splices `{0}`, `{1}`, ... directly into `out.push_str($arg)` with full
+//        caller hygiene and zero runtime template parsing.
+//   2. `jsx.live_app(prefix, ws_path, title, StateTy, render_body, h1, h2, ...)`:
+//      - Generates `<prefix>_dispatch(st: ^StateTy, ev: str, payload: str) -> bool`
+//        routing WebSocket events directly to the typed Craft handler functions.
+//      - Generates `<prefix>_page(st: &StateTy) -> text.String` with full HTML5
+//        document, CSS, SSR initial render, and auto-generated WebSocket client JS.
+use meta = include(std/meta.craft);
+use text = include(std/str.craft);
+
+comptime fn is_ident_byte(c: u8) -> bool {
+    return (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+        || (c >= 48 && c <= 57) || c == 95;
+}
+
+comptime fn starts_at(s: str, pos: usize, lit: str) -> bool {
+    if pos + lit.len > s.len { return false; }
+    var i: usize = 0;
+    while i < lit.len {
+        if s[pos + i] != lit[i] { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+// Compile-time JSX template renderer.
+// Rewrites `on:click={handler}` / `on:submit={handler}` into `data-ws-*`
+// attributes and splices `{0}`, `{1}`, ... directly as Craft expressions.
+pub comptime fn render(out: expr, tpl: str, args: ...expr) -> stmt {
+    var stmts = meta.Tokens.new();
+    var chunk: str(static) = "";
+    var i: usize = 0;
+
+    while i < tpl.len {
+        // Compile-time JSX event attributes: on:click={handler} / on:submit={handler}
+        if starts_at(tpl, i, "on:click={") || starts_at(tpl, i, "on:submit={") {
+            const is_click: bool = starts_at(tpl, i, "on:click={");
+            const attr: str(static) = if is_click { "data-ws-click=\"" } else { "data-ws-submit=\"" };
+            var j: usize = i + (if is_click { 10 } else { 11 });
+            const hstart: usize = j;
+            while j < tpl.len && tpl[j] != 125 {
+                if !is_ident_byte(tpl[j]) {
+                    error("jsx.render: event handler name must be a valid identifier");
+                }
+                j = j + 1;
+            }
+            if j >= tpl.len || j == hstart {
+                error("jsx.render: unclosed or empty on:event={handler} binding");
+            }
+            chunk = meta.concat(chunk, attr, tpl[hstart..j], "\"");
+            i = j + 1;
+            continue;
+        }
+
+        // Dynamic expression slot `{0}`, `{1}`, ... (or `{{` for literal `{`)
+        if tpl[i] == 123 {
+            if i + 1 < tpl.len && tpl[i + 1] == 123 {
+                chunk = meta.concat(chunk, "{");
+                i = i + 2;
+                continue;
+            }
+            var j: usize = i + 1;
+            var idx: usize = 0;
+            var has_digits: bool = false;
+            while j < tpl.len && tpl[j] >= 48 && tpl[j] <= 57 {
+                idx = idx * 10 + ((tpl[j] - 48) as usize);
+                has_digits = true;
+                j = j + 1;
+            }
+            if has_digits && j < tpl.len && tpl[j] == 125 {
+                if idx >= args.len {
+                    error("jsx.render: placeholder index out of range");
+                }
+                if chunk.len > 0 {
+                    const lit = chunk;
+                    stmts.push(quote { ($out).push_str($lit); });
+                    chunk = "";
+                }
+                const arg = args[idx];
+                stmts.push(quote { ($out).push_str($arg); });
+                i = j + 1;
+                continue;
+            }
+        }
+
+        chunk = meta.concat(chunk, tpl[i..i + 1]);
+        i = i + 1;
+    }
+
+    if chunk.len > 0 {
+        const lit = chunk;
+        stmts.push(quote { ($out).push_str($lit); });
+    }
+    return quote { { $stmts const _ = 0; } };
+}
+
+// Multi-line bare JSX macro:
+//   jsx! {
+//       <li class={if it.done { "item done" } else { "item" }}>
+//           <button class="chk" on:click={toggle_todo} data-id={id_s.as_str()}>
+//               {if it.done { "&#10003;" } else { "" }}
+//           </button>
+//           <span class="txt">{title_h.as_str()}</span>
+//       </li>
+//   }
+// Compiles at compile time to a `text.String` expression with zero runtime
+// template parsing and full caller hygiene for `{ expr }` interpolations.
+pub comptime fn jsx(body: token) -> expr {
+    const kids = meta.children(body);
+    const out_id = meta.ident("_jsx_out");
+    var stmts = meta.Tokens.new();
+    var chunk: str(static) = "";
+    var i: usize = 0;
+    var prev_bare_text: bool = false;
+
+    while i < kids.len {
+        const tk = kids[i];
+        const ttxt: str(static) = meta.text_of(tk);
+        const tkind = meta.token_kind(tk);
+
+        // Closing tag: </tag>
+        if ttxt == "<" && i + 2 < kids.len && meta.text_of(kids[i + 1]) == "/" {
+            prev_bare_text = false;
+            const tag: str(static) = meta.text_of(kids[i + 2]);
+            chunk = meta.concat(chunk, "</", tag, ">");
+            i = i + 3;
+            while i < kids.len && meta.text_of(kids[i]) != ">" {
+                i = i + 1;
+            }
+            if i < kids.len { i = i + 1; }
+            continue;
+        }
+
+        // Opening or self-closing tag: <tag attr="v" on:click={fn} data-id={expr} />
+        if ttxt == "<" && i + 1 < kids.len {
+            prev_bare_text = false;
+            const tag: str(static) = meta.text_of(kids[i + 1]);
+            chunk = meta.concat(chunk, "<", tag);
+            i = i + 2;
+            while i < kids.len {
+                const at = meta.text_of(kids[i]);
+                if at == ">" {
+                    chunk = meta.concat(chunk, ">");
+                    i = i + 1;
+                    break;
+                }
+                if at == "/" && i + 1 < kids.len && meta.text_of(kids[i + 1]) == ">" {
+                    chunk = meta.concat(chunk, " />");
+                    i = i + 2;
+                    break;
+                }
+                // JSX event binding: on:click={handler} or on:submit={handler}
+                if at == "on" && i + 4 < kids.len &&
+                   meta.text_of(kids[i + 1]) == ":" &&
+                   meta.text_of(kids[i + 3]) == "=" &&
+                   meta.token_kind(kids[i + 4]) == meta.TokenKind.Group {
+                    const ev: str(static) = meta.text_of(kids[i + 2]);
+                    const hkids = meta.children(kids[i + 4]);
+                    if hkids.len != 1 {
+                        error("jsx!: on:event={handler} expects a single handler identifier");
+                    }
+                    const hname: str(static) = meta.text_of(hkids[0]);
+                    chunk = meta.concat(chunk, " data-ws-", ev, "=\"", hname, "\"");
+                    i = i + 5;
+                    continue;
+                }
+                // Attribute name (supports hyphenated names like data-id)
+                var aname: str(static) = at;
+                i = i + 1;
+                while i + 1 < kids.len && meta.text_of(kids[i]) == "-" {
+                    aname = meta.concat(aname, "-", meta.text_of(kids[i + 1]));
+                    i = i + 2;
+                }
+                if i < kids.len && meta.text_of(kids[i]) == "=" {
+                    i = i + 1;
+                    if i >= kids.len {
+                        error("jsx!: expected attribute value after '='");
+                    }
+                    const val = kids[i];
+                    i = i + 1;
+                    if meta.token_kind(val) == meta.TokenKind.Group {
+                        chunk = meta.concat(chunk, " ", aname, "=\"");
+                        const lit = chunk;
+                        stmts.push(quote { $out_id.push_str($lit); });
+                        chunk = "\"";
+                        stmts.push(quote { $out_id.push_str($val); });
+                    } else {
+                        chunk = meta.concat(chunk, " ", aname, "=", meta.text_of(val));
+                    }
+                } else {
+                    chunk = meta.concat(chunk, " ", aname);
+                }
+            }
+            continue;
+        }
+
+        // Dynamic Craft expression child: { expr }
+        if tkind == meta.TokenKind.Group {
+            prev_bare_text = false;
+            if chunk.len > 0 {
+                const lit = chunk;
+                stmts.push(quote { $out_id.push_str($lit); });
+                chunk = "";
+            }
+            stmts.push(quote { $out_id.push_str($tk); });
+            i = i + 1;
+            continue;
+        }
+
+        // Quoted text child: "some text &times;"
+        if tkind == meta.TokenKind.Literal && ttxt.len >= 2 && ttxt[0] == 34 {
+            prev_bare_text = false;
+            if chunk.len > 0 {
+                const lit = chunk;
+                stmts.push(quote { $out_id.push_str($lit); });
+                chunk = "";
+            }
+            stmts.push(quote { $out_id.push_str($tk); });
+            i = i + 1;
+            continue;
+        }
+
+        // Bare text token inside element (e.g. <button>Clear completed</button>)
+        if prev_bare_text {
+            chunk = meta.concat(chunk, " ", ttxt);
+        } else {
+            chunk = meta.concat(chunk, ttxt);
+        }
+        prev_bare_text = true;
+        i = i + 1;
+    }
+
+    if chunk.len > 0 {
+        const lit = chunk;
+        stmts.push(quote { $out_id.push_str($lit); });
+    }
+    return quote {
+        {
+            var $out_id: text.String = text.String.new();
+            $stmts
+            $out_id
+        }
+    };
+}
+
+// Auto-generate server-side WebSocket event dispatcher + full HTML/JS page shell.
+pub comptime fn live_app(
+    prefix: ident,
+    ws_path: str,
+    title: str,
+    StateTy: type,
+    render_body: expr,
+    handlers: ...expr
+) -> item {
+    const pfx: str(static) = meta.ident_text(prefix);
+    const dispatch_fn = meta.ident(meta.concat(pfx, "_dispatch"));
+    const page_fn = meta.ident(meta.concat(pfx, "_page"));
+
+    const st_id = meta.ident("st");
+    const ev_id = meta.ident("ev");
+    const pl_id = meta.ident("payload");
+
+    var arms = meta.Tokens.new();
+    var i: usize = 0;
+    while i < handlers.len {
+        const h = handlers[i];
+        const hname: str(static) = meta.text_of(h);
+        arms.push(quote {
+            if $ev_id == $hname {
+                $h($st_id, $pl_id);
+                return true;
+            }
+        });
+        i = i + 1;
+    }
+
+    const head_html: str(static) = meta.concat(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">",
+        "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
+        "<title>", title, "</title>",
+        "<style>",
+        "*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;justify-content:center;padding:40px 16px}",
+        ".card{width:100%;max-width:540px;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:24px;box-shadow:0 20px 40px rgba(0,0,0,.35)}",
+        "h1{margin:0 0 6px;font-size:24px;display:flex;align-items:center;justify-content:space-between}",
+        ".badge{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#064e3b;color:#6ee7b7}",
+        ".badge.off{background:#7f1d1d;color:#fca5a5}",
+        ".sub{margin:0 0 18px;color:#94a3b8;font-size:13px}",
+        "form{display:flex;gap:8px;margin-bottom:18px}",
+        "input[type=text]{flex:1;padding:10px 12px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:15px}",
+        "button{cursor:pointer;border:none;border-radius:8px;padding:10px 14px;font-weight:600;background:#38bdf8;color:#0f172a}",
+        "button:hover{filter:brightness(1.08)}",
+        "ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}",
+        ".item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:#0f172a;border:1px solid #334155}",
+        ".item.done .txt{text-decoration:line-through;color:#64748b}",
+        ".chk{width:28px;height:28px;padding:0;border-radius:6px;background:#1e293b;color:#38bdf8;border:1px solid #475569}",
+        ".item.done .chk{background:#065f46;color:#a7f3d0;border-color:#059669}",
+        ".txt{flex:1;word-break:break-word}",
+        ".del{background:transparent;color:#f87171;padding:4px 8px;font-size:18px}",
+        ".foot{margin-top:16px;display:flex;align-items:center;justify-content:space-between;color:#94a3b8;font-size:13px}",
+        ".clr{background:#334155;color:#e2e8f0;padding:6px 10px;font-size:12px}",
+        ".empty{text-align:center;color:#64748b;padding:24px 0;font-style:italic}",
+        "</style></head><body><div class=\"card\">",
+        "<h1>", title, " <span id=\"ws-status\" class=\"badge off\">connecting...</span></h1>",
+        "<p class=\"sub\">Powered by Craft comptime JSX &amp; WebSockets</p>",
+        "<div id=\"app\">"
+    );
+
+    const tail_html: str(static) = meta.concat(
+        "</div></div><script>",
+        "(function(){",
+        "var app=document.getElementById('app'),st=document.getElementById('ws-status'),ws=null;",
+        "function send(ev,pl){if(ws&&ws.readyState===1){ws.send(ev+'\\t'+(pl||''));}}",
+        "function connect(){",
+        "var proto=location.protocol==='https:'?'wss://':'ws://';",
+        "ws=new WebSocket(proto+location.host+'", ws_path, "');",
+        "ws.onopen=function(){st.textContent='live';st.className='badge';};",
+        "ws.onclose=function(){st.textContent='reconnecting...';st.className='badge off';setTimeout(connect,1000);};",
+        "ws.onmessage=function(e){app.innerHTML=e.data;};",
+        "}",
+        "app.addEventListener('click',function(e){",
+        "var el=e.target.closest('[data-ws-click]');if(!el)return;",
+        "e.preventDefault();send(el.getAttribute('data-ws-click'),el.getAttribute('data-id')||'');",
+        "});",
+        "app.addEventListener('submit',function(e){",
+        "var f=e.target.closest('[data-ws-submit]');if(!f)return;",
+        "e.preventDefault();var inp=f.querySelector('input[type=text]');",
+        "var val=inp?inp.value.trim():'';if(!val)return;",
+        "send(f.getAttribute('data-ws-submit'),val);if(inp)inp.value='';",
+        "});",
+        "connect();",
+        "})();</script></body></html>"
+    );
+
+    return quote {
+        fn $dispatch_fn($st_id: ^$StateTy, $ev_id: str, $pl_id: str) -> bool {
+            $arms
+            return false;
+        }
+        fn $page_fn(st: &$StateTy) -> text.String {
+            var out: text.String = text.String.from_str($head_html);
+            const body: text.String = $render_body(st);
+            out.push_str(body.as_str());
+            out.push_str($tail_html);
+            return out;
+        }
+    };
+}

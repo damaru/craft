@@ -548,3 +548,12 @@ const char *emit_dyn_op_call(struct Mono *m, Emit *e, const SirCall *c,
     sb_free(&b);
     return out;
 }
+
+void emit_vtable_type_for_dyn(Emit *e, const Type *dyn) {
+    const Req *req = NULL;
+
+    if (!e || !dyn || dyn->kind != TY_DYN)
+        return;
+    if (req_for_dyn(e, dyn, &req) && req)
+        (void)ensure_vtable_type(e, dyn, req);
+}

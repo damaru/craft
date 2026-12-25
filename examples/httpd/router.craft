@@ -6,6 +6,7 @@ use reqm = include(./http/request.craft);
 use resp = include(./http/response.craft);
 use u = include(./http/util.craft);
 use sync = include(std/sync.craft);
+use todo_store = include(./apps/todo_store.craft);
 
 pub protocol Handler(T: type) {
     fn handle(self: ref(T), req: &reqm.Request, params: &Params) -> resp.Response;
@@ -365,10 +366,22 @@ pub fn Router.dispatch(self: &Router, req: &reqm.Request) -> resp.Response {
 // (dynamic app registration before serving) take an exclusive guard.
 pub struct SharedRouter {
     lock: sync.RwLock(Router),
+    todo: Option(todo_store.SharedTodo),
 }
 
 pub fn SharedRouter.wrap(r: Router) -> SharedRouter {
-    return SharedRouter { lock: sync.RwLock(Router).new(r) };
+    return SharedRouter { lock: sync.RwLock(Router).new(r), todo: None };
+}
+
+pub fn SharedRouter.wrap_with_todo(r: Router, store: todo_store.SharedTodo) -> SharedRouter {
+    return SharedRouter { lock: sync.RwLock(Router).new(r), todo: Some(store) };
+}
+
+pub fn SharedRouter.get_todo(self: &SharedRouter) -> Option(todo_store.SharedTodo) {
+    match &self.todo {
+        Some(st) => { return Some(st.clone()); }
+        None => { return None; }
+    }
 }
 
 pub fn SharedRouter.dispatch_read(self: &SharedRouter, req: &reqm.Request) -> Result(resp.Response, DispatchErr) {

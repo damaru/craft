@@ -1,0 +1,25 @@
+// apps/todo.craft: HTTP route registration for the Live Todo app (/todo).
+// 100% safe Craft.
+use text = include(std/str.craft);
+use reqm = include(./http/request.craft);
+use resp = include(./http/response.craft);
+use router = include(./router.craft);
+use storem = include(./apps/todo_store.craft);
+
+struct TodoPageHandler {
+    store: storem.SharedTodo,
+}
+
+fn todo_page_handle(self: ref(TodoPageHandler), req: &reqm.Request, params: &router.Params) -> resp.Response {
+    const _ = req;
+    const _ = params;
+    const html: text.String = self.store.render_page();
+    return resp.Response.html(200, html.as_str());
+}
+
+implement router.Handler(TodoPageHandler) { const handle = todo_page_handle; }
+
+pub fn register(r: ^router.Router, store: storem.SharedTodo) -> Result(void, router.RouteErr) {
+    const h: TodoPageHandler = TodoPageHandler { store: store };
+    return r.register_handler("GET", "/todo", box(h));
+}

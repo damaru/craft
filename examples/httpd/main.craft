@@ -9,6 +9,8 @@ use static_files = include(./static_files.craft);
 use hello = include(./apps/hello.craft);
 use api = include(./apps/api.craft);
 use dynapp = include(./apps/dynamic_app.craft);
+use todo_store = include(./apps/todo_store.craft);
+use todo = include(./apps/todo.craft);
 
 fn main() -> i32 {
     var cfg: config.Config = match config.parse_args() {
@@ -44,6 +46,11 @@ fn main() -> i32 {
         Err(e) => { io.eprintln(e.describe()); return 1; }
         Ok(_) => { }
     }
-    const shared: router.SharedRouter = router.SharedRouter.wrap(r);
+    const todos: todo_store.SharedTodo = todo_store.SharedTodo.create();
+    match todo.register(^r, todos.clone()) {
+        Err(e) => { io.eprintln(e.describe()); return 1; }
+        Ok(_) => { }
+    }
+    const shared: router.SharedRouter = router.SharedRouter.wrap_with_todo(r, todos);
     return server.serve(&shared, &cfg);
 }
