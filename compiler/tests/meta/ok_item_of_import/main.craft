@@ -1,0 +1,28 @@
+// mode: run
+// exit: 42
+use meta = include(std/meta.craft);
+use dep = include("dep.craft");
+
+comptime fn gen_copy(target: expr) -> token {
+    const it = match meta.item_of(target) {
+        Some(x) => { x }
+        None => { error("expected item"); }
+    };
+    const ps = meta.fn_params(it);
+    const ret = meta.fn_ret(it);
+    const body = meta.fn_body(it);
+    const p0n = ps[0].name;
+    const p0t = ps[0].ty;
+    const p1n = ps[1].name;
+    const p1t = ps[1].ty;
+    const nm = meta.ident("copied_add");
+    return quote {
+        fn $nm($p0n: $p0t, $p1n: $p1t) -> $ret { $body }
+    };
+}
+
+gen_copy(dep.add);
+
+fn main() -> i32 {
+    return copied_add(19, 23);
+}

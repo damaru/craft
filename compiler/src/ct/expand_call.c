@@ -411,9 +411,10 @@ bool ct_intrinsic_syntax_arg(const HirDef *callee, const char *fn, uint32_t i,
         /* std/meta.offset_of(T, field): arg 1 is an `ident` refinement. */
         { "offset_of", 1, false },
         /* Q199 and the recoverable-failure entry point: both read the argument's
-         * syntax -- `type_of` types it, `try_eval` evaluates it -- so neither
-         * may be handed the evaluated value. */
+         * syntax -- `type_of` types it, `try_eval` evaluates it, `item_of`
+         * resolves the item path -- so none may be handed an evaluated value. */
         { "type_of", 0, false }, { "try_eval", 0, false },
+        { "item_of", 0, true },
         /* std/meta Tokens and the block helper; scoped to std/meta so a future
          * intrinsic named `push` or `block` elsewhere is not affected. */
         { "block", 0, true }, { "push", 1, true },
@@ -474,7 +475,9 @@ bool ct_arg_is_syntax(Sema *s, const HirDef *fn, uint32_t i) {
  * defeat both -- and for `try_eval` it would let a trap escape the catch it is
  * supposed to be inside. */
 bool ct_intrinsic_raw_arg(const char *fn, uint32_t i) {
-    return i == 0 && fn && (strcmp(fn, "type_of") == 0 || strcmp(fn, "try_eval") == 0);
+    return i == 0 && fn && (strcmp(fn, "type_of") == 0 ||
+                            strcmp(fn, "try_eval") == 0 ||
+                            strcmp(fn, "item_of") == 0);
 }
 
 /* One token per syntax argument. The call site already parsed the argument,

@@ -1,0 +1,89 @@
+// mode: run
+use meta = include(std/meta.craft);
+
+comptime fn gen_wrapper(target: expr) -> token {
+    const it = match meta.item_of(target) {
+        Some(x) => { x }
+        None => { error("gen_wrapper expects a named item"); }
+    };
+    const nm = meta.ident_text(meta.item_name(it));
+    const wrap = meta.ident(meta.concat("wrap_", nm));
+    const ps = meta.fn_params(it);
+    const ret = meta.fn_ret(it);
+    const body = meta.fn_body(it);
+    const p0n = ps[0].name;
+    const p0t = ps[0].ty;
+    const p1n = ps[1].name;
+    const p1t = ps[1].ty;
+    return quote {
+        fn $wrap($p0n: $p0t, $p1n: $p1t) -> $ret { $body }
+    };
+}
+
+comptime fn sig_summary(target: expr) -> str(static) {
+    const it = match meta.item_of(target) {
+        Some(x) => { x }
+        None => { return "none"; }
+    };
+    const nm = meta.ident_text(meta.item_name(it));
+    const ps = meta.fn_params(it);
+    return meta.concat(nm, ":", meta.to_text(ps.len), "->", meta.text_of(meta.fn_ret(it)));
+}
+
+comptime fn is_some_item(target: expr) -> bool {
+    return match meta.item_of(target) {
+        Some(_) => { true }
+        None => { false }
+    };
+}
+
+comptime fn extern_has_empty_body(target: expr) -> bool {
+    const it = match meta.item_of(target) {
+        Some(x) => { x }
+        None => { return false; }
+    };
+    const b = meta.text_of(meta.fn_body(it));
+    return b.len == 0;
+}
+
+fn add(a: i32, b: i32) -> i32 {
+    return a + b;
+}
+
+struct Pair { pub a: i32, pub b: i32 }
+fn Pair.make(x: i32) -> Pair { return Pair { a: x, b: x }; }
+enum Color { Red, Blue }
+type IntAlias = i32;
+const LIMIT: i32 = 10;
+fn id_gen(T: type, x: T) -> T { return x; }
+extern "C" { fn abs(x: i32) -> i32; }
+
+gen_wrapper(add);
+gen_wrapper(later_mul);
+
+fn later_mul(x: i32, y: i32) -> i32 {
+    return x * y;
+}
+
+const ADD_SIG: str = sig_summary(add);
+const FWD_SIG: str = sig_summary(later_mul);
+
+fn main() -> i32 {
+    const local_x: i32 = 5;
+    meta.static_assert(is_some_item(add), "fn is item");
+    meta.static_assert(is_some_item(Pair), "struct is item");
+    meta.static_assert(is_some_item(Color), "enum is item");
+    meta.static_assert(is_some_item(IntAlias), "type alias is item");
+    meta.static_assert(is_some_item(LIMIT), "const is item");
+    meta.static_assert(is_some_item(id_gen), "generic fn is item");
+    meta.static_assert(is_some_item(Pair.make), "associated method is item");
+    meta.static_assert(extern_has_empty_body(abs), "extern fn has empty body");
+    meta.static_assert(!is_some_item(1 + 2), "expr is None");
+    meta.static_assert(!is_some_item(local_x), "local is None");
+    meta.static_assert(!is_some_item(i32), "primitive is None");
+
+    if wrap_add(20, 22) != 42 { return 1; }
+    if wrap_later_mul(6, 7) != 42 { return 2; }
+    if ADD_SIG.len == 0 || FWD_SIG.len == 0 { return 3; }
+    return 0;
+}

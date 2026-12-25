@@ -1,0 +1,13 @@
+// expect: E200 line 11
+use meta = include(std/meta.craft);
+
+comptime fn probe(target: expr) -> bool {
+    return match meta.item_of(target) {
+        Some(_) => { true }
+        None => { false }
+    };
+}
+
+const BAD: bool = probe(does_not_exist);
+
+fn main() -> i32 { return 0; }

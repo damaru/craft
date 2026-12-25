@@ -1,6 +1,6 @@
 # Proposal: Compile-Time Named Item Lookup (`meta.item_of`) for Macros and `comptime`
 
-Status: **Draft requirement proposal** (not adopted).
+Status: **Adopted (core)** — `meta.item_of` implemented for local, forward, imported, generic, extern, and type-associated items.
 Amends/relates: `spec/language.md` §§2.1–2.2, 3.1–3.5, 5.10–5.11, 13; `spec/lib/meta.md` §§5.6–5.10; `spec/proposals/item-and-derive-macros.md`; `spec/proposals/meta-tokens-sequence-builder.md`; `spec/proposals/comptime-std-and-capabilities.md`.
 Affected implementation areas (names indicative): parser/interface serialization, semantic item tables, `compiler/src/ct/`, `compiler/std/meta.craft`, build dependency tracking.
 
@@ -65,7 +65,7 @@ pub comptime fn code2json(target: expr) -> str(static) {
         Some(it) => { it }
         None => { error("code2json expects a named item"); }
     };
-    var out: str = "";
+    var out: str(static) = "";
     // use item_name, fn_params, fn_ret, fn_body, children, token_kind, text_of...
     return out;
 }
@@ -166,9 +166,9 @@ indexing, closures, and arbitrary expressions are not item paths.
 |---|---|
 | Path resolves to exactly one visible item declaration (function, struct, enum, union, type alias, `const`, regardless of whether it has a body) | `Some(item)` |
 | Path resolves to an item that is a generic declaration (`fn f(T: type)` / generic type) | `Some(item)` — the declared syntax, not an instantiation/monomorphisation |
-| Path resolves to a function declared later in the same unit than the call site | **`[planned]`** compile-time error naming forward reference (or, if the implementation can resolve it without order dependence, `Some(item)`; it MUST never observe a partially built item). Initial implementation should reject deterministically. |
+| Path resolves to a function declared later in the same unit than the call site | `Some(item)` — resolved uniformly from the parsed unit AST across both item-expansion and `const`-initializer phases (never observing a partially built item); cyclic self-expansion is rejected with `E606` |
 | Target is syntactically not a path (literal, arithmetic, call, field, index, closure, block) | `None` |
-| Target is a path that resolves to a local binding, parameter, loop variable, field, tuple element, or other non-item value/name | `None` |
+| Target is a path that resolves to a local binding, parameter, loop variable, field, tuple element, primitive type (`i32`, `bool`, `str`, ...), or other non-item value/name | `None` |
 | Name cannot be resolved at all (unknown identifier / unknown module alias) | Normal unresolved-name error (`E200`) at the call site; not silent `None` |
 | Path is ambiguous between multiple imported/defined items, or has too many segments | Normal ambiguity/resolution diagnostic (`E200`/existing) |
 | Item exists but is not visible from the call site (private item in another unit) | Normal visibility error (`E204`/existing); never leaks private declaration tokens |
@@ -297,6 +297,11 @@ name in the wrong scope or leaking private macro-unit items.
 - Syntax inspection never grants `unsafe` to caller code. Returned/spliced
   tokens keep the safety context and hygiene origin of their definition site;
   standard quote/splice rules apply when a macro emits derived code.
+- **Cross-unit splicing vs. visibility**: inspecting an imported `pub fn`'s
+  body tokens is allowed, but splicing those tokens into a generated item in
+  another unit still enforces normal visibility (`E204`) on any private helpers
+  referenced in the body — lookup cannot be used to call private functions of
+  another unit.
 
 ### 5.6 Fuel and expansion budgets
 
@@ -314,23 +319,24 @@ name in the wrong scope or leaking private macro-unit items.
 This is the main compiler-architecture work beyond adding a `std/meta`
 intrinsic.
 
-### 6.1 Declaration syntax in `.crafti` / interfaces
+### 6.1 Declaration syntax & `.crafti` separation
 
-To resolve imported items without re-reading arbitrary source files or losing
-hygiene, each unit interface (`.crafti`) MUST carry enough information to
-answer item lookup for inspectable public items:
+To preserve Craft's fast, signature-only incremental compilation and keep
+`.crafti` files compact, normal `.crafti` interfaces do **not** embed every
+public function's full body tokens into the general ABI hash (which would
+invalidate all downstream importers on any implementation-only edit).
 
-- item name, visibility, kind, declaration order/identity;
-- declaration syntax (parameters, return type, body token structure and nested
-  groups) in a canonical serialized form, or an equivalent deterministic
-  source-snapshot representation;
-- definition-unit canonical identity and module alias/export information;
-- source positions for diagnostics (or deterministic mapped positions when
-  re-emitted from an interface);
-- a digest/hash of the declaration syntax and body.
-
-Private items need not be exported in `.crafti`; they are inspectable within
-their own unit. Body-less/extern items record an empty body marker.
+Instead:
+- When the defining unit's source is loaded in the module graph (the normal
+  compile/check path), `meta.item_of` hydrates the declaration AST directly
+  from the defining module's parsed `NK_FILE` AST (`m->unit->ast`), while
+  content-addressed cache keys (`iface_cache_key`) already include direct
+  import source hashes so edits to an inspected dependency's body invalidate
+  the importer automatically.
+- For precompiled/source-less `.crafti` distributions (future phase), optional
+  body snapshots and per-item body digests are stored in a dedicated interface
+  section so only importers that actually call `meta.item_of` depend on the
+  target's body digest.
 
 ### 6.2 Staleness and incremental correctness
 
@@ -375,10 +381,9 @@ token stream).
 
 **SHOULD** support qualified paths naming unique associated functions/methods
 and protocol/implementation items when name resolution can identify a single
-declaration. Resolution follows normal visibility, impl lookup, and ambiguity
-rules; ambiguity is an error. If not yet implemented, these forms MUST produce
-a clear “item lookup not supported for this path” diagnostic, not `None` or a
-wrong item.
+declaration (`Foo.bar` vs `module.bar`, distinguished by resolving the base
+segment as a type vs. module alias). Resolution follows normal visibility, impl
+lookup, and ambiguity rules; ambiguity is an error.
 
 ### 7.3 Imported re-exports / aliases (required compatibility)
 
@@ -408,8 +413,8 @@ and, when known, the target declaration site.
 | Budget exhaustion constructing/reading tokens | Existing `E600`/`E617` behavior |
 
 New diagnostic codes may be allocated if existing codes cannot express
-forward-reference/cycle/unsupported-qualified lookup; the proposal reserves a
-clear `E6xx` diagnostic family rather than reusing misleading parser errors.
+forward-reference/cycle/unsupported-qualified lookup; any new `E6xx` code MUST
+be added to `spec/language.md` §15.2 and `compiler/src/base/codes.h` before use.
 
 ---
 

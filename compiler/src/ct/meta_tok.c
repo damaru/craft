@@ -5,6 +5,10 @@
 #include "ct_int.h"
 #include "meta_types.h"
 #include "sema/hir.h"
+#include "sema/modules.h"
+#include "sema/prelude.h"
+#include "sema/resolve.h"
+#include "sema/scope.h"
 #include "sema/sema.h"
 #include "syntax/ast_priv.h"
 #include "syntax/tok.h"
@@ -357,6 +361,260 @@ static CtVal *leaf_ident_tok(CtCtx *cx, Sym name, Pos pos) {
     return ct_tok_new(cx, nd, (TokSlice){ tk, 1 }, PC_IDENT, 0, pos);
 }
 
+static void put_item_option(CtCtx *cx, CtVal *out, bool some,
+                            const Node *item_ast, uint32_t hyg) {
+    if (some && item_ast) {
+        CtVal *tok = ct_syntax_tok(cx, item_ast, PC_ITEM, hyg, node_pos(item_ast));
+
+        out->k = CV_ENUM;
+        out->as.agg.def = wk_get(cx->sema, WK_OPTION);
+        out->as.agg.variant = 1;
+        out->as.agg.n = 1;
+        out->as.agg.v = ctv_copy(cx, tok);
+    } else {
+        out->k = CV_ENUM;
+        out->as.agg.def = wk_get(cx->sema, WK_OPTION);
+        out->as.agg.variant = 0;
+        out->as.agg.n = 0;
+        out->as.agg.v = NULL;
+    }
+}
+
+static bool is_prim_name(const char *nm) {
+    static const char *const prims[] = {
+        "i8", "i16", "i32", "i64", "i128",
+        "u8", "u16", "u32", "u64", "u128",
+        "isize", "usize", "f32", "f64",
+        "bool", "char", "str", "void",
+    };
+
+    if (!nm)
+        return false;
+    for (size_t i = 0; i < sizeof prims / sizeof prims[0]; i++)
+        if (strcmp(nm, prims[i]) == 0)
+            return true;
+    return false;
+}
+
+static bool is_item_decl_ast(const Node *n) {
+    if (!n)
+        return false;
+    return n->kind == NK_FN || n->kind == NK_STRUCT || n->kind == NK_ENUM ||
+           n->kind == NK_UNION || n->kind == NK_TYPE_ALIAS ||
+           n->kind == NK_CONST || n->kind == NK_REQUIREMENT;
+}
+
+static const Node *find_ast_in_list(const Node *const *v, uint32_t count,
+                                    Sym name, Sym owner_name, bool want_method) {
+    for (uint32_t i = 0; i < count; i++) {
+        const Node *n = v[i];
+
+        if (!n)
+            continue;
+        if (n->kind == NK_EXTERN) {
+            const Node *sub = find_ast_in_list(n->list.v, n->list.n, name,
+                                               owner_name, want_method);
+            if (sub)
+                return sub;
+            continue;
+        }
+        if (!is_item_decl_ast(n) || n->name != name)
+            continue;
+        if (want_method) {
+            if (n->kind == NK_FN && n->a && n->a->kind == NK_TYPE_HEAD &&
+                n->a->name == owner_name)
+                return n;
+        } else {
+            if (!(n->kind == NK_FN && n->a && n->a->kind == NK_TYPE_HEAD))
+                return n;
+        }
+    }
+    return NULL;
+}
+
+static const Node *find_def_ast(const HirDef *d, const HirUnit *fallback_unit,
+                                Sym owner_name) {
+    const HirUnit *u;
+
+    if (!d)
+        return NULL;
+    if (d->ast)
+        return d->ast;
+    u = d->unit;
+    if (u && u->ast && u->ast->kind == NK_FILE) {
+        const Node *found = find_ast_in_list(u->ast->list.v, u->ast->list.n,
+                                             d->name, owner_name,
+                                             d->kind == DK_METHOD);
+        if (found)
+            return found;
+    }
+    if (fallback_unit && fallback_unit != u && fallback_unit->ast &&
+        fallback_unit->ast->kind == NK_FILE) {
+        return find_ast_in_list(fallback_unit->ast->list.v,
+                                fallback_unit->ast->list.n,
+                                d->name, owner_name, d->kind == DK_METHOD);
+    }
+    return NULL;
+}
+
+static uint32_t collect_path_segs(const Node *n, Sym *segs, uint32_t max_segs) {
+    if (!n)
+        return 0;
+    if (n->kind == NK_IDENT) {
+        if (max_segs < 1)
+            return 0;
+        segs[0] = n->name;
+        return 1;
+    }
+    if (n->kind == NK_PATH) {
+        if (n->list.n == 0 || n->list.n > max_segs)
+            return 0;
+        for (uint32_t i = 0; i < n->list.n; i++) {
+            if (!n->list.v[i] || n->list.v[i]->kind != NK_IDENT)
+                return 0;
+            segs[i] = n->list.v[i]->name;
+        }
+        return n->list.n;
+    }
+    if (n->kind == NK_DOT) {
+        uint32_t k = collect_path_segs(n->a, segs, max_segs);
+        if (k == 0 || k >= max_segs)
+            return 0;
+        segs[k] = n->name;
+        return k + 1;
+    }
+    return 0;
+}
+
+static int bi_item_of(CtCtx *cx, const CtCall *call, CtVal *out) {
+    const CtVal *v = arg1(call);
+    const Node *node;
+    Sym segs[4];
+    uint32_t nseg;
+    HirScope *scope;
+    uint32_t hyg;
+
+    if (!v || v->k != CV_TOKEN || !v->as.tok.node) {
+        ct_trap(cx, 308, call->pos, "item_of() needs an expression argument");
+        return 1;
+    }
+    if (ct_step(cx, call->pos))
+        return 1;
+    node = v->as.tok.node;
+    nseg = collect_path_segs(node, segs, 4);
+    if (nseg == 0) {
+        put_item_option(cx, out, false, NULL, 0);
+        return 0;
+    }
+    scope = ct_arg_scope(cx->sema, cx, v);
+    hyg = v->as.tok.hyg ? v->as.tok.hyg : node->org;
+
+    if (nseg == 1) {
+        const char *nm = intern_str(cx->sema->in, segs[0], NULL);
+        HirDef *d;
+        const Node *item_ast;
+
+        if (is_prim_name(nm)) {
+            put_item_option(cx, out, false, NULL, 0);
+            return 0;
+        }
+        d = scope ? scope_lookup(scope, segs[0], hyg, cx->seq) : NULL;
+        if (!d) {
+            const HirUnit *u = cx->unit ? cx->unit : (scope ? scope->unit : NULL);
+            if (u && u->ast && u->ast->kind == NK_FILE) {
+                item_ast = find_ast_in_list(u->ast->list.v, u->ast->list.n,
+                                            segs[0], 0, false);
+                if (item_ast) {
+                    put_item_option(cx, out, true, item_ast, item_ast->org);
+                    return 0;
+                }
+            }
+            sema_diag(cx->sema, SEV_ERROR, 200, node_pos(node), hyg,
+                      "unresolved name '%s'", nm ? nm : "?");
+            return 1;
+        }
+        if (d->kind == DK_LOCAL || d->kind == DK_PARAM ||
+            d->kind == DK_TPARAM || d->kind == DK_MODULE) {
+            put_item_option(cx, out, false, NULL, 0);
+            return 0;
+        }
+        item_ast = find_def_ast(d, cx->unit, 0);
+        if (!item_ast) {
+            put_item_option(cx, out, false, NULL, 0);
+            return 0;
+        }
+        put_item_option(cx, out, true, item_ast, item_ast->org);
+        return 0;
+    }
+
+    if (nseg == 2) {
+        HirDef *base = scope ? scope_lookup(scope, segs[0], hyg, cx->seq) : NULL;
+
+        if (!base) {
+            const char *nm = intern_str(cx->sema->in, segs[0], NULL);
+            sema_diag(cx->sema, SEV_ERROR, 200, node_pos(node), hyg,
+                      "unresolved name '%s'", nm ? nm : "?");
+            return 1;
+        }
+        if (base->kind == DK_LOCAL || base->kind == DK_PARAM ||
+            base->kind == DK_TPARAM) {
+            put_item_option(cx, out, false, NULL, 0);
+            return 0;
+        }
+        if (base->kind == DK_MODULE) {
+            ResolvedPath rp;
+            const HirUnit *mod_u;
+            const Node *item_ast;
+
+            if (resolve_member(cx->sema, base, segs[1], node_pos(node), &rp) != 0 ||
+                !rp.def)
+                return 1;
+            mod_u = base->as.mod.mod ? base->as.mod.mod->unit : NULL;
+            item_ast = find_def_ast(rp.def, mod_u, 0);
+            if (!item_ast) {
+                put_item_option(cx, out, false, NULL, 0);
+                return 0;
+            }
+            put_item_option(cx, out, true, item_ast, item_ast->org);
+            return 0;
+        }
+        if (base->kind == DK_STRUCT || base->kind == DK_UNION ||
+            base->kind == DK_ENUM) {
+            HirScope *mems = base->kind == DK_ENUM ? base->as.en.members
+                                                   : base->as.agg.members;
+            HirDef *m = mems ? scope_member(mems, segs[1]) : NULL;
+            const HirUnit *bu = hir_item_unit(base) ? hir_item_unit(base) : cx->unit;
+            const Node *item_ast = NULL;
+
+            if (m && m->kind == DK_METHOD)
+                item_ast = find_def_ast(m, bu, base->name);
+            if (!item_ast && bu && bu->ast && bu->ast->kind == NK_FILE)
+                item_ast = find_ast_in_list(bu->ast->list.v, bu->ast->list.n,
+                                            segs[1], base->name, true);
+            if (!item_ast) {
+                put_item_option(cx, out, false, NULL, 0);
+                return 0;
+            }
+            put_item_option(cx, out, true, item_ast, item_ast->org);
+            return 0;
+        }
+        put_item_option(cx, out, false, NULL, 0);
+        return 0;
+    }
+
+    {
+        HirDef *base = scope ? scope_lookup(scope, segs[0], hyg, cx->seq) : NULL;
+        if (base && (base->kind == DK_LOCAL || base->kind == DK_PARAM ||
+                     base->kind == DK_TPARAM)) {
+            put_item_option(cx, out, false, NULL, 0);
+            return 0;
+        }
+        sema_diag(cx->sema, SEV_ERROR, 200, node_pos(node), hyg,
+                  "unsupported qualified item path in item_of()");
+        return 1;
+    }
+}
+
 static int bi_item_name(CtCtx *cx, const CtCall *call, CtVal *out) {
     const Node *n = item_arg_node(cx, call, "item_name");
 
@@ -633,6 +891,7 @@ void ct_register_meta_tok(void) {
     (void)ct_register_intrinsic("std/meta", "Tokens.is_empty", bi_tokens_is_empty);
     (void)ct_register_intrinsic("std/meta", "Tokens.as_slice", bi_tokens_as_slice);
     (void)ct_register_intrinsic("std/meta", "block", bi_block);
+    (void)ct_register_intrinsic("std/meta", "item_of", bi_item_of);
     (void)ct_register_intrinsic("std/meta", "item_name", bi_item_name);
     (void)ct_register_intrinsic("std/meta", "item_vis", bi_item_vis);
     (void)ct_register_intrinsic("std/meta", "fn_params", bi_fn_params);

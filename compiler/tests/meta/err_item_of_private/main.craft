@@ -1,0 +1,14 @@
+// expect: E204 line 12
+use meta = include(std/meta.craft);
+use dep = include("dep.craft");
+
+comptime fn probe(target: expr) -> bool {
+    return match meta.item_of(target) {
+        Some(_) => { true }
+        None => { false }
+    };
+}
+
+const BAD: bool = probe(dep.secret);
+
+fn main() -> i32 { return 0; }

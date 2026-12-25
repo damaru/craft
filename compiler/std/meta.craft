@@ -64,6 +64,7 @@ pub comptime fn token_kind(t: token) -> TokenKind;
 pub comptime fn children(t: token) -> []token;
 pub comptime fn ident_text(t: token) -> str(static);
 pub comptime fn literal_text(t: token) -> str(static);
+pub comptime fn item_of(target: expr) -> Option(item);
 pub comptime fn item_name(it: item) -> token;
 pub comptime fn item_vis(it: item) -> Vis;
 pub comptime fn fn_params(it: item) -> []ParamTok;
