@@ -1,0 +1,9 @@
+use vec = include(std/vec.craft);
+
+fn main() -> i32 {
+    var v: vec.Vec(u64) = vec.Vec(u64).new();
+    v.push(123);
+    v.push(456);
+    const p: ptr const u64 = raw_ptr(v[0..v.len()]) as ptr const u64;
+    return if unsafe { *p } == 123 { 0 } else { 1 };
+}

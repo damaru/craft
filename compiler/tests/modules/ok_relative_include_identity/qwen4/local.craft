@@ -1,0 +1,2 @@
+pub struct Local { pub n: usize }
+pub fn make(n: usize) -> Local { return Local { n: n }; }

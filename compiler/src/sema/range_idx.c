@@ -277,16 +277,11 @@ static const Type *rewrite_user_view(Tc *tc, HirExpr *e, const Type *base_ty,
     tmpdef->parent = tc->fn;
     tmpdef->hyg = tc->fn ? tc->fn->hyg : 0;
 
-    rd = hir_mk_local_fresh(s, at, tmpdef, res);
-    inner = hexpr_new(s, HX_SLICEOP, at);
-    inner->a = rd;
-    inner->b = e->b;
-    inner->c = e->c;
-    inner->ast = e->ast;
-    inner->hyg = e->hyg;
-    inner->pos = at;
-    (void)mk_view(tc, inner, inclusive, excl, res);
+    sc = scope_new(s, NULL, 4);
+    sc->unit = tc->unit;
+    scope_declare(sc, tmpdef);
 
+    rd = hir_mk_local_fresh(s, at, tmpdef, res);
     pat = arena_alloc(s->arena, sizeof *pat);
     memset(pat, 0, sizeof *pat);
     pat->kind = HP_BIND;
@@ -302,18 +297,71 @@ static const Type *rewrite_user_view(Tc *tc, HirExpr *e, const Type *base_ty,
     let->def = tmpdef;
     let->init = call;
 
-    sc = scope_new(s, NULL, 3);
-    sc->unit = tc->unit;
-    scope_declare(sc, tmpdef);
+    inner = hexpr_new(s, HX_SLICEOP, at);
+    inner->a = rd;
+    inner->b = e->b;
+    inner->c = e->c;
+    inner->ast = e->ast;
+    inner->hyg = e->hyg;
+    inner->pos = at;
 
-    blk = arena_alloc(s->arena, sizeof *blk);
-    memset(blk, 0, sizeof *blk);
-    blk->scope = sc;
-    blk->stmts.v = arena_alloc(s->arena, sizeof *blk->stmts.v);
-    blk->stmts.v[0] = let;
-    blk->stmts.n = 1;
-    blk->tail = inner;
-    blk->pos = at;
+    /* Bind non-trivial range bounds to block locals before the view.  SIR
+       evaluates those bindings into ordinary locals; the view fallback can
+       then spell them, and a method-call bound such as `v.len()` is not
+       re-evaluated or lost as an opaque {0} view. */
+    {
+        const HirExpr *bounds[2] = { e->b, e->c };
+        HirStmt *blet[2] = { NULL, NULL };
+        HirDef *bdef[2] = { NULL, NULL };
+        HirExpr *brd[2] = { NULL, NULL };
+        uint32_t count = 1, k;
+
+        for (k = 0; k < 2; k++) {
+            char bb[48];
+            HirPat *bp;
+
+            if (!bounds[k] || bounds[k]->ty == NULL)
+                continue;
+            snprintf(bb, sizeof bb, "asb%u_%u", (unsigned)at.off, k);
+            bdef[k] = hdef_new(s, DK_LOCAL, intern(tc->names, bb, strlen(bb)),
+                               at, tc->unit);
+            bdef[k]->ty = bounds[k]->ty;
+            bdef[k]->flags |= DF_GENERATED;
+            bdef[k]->parent = tc->fn;
+            bdef[k]->hyg = tc->fn ? tc->fn->hyg : 0;
+            scope_declare(sc, bdef[k]);
+            brd[k] = hir_mk_local_fresh(s, at, bdef[k], bounds[k]->ty);
+            bp = arena_alloc(s->arena, sizeof *bp);
+            memset(bp, 0, sizeof *bp);
+            bp->kind = HP_BIND;
+            bp->pos = at;
+            bp->ty = bounds[k]->ty;
+            bp->def = bdef[k];
+            blet[k] = arena_alloc(s->arena, sizeof *blet[k]);
+            memset(blet[k], 0, sizeof *blet[k]);
+            blet[k]->kind = HS_LET;
+            blet[k]->pos = at;
+            blet[k]->pat = bp;
+            blet[k]->def = bdef[k];
+            blet[k]->init = (HirExpr *)bounds[k];
+            count++;
+        }
+        if (brd[0]) inner->b = brd[0];
+        if (brd[1]) inner->c = brd[1];
+        (void)mk_view(tc, inner, inclusive, excl, res);
+
+        blk = arena_alloc(s->arena, sizeof *blk);
+        memset(blk, 0, sizeof *blk);
+        blk->scope = sc;
+        blk->stmts.v = arena_alloc(s->arena, count * sizeof *blk->stmts.v);
+        count = 0;
+        blk->stmts.v[count++] = let;
+        if (blet[0]) blk->stmts.v[count++] = blet[0];
+        if (blet[1]) blk->stmts.v[count++] = blet[1];
+        blk->stmts.n = count;
+        blk->tail = inner;
+        blk->pos = at;
+    }
 
     be = hexpr_new(s, HX_BLOCK, at);
     be->block = blk;

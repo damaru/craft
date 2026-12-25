@@ -704,6 +704,12 @@ static const char *cval_init(Cw *w, const CtVal *v, const Type *ty, int depth) {
     }
     case CV_CHAR:
         return cint_lit(w, IK_CHAR, v->as.ch, false);
+    case CV_FLOAT: {
+        const Type *pt = ty ? ty_prune(ty) : NULL;
+        bool is_f32 = pt && pt->kind == TY_PRIM && pt->prim == P_F32;
+
+        return const_float_lit(w, v->as.f, is_f32);
+    }
     case CV_STR:
         return cval_str_init(w, v->as.s.p, v->as.s.n, ty);
     case CV_BYTES:
@@ -756,6 +762,19 @@ static const char *hir_static_init(Emit *e, const HirExpr *ex, const Type *ty, i
     }
     case HX_CHAR:
         return cint_lit(w, IK_CHAR, lv_expr_char(ex), false);
+    case HX_UNARY: {
+        if (lv_expr_op(ex) != UN_NEG)
+            return NULL;
+        {
+            const char *inner = hir_static_init(e, lv_expr_a(ex), ty, depth + 1);
+            Sb b = { 0 };
+
+            if (!inner)
+                return NULL;
+            sb_printf(&b, "(-(%s))", inner);
+            return dup_sb(w, &b);
+        }
+    }
     case HX_FLOAT: {
         Sema *sem = emitx_sema(e);
         const Type *pt = ty ? ty_prune(ty) : NULL;

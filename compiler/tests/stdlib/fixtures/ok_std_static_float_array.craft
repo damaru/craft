@@ -1,0 +1,6 @@
+use table = include("./static_float_table/lib.craft");
+fn main() -> i32 {
+    if table.TBL[0] >= 0.0 || table.TBL[2] >= 0.0 { return 1; }
+    if table.first() != -1.0 { return 2; }
+    return 0;
+}
