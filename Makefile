@@ -4,13 +4,13 @@
 CRAFT_MAKE = $(MAKE) -C compiler
 
 all:
-	$(CRAFT_MAKE)
+	$(CRAFT_MAKE) -j $(nproc)
 
 build:
-	$(CRAFT_MAKE) build
+	$(CRAFT_MAKE) build -j $(nproc)
 
 install:
-	$(CRAFT_MAKE) install
+	$(CRAFT_MAKE) install -j $(nproc)
 
 clean:
 	$(CRAFT_MAKE) clean
