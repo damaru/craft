@@ -342,10 +342,19 @@ static int resolve_path_impl(Sema *s, HirScope *scope, uint32_t seq, const Node 
             out->def = NULL;
             return 1;
         }
-        def = member_of(s, def, name, node_pos(path->list.v[i]));
-        if (!def) {
-            out->def = NULL;
-            return 1;
+        {
+            HirDef *prev = def;
+
+            def = member_of(s, prev, name, node_pos(path->list.v[i]));
+            if (!def) {
+                if (prev && prev->kind == DK_CTOR) {
+                    sema_diag(s, SEV_ERROR, 200, node_pos(path), 0,
+                              "unresolved name '%s'",
+                              intern_str(s->in, first, NULL));
+                }
+                out->def = NULL;
+                return 1;
+            }
         }
         out->def = def;
     }

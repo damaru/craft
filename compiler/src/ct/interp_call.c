@@ -163,6 +163,50 @@ TokSlice ct_lex_span(Sema *s, const Node *n) {
     txt = srcmap_text(s->map, e.file, &len);
     if (!txt || e.hi > len || e.lo > e.hi)
         return (TokSlice){ NULL, 0 };
+    /* Parenthesized subexpressions keep the inner node's span (for diagnostics),
+       so a binary expression whose left operand was grouped can start after its
+       unmatched `(` and include the `)`. Balance the leading parens before
+       re-lexing the span so quote splices receive a valid expression fragment. */
+    {
+        size_t i;
+        long bal = 0, minbal = 0;
+        bool instr = false;
+        char q = 0;
+        size_t p;
+
+        for (i = e.lo; i < e.hi; i++) {
+            const char c = txt[i];
+
+            if (instr) {
+                if (c == '\\' && i + 1 < e.hi) { i++; continue; }
+                if (c == q) instr = false;
+            } else if (c == '"' || c == '\'') {
+                instr = true;
+                q = c;
+            } else if (c == '(') {
+                bal++;
+            } else if (c == ')') {
+                bal--;
+                if (bal < minbal) minbal = bal;
+            }
+        }
+        p = e.lo;
+        while (minbal < 0 && p > 0) {
+            size_t q2 = p;
+
+            while (q2 > 0 && (txt[q2 - 1] == ' ' || txt[q2 - 1] == '\t' ||
+                              txt[q2 - 1] == '\n' || txt[q2 - 1] == '\r'))
+                q2--;
+            if (q2 > 0 && txt[q2 - 1] == '(') {
+                p = q2 - 1;
+                minbal++;
+            } else {
+                break;
+            }
+        }
+        if (minbal == 0)
+            e.lo = p;
+    }
     span = e.hi - e.lo;
     lc = srcmap_linecol(s->map, (Pos){ e.file, e.lo });
     frag = arena_alloc(ast_arena(s->ast), (lc.line > 0 ? lc.line : 1) + lc.col + span);

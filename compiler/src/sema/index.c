@@ -405,7 +405,14 @@ const Type *index_check(Tc *tc, HirExpr *e, const Expect *ex,
         Expect sub;
 
         sub.ty = NULL;
-        sub.cx = cx;
+        /* A base that is itself an index expression is read as a place, like
+           a field base in strukt.c: shared context selects IndexRef for an
+           enclosing index read, exclusive context keeps IndexMut. */
+        if (cx != CX_EXCL && e->a &&
+            (e->a->kind == HX_INDEX || e->a->kind == HK_INDEX_BI))
+            sub.cx = CX_SHARED;
+        else
+            sub.cx = cx;
         base = ty_prune(check_expr(tc, e->a, &sub));
     }
     key = ty_prune(check_expr(tc, e->b, NULL));

@@ -1,0 +1,17 @@
+// Nested Vec indexing through shared place bases and inline print expressions.
+use io = include(std/io.craft);
+use vec = include(std/vec.craft);
+
+fn main() -> i32 {
+    var inner: vec.Vec(f32) = vec.Vec(f32).new();
+    inner.push(1.5);
+    var outer: vec.Vec(vec.Vec(f32)) = vec.Vec(vec.Vec(f32)).new();
+    outer.push(inner);
+    const x: f32 = outer[0][0];
+    outer[0][0] = 2.5;
+    const y: f32 = outer[0][0];
+    if x >= 2.0 || y <= 2.0 { return 1; }
+    var qpf: u64 = 1048576;
+    io.println("val=", (qpf as f32) / (1024.0 * 1024.0), " speedup=", if y > 0.0 { y / 0.5 } else { 0.0 });
+    return 0;
+}

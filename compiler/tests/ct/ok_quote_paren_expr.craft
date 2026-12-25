@@ -1,0 +1,9 @@
+use meta = include(std/meta.craft);
+
+comptime fn wrap(x: expr) -> expr { return quote { &($x) }; }
+
+fn main() -> i32 {
+    var qpf: u64 = 8;
+    const y: f32 = *wrap((qpf as f32) / 2.0);
+    return y as i32;
+}
