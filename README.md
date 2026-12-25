@@ -471,6 +471,8 @@ make -C compiler build
 # ~/.local/lib/craft/{std,prelude,runtime,targets,rt}
 make -C compiler install
 # or from the repository root: make install
+# (installs an optimized release compiler; the dev compiler under compiler/build/
+#  keeps the sanitizer/debug flags for tests)
 # Override the destination with PREFIX=/some/prefix (and DESTDIR=/staging)
 
 # Run the full test suite (unit, conformance, CLI, and fragment tests)

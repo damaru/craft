@@ -3,6 +3,12 @@ AR ?= ar
 B ?= build
 OPT ?= -O0
 SAN ?= -fsanitize=address,undefined -fno-sanitize-recover=all
+# The installed toolchain is a release build: it is much faster than the
+# sanitizer-instrumented development compiler. Keep the dev `craft` at $(B)
+# for tests; build/copy an optimized compiler under $(B)/release for install.
+RELEASE_B := $(B)/release
+RELEASE_OPT ?= -O2
+RELEASE_SAN ?=
 
 CFLAGS = -std=c11 -Wall -Wextra -Wpedantic -Werror -g $(OPT) $(SAN) -Isrc -Isrc/base -MMD -MP
 LDFLAGS = $(SAN)
@@ -43,7 +49,7 @@ $(B)/obj/%.o: src/%.c
 define MEMBER_RULE
 $(call member,$(1)): $(1)
 	@mkdir -p $$(@D)
-	cp $$< $$@
+	cp -f $$< $$@
 endef
 
 $(foreach o,$(BASE_OBJ) $(COMP_OBJ),$(eval $(call MEMBER_RULE,$(o))))
@@ -119,6 +125,11 @@ test-rt:
 	done; \
 	exit $$rc
 
+# ---- Release compiler / Install ----
+release:
+	@mkdir -p "$(RELEASE_B)"
+	$(MAKE) B="$(RELEASE_B)" OPT="$(RELEASE_OPT)" SAN="$(RELEASE_SAN)" "$(RELEASE_B)/craft"
+
 # ---- Install ----
 # Default: ~/.local/bin/craft plus ~/.local/lib/craft/{std,prelude,runtime,targets,rt}.
 # `make install PREFIX=/some/prefix DESTDIR=/staging` stages into
@@ -131,11 +142,11 @@ DESTDIR ?=
 INSTALL_BIN := $(DESTDIR)$(BINDIR)
 INSTALL_LIB := $(DESTDIR)$(LIBDIR)
 
-install: all libcraft
+install: release libcraft
 	@mkdir -p "$(INSTALL_BIN)" "$(INSTALL_LIB)/std" "$(INSTALL_LIB)/prelude" \
 	           "$(INSTALL_LIB)/runtime" "$(INSTALL_LIB)/targets" "$(INSTALL_LIB)/rt"
-	@rm "$(INSTALL_BIN)/craft"
-	@cp "$(B)/craft" "$(INSTALL_BIN)/craft"
+	@rm -f "$(INSTALL_BIN)/craft"
+	@cp "$(RELEASE_B)/craft" "$(INSTALL_BIN)/craft"
 	@chmod 755 "$(INSTALL_BIN)/craft"
 	@cp std/*.craft "$(INSTALL_LIB)/std/"
 	@cp prelude/*.craft "$(INSTALL_LIB)/prelude/"
@@ -146,7 +157,7 @@ install: all libcraft
 	@printf 'installed craft to %s\n' "$(INSTALL_BIN)/craft"
 	@printf 'installed std/prelude/runtime/targets under %s\n' "$(INSTALL_LIB)"
 
-.PHONY: all clean test-unit test-conf test-cli qcheck qindex spec-check test test-rt install
+.PHONY: all clean test-unit test-conf test-cli qcheck qindex spec-check test test-rt release install
 
 -include $(BASE_OBJ:.o=.d) $(COMP_OBJ:.o=.d) $(CRAFT_OBJ:.o=.d)
 -include $(UNIT_BIN:%=%.d)

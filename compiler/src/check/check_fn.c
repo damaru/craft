@@ -476,7 +476,7 @@ int check_unit(CheckCx *cx, const struct HirUnit *u, SirUnit *out) {
     DefVec defs = { 0 };
     SirBody **bodies = NULL;
     BodyFacts **facts = NULL;
-    Arena *ar;
+    Arena *ar = NULL;
     bool own_sigs = false;
     size_t n, i;
     int errs = 0;

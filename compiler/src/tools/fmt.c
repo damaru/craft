@@ -564,7 +564,7 @@ char *craft_fmt_source(const char *path, const char *src, size_t len,
 
         /* Closing delimiters. */
         if (text_eq(a, "}") || text_eq(a, ")") || text_eq(a, "]")) {
-            Ctx c;
+            Ctx c = { 0 };
             bool block = a->p[0] == '}' && pop_ctx(&f, '}', &c) && c.block;
             if (a->p[0] != '}')
                 pop_ctx(&f, a->p[0], &c);
