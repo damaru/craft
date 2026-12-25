@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "sema/enum_under.h"
+#include "sema/hir.h"
 #include "sema/types.h"
 
 /* the LayoutTypeOps adapter over Type and TyHost. The lowerer owns
@@ -141,6 +142,12 @@ static const void *lop_field(void *cx, const void *ty, uint32_t i) {
         return i < t->n ? t->kids[i] : NULL;
     if (!adt_is_aggr(cx, t))
         return NULL;
+    if (t->decl) {
+        const HirDef *ad = (const HirDef *)t->decl;
+        if ((ad->kind == DK_STRUCT || ad->kind == DK_UNION) &&
+            i < ad->as.agg.fields.n && (ad->as.agg.fields.v[i]->flags & DF_GHOST))
+            return ty_prim(cx, P_VOID);
+    }
     h = tyctx_host(cx);
     return (h && h->field) ? h->field(h->self, t, i) : NULL;
 }

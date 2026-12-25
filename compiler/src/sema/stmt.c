@@ -303,11 +303,18 @@ static void bind_simple(Tc *tc, HirStmt *st, const Type *t) {
 
 const Type *check_let(Tc *tc, HirStmt *st, const Expect *ex) {
     const Type *t = NULL;
+    bool is_ghost;
+    bool prev_ghost;
 
     if (!tc || !st)
         return NULL;
     if (!simple_binder(st->pat))
         return tc_slot(tc, TC_SLOT_LET_PAT)->fn.let_pat(tc, st, ex);
+
+    is_ghost = st->pat && st->pat->def && (st->pat->def->flags & DF_GHOST) != 0;
+    prev_ghost = tc->in_ghost;
+    if (is_ghost)
+        tc->in_ghost = true;
 
     if (st->ty) {
         size_t before = tc->diags ? diags_count(tc->diags, SEV_ERROR) : 0;
@@ -327,7 +334,7 @@ const Type *check_let(Tc *tc, HirStmt *st, const Expect *ex) {
         ty_bad = tc->diags && diags_count(tc->diags, SEV_ERROR) > before;
         if (ty_bad)
             t = ty_err(tc->tctx);
-        if (is_void(t))
+        if (is_void(t) && !is_ghost)
             t = tc_err(tc, st->pos, E_319,
                        "a binding cannot have type 'void'");
         if (st->init) {
@@ -361,7 +368,7 @@ const Type *check_let(Tc *tc, HirStmt *st, const Expect *ex) {
         } else {
             t = check_expr(tc, st->init, NULL);
         }
-        if (is_void(t))
+        if (is_void(t) && !is_ghost)
             t = tc_err(tc, st->pos, E_319,
                        "a binding cannot have type 'void'");
     } else {
@@ -369,6 +376,7 @@ const Type *check_let(Tc *tc, HirStmt *st, const Expect *ex) {
                    "cannot infer the type of the binding; add a type annotation");
     }
 
+    tc->in_ghost = prev_ghost;
     bind_simple(tc, st, t);
     return void_ty(tc);
 }

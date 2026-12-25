@@ -49,6 +49,12 @@ const Type *check_path(Tc *tc, HirExpr *e, const Expect *ex) {
             return tc_err(tc, e->pos, E_399, "'%s' has no type yet",
                           tyctx_sym_str(tc->tctx, d->name));
         }
+        if ((d->flags & DF_GHOST) && !tc->in_ghost && !tc->no_effect) {
+            e->ty = ty_err(tc->tctx);
+            return tc_err(tc, e->pos, E_500,
+                          "ghost binding '%s' cannot be used in a runtime expression",
+                          tyctx_sym_str(tc->tctx, d->name));
+        }
         e->ty = d->ty;
         return e->ty;
     case DK_CONST:
@@ -67,6 +73,12 @@ const Type *check_path(Tc *tc, HirExpr *e, const Expect *ex) {
         if (d->as.local.ty) {
             const Type *decl = ty_elab(tc, d->as.local.ty, TYOF_LOCAL);
 
+            if ((d->flags & DF_GHOST) && !tc->in_ghost && !tc->no_effect) {
+                e->ty = ty_err(tc->tctx);
+                return tc_err(tc, e->pos, E_500,
+                              "ghost parameter '%s' cannot be used in a runtime expression",
+                              tyctx_sym_str(tc->tctx, d->name));
+            }
             if (decl && !has_err(decl)) {
                 e->cterm = cterm_param(tc->tctx, d,
                                        ty_param_index(tc, d, DK_CPARAM));

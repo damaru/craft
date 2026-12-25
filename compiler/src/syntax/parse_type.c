@@ -178,6 +178,19 @@ static const Node *p_prefix_level(Parser *p) {
                never saw what the source said (SY-H4). */
             p_fail(p, E_114, t, "'&&' is not a type prefix; write '& &T'");
         }
+        if (t->id == P_LBRACE) {
+            /* Refinement type: `{ ident : type | expr }` */
+            p_take(p);
+            n = p_node(p, NK_TY_REFINE, t);
+            n->name = p_ident(p);
+            p_expect(p, P_COLON);
+            n->a = p_type(p);
+            p_expect(p, P_PIPE);
+            n->b = p_expr(p);
+            p_expect(p, P_RBRACE);
+            p_leave(p);
+            return wrap_prefixes(p, pfx, npfx, p_end(p, n));
+        }
         if (t->id == P_LBRACK) {
             p_take(p);
             if (p_accept(p, P_RBRACK)) {
@@ -291,6 +304,16 @@ static const Node *p_prefix_level(Parser *p) {
             p_leave(p);
             return wrap_prefixes(p, pfx, npfx, p_end(p, n));
         }
+        if (strcmp(text, "prop") == 0 && p_peekn(p, 1)->kind == TK_PUNCT &&
+            p_peekn(p, 1)->id == P_LPAREN) {
+            p_take(p);
+            n = p_node(p, NK_TY_PROP, t);
+            p_expect(p, P_LPAREN);
+            n->a = p_expr(p);
+            p_expect(p, P_RPAREN);
+            p_leave(p);
+            return wrap_prefixes(p, pfx, npfx, p_end(p, n));
+        }
         {
         const Node *path = p_path(p);
 
@@ -372,7 +395,8 @@ bool p_type_start(const Token *t) {
         return t->id == KW_SIZEOF || t->id == KW_ALIGNOF ||
                t->id == KW_TYPE || t->id == KW_STATIC;
     if (t->kind == TK_PUNCT)
-        return t->id == P_LPAREN || t->id == P_LBRACK || t->id == P_AMP || t->id == P_CARET;
+        return t->id == P_LPAREN || t->id == P_LBRACK || t->id == P_LBRACE ||
+               t->id == P_AMP || t->id == P_CARET;
     return false;
 }
 

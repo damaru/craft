@@ -394,6 +394,10 @@ SexpNode *sci_ty_to_sexp(SciCtx *cx, const HirTy *t) {
     case HT_TYPEOF:
         k[0] = sci_term_to_sexp(cx, t->expr);
         return tagged(cx, "typeof", k, 1);
+    case HT_REFINE:
+        return sci_ty_to_sexp(cx, t->inner);
+    case HT_PROP:
+        return tag0(cx, "void");
     }
     return tag0(cx, "err");
 }

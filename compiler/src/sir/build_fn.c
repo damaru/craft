@@ -84,14 +84,14 @@ static bool fn_is_generic(const HirDef *fn) {
     for (i = 0; i < fn->as.fn.gen.params.n; i++) {
         const HirDef *p = fn->as.fn.gen.params.v[i];
 
-        if (p && p->kind != DK_LPARAM)
+        if (p && p->kind != DK_LPARAM && !(p->flags & DF_GHOST))
             return true;
     }
     for (i = 0; i < fn->as.fn.params.n; i++) {
         const HirDef *p = fn->as.fn.params.v[i];
         DefKind k = p ? p->kind : DK_NONE;
 
-        if (k == DK_TPARAM || k == DK_CPARAM)
+        if ((k == DK_TPARAM || k == DK_CPARAM) && !(p->flags & DF_GHOST))
             return true;
     }
     return false;
@@ -369,6 +369,8 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
      * the parameter as an owner also drives build_scope's storage sync,
      * which emits its ST_STORAGE_LIVE; the exit sequence drops only
      * parameters whose type needs a drop. */
+    {
+    uint32_t sig_idx = 0;
     for (i = 0; i < fn->as.fn.params.n; i++) {
         const HirDef *p = fn->as.fn.params.v[i];
         SirTy pty;
@@ -376,9 +378,14 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
 
         if (!p || p->kind != DK_PARAM)
             continue;
-        pty = (sig && nargs < sig->nparam && sig->param) ? sig->param[nargs]
+        if (p->flags & DF_GHOST) {
+            sig_idx++;
+            continue;
+        }
+        pty = (sig && sig_idx < sig->nparam && sig->param) ? sig->param[sig_idx]
                                                          : (p->ty ? p->ty
                                                               : (p->as.local.ty ? p->as.local.ty->ty : NULL));
+        sig_idx++;
         l = bld_local_of(&bld, p);
         if (l == SIR_NONE || l >= body->nlocals) {
             uint16_t flags = (uint16_t)LF_ARG;
@@ -396,6 +403,7 @@ SirBody *sir_build_fn(struct CheckCx *cx, const struct HirDef *fn) {
         if (l != SIR_NONE && l < body->nlocals)
             bld_reg_owner(&bld, l);
         nargs++;
+    }
     }
     body->nargs = nargs;
 

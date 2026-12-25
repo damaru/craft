@@ -1,0 +1,55 @@
+// mode: run
+// flags: --strict-c
+// run: 21 4 42 10 30
+// End-to-end test for refinement types, struct invariants, ghost fields/params/locals,
+// and prop(P) witnesses with complete zero-cost erasure under --strict-c.
+use io = cinclude("stdio.h");
+
+pub type NonZero = { x: i32 | x != 0 };
+pub type Idx(n: usize) = { i: usize | i < n };
+
+pub struct Range {
+    pub lo: i32,
+    pub hi: i32,
+} where self.lo <= self.hi;
+
+pub struct WithGhost {
+    pub val: i32,
+    ghost meta_tag: usize,
+}
+
+pub struct Sized(ghost n: usize) {
+    pub len: usize,
+} where self.len == n;
+
+fn div_nz(a: i32, b: NonZero) -> i32 {
+    return a / b;
+}
+
+fn get_elem(xs: []i32, i: Idx(xs.len)) -> i32 {
+    return xs[i];
+}
+
+fn add_with_ghost(a: i32, ghost tag: usize, b: i32) -> i32 {
+    ghost const doubled: usize = tag + tag;
+    const _ = 0;
+    return a + b;
+}
+
+fn with_witness(x: i32, ghost w: prop(x > 0)) -> i32 {
+    return x;
+}
+
+fn main() -> i32 {
+    const q: i32 = div_nz(42, 2);
+    const sz: usize = sizeof(WithGhost);
+    const wg: WithGhost = WithGhost { val: 42, meta_tag: 999 };
+    const arr: [3]i32 = [10, 20, 30];
+    const first: i32 = get_elem(arr[..], 0);
+    const sum: i32 = add_with_ghost(10, 123, 20);
+    const r: Range = Range { lo: 1, hi: 5 };
+    const _s: Sized(4) = Sized(4) { len: 4 };
+    const _w: i32 = with_witness(r.hi, r.hi > 0);
+    io.printf("%d %zu %d %d %d\n", q, sz, wg.val, first, sum);
+    return 0;
+}

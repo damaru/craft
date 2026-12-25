@@ -29,6 +29,11 @@ static bool fact_has_cmp(const Core *c, const CFact *G, uint32_t n,
             return true;
         if (op == OP_LT && fn->op == OP_GT && fn->kid[0] == rhs && fn->kid[1] == lhs && G[i].val == want)
             return true;
+        /* Negated equality / inequality equivalences: !(a == b) <=> (a != b) */
+        if (op == OP_NE && fn->op == OP_EQ && fn->kid[0] == lhs && fn->kid[1] == rhs && G[i].val == !want)
+            return true;
+        if (op == OP_EQ && fn->op == OP_NE && fn->kid[0] == lhs && fn->kid[1] == rhs && G[i].val == !want)
+            return true;
         /* For unsigned, a != 0 or !(a == 0) implies a > 0 */
         if (op == OP_GT && want) {
             const CNode *rn = core_get(c, rhs);
@@ -194,6 +199,18 @@ Deriv *facts_judge(Arena *ar, Core *c, const CFact *G, uint32_t n, CId e, bool w
             a = facts_judge(ar, c, G, n, nd->kid[0], false);
             b = a ? facts_judge(ar, c, G, n, nd->kid[1], !want) : NULL;
             if (b) return mk_deriv(ar, DR_EQBOOL, e, want, a, b, NULL);
+        }
+        /* Direct negated equality / inequality equivalence: !(a == b) <=> (a != b) */
+        if ((nd->op == OP_NE || nd->op == OP_EQ) && nd->n == 2) {
+            COp dual = (nd->op == OP_NE) ? OP_EQ : OP_NE;
+            for (i = 0; i < n; i++) {
+                const CNode *fn = core_get(c, G[i].term);
+                if (fn && fn->k == CK_PRIM && fn->n == 2 && fn->op == dual &&
+                    G[i].val == !want &&
+                    ((fn->kid[0] == nd->kid[0] && fn->kid[1] == nd->kid[1]) ||
+                     (fn->kid[0] == nd->kid[1] && fn->kid[1] == nd->kid[0])))
+                    return mk_deriv(ar, DR_FACT, e, want, NULL, NULL, &G[i]);
+            }
         }
         /* 5 general monotonicity rules for m1 < m0 */
         if (want && nd->op == OP_LT && nd->n == 2)

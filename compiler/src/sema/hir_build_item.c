@@ -105,12 +105,14 @@ static HirDef *build_agg(Sema *s, HirScope *sc, const Node *n, DefKind kind) {
                                   gp->name, node_pos(gp), sc->unit);
 
             gd->parent = d;
+            gd->flags |= (gp->flags & NF_GHOST) ? DF_GHOST : 0;
             if (gp->a)
                 gd->as.local.ty = hir_type(s, members, gp->a);
             scope_declare(members, gd);
             d->as.agg.gen.params.v[d->as.agg.gen.params.n++] = gd;
         }
     }
+    d->as.agg.inv_ast = n->c;
     if (nf) {
         d->as.agg.fields.v = arena_alloc(s->arena, nf * sizeof *d->as.agg.fields.v);
         d->as.agg.fields.n = 0;
@@ -120,6 +122,7 @@ static HirDef *build_agg(Sema *s, HirScope *sc, const Node *n, DefKind kind) {
 
             fd->parent = d;
             fd->flags |= (f->flags & NF_PUB) ? DF_PUB : 0;
+            fd->flags |= (f->flags & NF_GHOST) ? DF_GHOST : 0;
             fd->as.field.ty = f->a ? hir_type(s, members, f->a) : NULL;
             scope_declare(members, fd);
             d->as.agg.fields.v[d->as.agg.fields.n++] = fd;
@@ -240,6 +243,9 @@ HirDef *hir_item(Sema *s, HirScope *sc, const Node *n) {
                               gp->name, node_pos(gp), sc->unit);
                 gd->ast = gp;
                 gd->parent = d;
+                if ((gp->flags & NF_GHOST) ||
+                    (gp->aux == GP_CONST && n->b && n->b->kind == NK_TY_REFINE))
+                    gd->flags |= DF_GHOST;
                 if (gp->a)
                     gd->as.local.ty = hir_type(s, targs, gp->a);
                 scope_declare(targs, gd);

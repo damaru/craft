@@ -1,0 +1,52 @@
+// Refinement types, struct invariants, and erased `ghost` parameters/fields.
+use io = include(std/io.craft);
+
+pub type NonZero = { x: i32 | x != 0 };
+pub type Idx(n: usize) = { i: usize | i < n };
+
+pub struct Range {
+    pub lo: i32,
+    pub hi: i32,
+} where self.lo <= self.hi;
+
+pub struct WithGhost {
+    pub value: i32,
+    ghost tag: usize,
+}
+
+fn div_nz(a: i32, b: NonZero) -> i32 {
+    return a / b;
+}
+
+fn safe_div(a: i32, b: i32) -> i32 {
+    if b == 0 {
+        return 0;
+    }
+    // Path condition `b != 0` discharges `NonZero` automatically.
+    return div_nz(a, b);
+}
+
+fn get_elem(xs: []i32, i: Idx(xs.len)) -> i32 {
+    return xs[i];
+}
+
+fn add_tagged(a: i32, ghost tag: usize, b: i32) -> i32 {
+    ghost const doubled: usize = tag + tag;
+    return a + b;
+}
+
+fn with_witness(x: i32, ghost w: prop(x > 0)) -> i32 {
+    return x;
+}
+
+fn main() -> i32 {
+    const r: Range = Range { lo: 1, hi: 10 };
+    const wg: WithGhost = WithGhost { value: 42, tag: 999 };
+    const xs: [3]i32 = [10, 20, 30];
+    const q: i32 = safe_div(wg.value, 2);
+    const first: i32 = get_elem(xs[..], 0);
+    const sum: i32 = add_tagged(q, 7, first);
+    const ok: i32 = with_witness(r.hi, r.hi > 0);
+    io.println("q=", q, "sizeof=", sizeof(WithGhost), "sum=", sum, "ok=", ok);
+    return 0;
+}

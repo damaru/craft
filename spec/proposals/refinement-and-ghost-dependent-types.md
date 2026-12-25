@@ -1,6 +1,6 @@
 # Proposal: Optional Refinement Types and `ghost` Dependent Indices
 
-Status: **Draft proposal** (not adopted).
+Status: **Stages 1–3 implemented** (refinement types `{ x: T | P(x) }`, value-parameterized refinement aliases, struct invariants `where I(self);`, `ghost` parameters/fields/generics/locals & `prop(P)` witnesses with non-interference checks and complete erasure before SIR/C lowering; Stage 4 external SMT prover bridge remains future work).
 Amends/relates: `spec/language.md` §4 (types), §5.2–§5.4 (generics, const parameters), §13 (contracts, laws, proofs), `spec/grammar.md`, `spec/borrow-checker.md`, `compiler/src/proof/`, `compiler/src/sir/bounds.c`.
 Motivation: Close the ergonomic and verification gap between Craft's contract/proof system and dependently typed systems languages (such as Lean, Liquid Haskell, and Rattle/AnTT) while preserving Craft's C99/LLVM/Wasm ABI, statically known layouts, fast compilation, and gradual verification model.
 

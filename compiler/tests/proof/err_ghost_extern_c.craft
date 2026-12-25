@@ -1,0 +1,5 @@
+// expect: E300 line 4 col 21
+// Ghost parameters are forbidden on `extern "C"` declarations.
+extern "C" {
+    fn c_fn(x: i32, ghost n: usize) -> i32;
+}

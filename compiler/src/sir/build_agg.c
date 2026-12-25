@@ -451,6 +451,15 @@ static void agg_struct(Bld *b, const HirExpr *e, SirPlace *dst) {
             (void)bld_operand(b, ve);
             continue;
         }
+        if (decl && idx < decl->as.agg.fields.n &&
+            (decl->as.agg.fields.v[idx]->flags & DF_GHOST)) {
+            SirTy ft = (b->tv && b->tv->field && e->ty)
+                           ? b->tv->field(b->tv->cx, e->ty, idx)
+                           : NULL;
+            ops[idx] = agg_const(ft, NULL);
+            given[idx] = 1;
+            continue;
+        }
         ops[idx] = bld_operand(b, ve);
         given[idx] = 1;
     }

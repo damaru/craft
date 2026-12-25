@@ -27,6 +27,8 @@ static bool is_type_node(const Node *n) {
     case NK_TY_RESULT:
     case NK_TY_HOLE:
     case NK_TY_TYPEOF:
+    case NK_TY_REFINE:
+    case NK_TY_PROP:
     case NK_LIFETIME:
     case NK_GPARAM:
     case NK_DYN_BOUND:
@@ -176,6 +178,16 @@ HirTy *hir_type(Sema *s, HirScope *sc, const Node *n) {
     case NK_TY_TYPEOF:
         t = mk(s, HT_TYPEOF, pos);
         t->expr = hir_expr(s, sc, UINT32_MAX, n->a);
+        return t;
+    case NK_TY_REFINE:
+        t = mk(s, HT_REFINE, pos);
+        t->ast = n;
+        t->refine_var = n->name;
+        t->inner = hir_type(s, sc, n->a);
+        return t;
+    case NK_TY_PROP:
+        t = mk(s, HT_PROP, pos);
+        t->ast = n;
         return t;
     case NK_DYN_BOUND: {
         /* A trait-object bound list `R + Send + Sync + a` (generics C08). Kept as

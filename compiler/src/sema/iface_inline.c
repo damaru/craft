@@ -708,8 +708,10 @@ static bool c5_ty(const Sema *s, const HirTy *t, int depth) {
     if (depth > 32)
         return false;
     switch (t->kind) {
-    case HT_ERR: case HT_HOLE: case HT_TYPEOF:
+    case HT_ERR: case HT_HOLE: case HT_TYPEOF: case HT_PROP:
         return false;
+    case HT_REFINE:
+        return c5_ty(s, t->inner, depth + 1);
     case HT_PARAM: case HT_LIFE:
         return true;
     case HT_ARRAY:

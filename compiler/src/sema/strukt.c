@@ -320,7 +320,13 @@ static const Type *agg_inst_ty(Tc *tc, const HirDef *d, const HirGenerics *gen,
                 const ConstTerm *ct;
                 const Type *want = NULL;
 
-                if (!a) {
+                if (!a || (p && (p->flags & DF_GHOST))) {
+                    if (a) {
+                        bool prev_g = tc->in_ghost;
+                        tc->in_ghost = true;
+                        (void)check_expr(tc, a, NULL);
+                        tc->in_ghost = prev_g;
+                    }
                     cs[nc++] = cterm_val(tc->tctx, 0);
                     continue;
                 }
@@ -674,6 +680,12 @@ const Type *check_field(Tc *tc, HirExpr *e, const Expect *ex) {
         report_private(tc, e->pos, e->name);
         return set_err(tc, e, ty_err_of(tc));
     }
+    if ((field_at(t, idx)->flags & DF_GHOST) && !tc->in_ghost && !tc->no_effect) {
+        e->ty = ty_err_of(tc);
+        return tc_err(tc, e->pos, E_500,
+                      "ghost field '%s' cannot be accessed in a runtime expression",
+                      tyctx_sym_str(tc->tctx, e->name));
+    }
     {
         const Type *ft = field_ty(tc, t, idx);
 
@@ -786,15 +798,21 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
                 break;
             }
         ft = field_ty(tc, adt, idx);
-        if (ft) {
-            Expect fex;
+        {
+            bool prev_g = tc->in_ghost;
+            if (field_at(adt, idx) && (field_at(adt, idx)->flags & DF_GHOST))
+                tc->in_ghost = true;
+            if (ft) {
+                Expect fex;
 
-            fex.ty = ft;
-            fex.cx = CX_VALUE;
-            (void)check_expr(tc, e->list.v[i], &fex);
-            (void)tc_coerce(tc, e->list.v[i], ft);
-        } else {
-            (void)check_expr(tc, e->list.v[i], NULL);
+                fex.ty = ft;
+                fex.cx = CX_VALUE;
+                (void)check_expr(tc, e->list.v[i], &fex);
+                (void)tc_coerce(tc, e->list.v[i], ft);
+            } else {
+                (void)check_expr(tc, e->list.v[i], NULL);
+            }
+            tc->in_ghost = prev_g;
         }
     }
 
@@ -807,7 +825,7 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
                 given = true;
                 break;
             }
-        if (given)
+        if (given || (f && (f->flags & DF_GHOST)))
             continue;
         {
             char what[256];

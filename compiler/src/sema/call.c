@@ -185,7 +185,24 @@ static void check_arg(Tc *tc, HirExpr *arg, const Type *want, bool foreign) {
 
 /* Check the argument list against a function type. `bad` reports an arity or
    argument-kind failure so the call's own type stays TY_ERR. */
-static void check_args(Tc *tc, HirExpr *e, const Type *ft, bool foreign, bool *bad) {
+static bool param_is_ghost(const HirDef *callee, uint32_t val_idx) {
+    uint32_t k = 0;
+
+    if (!callee || (callee->kind != DK_FN && callee->kind != DK_METHOD))
+        return false;
+    for (uint32_t i = 0; i < callee->as.fn.params.n; i++) {
+        const HirDef *p = callee->as.fn.params.v[i];
+        if (!p || p->kind != DK_PARAM)
+            continue;
+        if (k == val_idx)
+            return (p->flags & DF_GHOST) != 0;
+        k++;
+    }
+    return false;
+}
+
+static void check_args(Tc *tc, HirExpr *e, const Type *ft, const HirDef *callee,
+                       bool foreign, bool *bad) {
     uint32_t want = ft->n;
     uint32_t have = e->list.n;
     bool variadic = (ft->aux & FN_VARIADIC) != 0;
@@ -205,11 +222,15 @@ static void check_args(Tc *tc, HirExpr *e, const Type *ft, bool foreign, bool *b
 
     for (uint32_t i = 0; i < have; i++) {
         HirExpr *arg = e->list.v[i];
+        bool prev_g = tc->in_ghost;
 
+        if (i < want && param_is_ghost(callee, i))
+            tc->in_ghost = true;
         if (i < want)
             check_arg(tc, arg, ft->kids[i], foreign);
         else
             (void)check_expr(tc, arg, NULL);
+        tc->in_ghost = prev_g;
         if (arg && has_err(arg->ty))
             *bad = true;
     }
@@ -543,7 +564,7 @@ const Type *check_call(Tc *tc, HirExpr *e, const Expect *ex) {
     /* The C99 table's bodiless `unsafe fn` declarations arrive as DK_FN with
        DF_UNSAFE, while an `extern "C"` block makes a DK_FOREIGN_FN; both are
        foreign declarations for the boundary below. */
-    check_args(tc, e, ft, item && foreign_fn(def), &bad);
+    check_args(tc, e, ft, item ? def : NULL, item && foreign_fn(def), &bad);
     if (bad) {
         e->ty = ty_err(tc->tctx);
         return e->ty;
