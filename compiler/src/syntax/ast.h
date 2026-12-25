@@ -31,7 +31,7 @@ X(NK_VAR,        "var",         "type","init","","","", "","",      AUX_NONE) \
 X(NK_STRUCT,     "struct",      "generics","where","inv","","", "fields","", AUX_NONE) /* NF_INTRINSIC: `struct S;`; inv: optional `where expr;` invariant */ \
 X(NK_UNION,      "union",       "generics","where","","","", "fields","", AUX_NONE) \
 X(NK_ENUM,       "enum",        "generics","where","underlying","","", "variants","", AUX_NONE) /* underlying: `: T` type or NULL (Q200) */ \
-X(NK_FIELD,      "field",       "type","","","","", "","",          AUX_NONE) /* name */ \
+X(NK_FIELD,      "field",       "type","default","","","", "","",     AUX_NONE) /* name; b = default expr */ \
 X(NK_VARIANT,    "variant",     "value","","","","", "payload","",  AUX_NONE) /* name; value: `= e` expression or NULL (Q200) */ \
 X(NK_TYPE_ALIAS, "type-alias",  "generics","type","","","", "","",  AUX_NONE) \
 X(NK_GENERICS,   "generics",    "","","","","", "params","",        AUX_NONE) \
@@ -97,7 +97,7 @@ X(NK_TYPE_ARG,   "type-arg",    "type","","","","", "","",          AUX_NONE) \
 X(NK_TRY,        "try",         "operand","","","","", "","",       AUX_NONE) \
 X(NK_OR,         "or",          "lhs","fallback","","","", "","",   AUX_NONE) \
 X(NK_OR_ELSE,    "or-else",     "lhs","binder","handler","","", "","", AUX_NONE) /* binder: pattern or NULL */ \
-X(NK_STRUCT_LIT, "struct-lit",  "type","","","","", "inits","",     AUX_NONE) /* type: ident/dot/call expr */ \
+X(NK_STRUCT_LIT, "struct-lit",  "type","base","","","", "inits","",    AUX_NONE) /* type: ident/dot/call expr; b = `..base` expr; val = 1 for trailing `..` */ \
 X(NK_FIELD_INIT, "field-init",  "value","","","","", "","",         AUX_NONE) /* name */ \
 X(NK_TUPLE,      "tuple",       "","","","","", "elems","",         AUX_NONE) \
 X(NK_ARRAY_LIT,  "array",       "","","","","", "elems","",         AUX_NONE) /* NF_ZERO_FILL: trailing `..` */ \

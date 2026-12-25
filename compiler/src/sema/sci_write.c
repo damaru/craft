@@ -423,7 +423,7 @@ static SexpNode *named_def1(W *w, const char *tag, Sym name, const char *kind) {
 }
 
 static SexpNode *field_rec(W *w, const HirDef *f) {
-    SexpNode *v[4];
+    SexpNode *v[5];
     uint32_t n = 0;
 
     v[n++] = atom(w, "field");
@@ -431,6 +431,8 @@ static SexpNode *field_rec(W *w, const HirDef *f) {
         v[n++] = atom(w, "pub");
     v[n++] = sym(w, f->name);
     v[n++] = pair(w, "ty", ty(w, f->as.field.ty));
+    if (f->as.field.default_expr)
+        v[n++] = pair(w, "default", term(w, f->as.field.default_expr));
     return sexp_make_list(w->a, v, n);
 }
 

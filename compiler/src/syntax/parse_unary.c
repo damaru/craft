@@ -158,6 +158,16 @@ const Node *p_postfix(Parser *p) {
                 Node *f;
                 uint8_t saved;
 
+                if (p_accept(p, P_DOTDOT)) {
+                    n->val = 1;
+                    if (!p_at(p, P_RBRACE)) {
+                        saved = p->allow_assign;
+                        p->allow_assign = 0;
+                        n->b = p_expr(p);
+                        p->allow_assign = saved;
+                    }
+                    break;
+                }
                 if (ft->kind == TK_SPLICE &&
                     !(p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_COLON)) {
                     Node *sp = (Node *)p_splice(p);
@@ -173,10 +183,16 @@ const Node *p_postfix(Parser *p) {
                     f->b = p_splice(p);
                 else
                     f->name = p_ident(p);
-                p_expect(p, P_COLON);
-                p->allow_assign = 0;
-                f->a = p_expr(p);
-                p->allow_assign = saved;
+                if (ft->kind != TK_SPLICE && !p_accept(p, P_COLON)) {
+                    Node *v = p_node(p, NK_IDENT, ft);
+
+                    v->name = f->name;
+                    f->a = p_end(p, v);
+                } else {
+                    p->allow_assign = 0;
+                    f->a = p_expr(p);
+                    p->allow_assign = saved;
+                }
                 p_buf_push(p, &fields, p_end(p, f));
                 if (!p_accept(p, P_COMMA))
                     break;

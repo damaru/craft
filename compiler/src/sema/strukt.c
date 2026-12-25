@@ -103,15 +103,6 @@ static bool field_visible(Tc *tc, const HirDef *f, const Node *at) {
     return site != NULL && hir_unit_same(site, f->unit);
 }
 
-static bool any_private_field(Tc *tc, const Type *adt, const Node *at) {
-    uint32_t n = field_count(adt);
-
-    for (uint32_t i = 0; i < n; i++)
-        if (!field_visible(tc, field_at(adt, i), at))
-            return true;
-    return false;
-}
-
 static void report_private(Tc *tc, Pos at, Sym name) {
     tc_err(tc, at, E_204, "'%s' is private to its unit",
            tyctx_sym_str(tc->tctx, name));
@@ -764,87 +755,219 @@ const Type *check_structlit(Tc *tc, HirExpr *e, const Expect *ex) {
                       "'%s' is not a struct or union type", ts);
     }
 
-    if (any_private_field(tc, adt, e->ast)) {
-        uint32_t i;
+    {
+        bool has_tail = (e->flags2 & (uint32_t)F2_STRUCT_DEFAULTS) != 0;
+        bool has_base = e->b != NULL;
+        bool base_all_visible = true;
+        bool has_any_default = false;
+        bool bad = false;
+        bool priv_reported = false;
+        uint32_t orig_n = e->list.n;
+        uint32_t out_n;
+        HirExpr **ov = NULL;
+        Sym *on = NULL;
 
-        for (i = 0; i < field_count(adt); i++)
-            if (!field_visible(tc, field_at(adt, i), e->ast))
-                break;
-        report_private(tc, e->pos, field_at(adt, i)->name);
-        check_values(tc, e);
-        return set_err(tc, e, ty_err_of(tc));
-    }
+        n = field_count(adt);
+        for (uint32_t i = 0; i < n; i++) {
+            HirDef *f = field_at(adt, i);
 
-    if (e->list.n && !e->fnames) {
-        check_values(tc, e);
-        e->ty = ty_err_of(tc);
-        return tc_err(tc, e->pos, E_399,
-                      "positional struct literal fields are not implemented");
-    }
-    n = field_count(adt);
-    for (uint32_t i = 0; i < e->list.n; i++) {
-        Sym name = e->fnames[i];
-        uint32_t idx;
-
-        if (!field_lookup(adt, name, &idx)) {
-            report_no_field(tc, e->pos, name, adt);
-            continue;
+            if (f && f->as.field.default_expr)
+                has_any_default = true;
         }
-        for (uint32_t j = 0; j < i; j++)
-            if (e->fnames[j] == name) {
-                tc_err(tc, e->pos, E_300,
-                       "field '%s' is given twice in the struct literal",
-                       tyctx_sym_str(tc->tctx, name));
-                break;
+
+        if (has_base) {
+            (void)check_expr(tc, e->b, NULL);
+            if (e->b->ty && !has_err(e->b->ty))
+                (void)tc_coerce(tc, e->b, adt);
+            /* A functional update reads every field of the base, so outside
+               the defining unit every field must be public. */
+            for (uint32_t i = 0; i < n; i++) {
+                HirDef *f = field_at(adt, i);
+
+                if (f && !field_visible(tc, f, e->ast)) {
+                    if (!priv_reported) {
+                        report_private(tc, e->pos, f->name);
+                        priv_reported = true;
+                    }
+                    base_all_visible = false;
+                    bad = true;
+                    break;
+                }
             }
-        ft = field_ty(tc, adt, idx);
-        {
-            bool prev_g = tc->in_ghost;
-            if (field_at(adt, idx) && (field_at(adt, idx)->flags & DF_GHOST))
-                tc->in_ghost = true;
-            if (ft) {
+        }
+
+        if (e->list.n && !e->fnames) {
+            check_values(tc, e);
+            e->ty = ty_err_of(tc);
+            return tc_err(tc, e->pos, E_399,
+                          "positional struct literal fields are not implemented");
+        }
+        for (uint32_t i = 0; i < orig_n; i++) {
+            Sym name = e->fnames[i];
+            uint32_t idx;
+
+            if (!field_lookup(adt, name, &idx)) {
+                report_no_field(tc, e->pos, name, adt);
+                bad = true;
+                continue;
+            }
+            {
+                HirDef *f = field_at(adt, idx);
+                if (f && !field_visible(tc, f, e->ast)) {
+                    if (!priv_reported) {
+                        report_private(tc, e->pos, name);
+                        priv_reported = true;
+                    }
+                    bad = true;
+                    continue;
+                }
+            }
+            for (uint32_t j = 0; j < i; j++)
+                if (e->fnames[j] == name) {
+                    tc_err(tc, e->pos, E_300,
+                           "field '%s' is given twice in the struct literal",
+                           tyctx_sym_str(tc->tctx, name));
+                    bad = true;
+                    break;
+                }
+            ft = field_ty(tc, adt, idx);
+            {
+                bool prev_g = tc->in_ghost;
+                if (field_at(adt, idx) && (field_at(adt, idx)->flags & DF_GHOST))
+                    tc->in_ghost = true;
+                if (ft) {
+                    Expect fex;
+
+                    fex.ty = ft;
+                    fex.cx = CX_VALUE;
+                    (void)check_expr(tc, e->list.v[i], &fex);
+                    (void)tc_coerce(tc, e->list.v[i], ft);
+                } else {
+                    (void)check_expr(tc, e->list.v[i], NULL);
+                }
+                tc->in_ghost = prev_g;
+            }
+        }
+
+        out_n = orig_n;
+        if (n) {
+            uint32_t cap = orig_n + n;
+            ov = arena_alloc(tyctx_arena(tc->tctx), cap * sizeof *ov);
+            on = arena_alloc(tyctx_arena(tc->tctx), cap * sizeof *on);
+            if (orig_n) {
+                memcpy(ov, e->list.v, orig_n * sizeof *ov);
+                memcpy(on, e->fnames, orig_n * sizeof *on);
+            }
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            HirDef *f = field_at(adt, i);
+            bool given = false;
+
+            if (!f)
+                continue;
+            for (uint32_t j = 0; j < orig_n; j++)
+                if (e->fnames && e->fnames[j] == f->name) {
+                    given = true;
+                    break;
+                }
+            if (given || (f->flags & DF_GHOST))
+                continue;
+            if (has_base) {
+                HirExpr *m;
+
+                if (!base_all_visible)
+                    continue;
+                m = hexpr_new(tc->sema, HX_MEMBER, e->pos);
                 Expect fex;
 
-                fex.ty = ft;
+                m->a = e->b;
+                m->name = f->name;
+                m->ast = NULL;
+                fex.ty = field_ty(tc, adt, i);
                 fex.cx = CX_VALUE;
-                (void)check_expr(tc, e->list.v[i], &fex);
-                (void)tc_coerce(tc, e->list.v[i], ft);
-            } else {
-                (void)check_expr(tc, e->list.v[i], NULL);
-            }
-            tc->in_ghost = prev_g;
-        }
-    }
-
-    for (uint32_t i = 0; i < n; i++) {
-        HirDef *f = field_at(adt, i);
-        bool given = false;
-
-        for (uint32_t j = 0; j < e->list.n; j++)
-            if (e->fnames[j] == f->name) {
-                given = true;
-                break;
-            }
-        if (given || (f && (f->flags & DF_GHOST)))
-            continue;
-        {
-            char what[256];
-            const Type *ft = field_ty(tc, adt, i);
-            const Type *pr = ft ? ty_prune(ft) : NULL;
-
-            snprintf(what, sizeof what, "field '%s' of '%s'",
-                     tyctx_sym_str(tc->tctx, f->name),
-                     tyctx_sym_str(tc->tctx, decl->name));
-            /* A cinclude'd C struct may carry callback function pointers;
-               an omitted (zero) callback means a null C function pointer. */
-            if ((decl->flags & DF_CINCLUDE) != 0 && pr &&
-                (pr->kind == TY_FN ||
-                 ((pr->kind == TY_CONST || pr->kind == TY_ARRAY) && pr->elem &&
-                  ty_prune(pr->elem)->kind == TY_FN)))
+                (void)check_expr(tc, m, &fex);
+                if (fex.ty && m->ty && !has_err(m->ty))
+                    (void)tc_coerce(tc, m, fex.ty);
+                ov[out_n] = m;
+                on[out_n] = f->name;
+                out_n++;
                 continue;
-            (void)tc_require_zeroable(tc, ft, e->pos, what);
+            }
+            if (f->as.field.default_expr) {
+                if (!has_tail) {
+                    tc_err(tc, e->pos, E_301,
+                           "field '%s' of '%s' has a default value; add `..` to omit it",
+                           tyctx_sym_str(tc->tctx, f->name),
+                           tyctx_sym_str(tc->tctx, decl->name));
+                    bad = true;
+                    continue;
+                }
+                {
+                    Expect fex;
+                    HirExpr *d = hir_expr_clone(tc->sema, f->as.field.default_expr);
+
+                    fex.ty = field_ty(tc, adt, i);
+                    fex.cx = CX_VALUE;
+                    (void)check_expr(tc, d, &fex);
+                    if (fex.ty && d->ty && !has_err(d->ty))
+                        (void)tc_coerce(tc, d, fex.ty);
+                    ov[out_n] = d;
+                    on[out_n] = f->name;
+                    out_n++;
+                }
+                continue;
+            }
+            if (!field_visible(tc, f, e->ast)) {
+                if (!priv_reported) {
+                    report_private(tc, e->pos, f->name);
+                    priv_reported = true;
+                }
+                bad = true;
+                continue;
+            }
+            if (has_tail) {
+                tc_err(tc, e->pos, E_301,
+                       "field '%s' of '%s' has no default value",
+                       tyctx_sym_str(tc->tctx, f->name),
+                       tyctx_sym_str(tc->tctx, decl->name));
+                bad = true;
+                continue;
+            }
+            if (has_any_default) {
+                tc_err(tc, e->pos, E_301,
+                       "field '%s' of '%s' is missing; add `..` to use field defaults",
+                       tyctx_sym_str(tc->tctx, f->name),
+                       tyctx_sym_str(tc->tctx, decl->name));
+                bad = true;
+                continue;
+            }
+            {
+                char what[256];
+                const Type *ft = field_ty(tc, adt, i);
+                const Type *pr = ft ? ty_prune(ft) : NULL;
+
+                snprintf(what, sizeof what, "field '%s' of '%s'",
+                         tyctx_sym_str(tc->tctx, f->name),
+                         tyctx_sym_str(tc->tctx, decl->name));
+                /* A cinclude'd C struct may carry callback function pointers;
+                   an omitted (zero) callback means a null C function pointer. */
+                if ((decl->flags & DF_CINCLUDE) != 0 && pr &&
+                    (pr->kind == TY_FN ||
+                     ((pr->kind == TY_CONST || pr->kind == TY_ARRAY) && pr->elem &&
+                      ty_prune(pr->elem)->kind == TY_FN)))
+                    continue;
+                (void)tc_require_zeroable(tc, ft, e->pos, what);
+            }
+        }
+        if (out_n != orig_n) {
+            e->list.v = ov;
+            e->list.n = out_n;
+            e->fnames = on;
+        }
+        if (bad) {
+            e->ty = ty_err_of(tc);
+            return e->ty;
         }
     }
-
     return e->ty = adt;
 }

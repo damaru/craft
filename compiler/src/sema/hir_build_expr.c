@@ -416,9 +416,13 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
         e = mk(s, HX_TUPLE, n);
         build_list(s, sc, seq, &n->list, &e->list);
         return e;
-    case NK_STRUCT_LIT:
+    case NK_STRUCT_LIT: {
+        HirExpr *base_expr = n->b ? hir_expr(s, sc, seq, n->b) : NULL;
+
         e = mk(s, HX_STRUCTLIT, n);
         e->a = hir_expr(s, sc, seq, n->a);
+        if (n->val)
+            e->flags2 |= (uint32_t)F2_STRUCT_DEFAULTS;
         if (n->list.n) {
             e->list.v = arena_alloc(s->arena, n->list.n * sizeof *e->list.v);
             e->list.n = n->list.n;
@@ -428,7 +432,59 @@ HirExpr *hir_expr(Sema *s, HirScope *sc, uint32_t seq, const Node *n) {
                 e->list.v[i] = hir_expr(s, sc, seq, n->list.v[i]->a);
             }
         }
+        if (base_expr) {
+            /* Functional update reads the base once for all omitted fields:
+               bind it to a fresh local in a wrapper block, then let field
+               checking turn each omitted field into a member access on it. */
+            HirScope *bs = scope_new(s, sc, 4);
+            Sym nm = intern(s->in, "$struct_base", 12);
+            HirDef *tmp = hdef_new(s, DK_LOCAL, nm, node_pos(n), sc->unit);
+            HirPat *pat;
+            HirStmt *let;
+            HirBlock *blk;
+            HirExpr *rd, *wrap;
+
+            tmp->flags |= DF_GENERATED;
+            if (n)
+                hdef_hyg(s, tmp, n);
+            scope_declare(bs, tmp);
+            rd = hexpr_new(s, HX_LOCAL, node_pos(n));
+            rd->def = tmp;
+            rd->ast = n;
+            rd->hyg = hyg_of(s, n);
+            pat = arena_alloc(s->arena, sizeof *pat);
+            memset(pat, 0, sizeof *pat);
+            pat->kind = HP_BIND;
+            pat->pos = node_pos(n);
+            pat->ast = n;
+            pat->def = tmp;
+            pat->hyg = hyg_of(s, n);
+            let = arena_alloc(s->arena, sizeof *let);
+            memset(let, 0, sizeof *let);
+            let->kind = HS_LET;
+            let->pos = node_pos(n);
+            let->ast = n;
+            let->pat = pat;
+            let->def = tmp;
+            let->init = base_expr;
+            let->hyg = hyg_of(s, n);
+            blk = arena_alloc(s->arena, sizeof *blk);
+            memset(blk, 0, sizeof *blk);
+            blk->scope = bs;
+            blk->pos = node_pos(n);
+            blk->stmts.n = 1;
+            blk->stmts.v = arena_alloc(s->arena, sizeof *blk->stmts.v);
+            blk->stmts.v[0] = let;
+            wrap = hexpr_new(s, HX_BLOCK, node_pos(n));
+            wrap->block = blk;
+            wrap->ast = n;
+            wrap->hyg = hyg_of(s, n);
+            e->b = rd;
+            blk->tail = e;
+            return wrap;
+        }
         return e;
+    }
     case NK_IF:
         e = mk(s, HX_IF, n);
         e->a = hir_expr(s, sc, seq, n->a);

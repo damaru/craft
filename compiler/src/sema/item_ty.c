@@ -175,6 +175,26 @@ static const Type *agg_ty(Tc *tc, HirDef *it) {
     it->ty = t;
     for (uint32_t i = 0; i < it->as.agg.fields.n; i++)
         field_ty(tc, it->as.agg.fields.v[i]);
+    /* Generic defaults are checked at each instantiation, where the type
+       parameters are concrete; the declaration-time checker still holds
+       unresolved TY_PARAM arguments in a type and would reject `Vec.new()`
+       against `Vec(T)` (defaults may instantiate differently per T). */
+    if (!it->as.agg.gen.params.n) {
+        for (uint32_t i = 0; i < it->as.agg.fields.n; i++) {
+            HirDef *f = it->as.agg.fields.v[i];
+
+            if (!f || !f->as.field.default_expr)
+                continue;
+            Expect fex;
+            HirExpr *d = hir_expr_clone(tc->sema, f->as.field.default_expr);
+
+            fex.ty = f->ty;
+            fex.cx = CX_VALUE;
+            (void)check_expr(tc, d, &fex);
+            if (f->ty && d->ty && !(d->ty->flags & TF_HAS_ERR))
+                (void)tc_coerce(tc, d, f->ty);
+        }
+    }
     return t;
 }
 

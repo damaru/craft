@@ -98,7 +98,9 @@ struct_decl    = vis "struct" ident [ generic_params ] [ where_clause ]
     compiler-provided unit (E116 elsewhere), language.md §3.1;
     "struct S {}" stays the unit struct *)
 field_list     = field { "," field } [ "," ] ;
-field          = vis [ "ghost" ] ident ":" type ; (* "ghost" ctx: erased 0-byte field *)
+field          = vis [ "ghost" ] ident ":" type [ "=" expr ] ;
+                 (* optional "=" expr is a field default initializer;
+                    "ghost" ctx: erased 0-byte field *)
 
 enum_decl      = vis "enum" ident [ generic_params ] [ ":" type ] [ where_clause ] "{" [ variant_list ] "}" ;
  (* ": T" is the underlying integer type, language.md §4.3b *)
@@ -368,8 +370,9 @@ array_literal = "[" [ array_elems ] "]"; (* [e1,..., eK], §4.3; in a dynamic fi
 array_elems    = ".." | expr { "," expr } [ "," [ ".." [ "," ] ] ] ;  (* a trailing ".." zero-fills the rest *)
 dynamic_map    = "{" [ map_entry { "," map_entry } [ "," ] ] "}" ; (* in a dynamic file only; elsewhere "{" starts a block *)
 map_entry      = expr ":" expr ;
-field_init_list = field_init { "," field_init } [ "," ] ;
-field_init     = ident ":" expr ;
+field_init_list = field_init { "," field_init } [ "," [ ".." [ expr ] ] ]
+               | ".." [ expr ] ;
+field_init     = ident [ ":" expr ] ; (* omitted ": expr" is field shorthand: ident means ident: ident *)
 expr_list      = expr { "," expr } [ "," ] ;
 
 start_expr     = "start" expr ;                                    (* concurrency.md §2 *)

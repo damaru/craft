@@ -1,4 +1,5 @@
 #include "hir.h"
+#include "sema/hir_core.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -42,6 +43,39 @@ HirExpr *hexpr_new(Sema *s, HirExprKind kind, Pos pos) {
     e->kind = (uint32_t)kind;
     e->pos = pos;
     return e;
+}
+
+/* Deep-clone an expression's HIR shape for a fresh elaboration (field
+   defaults are checked at the definition and instantiated afresh at each
+   omitted-field site, so typeck state from one use cannot leak into another). */
+HirExpr *hir_expr_clone(Sema *s, const HirExpr *e) {
+    HirExpr *n;
+    uint32_t i;
+
+    if (!s || !e)
+        return NULL;
+    n = arena_alloc(s->arena, sizeof *n);
+    *n = *e;
+    n->ty = NULL;
+    n->ext = NULL;
+    n->cval = NULL;
+    n->flags2 &= ~(uint32_t)(F2_USE_MASK | F2_NEEDS_UNSAFE);
+    n->a = hir_expr_clone(s, e->a);
+    n->b = hir_expr_clone(s, e->b);
+    n->c = hir_expr_clone(s, e->c);
+    if (e->list.n && e->list.v) {
+        HirExpr **v = arena_alloc(s->arena, e->list.n * sizeof *v);
+
+        for (i = 0; i < e->list.n; i++)
+            v[i] = hir_expr_clone(s, e->list.v[i]);
+        n->list.v = v;
+        n->list.n = e->list.n;
+    }
+    if (e->fnames && e->list.n) {
+        n->fnames = arena_alloc(s->arena, e->list.n * sizeof *n->fnames);
+        memcpy(n->fnames, e->fnames, e->list.n * sizeof *n->fnames);
+    }
+    return n;
 }
 
 HirArm *hir_arm_new(Sema *s, HirPat *pat, HirExpr *guard, HirExpr *body, HirScope *scope, Pos pos) {

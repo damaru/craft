@@ -1,6 +1,6 @@
 # Proposal: Struct Field Defaults & Shorthand Initialization
 
-Status: **Draft proposal** (not adopted).
+Status: **Implemented** — shorthand initializers, per-field defaults, `..` default fill, and `..base` functional updates are implemented with cross-unit interface defaults and regression tests (`aggregates/ok_struct_defaults`, `modules/ok_struct_defaults_cross_unit`).
 Amends/relates: `spec/grammar.md` §2.4 (`struct_decl`, `field_decl`), §2.8 (`struct_lit`), `spec/language.md` §4.3 (structs), `compiler/src/syntax/parse_item.c`, `compiler/src/syntax/parse_primary.c`, `compiler/src/sema/strukt.c`, `compiler/src/sir/build_agg.c`.
 Motivation: Struct literals in Craft currently require repeating every field name (`Span { from: from, to: to }`) and manually initializing every field even when sensible zero/default values exist (e.g., configuration structs, HTTP options, ML activation buffers). Meanwhile, Craft *already* supports field shorthand in struct **patterns** (`struct_pattern`, `spec/grammar.md` §2.7). Adding field shorthand and field defaults to struct literals removes boilerplate while preserving Craft's explicitness, borrow rules, and privacy boundaries.
 

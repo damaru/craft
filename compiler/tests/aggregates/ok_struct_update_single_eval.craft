@@ -1,0 +1,10 @@
+// mode: run
+var calls: i32 = 0;
+struct O { a: i32 = 1, b: i32 = 2, c: i32 = 3, d: i32 = 4 }
+fn make() -> O { unsafe { calls = calls + 1; } return O { .. }; }
+fn main() -> i32 {
+    const o: O = O { a: 9, ..make() };
+    if o.a != 9 || o.b != 2 || o.c != 3 || o.d != 4 { return 1; }
+    unsafe { if calls != 1 { return 2; } }
+    return 0;
+}

@@ -115,7 +115,7 @@ static HirDef *build_agg(Sema *s, HirScope *sc, const Node *n, DefKind kind) {
     d->as.agg.inv_ast = n->c;
     if (nf) {
         d->as.agg.fields.v = arena_alloc(s->arena, nf * sizeof *d->as.agg.fields.v);
-        d->as.agg.fields.n = 0;
+        d->as.agg.fields.n = nf;
         for (uint32_t i = 0; i < nf; i++) {
             const Node *f = n->list.v[i];
             HirDef *fd = hdef_new(s, DK_FIELD, f->name, node_pos(f), sc->unit);
@@ -124,9 +124,21 @@ static HirDef *build_agg(Sema *s, HirScope *sc, const Node *n, DefKind kind) {
             fd->flags |= (f->flags & NF_PUB) ? DF_PUB : 0;
             fd->flags |= (f->flags & NF_GHOST) ? DF_GHOST : 0;
             fd->as.field.ty = f->a ? hir_type(s, members, f->a) : NULL;
-            scope_declare(members, fd);
-            d->as.agg.fields.v[d->as.agg.fields.n++] = fd;
+            d->as.agg.fields.v[i] = fd;
         }
+        /* Field default expressions are built before any field enters the
+           member scope: they see the generic parameters and outer items, but
+           not sibling fields (`S { a: a + 1 }` is an unresolved name, not a
+           self-reference). */
+        for (uint32_t i = 0; i < nf; i++) {
+            const Node *f = n->list.v[i];
+
+            if (f->b)
+                d->as.agg.fields.v[i]->as.field.default_expr =
+                    hir_expr(s, members, UINT32_MAX, f->b);
+        }
+        for (uint32_t i = 0; i < nf; i++)
+            scope_declare(members, d->as.agg.fields.v[i]);
     }
     return d;
 }

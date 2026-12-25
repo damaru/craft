@@ -1,0 +1,36 @@
+// mode: run
+// Struct field defaults, shorthand initializers, and functional update.
+pub struct Options {
+    pub case_insensitive: bool = false,
+    pub dot_all: bool = false,
+    pub multi_line: bool = false,
+    pub max_steps: u64 = 20_000_000,
+    pub max_groups: usize = 256,
+}
+
+struct Point { x: i32, y: i32 }
+
+struct Bag(T: type) {
+    pub item: Option(T) = None,
+    pub count: usize = 0,
+}
+
+fn main() -> i32 {
+    const all: Options = Options { .. };
+    if all.case_insensitive || all.dot_all || all.multi_line ||
+       all.max_steps != 20000000 || all.max_groups != 256 { return 1; }
+    const over: Options = Options { case_insensitive: true, .. };
+    if !over.case_insensitive || over.dot_all || over.max_groups != 256 { return 2; }
+    const upd: Options = Options { dot_all: true, ..over };
+    if !upd.case_insensitive || !upd.dot_all || upd.max_steps != 20000000 { return 3; }
+
+    const x: i32 = 5;
+    const p: Point = Point { x, y: 2 };
+    if p.x != 5 || p.y != 2 { return 4; }
+
+    const bi: Bag(i32) = Bag(i32) { .. };
+    const bu: Bag(u8) = Bag(u8) { count: 3, .. };
+    if bi.count != 0 || bu.count != 3 { return 5; }
+    match bi.item { Some(_) => { return 6; } None => { } }
+    return 0;
+}

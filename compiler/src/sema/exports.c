@@ -364,7 +364,7 @@ static void fill_agg(ExpCtx *e, HirDef *d, const SexpNode *rec) {
         d->as.agg.fields.v = arena_alloc(e->s->arena, n * sizeof *d->as.agg.fields.v);
     for (k = rec->kids; k; k = k->next) {
         HirDef *f;
-        const SexpNode *ty;
+        const SexpNode *ty, *de;
 
         if (k->kind != SEXP_LIST || !atom_is(k->kids, "field"))
             continue;
@@ -374,6 +374,8 @@ static void fill_agg(ExpCtx *e, HirDef *d, const SexpNode *rec) {
             f->flags |= DF_PUB;
         ty = value_of(k, "ty");
         f->as.field.ty = ty ? sci_ty_from_sexp(&e->cx, ty) : NULL;
+        de = value_of(k, "default");
+        f->as.field.default_expr = de ? sci_term_from_sexp(&e->cx, de) : NULL;
         scope_declare(d->as.agg.members, f);
         d->as.agg.fields.v[d->as.agg.fields.n++] = f;
     }
@@ -579,8 +581,17 @@ static const CtVal *val_from(ExpCtx *e, const SexpNode *n) {
         CtVal *v = val_new(e, strcmp(tag, "str") == 0 ? CV_STR : CV_BYTES);
 
         txt = sexp_str_data(sexp_child(n, 1), &len);
-        v->as.s.p = txt ? txt : "";
-        v->as.s.n = txt ? len : 0;
+        if (txt && len) {
+            char *copy = arena_alloc(e->s->arena, len + 1);
+
+            memcpy(copy, txt, len);
+            copy[len] = 0;
+            v->as.s.p = copy;
+            v->as.s.n = len;
+        } else {
+            v->as.s.p = "";
+            v->as.s.n = 0;
+        }
         return v;
     }
     if (strcmp(tag, "array") == 0)

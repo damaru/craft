@@ -1,0 +1,11 @@
+// mode: run
+use lib = include("./lib.craft");
+fn main() -> i32 {
+    const o: lib.Options = lib.Options { .. };
+    const p: lib.Options = lib.Options { count: 9, .. };
+    if o.name != "default" || o.count != 3 || p.count != 9 { return 1; }
+    const a: lib.Public = lib.Public { .. };
+    const b: lib.Public = lib.Public { a: 7, ..a };
+    if b.a != 7 || b.b != 2 { return 2; }
+    return 0;
+}

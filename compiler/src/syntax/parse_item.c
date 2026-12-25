@@ -322,6 +322,8 @@ const Node *p_struct(Parser *p, bool pub) {
         f->name = p_ident(p);
         p_expect(p, P_COLON);
         f->a = p_type(p);
+        if (p_accept(p, P_ASSIGN))
+            f->b = p_expr(p);
         p_buf_push(p, &fields, p_end(p, f));
         if (!p_accept(p, P_COMMA))
             break;

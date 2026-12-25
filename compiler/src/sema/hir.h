@@ -71,7 +71,7 @@ struct HirDef {
         struct { HirGenerics gen; HirDefs fields; HirScope *members; uint32_t pragmas; uint64_t align; const Node *inv_ast; } agg;   /* struct, union */
         struct { HirGenerics gen; HirDefs variants; HirScope *members; uint32_t pragmas; HirTy *underlying /* `: T` or NULL (Q200) */; } en;
         struct { HirTys payload; uint32_t tag; HirExpr *value /* `= e` or NULL */; uint64_t disc; bool has_disc /* filled by enum_discs (Q200) */; } variant;
-        struct { HirTy *ty; } field;
+        struct { HirTy *ty; HirExpr *default_expr; } field;
         struct { HirGenerics gen; HirTy *target; HirDef *head; } alias;    /* head: first non-alias def, set on SIG_DONE */
         struct { HirGenerics gen; HirDefs params; HirTy *ret; HirDef *self_ty; HirBlock *body;
                  uint32_t nslots; const char *cname; Sym ctor_of; } fn;       /* FN, CTFN, METHOD, FOREIGN_FN */
@@ -180,6 +180,7 @@ HirDef  *hdef_new(Sema *, DefKind, Sym name, Pos, HirUnit *);
 void     hdef_hyg(Sema *, HirDef *, const Node *);   /* Q152: stamp a def with its expansion origin */
 HirTy   *hty_new(Sema *, HirTyKind, Pos);
 HirExpr *hexpr_new(Sema *, HirExprKind, Pos);
+HirExpr *hir_expr_clone(Sema *, const HirExpr *);
 const char *hty_str(Sema *, const HirTy *, char *buf, size_t n);   /* diagnostics print form, aliases transparent */
 HirDef  *hty_head(const HirTy *);                                      /* head def after alias expansion */
 void   hir_dump_unit(Sema *, const HirUnit *, FILE *);               /* stable text, golden tests */
