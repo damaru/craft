@@ -346,20 +346,6 @@ static const char *param_list(Emit *e, const HirDef *fn, const SirBody *b) {
     return s ? s : "void";
 }
 
-static bool body_calls_fn(const SirBody *b, const HirDef *fn) {
-    uint32_t bi;
-
-    if (!b || !fn)
-        return false;
-    for (bi = 0; bi < b->nblocks; bi++) {
-        const SirTerm *t = &b->blocks[bi].term;
-
-        if (t->kind == TM_CALL && t->u.call.callee.def == fn)
-            return true;
-    }
-    return false;
-}
-
 static bool body_calls_setjmp(const SirBody *b) {
     uint32_t bi;
 
@@ -407,9 +393,7 @@ static const char *fn_signature(Emit *e, const HirDef *fn, const SirBody *b,
                                  ? "static "
                                  : (body_calls_setjmp(b)
                                         ? "static "
-                                        : ((b && !body_calls_fn(b, fn))
-                                               ? "static SC_ALWAYS_INLINE "
-                                               : "static inline ")))
+                                        : "static inline "))
                           : "",
                       attr_txt, ret, name, params);
     }

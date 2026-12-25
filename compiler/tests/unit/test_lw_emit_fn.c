@@ -99,8 +99,8 @@ int main(void) {
     emit_fn_end(&e);
     out = render(w);
 
-    CHECK(strstr(out, "static SC_ALWAYS_INLINE int32_t add(int32_t a, int32_t b);\n") != NULL);
-    CHECK(strstr(out, "static SC_ALWAYS_INLINE int32_t add(int32_t a_1, int32_t b_2)\n{\n") != NULL);
+    CHECK(strstr(out, "static inline int32_t add(int32_t a, int32_t b);\n") != NULL);
+    CHECK(strstr(out, "static inline int32_t add(int32_t a_1, int32_t b_2)\n{\n") != NULL);
     CHECK(strstr(out, "int32_t tmp_0 = {0};\n") != NULL);
     CHECK(strstr(out, "int32_t x = {0};\n") != NULL);
     CHECK(strstr(out, "(void)a_1;\n") != NULL);
