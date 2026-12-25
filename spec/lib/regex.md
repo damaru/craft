@@ -64,6 +64,7 @@ pub fn Regex.group_name(self: &Regex, index: usize) -> Option(str);
 pub fn Regex.is_match(self: &Regex, haystack: str) -> bool;
 
 pub fn Regex.find(self: &Regex, haystack: str) -> Option(Span);
+pub fn Regex.try_find(self: &Regex, haystack: str) -> Result(Option(Span), RegexErr);
 pub fn Regex.find_from(self: &Regex, haystack: str, from: usize) -> Option(Span);
 pub fn Regex.find_captures(self: &Regex, haystack: str) -> Option(Captures);
 pub fn Regex.find_captures_from(self: &Regex, haystack: str, from: usize) -> Option(Captures);
@@ -77,7 +78,7 @@ pub fn Captures.new() -> Captures;
 pub fn Captures.len(self: &Captures) -> usize;
 pub fn Captures.get(self: &Captures, index: usize) -> Option(Span);
 pub fn Captures.get_named(self: &Captures, re: ref(Regex), name: str) -> Option(Span);
-pub fn Captures.span(self: &Captures, index: usize) -> str(static);
+pub fn Captures.slice(a: lifetime, self: &Captures, haystack: str(a), index: usize) -> Option(str(a));
 
 pub fn MatchIter.next(self: ^MatchIter) -> Option(Span);
 ```

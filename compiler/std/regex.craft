@@ -1,27 +1,23 @@
 // ============================================================================
 // STATUS: RUNTIME-TESTED — verified with `craft check` and `compiler/tests/stdlib/`.
-// Byte-oriented regex engine adapted from examples/srg/regex.craft.
+// Byte-oriented regular expression engine (Thompson NFA bytecode + backtracking VM).
 //
-// Spec:         spec/lib/regex.md, spec/proposals/regex-api.md
-// Bindings:     none (Tier 1/2? allocates via Vec/String)
-// Revisit for:  M6 runtime tests; M7 contracts, laws, and theorems.
+// Spec: spec/lib/regex.md
 //
 // REVISIT-M7-RULES:
 //   - Span offsets are byte offsets.
 //   - Empty matches advance by one UTF-8 scalar.
-// ============================================================================
-// regex.craft — safe byte-oriented regex engine for srg (port of ripgrep's regex
-// engine subset built on Thompson NFA bytecode + backtracking VM).
 //
 // Supports: literals, '.', anchors ^ $ \A \z, classes [...], [^...],
 // shorthand \d \D \w \W \s \S, \b \B, grouping (capturing, non-capturing,
 // named), alternation, quantifiers * + ? {m} {m,} {m,n} and lazy forms,
-// escapes \n \t \r \f \v \0 \xHH \u{...}, inline (?i), ASCII/POSIX classes,
-// dotall mode, case-insensitive matching, and line anchors for multiline text.
+// escapes \n \t \r \f \v \0 \xHH \u{...}, inline flags (?i)/(?m)/(?s)/(?i:...),
+// ASCII/POSIX classes, dotall, case-insensitive, and multiline matching.
 //
 // Unicode is handled byte-wise for literals (UTF-8 literals match verbatim);
-// '.' advances a full UTF-8 scalar when possible.  Character classes and
-// proof-of-concept \p{...} are ASCII approximations (see PORTING-REPORT.md).
+// '.' advances a full UTF-8 scalar when possible. Character classes and
+// \p{...} are ASCII approximations.
+// ============================================================================
 use text = include(std/str.craft);
 use error = include(std/error.craft);
 use vec = include(std/vec.craft);
@@ -85,10 +81,10 @@ const OP_WB: u8 = 12;
 const OP_NWB: u8 = 13;
 const OP_SAVE: u8 = 14;
 
-pub struct Inst {
-    pub op: u8,
-    pub a: i32,
-    pub b: i32,
+struct Inst {
+    op: u8,
+    a: i32,
+    b: i32,
 }
 
 struct Node {
@@ -116,14 +112,11 @@ pub enum RegexErr {
 }
 
 pub struct Regex {
-    pub prog: vec.Vec(Inst),
-    pub cls: vec.Vec(u8),
-    pub ngroups: i32,
-    pub ic: bool,
-    pub dotall: bool,
-    pub multi_line: bool,
-    pub max_steps: u64,
-    pub max_groups: usize,
+    prog: vec.Vec(Inst),
+    cls: vec.Vec(u8),
+    ngroups: i32,
+    max_steps: u64,
+    max_groups: usize,
     names: vec.Vec(text.String),
     pat: text.String,
 }
@@ -156,19 +149,20 @@ struct P {
     ngroups: i32,
     names: vec.Vec(text.String),
     ic: bool,
+    dotall: bool,
+    multi_line: bool,
     err: bool,
     err_pos: usize,
     emsg: str(static),
 }
 
-fn p_new(pat: str, ic: bool, dotall: bool) -> P {
+fn p_new(pat: str, ic: bool, dotall: bool, multi_line: bool) -> P {
     var bytes: vec.Vec(u8) = vec.Vec.with_capacity(pat.len);
     var i: usize = 0;
     while i < pat.len {
         bytes.push(pat[i]);
         i = i + 1;
     }
-    const _ = dotall;
     return P {
         pat: bytes,
         pos: 0,
@@ -177,6 +171,8 @@ fn p_new(pat: str, ic: bool, dotall: bool) -> P {
         ngroups: 0,
         names: vec.Vec.new(),
         ic: ic,
+        dotall: dotall,
+        multi_line: multi_line,
         err: false,
         err_pos: 0,
         emsg: "",
@@ -419,8 +415,9 @@ fn p_class(st: ^P) -> i32 {
         }
     }
     if p_peek(st) == 93 { st.pos = st.pos + 1; }
+    else { p_fail(st, "unclosed character class in regex"); }
     const off = finish_class(st, neg, ^ranges);
-    return mk_node(st, K_CLASS, off, 0, 0, 0, true);
+    return mk_node(st, K_CLASS, off, if st.ic { 1 } else { 0 }, 0, 0, true);
 }
 
 
@@ -453,6 +450,10 @@ fn p_atom(st: ^P) -> i32 {
         var cap: bool = true;
         var gname: text.String = text.String.new();
         var has_name: bool = false;
+        const saved_ic: bool = st.ic;
+        const saved_dotall: bool = st.dotall;
+        const saved_ml: bool = st.multi_line;
+        var restore_flags: bool = false;
         if p_peek(st) == 63 { // '?'
             st.pos = st.pos + 1;
             const k = p_peek(st);
@@ -467,24 +468,44 @@ fn p_atom(st: ^P) -> i32 {
                 st.pos = st.pos + 1;
                 gname = parse_group_name(st, 62);
                 has_name = true;
-            } else if k == 105 || k == 45 { // inline flags (?i) or (?i:...)
-                var enable: bool = k == 105;
-                st.pos = st.pos + 1;
-                if st.pos < p_len(st) && p_peek(st) == 105 { st.pos = st.pos + 1; }
-                if st.pos < p_len(st) && p_peek(st) == 41 {
-                    st.pos = st.pos + 1;
-                    st.ic = enable;
+            } else if k == 105 || k == 109 || k == 115 || k == 45 {
+                // Inline flags: (?ims-ims) or scoped (?ims-ims:...)
+                var enable: bool = true;
+                var new_ic: bool = st.ic;
+                var new_dotall: bool = st.dotall;
+                var new_ml: bool = st.multi_line;
+                var valid_flags: bool = true;
+                while st.pos < p_len(st) {
+                    const fc = p_peek(st);
+                    if fc == 41 || fc == 58 { break; }
+                    if fc == 45 { enable = false; st.pos = st.pos + 1; continue; }
+                    if fc == 105 { new_ic = enable; st.pos = st.pos + 1; continue; }
+                    if fc == 115 { new_dotall = enable; st.pos = st.pos + 1; continue; }
+                    if fc == 109 { new_ml = enable; st.pos = st.pos + 1; continue; }
+                    valid_flags = false;
+                    break;
+                }
+                if !valid_flags || st.pos >= p_len(st) {
+                    p_fail(st, "unsupported inline flag in regex");
                     return mk_node(st, K_EMPTY, 0, 0, 0, 0, true);
                 }
-                if st.pos < p_len(st) && p_peek(st) == 58 {
-                    // scoped flag: apply to rest of this group (approximation)
+                if p_peek(st) == 41 {
                     st.pos = st.pos + 1;
-                    st.ic = enable;
-                    cap = false;
+                    st.ic = new_ic;
+                    st.dotall = new_dotall;
+                    st.multi_line = new_ml;
+                    return mk_node(st, K_EMPTY, 0, 0, 0, 0, true);
                 }
-            } else {
-                // unknown (?...) treat as non-capturing
+                // Scoped flags (?flags:...)
+                st.pos = st.pos + 1; // consume ':'
+                st.ic = new_ic;
+                st.dotall = new_dotall;
+                st.multi_line = new_ml;
+                restore_flags = true;
                 cap = false;
+            } else {
+                p_fail(st, "unsupported group syntax in regex");
+                return mk_node(st, K_EMPTY, 0, 0, 0, 0, true);
             }
         }
         var gidx: i32 = 0;
@@ -497,6 +518,11 @@ fn p_atom(st: ^P) -> i32 {
         const sub = p_alt(st);
         if p_peek(st) == 41 { st.pos = st.pos + 1; }
         else { p_fail(st, "unclosed group in regex"); }
+        if restore_flags {
+            st.ic = saved_ic;
+            st.dotall = saved_dotall;
+            st.multi_line = saved_ml;
+        }
         if cap { return mk_node(st, K_GROUP, sub, gidx, 0, 0, true); }
         return sub;
     }
@@ -506,19 +532,20 @@ fn p_atom(st: ^P) -> i32 {
     }
     if c == 46 { // '.'
         st.pos = st.pos + 1;
+        if st.dotall { return mk_node(st, K_ANY_ALL, 0, 0, 0, 0, true); }
         return mk_node(st, K_ANY, 0, 0, 0, 0, true);
     }
     if c == 94 { // '^'
         st.pos = st.pos + 1;
-        return mk_node(st, K_BOL, 0, 0, 0, 0, true);
+        return mk_node(st, K_BOL, if st.multi_line { 1 } else { 0 }, 0, 0, 0, true);
     }
     if c == 36 { // '$'
         st.pos = st.pos + 1;
-        return mk_node(st, K_EOL, 0, 0, 0, 0, true);
+        return mk_node(st, K_EOL, if st.multi_line { 1 } else { 0 }, 0, 0, 0, true);
     }
     if c == 92 { // '\'
         st.pos = st.pos + 1;
-        if st.pos >= p_len(st) { return mk_node(st, K_CHAR, 92, 0, 0, 0, true); }
+        if st.pos >= p_len(st) { return mk_node(st, K_CHAR, 92, if st.ic { 1 } else { 0 }, 0, 0, true); }
         const e = p_peek(st);
         st.pos = st.pos + 1;
         if e == 100 || e == 68 || e == 119 || e == 87 || e == 115 || e == 83 {
@@ -533,7 +560,7 @@ fn p_atom(st: ^P) -> i32 {
             else { kind = 2; neg = true; }
             add_shorthand(^ranges, kind, neg);
             const off = finish_class(st, false, ^ranges);
-            return mk_node(st, K_CLASS, off, 0, 0, 0, true);
+            return mk_node(st, K_CLASS, off, if st.ic { 1 } else { 0 }, 0, 0, true);
         }
         if e == 98 { return mk_node(st, K_WB, 0, 0, 0, 0, true); }
         if e == 66 { return mk_node(st, K_NWB, 0, 0, 0, 0, true); }
@@ -544,26 +571,43 @@ fn p_atom(st: ^P) -> i32 {
             const h2 = hex_val(p_at(st, st.pos + 1));
             if h1 >= 0 && h2 >= 0 {
                 st.pos = st.pos + 2;
-                return mk_node(st, K_CHAR, (h1 * 16 + h2) as i32, 0, 0, 0, true);
+                return mk_node(st, K_CHAR, (h1 * 16 + h2) as i32, if st.ic { 1 } else { 0 }, 0, 0, true);
             }
-            return mk_node(st, K_CHAR, 120, 0, 0, 0, true);
+            return mk_node(st, K_CHAR, 120, if st.ic { 1 } else { 0 }, 0, 0, true);
         }
         if e == 117 && p_peek(st) == 123 { // \u{XXXX}
             st.pos = st.pos + 1;
             var cp: i32 = 0;
+            var ndigits: i32 = 0;
             while st.pos < p_len(st) && p_peek(st) != 125 {
                 const hv = hex_val(p_peek(st));
-                if hv < 0 { break; }
+                if hv < 0 {
+                    p_fail(st, "invalid unicode escape in regex");
+                    return mk_node(st, K_EMPTY, 0, 0, 0, 0, true);
+                }
+                if cp > 1114111 {
+                    p_fail(st, "unicode codepoint out of range in regex");
+                    return mk_node(st, K_EMPTY, 0, 0, 0, 0, true);
+                }
                 cp = cp * 16 + hv;
+                ndigits = ndigits + 1;
                 st.pos = st.pos + 1;
             }
-            if p_peek(st) == 125 { st.pos = st.pos + 1; }
+            if ndigits == 0 || st.pos >= p_len(st) || p_peek(st) != 125 {
+                p_fail(st, "invalid unicode escape in regex");
+                return mk_node(st, K_EMPTY, 0, 0, 0, 0, true);
+            }
+            st.pos = st.pos + 1;
+            if cp > 1114111 || (cp >= 55296 && cp <= 57343) {
+                p_fail(st, "unicode codepoint out of range in regex");
+                return mk_node(st, K_EMPTY, 0, 0, 0, 0, true);
+            }
             var bytes: vec.Vec(u8) = vec.Vec.new();
             push_utf8(^bytes, cp);
             var res: i32 = -1;
             var i: usize = 0;
             while i < bytes.len() {
-                const ch = mk_node(st, K_CHAR, bytes.get(i) as i32, 0, 0, 0, true);
+                const ch = mk_node(st, K_CHAR, bytes.get(i) as i32, if st.ic { 1 } else { 0 }, 0, 0, true);
                 if res < 0 { res = ch; } else { res = mk_node(st, K_CAT, res, ch, 0, 0, true); }
                 i = i + 1;
             }
@@ -590,12 +634,12 @@ fn p_atom(st: ^P) -> i32 {
             else if cls_id == 5 { kind = 2; add_shorthand(^ranges, kind, false); }
             else if cls_id == 6 { kind = 6; add_shorthand(^ranges, kind, false); }
             const off = finish_class(st, false, ^ranges);
-            return mk_node(st, K_CLASS, off, 0, 0, 0, true);
+            return mk_node(st, K_CLASS, off, if st.ic { 1 } else { 0 }, 0, 0, true);
         }
-        return mk_node(st, K_CHAR, esc_char(e) as i32, 0, 0, 0, true);
+        return mk_node(st, K_CHAR, esc_char(e) as i32, if st.ic { 1 } else { 0 }, 0, 0, true);
     }
     st.pos = st.pos + 1;
-    return mk_node(st, K_CHAR, c as i32, 0, 0, 0, true);
+    return mk_node(st, K_CHAR, c as i32, if st.ic { 1 } else { 0 }, 0, 0, true);
 }
 
 fn p_brace(st: ^P, sub: i32, greedy: bool) -> i32 {
@@ -608,19 +652,25 @@ fn p_brace(st: ^P, sub: i32, greedy: bool) -> i32 {
     var lo: i32 = 0;
     while st.pos < p_len(st) && p_peek(st) >= 48 && p_peek(st) <= 57 {
         lo = lo * 10 + (p_peek(st) - 48) as i32;
+        if lo > 1000 {
+            p_fail(st, "repetition count too large in regex");
+            return sub;
+        }
         st.pos = st.pos + 1;
     }
     var hi: i32 = lo;
-    var unbounded: bool = false;
     if st.pos < p_len(st) && p_peek(st) == 44 {
         st.pos = st.pos + 1;
         if st.pos < p_len(st) && p_peek(st) == 125 {
-            unbounded = true;
             hi = -1;
         } else {
             hi = 0;
             while st.pos < p_len(st) && p_peek(st) >= 48 && p_peek(st) <= 57 {
                 hi = hi * 10 + (p_peek(st) - 48) as i32;
+                if hi > 1000 {
+                    p_fail(st, "repetition count too large in regex");
+                    return sub;
+                }
                 st.pos = st.pos + 1;
             }
         }
@@ -630,10 +680,6 @@ fn p_brace(st: ^P, sub: i32, greedy: bool) -> i32 {
         return sub;
     }
     st.pos = st.pos + 1;
-    if lo > 1000 || (hi > 1000) {
-        p_fail(st, "repetition count too large in regex");
-        return sub;
-    }
     if hi >= 0 && hi < lo { p_fail(st, "invalid repetition range in regex"); return sub; }
     return mk_node(st, K_REPEAT, sub, lo, hi, 0, greedy);
 }
@@ -732,14 +778,14 @@ fn comp_node(nidx: i32, nodes: ref(vec.Vec(Node)), out: ^vec.Vec(Inst), holes: ^
     const n: Node = nodes.get(nidx as usize);
     if n.kind == K_EMPTY { return; }
     if n.kind == K_CHAR {
-        const _ = emit(out, OP_CHAR, n.a, 0);
+        const _ = emit(out, OP_CHAR, n.a, n.b);
         return;
     }
     if n.kind == K_ANY { const _ = emit(out, OP_ANY, 0, 0); return; }
     if n.kind == K_ANY_ALL { const _ = emit(out, OP_ANY_ALL, 0, 0); return; }
-    if n.kind == K_CLASS { const _ = emit(out, OP_CLASS, n.a, 0); return; }
-    if n.kind == K_BOL { const _ = emit(out, OP_BOL, 0, 0); return; }
-    if n.kind == K_EOL { const _ = emit(out, OP_EOL, 0, 0); return; }
+    if n.kind == K_CLASS { const _ = emit(out, OP_CLASS, n.a, n.b); return; }
+    if n.kind == K_BOL { const _ = emit(out, OP_BOL, n.a, 0); return; }
+    if n.kind == K_EOL { const _ = emit(out, OP_EOL, n.a, 0); return; }
     if n.kind == K_BOT { const _ = emit(out, OP_BOT, 0, 0); return; }
     if n.kind == K_EOT { const _ = emit(out, OP_EOT, 0, 0); return; }
     if n.kind == K_WB { const _ = emit(out, OP_WB, 0, 0); return; }
@@ -877,9 +923,16 @@ pub fn Captures.get_named(self: &Captures, re: ref(Regex), name: str) -> Option(
     }
 }
 
-pub fn Captures.span(self: &Captures, index: usize) -> str(static) {
-    const _ = index;
-    return "";
+pub fn Captures.slice(a: lifetime, self: &Captures, haystack: str(a), index: usize) -> Option(str(a)) {
+    match self.get(index) {
+        Some(sp) => {
+            if sp.s <= sp.end && sp.end <= haystack.len {
+                return Some(haystack[sp.s..sp.end]);
+            }
+            return None;
+        }
+        None => { return None; }
+    }
 }
 
 pub struct MatchIter {
@@ -914,8 +967,11 @@ pub fn Options.new() -> Options {
 }
 
 pub fn compile(pattern: str, opts: Options) -> Result(Regex, RegexErr) {
-    var st = p_new(pattern, opts.case_insensitive, opts.dot_all);
+    var st = p_new(pattern, opts.case_insensitive, opts.dot_all, opts.multi_line);
     const root = p_alt(^st);
+    if !st.err && st.pos < p_len(^st) {
+        p_fail(^st, "unexpected ')' in regex");
+    }
     if st.err {
         return Err(RegexErr.Syntax(st.err_pos, st.emsg));
     }
@@ -939,29 +995,11 @@ pub fn compile(pattern: str, opts: Options) -> Result(Regex, RegexErr) {
         prog: prog,
         cls: clsv,
         ngroups: st.ngroups,
-        ic: st.ic,
-        dotall: opts.dot_all,
-        multi_line: opts.multi_line,
         max_steps: ms,
         max_groups: mg,
         names: namesv,
         pat: text.String.from_str(pattern),
     });
-}
-
-pub fn Regex.empty() -> Regex {
-    return Regex {
-        prog: vec.Vec.new(),
-        cls: vec.Vec.new(),
-        ngroups: 0,
-        ic: false,
-        dotall: false,
-        multi_line: false,
-        max_steps: 20000000 as u64,
-        max_groups: 256 as usize,
-        names: vec.Vec.new(),
-        pat: text.String.new(),
-    };
 }
 
 pub fn Regex.group_count(self: &Regex) -> usize {
@@ -995,13 +1033,13 @@ pub fn Regex.pattern(a: lifetime, self: ref(a, Regex)) -> str(a) {
 
 pub fn Regex.is_match(self: &Regex, text: str) -> bool {
     var caps: vec.Vec(i64) = vec.Vec.new();
-    const sp = self.find_from_caps(text, 0, ^caps);
+    const sp = find_from_caps(self, text, 0, ^caps);
     return sp.found;
 }
 
 // ---- matcher ----
 
-fn class_match(self: &Regex, off: i32, c: u8) -> bool {
+fn class_match(self: &Regex, off: i32, ic: bool, c: u8) -> bool {
     const o: usize = off as usize;
     const neg: bool = self.cls.get(o) != 0;
     const n: usize = (self.cls.get(o + 1) as usize)
@@ -1014,7 +1052,7 @@ fn class_match(self: &Regex, off: i32, c: u8) -> bool {
         const lo = self.cls.get(o + 5 + r * 2);
         const hi = self.cls.get(o + 6 + r * 2);
         if c >= lo && c <= hi { matched = true; break; }
-        if self.ic {
+        if ic {
             const lc = to_lower(c);
             const uc = to_upper(c);
             if (lc >= lo && lc <= hi) || (uc >= lo && uc <= hi) { matched = true; break; }
@@ -1024,9 +1062,9 @@ fn class_match(self: &Regex, off: i32, c: u8) -> bool {
     return matched != neg;
 }
 
-fn char_eq(self: &Regex, a: u8, b: u8) -> bool {
+fn char_eq(ic: bool, a: u8, b: u8) -> bool {
     if a == b { return true; }
-    if self.ic { return eq_ci(a, b); }
+    if ic { return eq_ci(a, b); }
     return false;
 }
 
@@ -1057,6 +1095,7 @@ struct Frame {
     pc: i32,
     pos: usize,
     undo: usize,
+    vundo: usize,
 }
 
 struct Undo {
@@ -1065,20 +1104,28 @@ struct Undo {
 }
 
 fn vm_backtrack(stack: ^vec.Vec(Frame), undo: ^vec.Vec(Undo), caps: ^vec.Vec(i64),
+                vundo: ^vec.Vec(Undo), visit: ^vec.Vec(i64),
                 out_pc: ^i32, out_pos: ^usize) -> bool {
     while stack.len() > 0 {
         var fr_ok: bool = false;
         var fpc: i32 = 0;
         var fpos: usize = 0;
         var fundo: usize = 0;
+        var fvundo: usize = 0;
         match stack.pop() {
-            Some(fr) => { fpc = fr.pc; fpos = fr.pos; fundo = fr.undo; fr_ok = true; }
+            Some(fr) => { fpc = fr.pc; fpos = fr.pos; fundo = fr.undo; fvundo = fr.vundo; fr_ok = true; }
             None => { }
         }
         if fr_ok {
             while undo.len() > fundo {
                 match undo.pop() {
                     Some(un) => { caps.set(un.slot, un.old); }
+                    None => { }
+                }
+            }
+            while vundo.len() > fvundo {
+                match vundo.pop() {
+                    Some(un) => { visit.set(un.slot, un.old); }
                     None => { }
                 }
             }
@@ -1090,18 +1137,26 @@ fn vm_backtrack(stack: ^vec.Vec(Frame), undo: ^vec.Vec(Undo), caps: ^vec.Vec(i64
     return false;
 }
 
+// Returns >= 0 (end byte offset) on match, -1 on mismatch, -2 on step limit.
 fn vm_run(re: &Regex, text: str, pos0: usize, pc0: i32, caps: ^vec.Vec(i64), steps: ^i32) -> i64 {
     var stack: vec.Vec(Frame) = vec.Vec.new();
     var undo: vec.Vec(Undo) = vec.Vec.new();
+    var vundo: vec.Vec(Undo) = vec.Vec.new();
+    var visit: vec.Vec(i64) = vec.Vec.with_capacity(re.prog.len());
+    var vi: usize = 0;
+    while vi < re.prog.len() {
+        visit.push(-1);
+        vi = vi + 1;
+    }
     var p: usize = pc0 as usize;
     var pos: usize = pos0;
     while true {
-        if *steps <= 0 { return -1; }
+        if *steps <= 0 { return -2; }
         *steps = *steps - 1;
         if p >= re.prog.len() {
             var npc: i32 = 0;
             var npos: usize = 0;
-            if !vm_backtrack(^stack, ^undo, caps, ^npc, ^npos) { return -1; }
+            if !vm_backtrack(^stack, ^undo, caps, ^vundo, ^visit, ^npc, ^npos) { return -1; }
             p = npc as usize;
             pos = npos;
             continue;
@@ -1113,7 +1168,18 @@ fn vm_run(re: &Regex, text: str, pos0: usize, pc0: i32, caps: ^vec.Vec(i64), ste
             continue;
         }
         if ins.op == OP_SPLIT {
-            stack.push(Frame { pc: ins.b, pos: pos, undo: undo.len() });
+            const prev_v: i64 = visit.get(p);
+            if prev_v == pos as i64 {
+                var bpc: i32 = 0;
+                var bpos: usize = 0;
+                if !vm_backtrack(^stack, ^undo, caps, ^vundo, ^visit, ^bpc, ^bpos) { return -1; }
+                p = bpc as usize;
+                pos = bpos;
+                continue;
+            }
+            vundo.push(Undo { slot: p, old: prev_v });
+            visit.set(p, pos as i64);
+            stack.push(Frame { pc: ins.b, pos: pos, undo: undo.len(), vundo: vundo.len() });
             p = ins.a as usize;
             continue;
         }
@@ -1127,12 +1193,12 @@ fn vm_run(re: &Regex, text: str, pos0: usize, pc0: i32, caps: ^vec.Vec(i64), ste
         }
         var ok: bool = false;
         if ins.op == OP_CHAR {
-            if pos < text.len && char_eq(re, text[pos], ins.a as u8) {
+            if pos < text.len && char_eq(ins.b != 0, text[pos], ins.a as u8) {
                 pos = pos + 1;
                 ok = true;
             }
         } else if ins.op == OP_ANY {
-            if pos < text.len && (re.dotall || text[pos] != 10) {
+            if pos < text.len && text[pos] != 10 {
                 pos = pos + utf8_step(text, pos);
                 ok = true;
             }
@@ -1142,18 +1208,18 @@ fn vm_run(re: &Regex, text: str, pos0: usize, pc0: i32, caps: ^vec.Vec(i64), ste
                 ok = true;
             }
         } else if ins.op == OP_CLASS {
-            if pos < text.len && class_match(re, ins.a, text[pos]) {
+            if pos < text.len && class_match(re, ins.a, ins.b != 0, text[pos]) {
                 pos = pos + 1;
                 ok = true;
             }
         } else if ins.op == OP_BOL {
-            if re.multi_line {
+            if ins.a != 0 {
                 if pos == 0 || (pos > 0 && text[pos - 1] == 10) { ok = true; }
             } else {
                 if pos == 0 { ok = true; }
             }
         } else if ins.op == OP_EOL {
-            if re.multi_line {
+            if ins.a != 0 {
                 if pos == text.len || (pos < text.len && text[pos] == 10) { ok = true; }
             } else {
                 if pos == text.len { ok = true; }
@@ -1172,27 +1238,34 @@ fn vm_run(re: &Regex, text: str, pos0: usize, pc0: i32, caps: ^vec.Vec(i64), ste
         } else {
             var npc2: i32 = 0;
             var npos2: usize = 0;
-            if !vm_backtrack(^stack, ^undo, caps, ^npc2, ^npos2) { return -1; }
+            if !vm_backtrack(^stack, ^undo, caps, ^vundo, ^visit, ^npc2, ^npos2) { return -1; }
             p = npc2 as usize;
             pos = npos2;
         }
     }
 }
 
-pub fn Regex.nslots(self: &Regex) -> usize {
+fn nslots(self: &Regex) -> usize {
     return (self.ngroups as usize + 1) * 2;
 }
 
-// Find the leftmost-first match starting at or after `from`.  `caps` is
+// Find the leftmost-first match starting at or after `from`. `caps` is
 // resized to nslots() and filled with byte offsets (-1 for unset groups).
-pub fn Regex.find_from_caps(self: &Regex, text: str, from: usize, caps: ^vec.Vec(i64)) -> Span {
-    const ns = Regex.nslots(self);
+// Sets `*limit_hit = true` if `max_steps` was exhausted.
+fn find_from_caps_checked(self: &Regex, text: str, from: usize, caps: ^vec.Vec(i64), limit_hit: ^bool) -> Span {
+    *limit_hit = false;
+    const ns = nslots(self);
     caps.truncate(0);
     var z: usize = 0;
     while z < ns {
         caps.push(-1);
         z = z + 1;
     }
+    var steps: i32 = 2147483647;
+    if self.max_steps < 2147483647 as u64 {
+        steps = self.max_steps as i32;
+    }
+    if steps <= 0 { steps = 2147483647; }
     var at: usize = from;
     while at <= text.len {
         var k: usize = 0;
@@ -1201,25 +1274,38 @@ pub fn Regex.find_from_caps(self: &Regex, text: str, from: usize, caps: ^vec.Vec
             k = k + 1;
         }
         caps.set(0, at as i64);
-        var steps: i32 = 2147483647;
-        if self.max_steps < 2147483647 as u64 {
-            steps = self.max_steps as i32;
-        }
-        if steps <= 0 { steps = 2147483647; }
         const e = vm_run(self, text, at, 0, caps, ^steps);
         if e >= 0 {
             caps.set(1, e);
             return Span { found: true, s: at, end: e as usize };
+        }
+        if e == -2 {
+            *limit_hit = true;
+            return Span { found: false, s: 0, end: 0 };
         }
         at = at + 1;
     }
     return Span { found: false, s: 0, end: 0 };
 }
 
+fn find_from_caps(self: &Regex, text: str, from: usize, caps: ^vec.Vec(i64)) -> Span {
+    var limit_hit: bool = false;
+    return find_from_caps_checked(self, text, from, caps, ^limit_hit);
+}
+
+pub fn Regex.try_find(self: &Regex, text: str) -> Result(Option(Span), RegexErr) {
+    var caps: vec.Vec(i64) = vec.Vec.new();
+    var limit_hit: bool = false;
+    const sp = find_from_caps_checked(self, text, 0, ^caps, ^limit_hit);
+    if limit_hit { return Err(RegexErr.StepLimit); }
+    if !sp.found { return Ok(None); }
+    return Ok(Some(sp));
+}
+
 pub fn Regex.find_from(self: &Regex, text: str, from: usize) -> Option(Span) {
     if from > text.len { return None; }
     var caps: vec.Vec(i64) = vec.Vec.new();
-    const sp = self.find_from_caps(text, from, ^caps);
+    const sp = find_from_caps(self, text, from, ^caps);
     if !sp.found { return None; }
     return Some(sp);
 }
@@ -1235,7 +1321,7 @@ pub fn Regex.find_captures(self: &Regex, text: str) -> Option(Captures) {
 pub fn Regex.find_captures_from(self: &Regex, text: str, from: usize) -> Option(Captures) {
     if from > text.len { return None; }
     var caps: vec.Vec(i64) = vec.Vec.new();
-    const sp = self.find_from_caps(text, from, ^caps);
+    const sp = find_from_caps(self, text, from, ^caps);
     if !sp.found { return None; }
     return Some(Captures { caps: caps });
 }
@@ -1245,7 +1331,7 @@ pub fn Regex.find_iter(self: &Regex, haystack: str) -> MatchIter {
     var from: usize = 0;
     while from <= haystack.len {
         var caps: vec.Vec(i64) = vec.Vec.new();
-        const sp = self.find_from_caps(haystack, from, ^caps);
+        const sp = find_from_caps(self, haystack, from, ^caps);
         if !sp.found { break; }
         matches.push(sp);
         if sp.s == sp.end {
@@ -1322,7 +1408,7 @@ fn expand_replacement(self: &Regex, haystack: str, caps: &vec.Vec(i64), replacem
 pub fn Regex.replace(self: &Regex, haystack: str, replacement: str) -> text.String {
     var out: text.String = text.String.new();
     var caps: vec.Vec(i64) = vec.Vec.new();
-    const sp = self.find_from_caps(haystack, 0, ^caps);
+    const sp = find_from_caps(self, haystack, 0, ^caps);
     if !sp.found {
         out.push_str(haystack);
         return out;
@@ -1343,7 +1429,7 @@ pub fn Regex.replace_all(self: &Regex, haystack: str, replacement: str) -> text.
     var prev: usize = 0;
     while from <= haystack.len {
         var caps: vec.Vec(i64) = vec.Vec.new();
-        const sp = self.find_from_caps(haystack, from, ^caps);
+        const sp = find_from_caps(self, haystack, from, ^caps);
         if !sp.found { break; }
         if sp.s > prev {
             out.push_str(haystack[prev..sp.s]);

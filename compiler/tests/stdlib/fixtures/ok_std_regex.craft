@@ -155,5 +155,96 @@ fn main() -> i32 {
     }
     if cnt2 != 4 { return 45; }
 
+    // Captures.slice
+    match re3.find_captures("x42y") {
+        Some(c) => {
+            match c.slice("x42y", 1) {
+                Some(s) => { if !text.equal(s, "42") { return 46; } }
+                None => { return 47; }
+            }
+        }
+        None => { return 48; }
+    }
+
+    // Syntax error checks: unmatched ')', unclosed '[', invalid range, overflow {m,n}, bad \u{}
+    match regex.compile("abc)def", regex.Options.new()) {
+        Ok(_) => { return 49; }
+        Err(_) => { }
+    }
+    match regex.compile("[abc", regex.Options.new()) {
+        Ok(_) => { return 50; }
+        Err(_) => { }
+    }
+    match regex.compile("[z-a]", regex.Options.new()) {
+        Ok(_) => { return 51; }
+        Err(_) => { }
+    }
+    match regex.compile("a{999999999999}", regex.Options.new()) {
+        Ok(_) => { return 52; }
+        Err(_) => { }
+    }
+    match regex.compile("\\u{110000}", regex.Options.new()) {
+        Ok(_) => { return 53; }
+        Err(_) => { }
+    }
+    match regex.compile("\\u{}", regex.Options.new()) {
+        Ok(_) => { return 54; }
+        Err(_) => { }
+    }
+    match regex.compile("(?z)a", regex.Options.new()) {
+        Ok(_) => { return 55; }
+        Err(_) => { }
+    }
+
+    // Scoped inline flags (?i:...) do not leak past ')'
+    const re_sc = match regex.compile("(?i:foo)bar", regex.Options.new()) {
+        Ok(r) => r,
+        Err(_) => { return 56; }
+    };
+    if !re_sc.is_match("FOObar") { return 57; }
+    if re_sc.is_match("FOOBAR") { return 58; }
+
+    // Sequential inline flags (?i)a(?-i)b do not retroactively flip 'a'
+    const re_seq = match regex.compile("(?i)a(?-i)b", regex.Options.new()) {
+        Ok(r) => r,
+        Err(_) => { return 59; }
+    };
+    if !re_seq.is_match("Ab") { return 60; }
+    if re_seq.is_match("AB") { return 61; }
+
+    // Nested nullable quantifiers terminate without spinning to max_steps
+    var eps_opts = regex.Options.new();
+    eps_opts.max_steps = 500;
+    const re_eps = match regex.compile("(a?)*", eps_opts) {
+        Ok(r) => r,
+        Err(_) => { return 62; }
+    };
+    match re_eps.try_find("aa") {
+        Ok(opt) => {
+            match opt {
+                Some(m) => { if m.s != 0 || m.end != 2 { return 63; } }
+                None => { return 64; }
+            }
+        }
+        Err(_) => { return 64; }
+    }
+
+    // StepLimit is reported by try_find
+    var lim_opts = regex.Options.new();
+    lim_opts.max_steps = 5;
+    const re_lim = match regex.compile("a+b", lim_opts) {
+        Ok(r) => r,
+        Err(_) => { return 65; }
+    };
+    match re_lim.try_find("aaaaaaaaaaaaaaaa") {
+        Ok(_) => { return 66; }
+        Err(e) => {
+            match e {
+                regex.RegexErr.StepLimit => { }
+                _ => { return 66; }
+            }
+        }
+    }
+
     return 0;
 }

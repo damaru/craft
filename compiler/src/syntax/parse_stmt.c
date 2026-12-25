@@ -208,6 +208,8 @@ const Node *p_stmt(Parser *p) {
         Node *st = p_node(p, NK_EXPR_STMT, t);
 
         st->a = sel;
+        if (!p_accept(p, P_SEMI) && (p_at(p, P_RBRACE) || p_at(p, P_RPAREN)))
+            st->flags |= NF_TAIL;
         p_leave(p);
         return p_end(p, st);
     }
@@ -417,8 +419,8 @@ const Node *p_stmt(Parser *p) {
             bool blockish = e->kind == NK_SCOPE || e->kind == NK_UNSAFE ||
                             e->kind == NK_BLOCK || e->kind == NK_IF ||
                             e->kind == NK_MATCH;
-            /* Tier 3.2: any expression whose syntactic form ends in "}" needs
-               no trailing ";" in statement position. */
+            /* Any expression whose syntactic form ends in "}" needs no
+               trailing ";" in statement position (spec/grammar.md §2.6). */
             const Token *prev_tok = p_prev(p);
             bool ends_brace = prev_tok && prev_tok->kind == TK_PUNCT &&
                               prev_tok->id == P_RBRACE;

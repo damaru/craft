@@ -249,8 +249,8 @@ assign_stmt    = place assign_op expr ";" ;
 assign_op      = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ;
 place          = expr ;                             (* must denote a place, §7.2 *)
 expr_stmt      = expr ";" ;                      (* the trailing ";" may be omitted when expr's
-                                                      syntactic form ends in "}" (if, match, while, for,
-                                                      unsafe, scope, block, select, when, quote, a struct
+                                                      syntactic form ends in "}" (if, match, unsafe,
+                                                      scope, block, select, when, quote, a struct
                                                       literal, ...), §1.3 *)
 
 return_stmt    = "return" [ expr ] ";" ;
