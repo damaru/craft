@@ -1,0 +1,705 @@
+// std/vm/parse: bounded recursive-descent parser for Craft dynamic scripts.
+// Produces a flat, index-based `vt.Ast` with zero recursive ownership.
+
+use text = include(std/str.craft);
+use vec = include(std/vec.craft);
+use vt = include(std/vm/types.craft);
+
+struct Parser {
+    file: text.String,
+    toks: vec.Vec(vt.Token),
+    pos: usize,
+    depth: u32,
+    lim: vt.Limits,
+    ast: vt.Ast,
+}
+
+fn p_cur(a: lifetime, p: ref(a, Parser)) -> ref(a, vt.Token) {
+    if p.pos < p.toks.len() {
+        return p.toks.get_ref(p.pos);
+    }
+    return p.toks.get_ref(p.toks.len() - 1);
+}
+
+fn p_kind(p: &Parser) -> u8 {
+    return p_cur(p).kind;
+}
+
+fn p_peek_kind(p: &Parser, off: usize) -> u8 {
+    const idx: usize = p.pos + off;
+    if idx < p.toks.len() {
+        return p.toks.get_ref(idx).kind;
+    }
+    return vt.TK_EOF;
+}
+
+fn p_err(p: &Parser, kind: vt.VmErrKind, msg: str) -> vt.VmErr {
+    const t: &vt.Token = p_cur(p);
+    return vt.VmErr.new(kind, p.file.as_str(), t.line, t.col, msg);
+}
+
+fn p_err_at(p: &Parser, kind: vt.VmErrKind, line: u32, col: u32, msg: str) -> vt.VmErr {
+    return vt.VmErr.new(kind, p.file.as_str(), line, col, msg);
+}
+
+fn p_bump(p: ^Parser) -> void {
+    if p.pos + 1 < p.toks.len() {
+        p.pos = p.pos + 1;
+    }
+}
+
+fn p_expect(p: ^Parser, want: u8, msg: str) -> Result(void, vt.VmErr) {
+    if p_kind(&*p) == vt.TK_REJECTED {
+        return Err(p_err(&*p, vt.VmErrKind.Compile, "construct not allowed in v1 script profile"));
+    }
+    if p_kind(&*p) != want {
+        return Err(p_err(&*p, vt.VmErrKind.Syntax, msg));
+    }
+    p_bump(p);
+    return Ok;
+}
+
+fn p_enter(p: ^Parser) -> Result(void, vt.VmErr) {
+    p.depth = p.depth + 1;
+    if p.depth > p.lim.max_parse_depth {
+        return Err(p_err(&*p, vt.VmErrKind.Syntax, "maximum parse nesting depth exceeded"));
+    }
+    return Ok;
+}
+
+fn p_leave(p: ^Parser) -> void {
+    if p.depth > 0 {
+        p.depth = p.depth - 1;
+    }
+}
+
+fn p_add_node(p: ^Parser, nd: vt.Node) -> Result(u32, vt.VmErr) {
+    if p.ast.nodes.len() >= p.lim.max_nodes {
+        return Err(p_err_at(&*p, vt.VmErrKind.Syntax, nd.line, nd.col, "AST node limit exceeded"));
+    }
+    const id: u32 = p.ast.nodes.len() as u32;
+    p.ast.nodes.push(nd);
+    return Ok(id);
+}
+
+fn p_push_kids(p: ^Parser, list: &vec.Vec(u32)) -> (u32, u32) {
+    const kstart: u32 = p.ast.kids.len() as u32;
+    const klen: u32 = list.len() as u32;
+    var i: usize = 0;
+    while i < list.len() {
+        p.ast.kids.push(list.get(i));
+        i = i + 1;
+    }
+    return (kstart, klen);
+}
+
+fn parse_scalar_type(p: ^Parser) -> Result(u8, vt.VmErr) {
+    if p_kind(&*p) != vt.TK_IDENT {
+        return Err(p_err(&*p, vt.VmErrKind.Compile, "unsupported type annotation in v1 script profile (expected bool, i64, f64, str, or Dyn)"));
+    }
+    const name: text.String = p_cur(&*p).text.clone();
+    const s: str = name.as_str();
+    p_bump(p);
+    if text.equal(s, "Dyn") { return Ok(vt.TY_DYN); }
+    if text.equal(s, "bool") { return Ok(vt.TY_BOOL); }
+    if text.equal(s, "i64") { return Ok(vt.TY_I64); }
+    if text.equal(s, "f64") { return Ok(vt.TY_F64); }
+    if text.equal(s, "str") { return Ok(vt.TY_STR); }
+    return Err(p_err(&*p, vt.VmErrKind.Compile, "unsupported type annotation in v1 script profile (expected bool, i64, f64, str, or Dyn)"));
+}
+
+// ---- Expressions ----
+
+fn parse_expr(p: ^Parser) -> Result(u32, vt.VmErr) {
+    p_enter(p)?;
+    const r: Result(u32, vt.VmErr) = parse_or(p);
+    p_leave(p);
+    return r;
+}
+
+fn parse_or(p: ^Parser) -> Result(u32, vt.VmErr) {
+    var lhs: u32 = parse_and(p)?;
+    while p_kind(&*p) == vt.TK_OROR {
+        const line: u32 = p_cur(&*p).line;
+        const col: u32 = p_cur(&*p).col;
+        p_bump(p);
+        const rhs: u32 = parse_and(p)?;
+        var nd: vt.Node = vt.Node.blank(vt.ND_BINARY, line, col);
+        nd.op = vt.TK_OROR;
+        nd.a = lhs;
+        nd.b = rhs;
+        lhs = p_add_node(p, nd)?;
+    }
+    return Ok(lhs);
+}
+
+fn parse_and(p: ^Parser) -> Result(u32, vt.VmErr) {
+    var lhs: u32 = parse_eq(p)?;
+    while p_kind(&*p) == vt.TK_ANDAND {
+        const line: u32 = p_cur(&*p).line;
+        const col: u32 = p_cur(&*p).col;
+        p_bump(p);
+        const rhs: u32 = parse_eq(p)?;
+        var nd: vt.Node = vt.Node.blank(vt.ND_BINARY, line, col);
+        nd.op = vt.TK_ANDAND;
+        nd.a = lhs;
+        nd.b = rhs;
+        lhs = p_add_node(p, nd)?;
+    }
+    return Ok(lhs);
+}
+
+fn parse_eq(p: ^Parser) -> Result(u32, vt.VmErr) {
+    var lhs: u32 = parse_cmp(p)?;
+    while p_kind(&*p) == vt.TK_EQEQ || p_kind(&*p) == vt.TK_NEQ {
+        const op: u8 = p_kind(&*p);
+        const line: u32 = p_cur(&*p).line;
+        const col: u32 = p_cur(&*p).col;
+        p_bump(p);
+        const rhs: u32 = parse_cmp(p)?;
+        var nd: vt.Node = vt.Node.blank(vt.ND_BINARY, line, col);
+        nd.op = op;
+        nd.a = lhs;
+        nd.b = rhs;
+        lhs = p_add_node(p, nd)?;
+    }
+    return Ok(lhs);
+}
+
+fn parse_cmp(p: ^Parser) -> Result(u32, vt.VmErr) {
+    var lhs: u32 = parse_add(p)?;
+    while p_kind(&*p) == vt.TK_LT || p_kind(&*p) == vt.TK_LE ||
+          p_kind(&*p) == vt.TK_GT || p_kind(&*p) == vt.TK_GE {
+        const op: u8 = p_kind(&*p);
+        const line: u32 = p_cur(&*p).line;
+        const col: u32 = p_cur(&*p).col;
+        p_bump(p);
+        const rhs: u32 = parse_add(p)?;
+        var nd: vt.Node = vt.Node.blank(vt.ND_BINARY, line, col);
+        nd.op = op;
+        nd.a = lhs;
+        nd.b = rhs;
+        lhs = p_add_node(p, nd)?;
+    }
+    return Ok(lhs);
+}
+
+fn parse_add(p: ^Parser) -> Result(u32, vt.VmErr) {
+    var lhs: u32 = parse_mul(p)?;
+    while p_kind(&*p) == vt.TK_PLUS || p_kind(&*p) == vt.TK_MINUS {
+        const op: u8 = p_kind(&*p);
+        const line: u32 = p_cur(&*p).line;
+        const col: u32 = p_cur(&*p).col;
+        p_bump(p);
+        const rhs: u32 = parse_mul(p)?;
+        var nd: vt.Node = vt.Node.blank(vt.ND_BINARY, line, col);
+        nd.op = op;
+        nd.a = lhs;
+        nd.b = rhs;
+        lhs = p_add_node(p, nd)?;
+    }
+    return Ok(lhs);
+}
+
+fn parse_mul(p: ^Parser) -> Result(u32, vt.VmErr) {
+    var lhs: u32 = parse_unary(p)?;
+    while p_kind(&*p) == vt.TK_STAR || p_kind(&*p) == vt.TK_SLASH || p_kind(&*p) == vt.TK_PERCENT {
+        const op: u8 = p_kind(&*p);
+        const line: u32 = p_cur(&*p).line;
+        const col: u32 = p_cur(&*p).col;
+        p_bump(p);
+        const rhs: u32 = parse_unary(p)?;
+        var nd: vt.Node = vt.Node.blank(vt.ND_BINARY, line, col);
+        nd.op = op;
+        nd.a = lhs;
+        nd.b = rhs;
+        lhs = p_add_node(p, nd)?;
+    }
+    return Ok(lhs);
+}
+
+fn parse_unary(p: ^Parser) -> Result(u32, vt.VmErr) {
+    const k: u8 = p_kind(&*p);
+    if k == vt.TK_MINUS || k == vt.TK_BANG {
+        const line: u32 = p_cur(&*p).line;
+        const col: u32 = p_cur(&*p).col;
+        p_bump(p);
+        p_enter(p)?;
+        const sub: Result(u32, vt.VmErr) = parse_unary(p);
+        p_leave(p);
+        const operand: u32 = sub?;
+        var nd: vt.Node = vt.Node.blank(vt.ND_UNARY, line, col);
+        nd.op = k;
+        nd.a = operand;
+        return p_add_node(p, nd);
+    }
+    return parse_postfix(p);
+}
+
+fn parse_arg_list(p: ^Parser) -> Result(vec.Vec(u32), vt.VmErr) {
+    p_expect(p, vt.TK_LPAREN, "expected '('")?;
+    var args: vec.Vec(u32) = vec.Vec.new();
+    while p_kind(&*p) != vt.TK_RPAREN && p_kind(&*p) != vt.TK_EOF {
+        const e: u32 = parse_expr(p)?;
+        args.push(e);
+        if p_kind(&*p) == vt.TK_COMMA {
+            p_bump(p);
+        } else {
+            break;
+        }
+    }
+    p_expect(p, vt.TK_RPAREN, "expected ')' after arguments")?;
+    return Ok(args);
+}
+
+fn parse_postfix(p: ^Parser) -> Result(u32, vt.VmErr) {
+    var base: u32 = parse_primary(p)?;
+    while true {
+        const k: u8 = p_kind(&*p);
+        if k == vt.TK_LPAREN {
+            const line: u32 = p_cur(&*p).line;
+            const col: u32 = p_cur(&*p).col;
+            const args: vec.Vec(u32) = parse_arg_list(p)?;
+            const kr: (u32, u32) = p_push_kids(p, &args);
+            var nd: vt.Node = vt.Node.blank(vt.ND_CALL, line, col);
+            nd.a = base;
+            nd.kid_start = kr.0;
+            nd.kid_len = kr.1;
+            base = p_add_node(p, nd)?;
+        } else if k == vt.TK_LBRACKET {
+            const line: u32 = p_cur(&*p).line;
+            const col: u32 = p_cur(&*p).col;
+            p_bump(p);
+            const idx: u32 = parse_expr(p)?;
+            p_expect(p, vt.TK_RBRACKET, "expected ']' after index")?;
+            var nd: vt.Node = vt.Node.blank(vt.ND_INDEX, line, col);
+            nd.a = base;
+            nd.b = idx;
+            base = p_add_node(p, nd)?;
+        } else if k == vt.TK_DOT {
+            const line: u32 = p_cur(&*p).line;
+            const col: u32 = p_cur(&*p).col;
+            p_bump(p);
+            if p_kind(&*p) != vt.TK_IDENT {
+                return Err(p_err(&*p, vt.VmErrKind.Syntax, "expected field or method name after '.'"));
+            }
+            const fname: text.String = p_cur(&*p).text.clone();
+            p_bump(p);
+            if p_kind(&*p) == vt.TK_LPAREN {
+                const args: vec.Vec(u32) = parse_arg_list(p)?;
+                const kr: (u32, u32) = p_push_kids(p, &args);
+                var nd: vt.Node = vt.Node.blank(vt.ND_METHOD, line, col);
+                nd.a = base;
+                nd.name = fname;
+                nd.kid_start = kr.0;
+                nd.kid_len = kr.1;
+                base = p_add_node(p, nd)?;
+            } else {
+                var nd: vt.Node = vt.Node.blank(vt.ND_FIELD, line, col);
+                nd.a = base;
+                nd.name = fname;
+                base = p_add_node(p, nd)?;
+            }
+        } else {
+            break;
+        }
+    }
+    return Ok(base);
+}
+
+fn parse_list_lit(p: ^Parser, line: u32, col: u32) -> Result(u32, vt.VmErr) {
+    p_expect(p, vt.TK_LBRACKET, "expected '['")?;
+    var elems: vec.Vec(u32) = vec.Vec.new();
+    while p_kind(&*p) != vt.TK_RBRACKET && p_kind(&*p) != vt.TK_EOF {
+        const e: u32 = parse_expr(p)?;
+        elems.push(e);
+        if p_kind(&*p) == vt.TK_COMMA {
+            p_bump(p);
+        } else {
+            break;
+        }
+    }
+    p_expect(p, vt.TK_RBRACKET, "expected ']' after list literal")?;
+    const kr: (u32, u32) = p_push_kids(p, &elems);
+    var nd: vt.Node = vt.Node.blank(vt.ND_LIST, line, col);
+    nd.kid_start = kr.0;
+    nd.kid_len = kr.1;
+    return p_add_node(p, nd);
+}
+
+fn parse_map_lit(p: ^Parser, line: u32, col: u32) -> Result(u32, vt.VmErr) {
+    p_expect(p, vt.TK_LBRACE, "expected '{'")?;
+    var pairs: vec.Vec(u32) = vec.Vec.new();
+    while p_kind(&*p) != vt.TK_RBRACE && p_kind(&*p) != vt.TK_EOF {
+        const k: u32 = parse_expr(p)?;
+        p_expect(p, vt.TK_COLON, "expected ':' in map literal")?;
+        const v: u32 = parse_expr(p)?;
+        pairs.push(k);
+        pairs.push(v);
+        if p_kind(&*p) == vt.TK_COMMA {
+            p_bump(p);
+        } else {
+            break;
+        }
+    }
+    p_expect(p, vt.TK_RBRACE, "expected '}' after map literal")?;
+    const kr: (u32, u32) = p_push_kids(p, &pairs);
+    var nd: vt.Node = vt.Node.blank(vt.ND_MAP, line, col);
+    nd.kid_start = kr.0;
+    nd.kid_len = kr.1;
+    return p_add_node(p, nd);
+}
+
+fn parse_primary(p: ^Parser) -> Result(u32, vt.VmErr) {
+    const k: u8 = p_kind(&*p);
+    const line: u32 = p_cur(&*p).line;
+    const col: u32 = p_cur(&*p).col;
+
+    if k == vt.TK_REJECTED {
+        return Err(p_err(&*p, vt.VmErrKind.Compile, "construct not allowed in v1 script profile"));
+    }
+    if k == vt.TK_NULL {
+        p_bump(p);
+        return p_add_node(p, vt.Node.blank(vt.ND_NULL, line, col));
+    }
+    if k == vt.TK_TRUE || k == vt.TK_FALSE {
+        p_bump(p);
+        var nd: vt.Node = vt.Node.blank(vt.ND_BOOL, line, col);
+        if k == vt.TK_TRUE { nd.flag = 1; }
+        return p_add_node(p, nd);
+    }
+    if k == vt.TK_INT {
+        const v: i64 = p_cur(&*p).ival;
+        p_bump(p);
+        var nd: vt.Node = vt.Node.blank(vt.ND_INT, line, col);
+        nd.ival = v;
+        return p_add_node(p, nd);
+    }
+    if k == vt.TK_FLOAT {
+        const v: f64 = p_cur(&*p).fval;
+        p_bump(p);
+        var nd: vt.Node = vt.Node.blank(vt.ND_FLOAT, line, col);
+        nd.fval = v;
+        return p_add_node(p, nd);
+    }
+    if k == vt.TK_STR {
+        const s: text.String = p_cur(&*p).text.clone();
+        p_bump(p);
+        var nd: vt.Node = vt.Node.blank(vt.ND_STR, line, col);
+        nd.name = s;
+        return p_add_node(p, nd);
+    }
+    if k == vt.TK_IDENT {
+        const s: text.String = p_cur(&*p).text.clone();
+        p_bump(p);
+        var nd: vt.Node = vt.Node.blank(vt.ND_IDENT, line, col);
+        nd.name = s;
+        return p_add_node(p, nd);
+    }
+    if k == vt.TK_LPAREN {
+        p_bump(p);
+        const inner: u32 = parse_expr(p)?;
+        p_expect(p, vt.TK_RPAREN, "expected ')'")?;
+        return Ok(inner);
+    }
+    if k == vt.TK_LBRACKET {
+        return parse_list_lit(p, line, col);
+    }
+    if k == vt.TK_LIST && p_peek_kind(&*p, 1) == vt.TK_LBRACKET {
+        p_bump(p);
+        return parse_list_lit(p, line, col);
+    }
+    if k == vt.TK_LBRACE {
+        return parse_map_lit(p, line, col);
+    }
+    if k == vt.TK_MAP && p_peek_kind(&*p, 1) == vt.TK_LBRACE {
+        p_bump(p);
+        return parse_map_lit(p, line, col);
+    }
+    return Err(p_err(&*p, vt.VmErrKind.Syntax, "expected expression"));
+}
+
+// ---- Statements ----
+
+fn parse_block(p: ^Parser) -> Result(u32, vt.VmErr) {
+    p_enter(p)?;
+    const line: u32 = p_cur(&*p).line;
+    const col: u32 = p_cur(&*p).col;
+    const r: Result(u32, vt.VmErr) = parse_block_inner(p, line, col);
+    p_leave(p);
+    return r;
+}
+
+fn parse_block_inner(p: ^Parser, line: u32, col: u32) -> Result(u32, vt.VmErr) {
+    p_expect(p, vt.TK_LBRACE, "expected '{'")?;
+    var stmts: vec.Vec(u32) = vec.Vec.new();
+    while p_kind(&*p) != vt.TK_RBRACE && p_kind(&*p) != vt.TK_EOF {
+        const st: u32 = parse_stmt(p)?;
+        stmts.push(st);
+    }
+    p_expect(p, vt.TK_RBRACE, "expected '}'")?;
+    const kr: (u32, u32) = p_push_kids(p, &stmts);
+    var nd: vt.Node = vt.Node.blank(vt.ND_BLOCK, line, col);
+    nd.kid_start = kr.0;
+    nd.kid_len = kr.1;
+    return p_add_node(p, nd);
+}
+
+fn is_assign_op(k: u8) -> bool {
+    return k == vt.TK_EQ || k == vt.TK_PLUSEQ || k == vt.TK_MINUSEQ ||
+           k == vt.TK_STAREQ || k == vt.TK_SLASHEQ || k == vt.TK_PERCENTEQ;
+}
+
+fn parse_if(p: ^Parser) -> Result(u32, vt.VmErr) {
+    const line: u32 = p_cur(&*p).line;
+    const col: u32 = p_cur(&*p).col;
+    p_bump(p); // 'if'
+    const cond: u32 = parse_expr(p)?;
+    const then_b: u32 = parse_block(p)?;
+    var else_b: u32 = 0;
+    if p_kind(&*p) == vt.TK_ELSE {
+        p_bump(p);
+        if p_kind(&*p) == vt.TK_IF {
+            else_b = parse_if(p)?;
+        } else {
+            else_b = parse_block(p)?;
+        }
+    }
+    var nd: vt.Node = vt.Node.blank(vt.ND_IF, line, col);
+    nd.a = cond;
+    nd.b = then_b;
+    nd.c = else_b;
+    return p_add_node(p, nd);
+}
+
+fn parse_stmt(p: ^Parser) -> Result(u32, vt.VmErr) {
+    const k: u8 = p_kind(&*p);
+    const line: u32 = p_cur(&*p).line;
+    const col: u32 = p_cur(&*p).col;
+
+    if k == vt.TK_REJECTED {
+        return Err(p_err(&*p, vt.VmErrKind.Compile, "construct not allowed in v1 script profile"));
+    }
+    if k == vt.TK_CONST || k == vt.TK_VAR {
+        p_bump(p);
+        if p_kind(&*p) != vt.TK_IDENT {
+            return Err(p_err(&*p, vt.VmErrKind.Syntax, "expected binding name"));
+        }
+        const vname: text.String = p_cur(&*p).text.clone();
+        p_bump(p);
+        var ty_tag: u8 = vt.TY_DYN;
+        if p_kind(&*p) == vt.TK_COLON {
+            p_bump(p);
+            ty_tag = parse_scalar_type(p)?;
+        }
+        var init_id: u32 = 0;
+        if p_kind(&*p) == vt.TK_EQ {
+            p_bump(p);
+            init_id = parse_expr(p)?;
+        } else if k == vt.TK_CONST {
+            return Err(p_err(&*p, vt.VmErrKind.Syntax, "const binding requires initializer"));
+        }
+        p_expect(p, vt.TK_SEMI, "expected ';' after binding")?;
+        var nd: vt.Node = vt.Node.blank(vt.ND_VAR, line, col);
+        nd.name = vname;
+        if k == vt.TK_VAR { nd.flag = 1; }
+        nd.ty_tag = ty_tag;
+        nd.a = init_id;
+        return p_add_node(p, nd);
+    }
+    if k == vt.TK_IF {
+        return parse_if(p);
+    }
+    if k == vt.TK_WHILE {
+        p_bump(p);
+        const cond: u32 = parse_expr(p)?;
+        const body: u32 = parse_block(p)?;
+        var nd: vt.Node = vt.Node.blank(vt.ND_WHILE, line, col);
+        nd.a = cond;
+        nd.b = body;
+        return p_add_node(p, nd);
+    }
+    if k == vt.TK_FOR {
+        p_bump(p);
+        if p_kind(&*p) != vt.TK_IDENT {
+            return Err(p_err(&*p, vt.VmErrKind.Syntax, "expected loop variable name after 'for'"));
+        }
+        const vname: text.String = p_cur(&*p).text.clone();
+        p_bump(p);
+        p_expect(p, vt.TK_IN, "expected 'in' in for loop")?;
+        const iter_e: u32 = parse_expr(p)?;
+        const body: u32 = parse_block(p)?;
+        var nd: vt.Node = vt.Node.blank(vt.ND_FOR, line, col);
+        nd.name = vname;
+        nd.a = iter_e;
+        nd.b = body;
+        return p_add_node(p, nd);
+    }
+    if k == vt.TK_RETURN {
+        p_bump(p);
+        var val: u32 = 0;
+        if p_kind(&*p) != vt.TK_SEMI {
+            val = parse_expr(p)?;
+        }
+        p_expect(p, vt.TK_SEMI, "expected ';' after return")?;
+        var nd: vt.Node = vt.Node.blank(vt.ND_RETURN, line, col);
+        nd.a = val;
+        return p_add_node(p, nd);
+    }
+    if k == vt.TK_BREAK {
+        p_bump(p);
+        p_expect(p, vt.TK_SEMI, "expected ';' after break")?;
+        return p_add_node(p, vt.Node.blank(vt.ND_BREAK, line, col));
+    }
+    if k == vt.TK_CONTINUE {
+        p_bump(p);
+        p_expect(p, vt.TK_SEMI, "expected ';' after continue")?;
+        return p_add_node(p, vt.Node.blank(vt.ND_CONTINUE, line, col));
+    }
+    if k == vt.TK_TRAP {
+        p_bump(p);
+        p_expect(p, vt.TK_LPAREN, "expected '(' after trap")?;
+        var msg_e: u32 = 0;
+        if p_kind(&*p) != vt.TK_RPAREN {
+            msg_e = parse_expr(p)?;
+        }
+        p_expect(p, vt.TK_RPAREN, "expected ')' after trap argument")?;
+        p_expect(p, vt.TK_SEMI, "expected ';' after trap(...)")?;
+        var nd: vt.Node = vt.Node.blank(vt.ND_TRAP, line, col);
+        nd.a = msg_e;
+        return p_add_node(p, nd);
+    }
+    if k == vt.TK_LBRACE {
+        return parse_block(p);
+    }
+
+    // Expression or assignment statement
+    const lhs: u32 = parse_expr(p)?;
+    if is_assign_op(p_kind(&*p)) {
+        const op: u8 = p_kind(&*p);
+        const aline: u32 = p_cur(&*p).line;
+        const acol: u32 = p_cur(&*p).col;
+        p_bump(p);
+        const rhs: u32 = parse_expr(p)?;
+        p_expect(p, vt.TK_SEMI, "expected ';' after assignment")?;
+        var nd: vt.Node = vt.Node.blank(vt.ND_ASSIGN, aline, acol);
+        nd.op = op;
+        nd.a = lhs;
+        nd.b = rhs;
+        return p_add_node(p, nd);
+    }
+    p_expect(p, vt.TK_SEMI, "expected ';' after statement")?;
+    var nd: vt.Node = vt.Node.blank(vt.ND_EXPR_STMT, line, col);
+    nd.a = lhs;
+    return p_add_node(p, nd);
+}
+
+// ---- Top-level items ----
+
+fn parse_fn(p: ^Parser) -> Result(u32, vt.VmErr) {
+    const line: u32 = p_cur(&*p).line;
+    const col: u32 = p_cur(&*p).col;
+    p_expect(p, vt.TK_FN, "expected 'fn'")?;
+    if p_kind(&*p) != vt.TK_IDENT {
+        return Err(p_err(&*p, vt.VmErrKind.Syntax, "expected function name"));
+    }
+    const fname: text.String = p_cur(&*p).text.clone();
+    p_bump(p);
+    p_expect(p, vt.TK_LPAREN, "expected '(' after function name")?;
+
+    var params: vec.Vec(u32) = vec.Vec.new();
+    while p_kind(&*p) != vt.TK_RPAREN && p_kind(&*p) != vt.TK_EOF {
+        const pline: u32 = p_cur(&*p).line;
+        const pcol: u32 = p_cur(&*p).col;
+        if p_kind(&*p) != vt.TK_IDENT {
+            return Err(p_err(&*p, vt.VmErrKind.Syntax, "expected parameter name"));
+        }
+        const pname: text.String = p_cur(&*p).text.clone();
+        p_bump(p);
+        var pty: u8 = vt.TY_DYN;
+        if p_kind(&*p) == vt.TK_COLON {
+            p_bump(p);
+            pty = parse_scalar_type(p)?;
+        }
+        var pnd: vt.Node = vt.Node.blank(vt.ND_PARAM, pline, pcol);
+        pnd.name = pname;
+        pnd.ty_tag = pty;
+        const pid: u32 = p_add_node(p, pnd)?;
+        params.push(pid);
+        if p_kind(&*p) == vt.TK_COMMA {
+            p_bump(p);
+        } else {
+            break;
+        }
+    }
+    p_expect(p, vt.TK_RPAREN, "expected ')' after parameters")?;
+
+    var ret_ty: u8 = vt.TY_DYN;
+    if p_kind(&*p) == vt.TK_ARROW {
+        p_bump(p);
+        ret_ty = parse_scalar_type(p)?;
+    }
+
+    const body: u32 = parse_block(p)?;
+    const kr: (u32, u32) = p_push_kids(p, &params);
+    var nd: vt.Node = vt.Node.blank(vt.ND_FN, line, col);
+    nd.name = fname;
+    nd.ty_tag = ret_ty;
+    nd.a = body;
+    nd.kid_start = kr.0;
+    nd.kid_len = kr.1;
+    return p_add_node(p, nd);
+}
+
+pub fn parse(file: str, toks: vec.Vec(vt.Token), lim: &vt.Limits) -> Result(vt.Ast, vt.VmErr) {
+    var nodes: vec.Vec(vt.Node) = vec.Vec.new();
+    // Index 0 is the reserved null sentinel node.
+    nodes.push(vt.Node.blank(0, 0, 0));
+    var p: Parser = Parser {
+        file: text.String.from_str(file),
+        toks: toks,
+        pos: 0,
+        depth: 0,
+        lim: *lim,
+        ast: vt.Ast {
+            nodes: nodes,
+            kids: vec.Vec.new(),
+        },
+    };
+
+    // Optional leading `pragma(dynamic);`
+    if p_kind(&p) == vt.TK_PRAGMA {
+        p_bump(^p);
+        p_expect(^p, vt.TK_LPAREN, "expected '(' after pragma")?;
+        if p_kind(&p) != vt.TK_IDENT || !text.equal(p_cur(&p).text.as_str(), "dynamic") {
+            return Err(p_err(&p, vt.VmErrKind.Compile, "only pragma(dynamic) is supported in scripts"));
+        }
+        p_bump(^p);
+        p_expect(^p, vt.TK_RPAREN, "expected ')' after pragma(dynamic)")?;
+        p_expect(^p, vt.TK_SEMI, "expected ';' after pragma(dynamic)")?;
+    }
+
+    var fns: vec.Vec(u32) = vec.Vec.new();
+    while p_kind(&p) != vt.TK_EOF {
+        if p_kind(&p) == vt.TK_REJECTED {
+            return Err(p_err(&p, vt.VmErrKind.Compile, "construct not allowed in v1 script profile"));
+        }
+        if p_kind(&p) != vt.TK_FN {
+            return Err(p_err(&p, vt.VmErrKind.Syntax, "expected top-level 'fn' declaration"));
+        }
+        const fid: u32 = parse_fn(^p)?;
+        fns.push(fid);
+    }
+
+    const kr: (u32, u32) = p_push_kids(^p, &fns);
+    var root: vt.Node = vt.Node.blank(vt.ND_UNIT, 1, 1);
+    root.kid_start = kr.0;
+    root.kid_len = kr.1;
+    const _root_id: u32 = p_add_node(^p, root)?;
+    var out: vt.Ast = vt.Ast {
+        nodes: vec.Vec.new(),
+        kids: vec.Vec.new(),
+    };
+    swap(^p.ast, ^out);
+    return Ok(out);
+}

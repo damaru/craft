@@ -1,0 +1,388 @@
+// std/vm/lex: bounded lexer for Craft dynamic scripts.
+// Pure safe Craft — tracks 1-based line/col and enforces Limits.
+
+use text = include(std/str.craft);
+use vec = include(std/vec.craft);
+use vt = include(std/vm/types.craft);
+
+fn is_alpha(b: u8) -> bool {
+    return (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || b == 95;
+}
+
+fn is_digit(b: u8) -> bool {
+    return b >= 48 && b <= 57;
+}
+
+fn is_hex(b: u8) -> bool {
+    return is_digit(b) || (b >= 97 && b <= 102) || (b >= 65 && b <= 70);
+}
+
+fn hex_val(b: u8) -> i64 {
+    if b >= 48 && b <= 57 { return (b - 48) as i64; }
+    if b >= 97 && b <= 102 { return (b - 97 + 10) as i64; }
+    return (b - 65 + 10) as i64;
+}
+
+fn keyword_kind(s: str) -> u8 {
+    if text.equal(s, "fn") { return vt.TK_FN; }
+    if text.equal(s, "const") { return vt.TK_CONST; }
+    if text.equal(s, "var") { return vt.TK_VAR; }
+    if text.equal(s, "if") { return vt.TK_IF; }
+    if text.equal(s, "else") { return vt.TK_ELSE; }
+    if text.equal(s, "while") { return vt.TK_WHILE; }
+    if text.equal(s, "for") { return vt.TK_FOR; }
+    if text.equal(s, "in") { return vt.TK_IN; }
+    if text.equal(s, "return") { return vt.TK_RETURN; }
+    if text.equal(s, "break") { return vt.TK_BREAK; }
+    if text.equal(s, "continue") { return vt.TK_CONTINUE; }
+    if text.equal(s, "true") { return vt.TK_TRUE; }
+    if text.equal(s, "false") { return vt.TK_FALSE; }
+    if text.equal(s, "null") { return vt.TK_NULL; }
+    if text.equal(s, "pragma") { return vt.TK_PRAGMA; }
+    if text.equal(s, "list") { return vt.TK_LIST; }
+    if text.equal(s, "map") { return vt.TK_MAP; }
+    if text.equal(s, "trap") { return vt.TK_TRAP; }
+    // Explicitly rejected constructs in v1 script profile:
+    if text.equal(s, "unsafe") || text.equal(s, "extern") ||
+       text.equal(s, "cinclude") || text.equal(s, "include") ||
+       text.equal(s, "use") || text.equal(s, "comptime") ||
+       text.equal(s, "theorem") || text.equal(s, "law") ||
+       text.equal(s, "struct") || text.equal(s, "enum") ||
+       text.equal(s, "protocol") || text.equal(s, "implement") ||
+       text.equal(s, "scope") || text.equal(s, "start") ||
+       text.equal(s, "goto") {
+        return vt.TK_REJECTED;
+    }
+    return vt.TK_IDENT;
+}
+
+fn push_tok(toks: ^vec.Vec(vt.Token), kind: u8, line: u32, col: u32,
+            pos0: usize, len: usize, text: text.String,
+            ival: i64, fval: f64, file: str, lim: &vt.Limits) -> Result(void, vt.VmErr) {
+    if toks.len() >= lim.max_tokens {
+        return Err(vt.VmErr.new(vt.VmErrKind.Syntax, file, line, col, "token limit exceeded"));
+    }
+    toks.push(vt.Token {
+        kind: kind,
+        line: line,
+        col: col,
+        pos0: pos0,
+        len: len,
+        text: text,
+        ival: ival,
+        fval: fval,
+    });
+    return Ok;
+}
+
+fn parse_float_str(s: str) -> f64 {
+    var i: usize = 0;
+    var acc: f64 = 0.0;
+    while i < s.len && s[i] != 46 && s[i] != 101 && s[i] != 69 {
+        if s[i] != 95 {
+            acc = acc * 10.0 + ((s[i] - 48) as f64);
+        }
+        i = i + 1;
+    }
+    if i < s.len && s[i] == 46 {
+        i = i + 1;
+        var scale: f64 = 0.1;
+        while i < s.len && s[i] != 101 && s[i] != 69 {
+            if s[i] != 95 {
+                acc = acc + ((s[i] - 48) as f64) * scale;
+                scale = scale * 0.1;
+            }
+            i = i + 1;
+        }
+    }
+    if i < s.len && (s[i] == 101 || s[i] == 69) {
+        i = i + 1;
+        var neg: bool = false;
+        if i < s.len && s[i] == 45 {
+            neg = true;
+            i = i + 1;
+        } else if i < s.len && s[i] == 43 {
+            i = i + 1;
+        }
+        var exp: i32 = 0;
+        while i < s.len {
+            if s[i] != 95 {
+                exp = exp * 10 + ((s[i] - 48) as i32);
+            }
+            i = i + 1;
+        }
+        var p: f64 = 1.0;
+        var k: i32 = 0;
+        while k < exp {
+            p = p * 10.0;
+            k = k + 1;
+        }
+        if neg {
+            acc = acc / p;
+        } else {
+            acc = acc * p;
+        }
+    }
+    return acc;
+}
+
+pub fn lex(file: str, src: str, lim: &vt.Limits) -> Result(vec.Vec(vt.Token), vt.VmErr) {
+    if src.len > lim.max_source_bytes {
+        return Err(vt.VmErr.new(vt.VmErrKind.Syntax, file, 1, 1, "source exceeds max_source_bytes"));
+    }
+
+    var toks: vec.Vec(vt.Token) = vec.Vec.new();
+    var i: usize = 0;
+    var line: u32 = 1;
+    var col: u32 = 1;
+
+    while i < src.len {
+        const b: u8 = src[i];
+
+        // Whitespace
+        if b == 32 || b == 9 || b == 13 {
+            i = i + 1;
+            col = col + 1;
+            continue;
+        }
+        if b == 10 {
+            i = i + 1;
+            line = line + 1;
+            col = 1;
+            continue;
+        }
+
+        // Line comment //
+        if b == 47 && i + 1 < src.len && src[i + 1] == 47 {
+            i = i + 2;
+            col = col + 2;
+            while i < src.len && src[i] != 10 {
+                i = i + 1;
+                col = col + 1;
+            }
+            continue;
+        }
+
+        // Block comment /* ... */ (supports nesting)
+        if b == 47 && i + 1 < src.len && src[i + 1] == 42 {
+            const sline: u32 = line;
+            const scol: u32 = col;
+            i = i + 2;
+            col = col + 2;
+            var depth: u32 = 1;
+            while i < src.len && depth > 0 {
+                if src[i] == 10 {
+                    i = i + 1;
+                    line = line + 1;
+                    col = 1;
+                } else if src[i] == 47 && i + 1 < src.len && src[i + 1] == 42 {
+                    depth = depth + 1;
+                    i = i + 2;
+                    col = col + 2;
+                } else if src[i] == 42 && i + 1 < src.len && src[i + 1] == 47 {
+                    depth = depth - 1;
+                    i = i + 2;
+                    col = col + 2;
+                } else {
+                    i = i + 1;
+                    col = col + 1;
+                }
+            }
+            if depth > 0 {
+                return Err(vt.VmErr.new(vt.VmErrKind.Syntax, file, sline, scol, "unterminated block comment"));
+            }
+            continue;
+        }
+
+        const pos0: usize = i;
+        const sline: u32 = line;
+        const scol: u32 = col;
+
+        // Identifier or keyword
+        if is_alpha(b) {
+            i = i + 1;
+            col = col + 1;
+            while i < src.len && (is_alpha(src[i]) || is_digit(src[i])) {
+                i = i + 1;
+                col = col + 1;
+            }
+            const slice_s: str = src[pos0..i];
+            const kw: u8 = keyword_kind(slice_s);
+            push_tok(^toks, kw, sline, scol, pos0, i - pos0, text.String.from_str(slice_s), 0, 0.0, file, lim)?;
+            continue;
+        }
+
+        // Numeric literal (int or float)
+        if is_digit(b) {
+            // Hex integer 0x...
+            if b == 48 && i + 1 < src.len && (src[i + 1] == 120 || src[i + 1] == 88) {
+                i = i + 2;
+                col = col + 2;
+                var val: i64 = 0;
+                var any: bool = false;
+                while i < src.len && (is_hex(src[i]) || src[i] == 95) {
+                    if src[i] != 95 {
+                        any = true;
+                        val = val * 16 + hex_val(src[i]);
+                    }
+                    i = i + 1;
+                    col = col + 1;
+                }
+                if !any {
+                    return Err(vt.VmErr.new(vt.VmErrKind.Syntax, file, sline, scol, "hex literal has no digits"));
+                }
+                push_tok(^toks, vt.TK_INT, sline, scol, pos0, i - pos0, text.String.new(), val, 0.0, file, lim)?;
+                continue;
+            }
+            var is_flt: bool = false;
+            var ival: i64 = 0;
+            while i < src.len && (is_digit(src[i]) || src[i] == 95) {
+                if src[i] != 95 {
+                    ival = ival * 10 + ((src[i] - 48) as i64);
+                }
+                i = i + 1;
+                col = col + 1;
+            }
+            if i + 1 < src.len && src[i] == 46 && is_digit(src[i + 1]) {
+                is_flt = true;
+                i = i + 1;
+                col = col + 1;
+                while i < src.len && (is_digit(src[i]) || src[i] == 95) {
+                    i = i + 1;
+                    col = col + 1;
+                }
+            }
+            if i < src.len && (src[i] == 101 || src[i] == 69) {
+                is_flt = true;
+                i = i + 1;
+                col = col + 1;
+                if i < src.len && (src[i] == 43 || src[i] == 45) {
+                    i = i + 1;
+                    col = col + 1;
+                }
+                var edig: bool = false;
+                while i < src.len && (is_digit(src[i]) || src[i] == 95) {
+                    if src[i] != 95 { edig = true; }
+                    i = i + 1;
+                    col = col + 1;
+                }
+                if !edig {
+                    return Err(vt.VmErr.new(vt.VmErrKind.Syntax, file, sline, scol, "float exponent has no digits"));
+                }
+            }
+            if is_flt {
+                const raw: str = src[pos0..i];
+                const fv: f64 = parse_float_str(raw);
+                push_tok(^toks, vt.TK_FLOAT, sline, scol, pos0, i - pos0, text.String.new(), 0, fv, file, lim)?;
+            } else {
+                push_tok(^toks, vt.TK_INT, sline, scol, pos0, i - pos0, text.String.new(), ival, 0.0, file, lim)?;
+            }
+            continue;
+        }
+
+        // String literal "..."
+        if b == 34 {
+            i = i + 1;
+            col = col + 1;
+            var buf: text.String = text.String.new();
+            var closed: bool = false;
+            while i < src.len {
+                const ch: u8 = src[i];
+                if ch == 34 {
+                    i = i + 1;
+                    col = col + 1;
+                    closed = true;
+                    break;
+                }
+                if ch == 10 {
+                    return Err(vt.VmErr.new(vt.VmErrKind.Syntax, file, sline, scol, "unterminated string literal"));
+                }
+                if ch == 92 {
+                    i = i + 1;
+                    col = col + 1;
+                    if i >= src.len {
+                        return Err(vt.VmErr.new(vt.VmErrKind.Syntax, file, sline, scol, "unterminated escape in string"));
+                    }
+                    const esc: u8 = src[i];
+                    if esc == 110 { buf.push_byte(10); }
+                    else if esc == 114 { buf.push_byte(13); }
+                    else if esc == 116 { buf.push_byte(9); }
+                    else if esc == 92 { buf.push_byte(92); }
+                    else if esc == 34 { buf.push_byte(34); }
+                    else if esc == 39 { buf.push_byte(39); }
+                    else if esc == 48 { buf.push_byte(0); }
+                    else {
+                        return Err(vt.VmErr.new(vt.VmErrKind.Syntax, file, line, col, "unknown string escape"));
+                    }
+                    i = i + 1;
+                    col = col + 1;
+                } else {
+                    buf.push_byte(ch);
+                    i = i + 1;
+                    col = col + 1;
+                }
+            }
+            if !closed {
+                return Err(vt.VmErr.new(vt.VmErrKind.Syntax, file, sline, scol, "unterminated string literal"));
+            }
+            push_tok(^toks, vt.TK_STR, sline, scol, pos0, i - pos0, buf, 0, 0.0, file, lim)?;
+            continue;
+        }
+
+        // Two-character operators
+        if i + 1 < src.len {
+            const b2: u8 = src[i + 1];
+            var tk2: u8 = 0;
+            if b == 45 && b2 == 62 { tk2 = vt.TK_ARROW; }
+            else if b == 61 && b2 == 61 { tk2 = vt.TK_EQEQ; }
+            else if b == 33 && b2 == 61 { tk2 = vt.TK_NEQ; }
+            else if b == 60 && b2 == 61 { tk2 = vt.TK_LE; }
+            else if b == 62 && b2 == 61 { tk2 = vt.TK_GE; }
+            else if b == 38 && b2 == 38 { tk2 = vt.TK_ANDAND; }
+            else if b == 124 && b2 == 124 { tk2 = vt.TK_OROR; }
+            else if b == 43 && b2 == 61 { tk2 = vt.TK_PLUSEQ; }
+            else if b == 45 && b2 == 61 { tk2 = vt.TK_MINUSEQ; }
+            else if b == 42 && b2 == 61 { tk2 = vt.TK_STAREQ; }
+            else if b == 47 && b2 == 61 { tk2 = vt.TK_SLASHEQ; }
+            else if b == 37 && b2 == 61 { tk2 = vt.TK_PERCENTEQ; }
+            if tk2 != 0 {
+                i = i + 2;
+                col = col + 2;
+                push_tok(^toks, tk2, sline, scol, pos0, 2, text.String.new(), 0, 0.0, file, lim)?;
+                continue;
+            }
+        }
+
+        // Single-character punctuation & operators
+        var tk1: u8 = 0;
+        if b == 40 { tk1 = vt.TK_LPAREN; }
+        else if b == 41 { tk1 = vt.TK_RPAREN; }
+        else if b == 123 { tk1 = vt.TK_LBRACE; }
+        else if b == 125 { tk1 = vt.TK_RBRACE; }
+        else if b == 91 { tk1 = vt.TK_LBRACKET; }
+        else if b == 93 { tk1 = vt.TK_RBRACKET; }
+        else if b == 44 { tk1 = vt.TK_COMMA; }
+        else if b == 59 { tk1 = vt.TK_SEMI; }
+        else if b == 58 { tk1 = vt.TK_COLON; }
+        else if b == 46 { tk1 = vt.TK_DOT; }
+        else if b == 43 { tk1 = vt.TK_PLUS; }
+        else if b == 45 { tk1 = vt.TK_MINUS; }
+        else if b == 42 { tk1 = vt.TK_STAR; }
+        else if b == 47 { tk1 = vt.TK_SLASH; }
+        else if b == 37 { tk1 = vt.TK_PERCENT; }
+        else if b == 33 { tk1 = vt.TK_BANG; }
+        else if b == 61 { tk1 = vt.TK_EQ; }
+        else if b == 60 { tk1 = vt.TK_LT; }
+        else if b == 62 { tk1 = vt.TK_GT; }
+        else {
+            return Err(vt.VmErr.new(vt.VmErrKind.Syntax, file, sline, scol, "unexpected character"));
+        }
+
+        i = i + 1;
+        col = col + 1;
+        push_tok(^toks, tk1, sline, scol, pos0, 1, text.String.new(), 0, 0.0, file, lim)?;
+    }
+
+    push_tok(^toks, vt.TK_EOF, line, col, src.len, 0, text.String.new(), 0, 0.0, file, lim)?;
+    return Ok(toks);
+}

@@ -1,0 +1,243 @@
+// ============================================================================
+// std/vm: Embedded Craft dynamic script runtime (spec/proposals/std-vm.md).
+//
+// Pure safe Craft public API:
+//   - Vm, Module, VmErr, VmErrKind, Limits
+//   - Vm.new(), Vm.new_with_limits(limits)
+//   - Vm.load_source(name, src) -> Result(Module, VmErr)
+//   - Vm.load_file(path)        -> Result(Module, VmErr)
+//   - Vm.register_host(name, f) -> Result(void, VmErr)
+//   - Vm.set_cancel(hook)
+//   - Vm.call(mod, name, args)  -> Result(Dyn, VmErr)
+//   - Vm.call_main(mod, args)   -> Result(Dyn, VmErr)
+//
+// Zero `unsafe` in the public API or VM core.
+// ============================================================================
+
+use dyn = include(std/dyn.craft);
+use fs = include(std/fs.craft);
+use meta = include(std/meta.craft);
+use text = include(std/str.craft);
+use utf8 = include(std/utf8.craft);
+use vec = include(std/vec.craft);
+
+use vt = include(std/vm/types.craft);
+use vlex = include(std/vm/lex.craft);
+use vparse = include(std/vm/parse.craft);
+use vcomp = include(std/vm/compile.craft);
+use vver = include(std/vm/verify.craft);
+use vexec = include(std/vm/exec.craft);
+
+pub type VmErrKind = vt.VmErrKind;
+pub type VmErr     = vt.VmErr;
+pub type Limits    = vt.Limits;
+pub type Module    = vt.Module;
+
+pub fn default_limits() -> Limits {
+    return vt.Limits.default();
+}
+
+pub struct Vm {
+    lim: vt.Limits,
+    hosts: vec.Vec(vexec.HostEntry),
+    cancel: Option(() -> bool),
+}
+
+pub fn Vm.new() -> Vm {
+    return Vm {
+        lim: vt.Limits.default(),
+        hosts: vec.Vec.new(),
+        cancel: None,
+    };
+}
+
+pub fn Vm.new_with_limits(limits: Limits) -> Vm {
+    return Vm {
+        lim: limits,
+        hosts: vec.Vec.new(),
+        cancel: None,
+    };
+}
+
+pub fn Vm.limits(self: &Vm) -> Limits {
+    return self.lim;
+}
+
+pub fn Vm.set_cancel(self: ^Vm, hook: Option(() -> bool)) -> void {
+    self.cancel = hook;
+}
+
+pub fn Vm.register_host(self: ^Vm, name: str,
+                        f: ([]dyn.Dyn) -> Result(dyn.Dyn, VmErr)) -> Result(void, VmErr) {
+    if name.len == 0 {
+        return Err(vt.VmErr.new(vt.VmErrKind.Host, "<host>", 0, 0, "host function name must not be empty"));
+    }
+    var i: usize = 0;
+    while i < self.hosts.len() {
+        const e: ^vexec.HostEntry = self.hosts.get_mut(i);
+        if text.equal(e.name.as_str(), name) {
+            e.func = f;
+            return Ok;
+        }
+        i = i + 1;
+    }
+    self.hosts.push(vexec.HostEntry {
+        name: text.String.from_str(name),
+        func: f,
+    });
+    return Ok;
+}
+
+pub fn Vm.load_source(self: ^Vm, name: str, src: str) -> Result(Module, VmErr) {
+    const toks: vec.Vec(vt.Token) = vlex.lex(name, src, &self.lim)?;
+    const ast: vt.Ast = vparse.parse(name, toks, &self.lim)?;
+    const md: vt.Module = vcomp.compile(name, &ast)?;
+    vver.verify(&md, &self.lim)?;
+    return Ok(md);
+}
+
+fn read_all_bounded(f: ^fs.File, path: str, max_bytes: usize) -> Result(vec.Vec(u8), VmErr) {
+    var bytes: vec.Vec(u8) = vec.Vec.new();
+    var chunk: [4096]u8 = [0, ..];
+    while true {
+        match f.read(^chunk[..]) {
+            Ok(n) => {
+                if n == 0 {
+                    break;
+                }
+                if bytes.len() + n > max_bytes {
+                    return Err(vt.VmErr.new(vt.VmErrKind.Syntax, path, 1, 1, "source file exceeds max_source_bytes"));
+                }
+                var i: usize = 0;
+                while i < n {
+                    bytes.push(chunk[i]);
+                    i = i + 1;
+                }
+            }
+            Err(_) => {
+                return Err(vt.VmErr.new(vt.VmErrKind.Host, path, 0, 0, "failed to read script file"));
+            }
+        }
+    }
+    return Ok(bytes);
+}
+
+fn is_valid_utf8_bytes(b: []u8) -> bool {
+    match utf8.validate(b) {
+        Ok(_) => { return true; }
+        Err(_) => { return false; }
+    }
+}
+
+pub fn Vm.load_file(self: ^Vm, path: str) -> Result(Module, VmErr) {
+    var bytes: vec.Vec(u8) = vec.Vec.new();
+    match fs.open(path) {
+        Ok(fh) => {
+            var f: fs.File = fh;
+            bytes = read_all_bounded(^f, path, self.lim.max_source_bytes)?;
+        }
+        Err(_) => {
+            return Err(vt.VmErr.new(vt.VmErrKind.Host, path, 0, 0, "failed to open script file"));
+        }
+    }
+    if !is_valid_utf8_bytes(bytes.as_slice()) {
+        return Err(vt.VmErr.new(vt.VmErrKind.Syntax, path, 1, 1, "script file is not valid UTF-8"));
+    }
+    const src: text.String = text.String.from_bytes(bytes.as_slice());
+    return self.load_source(path, src.as_str());
+}
+
+pub fn Module.has_fn(self: &Module, name: str) -> bool {
+    var i: usize = 0;
+    while i < self.funcs.len() {
+        if text.equal(self.funcs.get_ref(i).name.as_str(), name) {
+            return true;
+        }
+        i = i + 1;
+    }
+    return false;
+}
+
+pub fn Vm.call(self: ^Vm, md: &Module, name: str, args: []dyn.Dyn) -> Result(dyn.Dyn, VmErr) {
+    var i: usize = 0;
+    while i < md.funcs.len() {
+        if text.equal(md.funcs.get_ref(i).name.as_str(), name) {
+            return vexec.run_fn(md, i, args, &self.hosts, &self.lim, self.cancel);
+        }
+        i = i + 1;
+    }
+    return Err(vt.VmErr.new(vt.VmErrKind.MissingFunction, md.name.as_str(), 1, 1, "function not found in module"));
+}
+
+pub fn Vm.call_main(self: ^Vm, md: &Module, args: []dyn.Dyn) -> Result(dyn.Dyn, VmErr) {
+    return self.call(md, "main", args);
+}
+
+// ---- Typed unboxing helper & ergonomic comptime macros ----
+
+pub fn unbox_result(T: type, r: Result(dyn.Dyn, VmErr)) -> Result(T, VmErr) where dyn.FromDyn(T) {
+    const d: dyn.Dyn = r?;
+    match T.from_dyn(d) {
+        Ok(val) => { return Ok(val); }
+        Err(de) => {
+            return Err(vt.VmErr.new(vt.VmErrKind.Type, "<host>", 0, 0, de.message()));
+        }
+    }
+}
+
+pub fn eval_main(v: ^Vm, src: str) -> Result(dyn.Dyn, VmErr) {
+    const md: Module = v.load_source("<eval>", src)?;
+    const empty: vec.Vec(dyn.Dyn) = vec.Vec.new();
+    return v.call_main(&md, empty.as_slice());
+}
+
+// Build a `Vec(dyn.Dyn)` from any heterogeneous list of `IntoDyn` arguments.
+pub comptime fn args_vec(xs: ...expr) -> expr {
+    const av: token = quote { vm_args };
+    var pushes = meta.Tokens.new();
+    for x in xs {
+        pushes.push(quote { $av.push(dyn.Dyn.from($x)); });
+    }
+    return meta.block! {
+        var $av: vec.Vec(dyn.Dyn) = vec.Vec.new();
+        $pushes
+        $av
+    };
+}
+
+// Call a script function with automatically boxed `IntoDyn` arguments:
+//   `const r = vm.invoke(^v, &md, "add", 20 as i64, 22 as i64)?;`
+pub comptime fn invoke(v: expr, md: expr, name: expr, xs: ...expr) -> expr {
+    const av: token = quote { vm_args };
+    var pushes = meta.Tokens.new();
+    for x in xs {
+        pushes.push(quote { $av.push(dyn.Dyn.from($x)); });
+    }
+    return meta.block! {
+        var $av: vec.Vec(dyn.Dyn) = vec.Vec.new();
+        $pushes
+        Vm.call($v, $md, $name, $av.as_slice())
+    };
+}
+
+// Call a script function with automatically boxed arguments and checked unboxing
+// of the return value into `Ret`:
+//   `const sum: i64 = vm.call_as(i64, ^v, &md, "add", 20 as i64, 22 as i64)?;`
+pub comptime fn call_as(Ret: type, v: expr, md: expr, name: expr, xs: ...expr) -> expr {
+    const av: token = quote { vm_args };
+    var pushes = meta.Tokens.new();
+    for x in xs {
+        pushes.push(quote { $av.push(dyn.Dyn.from($x)); });
+    }
+    return meta.block! {
+        var $av: vec.Vec(dyn.Dyn) = vec.Vec.new();
+        $pushes
+        unbox_result($Ret, Vm.call($v, $md, $name, $av.as_slice()))
+    };
+}
+
+// One-liner: load a script string, run `main()`, and unbox the result into `Ret`:
+//   `const n: i64 = vm.eval_as(i64, ^v, "fn main() { return 40 + 2; }")?;`
+pub comptime fn eval_as(Ret: type, v: expr, src: expr) -> expr {
+    return quote { unbox_result($Ret, eval_main($v, $src)) };
+}

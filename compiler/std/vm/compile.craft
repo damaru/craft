@@ -1,0 +1,730 @@
+// std/vm/compile: AST -> stack bytecode compiler for Craft dynamic scripts.
+// Pure safe Craft.
+
+use dyn = include(std/dyn.craft);
+use text = include(std/str.craft);
+use vec = include(std/vec.craft);
+use vt = include(std/vm/types.craft);
+
+struct LocalSlot {
+    name: text.String,
+    slot: u32,
+    is_mut: bool,
+    ty_tag: u8,
+    depth: u32,
+}
+
+struct LoopCtx {
+    cont_target: u32,
+    use_cont_patches: bool,
+    break_patches: vec.Vec(u32),
+    cont_patches: vec.Vec(u32),
+}
+
+struct FnComp {
+    file: text.String,
+    fn_names: vec.Vec(text.String),
+    locals: vec.Vec(LocalSlot),
+    loops: vec.Vec(LoopCtx),
+    scope_depth: u32,
+    next_slot: u32,
+    max_slots: u32,
+    ret_ty: u8,
+    chunk: vt.FnChunk,
+}
+
+fn c_err(c: &FnComp, kind: vt.VmErrKind, line: u32, col: u32, msg: str) -> vt.VmErr {
+    return vt.VmErr.new(kind, c.file.as_str(), line, col, msg);
+}
+
+fn c_emit(c: ^FnComp, op: u8, arg: u32, line: u32, col: u32) -> u32 {
+    const ip: u32 = c.chunk.code.len() as u32;
+    c.chunk.code.push(vt.insn_make(op, arg));
+    c.chunk.lines.push(line);
+    c.chunk.cols.push(col);
+    return ip;
+}
+
+fn c_patch(c: ^FnComp, ip: u32, target: u32) -> void {
+    const w: u32 = c.chunk.code.get(ip as usize);
+    const op: u8 = vt.insn_op(w);
+    c.chunk.code.set(ip as usize, vt.insn_make(op, target));
+}
+
+fn c_add_const(c: ^FnComp, v: dyn.Dyn) -> u32 {
+    const idx: u32 = c.chunk.consts.len() as u32;
+    c.chunk.consts.push(v);
+    return idx;
+}
+
+fn c_add_name(c: ^FnComp, s: str) -> u32 {
+    var i: usize = 0;
+    while i < c.chunk.names.len() {
+        if text.equal(c.chunk.names.get_ref(i).as_str(), s) {
+            return i as u32;
+        }
+        i = i + 1;
+    }
+    const idx: u32 = c.chunk.names.len() as u32;
+    c.chunk.names.push(text.String.from_str(s));
+    return idx;
+}
+
+fn c_find_fn(c: &FnComp, name: str) -> Option(u32) {
+    var i: usize = 0;
+    while i < c.fn_names.len() {
+        if text.equal(c.fn_names.get_ref(i).as_str(), name) {
+            return Some(i as u32);
+        }
+        i = i + 1;
+    }
+    return None;
+}
+
+fn c_find_local(c: &FnComp, name: str) -> Option(usize) {
+    var i: usize = c.locals.len();
+    while i > 0 {
+        i = i - 1;
+        if text.equal(c.locals.get_ref(i).name.as_str(), name) {
+            return Some(i);
+        }
+    }
+    return None;
+}
+
+fn c_declare_local(c: ^FnComp, name: str, is_mut: bool, ty_tag: u8,
+                   line: u32, col: u32) -> Result(u32, vt.VmErr) {
+    // Reject duplicate binding in the same lexical scope (hidden locals start with '$').
+    if name.len > 0 && name[0] != 36 {
+        var i: usize = c.locals.len();
+        while i > 0 {
+            i = i - 1;
+            const loc: &LocalSlot = c.locals.get_ref(i);
+            if loc.depth < c.scope_depth {
+                break;
+            }
+            if text.equal(loc.name.as_str(), name) {
+                return Err(c_err(&*c, vt.VmErrKind.Compile, line, col, "duplicate binding in same scope"));
+            }
+        }
+    }
+    const slot: u32 = c.next_slot;
+    c.next_slot = c.next_slot + 1;
+    if c.next_slot > c.max_slots {
+        c.max_slots = c.next_slot;
+    }
+    c.locals.push(LocalSlot {
+        name: text.String.from_str(name),
+        slot: slot,
+        is_mut: is_mut,
+        ty_tag: ty_tag,
+        depth: c.scope_depth,
+    });
+    return Ok(slot);
+}
+
+fn c_pop_scope(c: ^FnComp) -> void {
+    while c.locals.len() > 0 {
+        const last: usize = c.locals.len() - 1;
+        if c.locals.get_ref(last).depth < c.scope_depth {
+            break;
+        }
+        const _ = c.locals.pop();
+    }
+    if c.scope_depth > 0 {
+        c.scope_depth = c.scope_depth - 1;
+    }
+}
+
+fn compound_binop(op: u8) -> u8 {
+    if op == vt.TK_PLUSEQ { return vt.OP_ADD; }
+    if op == vt.TK_MINUSEQ { return vt.OP_SUB; }
+    if op == vt.TK_STAREQ { return vt.OP_MUL; }
+    if op == vt.TK_SLASHEQ { return vt.OP_DIV; }
+    return vt.OP_REM;
+}
+
+// ---- Expression compilation ----
+
+fn comp_expr(c: ^FnComp, ast: &vt.Ast, id: u32) -> Result(void, vt.VmErr) {
+    const nd: &vt.Node = ast.nodes.get_ref(id as usize);
+    const k: u8 = nd.kind;
+    const line: u32 = nd.line;
+    const col: u32 = nd.col;
+
+    if k == vt.ND_NULL {
+        const _ = c_emit(c, vt.OP_NULL, 0, line, col);
+        return Ok;
+    }
+    if k == vt.ND_BOOL {
+        if nd.flag != 0 {
+            const _ = c_emit(c, vt.OP_TRUE, 0, line, col);
+        } else {
+            const _ = c_emit(c, vt.OP_FALSE, 0, line, col);
+        }
+        return Ok;
+    }
+    if k == vt.ND_INT {
+        const ci: u32 = c_add_const(c, dyn.Dyn.from_i64(nd.ival));
+        const _ = c_emit(c, vt.OP_CONST, ci, line, col);
+        return Ok;
+    }
+    if k == vt.ND_FLOAT {
+        const ci: u32 = c_add_const(c, dyn.Dyn.from_f64(nd.fval));
+        const _ = c_emit(c, vt.OP_CONST, ci, line, col);
+        return Ok;
+    }
+    if k == vt.ND_STR {
+        const ci: u32 = c_add_const(c, dyn.Dyn.str_copy(nd.name.as_str()));
+        const _ = c_emit(c, vt.OP_CONST, ci, line, col);
+        return Ok;
+    }
+    if k == vt.ND_IDENT {
+        match c_find_local(&*c, nd.name.as_str()) {
+            Some(li) => {
+                const slot: u32 = c.locals.get_ref(li).slot;
+                const _ = c_emit(c, vt.OP_LOAD_LOCAL, slot, line, col);
+                return Ok;
+            }
+            None => {
+                return Err(c_err(&*c, vt.VmErrKind.Resolve, line, col, "unresolved identifier"));
+            }
+        }
+    }
+    if k == vt.ND_UNARY {
+        comp_expr(c, ast, nd.a)?;
+        if nd.op == vt.TK_MINUS {
+            const _ = c_emit(c, vt.OP_NEG, 0, line, col);
+        } else {
+            const _ = c_emit(c, vt.OP_NOT, 0, line, col);
+        }
+        return Ok;
+    }
+    if k == vt.ND_BINARY {
+        if nd.op == vt.TK_ANDAND {
+            comp_expr(c, ast, nd.a)?;
+            const jmp: u32 = c_emit(c, vt.OP_JMP_FALSE_KEEP, 0, line, col);
+            comp_expr(c, ast, nd.b)?;
+            const end_ip: u32 = c.chunk.code.len() as u32;
+            c_patch(c, jmp, end_ip);
+            return Ok;
+        }
+        if nd.op == vt.TK_OROR {
+            comp_expr(c, ast, nd.a)?;
+            const jmp: u32 = c_emit(c, vt.OP_JMP_TRUE_KEEP, 0, line, col);
+            comp_expr(c, ast, nd.b)?;
+            const end_ip: u32 = c.chunk.code.len() as u32;
+            c_patch(c, jmp, end_ip);
+            return Ok;
+        }
+        comp_expr(c, ast, nd.a)?;
+        comp_expr(c, ast, nd.b)?;
+        var op: u8 = vt.OP_ADD;
+        if nd.op == vt.TK_PLUS { op = vt.OP_ADD; }
+        else if nd.op == vt.TK_MINUS { op = vt.OP_SUB; }
+        else if nd.op == vt.TK_STAR { op = vt.OP_MUL; }
+        else if nd.op == vt.TK_SLASH { op = vt.OP_DIV; }
+        else if nd.op == vt.TK_PERCENT { op = vt.OP_REM; }
+        else if nd.op == vt.TK_EQEQ { op = vt.OP_EQ; }
+        else if nd.op == vt.TK_NEQ { op = vt.OP_NEQ; }
+        else if nd.op == vt.TK_LT { op = vt.OP_LT; }
+        else if nd.op == vt.TK_LE { op = vt.OP_LE; }
+        else if nd.op == vt.TK_GT { op = vt.OP_GT; }
+        else { op = vt.OP_GE; }
+        const _ = c_emit(c, op, 0, line, col);
+        return Ok;
+    }
+    if k == vt.ND_LIST {
+        var i: u32 = 0;
+        while i < nd.kid_len {
+            const eid: u32 = ast.kids.get((nd.kid_start + i) as usize);
+            comp_expr(c, ast, eid)?;
+            i = i + 1;
+        }
+        const _ = c_emit(c, vt.OP_MAKE_LIST, nd.kid_len, line, col);
+        return Ok;
+    }
+    if k == vt.ND_MAP {
+        var i: u32 = 0;
+        while i < nd.kid_len {
+            const eid: u32 = ast.kids.get((nd.kid_start + i) as usize);
+            comp_expr(c, ast, eid)?;
+            i = i + 1;
+        }
+        const _ = c_emit(c, vt.OP_MAKE_MAP, nd.kid_len / 2, line, col);
+        return Ok;
+    }
+    if k == vt.ND_INDEX {
+        comp_expr(c, ast, nd.a)?;
+        comp_expr(c, ast, nd.b)?;
+        const _ = c_emit(c, vt.OP_GET_INDEX, 0, line, col);
+        return Ok;
+    }
+    if k == vt.ND_FIELD {
+        comp_expr(c, ast, nd.a)?;
+        const ni: u32 = c_add_name(c, nd.name.as_str());
+        const _ = c_emit(c, vt.OP_GET_FIELD, ni, line, col);
+        return Ok;
+    }
+    if k == vt.ND_CALL {
+        const callee: &vt.Node = ast.nodes.get_ref(nd.a as usize);
+        if callee.kind != vt.ND_IDENT {
+            return Err(c_err(&*c, vt.VmErrKind.Compile, line, col, "indirect calls not supported in v1 script profile"));
+        }
+        if nd.kid_len > 255 {
+            return Err(c_err(&*c, vt.VmErrKind.Compile, line, col, "too many call arguments (max 255)"));
+        }
+        match c_find_fn(&*c, callee.name.as_str()) {
+            Some(fi) => {
+                var i: u32 = 0;
+                while i < nd.kid_len {
+                    const aid: u32 = ast.kids.get((nd.kid_start + i) as usize);
+                    comp_expr(c, ast, aid)?;
+                    i = i + 1;
+                }
+                const arg: u32 = (fi << 8) | (nd.kid_len & 255);
+                const _ = c_emit(c, vt.OP_CALL, arg, line, col);
+                return Ok;
+            }
+            None => {
+                return Err(c_err(&*c, vt.VmErrKind.Resolve, callee.line, callee.col, "unknown function"));
+            }
+        }
+    }
+    if k == vt.ND_METHOD {
+        const recv: &vt.Node = ast.nodes.get_ref(nd.a as usize);
+        // Special-case `host.name(args...)` and `host.invoke("name", args)` when `host` is not shadowed.
+        if recv.kind == vt.ND_IDENT && text.equal(recv.name.as_str(), "host") {
+            match c_find_local(&*c, "host") {
+                None => {
+                    if text.equal(nd.name.as_str(), "invoke") {
+                        if nd.kid_len != 2 {
+                            return Err(c_err(&*c, vt.VmErrKind.Arity, line, col, "host.invoke expects (name, args_list)"));
+                        }
+                        const a0: u32 = ast.kids.get(nd.kid_start as usize);
+                        const a1: u32 = ast.kids.get((nd.kid_start + 1) as usize);
+                        comp_expr(c, ast, a0)?;
+                        comp_expr(c, ast, a1)?;
+                        const _ = c_emit(c, vt.OP_HOST_INVOKE, 0, line, col);
+                        return Ok;
+                    }
+                    if nd.kid_len > 255 {
+                        return Err(c_err(&*c, vt.VmErrKind.Compile, line, col, "too many host call arguments"));
+                    }
+                    var i: u32 = 0;
+                    while i < nd.kid_len {
+                        const aid: u32 = ast.kids.get((nd.kid_start + i) as usize);
+                        comp_expr(c, ast, aid)?;
+                        i = i + 1;
+                    }
+                    const ni: u32 = c_add_name(c, nd.name.as_str());
+                    const arg: u32 = (ni << 8) | (nd.kid_len & 255);
+                    const _ = c_emit(c, vt.OP_HOST_CALL, arg, line, col);
+                    return Ok;
+                }
+                Some(_) => {}
+            }
+        }
+
+        if nd.kid_len > 255 {
+            return Err(c_err(&*c, vt.VmErrKind.Compile, line, col, "too many method arguments"));
+        }
+        comp_expr(c, ast, nd.a)?;
+        var i: u32 = 0;
+        while i < nd.kid_len {
+            const aid: u32 = ast.kids.get((nd.kid_start + i) as usize);
+            comp_expr(c, ast, aid)?;
+            i = i + 1;
+        }
+        const ni: u32 = c_add_name(c, nd.name.as_str());
+        const arg: u32 = (ni << 8) | (nd.kid_len & 255);
+        const _ = c_emit(c, vt.OP_METHOD, arg, line, col);
+        return Ok;
+    }
+
+    return Err(c_err(&*c, vt.VmErrKind.Compile, line, col, "unsupported expression node"));
+}
+
+// ---- Statement compilation ----
+
+fn comp_block(c: ^FnComp, ast: &vt.Ast, id: u32) -> Result(void, vt.VmErr) {
+    const nd: &vt.Node = ast.nodes.get_ref(id as usize);
+    c.scope_depth = c.scope_depth + 1;
+    var i: u32 = 0;
+    while i < nd.kid_len {
+        const sid: u32 = ast.kids.get((nd.kid_start + i) as usize);
+        comp_stmt(c, ast, sid)?;
+        i = i + 1;
+    }
+    c_pop_scope(c);
+    return Ok;
+}
+
+fn comp_stmt(c: ^FnComp, ast: &vt.Ast, id: u32) -> Result(void, vt.VmErr) {
+    const nd: &vt.Node = ast.nodes.get_ref(id as usize);
+    const k: u8 = nd.kind;
+    const line: u32 = nd.line;
+    const col: u32 = nd.col;
+
+    if k == vt.ND_BLOCK {
+        return comp_block(c, ast, id);
+    }
+    if k == vt.ND_VAR {
+        if nd.a != 0 {
+            comp_expr(c, ast, nd.a)?;
+            if nd.ty_tag != vt.TY_DYN {
+                const _ = c_emit(c, vt.OP_CHECK_TY, nd.ty_tag as u32, line, col);
+            }
+        } else {
+            const _ = c_emit(c, vt.OP_NULL, 0, line, col);
+        }
+        const slot: u32 = c_declare_local(c, nd.name.as_str(), nd.flag != 0, nd.ty_tag, line, col)?;
+        const _ = c_emit(c, vt.OP_STORE_LOCAL, slot, line, col);
+        return Ok;
+    }
+    if k == vt.ND_ASSIGN {
+        const lhs: &vt.Node = ast.nodes.get_ref(nd.a as usize);
+        if lhs.kind == vt.ND_IDENT {
+            match c_find_local(&*c, lhs.name.as_str()) {
+                Some(li) => {
+                    const slot: u32 = c.locals.get_ref(li).slot;
+                    const is_mut: bool = c.locals.get_ref(li).is_mut;
+                    const ty_tag: u8 = c.locals.get_ref(li).ty_tag;
+                    if !is_mut {
+                        return Err(c_err(&*c, vt.VmErrKind.Compile, line, col, "cannot assign to immutable const binding"));
+                    }
+                    if nd.op == vt.TK_EQ {
+                        comp_expr(c, ast, nd.b)?;
+                    } else {
+                        const _ = c_emit(c, vt.OP_LOAD_LOCAL, slot, line, col);
+                        comp_expr(c, ast, nd.b)?;
+                        const _ = c_emit(c, compound_binop(nd.op), 0, line, col);
+                    }
+                    if ty_tag != vt.TY_DYN {
+                        const _ = c_emit(c, vt.OP_CHECK_TY, ty_tag as u32, line, col);
+                    }
+                    const _ = c_emit(c, vt.OP_STORE_LOCAL, slot, line, col);
+                    return Ok;
+                }
+                None => {
+                    return Err(c_err(&*c, vt.VmErrKind.Resolve, lhs.line, lhs.col, "unresolved assignment target"));
+                }
+            }
+        }
+        if lhs.kind == vt.ND_INDEX {
+            if nd.op == vt.TK_EQ {
+                comp_expr(c, ast, lhs.a)?;
+                comp_expr(c, ast, lhs.b)?;
+                comp_expr(c, ast, nd.b)?;
+                const _ = c_emit(c, vt.OP_SET_INDEX, 0, line, col);
+                const _ = c_emit(c, vt.OP_POP, 0, line, col);
+                return Ok;
+            }
+            // Compound index assignment: evaluate recv and key into hidden locals once
+            c.scope_depth = c.scope_depth + 1;
+            const rslot: u32 = c_declare_local(c, "$r", true, vt.TY_DYN, line, col)?;
+            const kslot: u32 = c_declare_local(c, "$k", true, vt.TY_DYN, line, col)?;
+            comp_expr(c, ast, lhs.a)?;
+            const _ = c_emit(c, vt.OP_STORE_LOCAL, rslot, line, col);
+            comp_expr(c, ast, lhs.b)?;
+            const _ = c_emit(c, vt.OP_STORE_LOCAL, kslot, line, col);
+            const _ = c_emit(c, vt.OP_LOAD_LOCAL, rslot, line, col);
+            const _ = c_emit(c, vt.OP_LOAD_LOCAL, kslot, line, col);
+            const _ = c_emit(c, vt.OP_LOAD_LOCAL, rslot, line, col);
+            const _ = c_emit(c, vt.OP_LOAD_LOCAL, kslot, line, col);
+            const _ = c_emit(c, vt.OP_GET_INDEX, 0, line, col);
+            comp_expr(c, ast, nd.b)?;
+            const _ = c_emit(c, compound_binop(nd.op), 0, line, col);
+            const _ = c_emit(c, vt.OP_SET_INDEX, 0, line, col);
+            const _ = c_emit(c, vt.OP_POP, 0, line, col);
+            c_pop_scope(c);
+            return Ok;
+        }
+        if lhs.kind == vt.ND_FIELD {
+            const ni: u32 = c_add_name(c, lhs.name.as_str());
+            if nd.op == vt.TK_EQ {
+                comp_expr(c, ast, lhs.a)?;
+                comp_expr(c, ast, nd.b)?;
+                const _ = c_emit(c, vt.OP_SET_FIELD, ni, line, col);
+                const _ = c_emit(c, vt.OP_POP, 0, line, col);
+                return Ok;
+            }
+            c.scope_depth = c.scope_depth + 1;
+            const rslot: u32 = c_declare_local(c, "$r", true, vt.TY_DYN, line, col)?;
+            comp_expr(c, ast, lhs.a)?;
+            const _ = c_emit(c, vt.OP_STORE_LOCAL, rslot, line, col);
+            const _ = c_emit(c, vt.OP_LOAD_LOCAL, rslot, line, col);
+            const _ = c_emit(c, vt.OP_LOAD_LOCAL, rslot, line, col);
+            const _ = c_emit(c, vt.OP_GET_FIELD, ni, line, col);
+            comp_expr(c, ast, nd.b)?;
+            const _ = c_emit(c, compound_binop(nd.op), 0, line, col);
+            const _ = c_emit(c, vt.OP_SET_FIELD, ni, line, col);
+            const _ = c_emit(c, vt.OP_POP, 0, line, col);
+            c_pop_scope(c);
+            return Ok;
+        }
+        return Err(c_err(&*c, vt.VmErrKind.Compile, line, col, "invalid assignment target"));
+    }
+    if k == vt.ND_IF {
+        comp_expr(c, ast, nd.a)?;
+        const j_else: u32 = c_emit(c, vt.OP_JMP_FALSE, 0, line, col);
+        comp_stmt(c, ast, nd.b)?;
+        if nd.c != 0 {
+            const j_end: u32 = c_emit(c, vt.OP_JMP, 0, line, col);
+            const else_ip: u32 = c.chunk.code.len() as u32;
+            c_patch(c, j_else, else_ip);
+            comp_stmt(c, ast, nd.c)?;
+            const end_ip: u32 = c.chunk.code.len() as u32;
+            c_patch(c, j_end, end_ip);
+        } else {
+            const end_ip: u32 = c.chunk.code.len() as u32;
+            c_patch(c, j_else, end_ip);
+        }
+        return Ok;
+    }
+    if k == vt.ND_WHILE {
+        const loop_start: u32 = c.chunk.code.len() as u32;
+        comp_expr(c, ast, nd.a)?;
+        const j_exit: u32 = c_emit(c, vt.OP_JMP_FALSE, 0, line, col);
+        c.loops.push(LoopCtx {
+            cont_target: loop_start,
+            use_cont_patches: false,
+            break_patches: vec.Vec.new(),
+            cont_patches: vec.Vec.new(),
+        });
+        comp_stmt(c, ast, nd.b)?;
+        const _ = c_emit(c, vt.OP_JMP, loop_start, line, col);
+        const end_ip: u32 = c.chunk.code.len() as u32;
+        c_patch(c, j_exit, end_ip);
+        match c.loops.pop() {
+            Some(ctx) => {
+                var i: usize = 0;
+                while i < ctx.break_patches.len() {
+                    c_patch(c, ctx.break_patches.get(i), end_ip);
+                    i = i + 1;
+                }
+            }
+            None => {}
+        }
+        return Ok;
+    }
+    if k == vt.ND_FOR {
+        c.scope_depth = c.scope_depth + 1;
+        const seq_slot: u32 = c_declare_local(c, "$seq", true, vt.TY_DYN, line, col)?;
+        const len_slot: u32 = c_declare_local(c, "$len", true, vt.TY_DYN, line, col)?;
+        const idx_slot: u32 = c_declare_local(c, "$idx", true, vt.TY_DYN, line, col)?;
+        const var_slot: u32 = c_declare_local(c, nd.name.as_str(), false, vt.TY_DYN, line, col)?;
+
+        comp_expr(c, ast, nd.a)?;
+        const _ = c_emit(c, vt.OP_ITER_PREP, 0, line, col); // pushes seq_list, then len
+        const _ = c_emit(c, vt.OP_STORE_LOCAL, len_slot, line, col);
+        const _ = c_emit(c, vt.OP_STORE_LOCAL, seq_slot, line, col);
+        const c0: u32 = c_add_const(c, dyn.Dyn.from_i64(0));
+        const _ = c_emit(c, vt.OP_CONST, c0, line, col);
+        const _ = c_emit(c, vt.OP_STORE_LOCAL, idx_slot, line, col);
+
+        const cond_ip: u32 = c.chunk.code.len() as u32;
+        const _ = c_emit(c, vt.OP_LOAD_LOCAL, idx_slot, line, col);
+        const _ = c_emit(c, vt.OP_LOAD_LOCAL, len_slot, line, col);
+        const _ = c_emit(c, vt.OP_LT, 0, line, col);
+        const j_exit: u32 = c_emit(c, vt.OP_JMP_FALSE, 0, line, col);
+
+        const _ = c_emit(c, vt.OP_LOAD_LOCAL, seq_slot, line, col);
+        const _ = c_emit(c, vt.OP_LOAD_LOCAL, idx_slot, line, col);
+        const _ = c_emit(c, vt.OP_GET_INDEX, 0, line, col);
+        const _ = c_emit(c, vt.OP_STORE_LOCAL, var_slot, line, col);
+
+        c.loops.push(LoopCtx {
+            cont_target: 0,
+            use_cont_patches: true,
+            break_patches: vec.Vec.new(),
+            cont_patches: vec.Vec.new(),
+        });
+        comp_stmt(c, ast, nd.b)?;
+
+        const step_ip: u32 = c.chunk.code.len() as u32;
+        const _ = c_emit(c, vt.OP_LOAD_LOCAL, idx_slot, line, col);
+        const c1: u32 = c_add_const(c, dyn.Dyn.from_i64(1));
+        const _ = c_emit(c, vt.OP_CONST, c1, line, col);
+        const _ = c_emit(c, vt.OP_ADD, 0, line, col);
+        const _ = c_emit(c, vt.OP_STORE_LOCAL, idx_slot, line, col);
+        const _ = c_emit(c, vt.OP_JMP, cond_ip, line, col);
+
+        const end_ip: u32 = c.chunk.code.len() as u32;
+        c_patch(c, j_exit, end_ip);
+        match c.loops.pop() {
+            Some(ctx) => {
+                var i: usize = 0;
+                while i < ctx.cont_patches.len() {
+                    c_patch(c, ctx.cont_patches.get(i), step_ip);
+                    i = i + 1;
+                }
+                var j: usize = 0;
+                while j < ctx.break_patches.len() {
+                    c_patch(c, ctx.break_patches.get(j), end_ip);
+                    j = j + 1;
+                }
+            }
+            None => {}
+        }
+        c_pop_scope(c);
+        return Ok;
+    }
+    if k == vt.ND_BREAK {
+        if c.loops.len() == 0 {
+            return Err(c_err(&*c, vt.VmErrKind.Compile, line, col, "'break' outside loop"));
+        }
+        const jp: u32 = c_emit(c, vt.OP_JMP, 0, line, col);
+        const li: usize = c.loops.len() - 1;
+        const lctx: ^LoopCtx = c.loops.get_mut(li);
+        lctx.break_patches.push(jp);
+        return Ok;
+    }
+    if k == vt.ND_CONTINUE {
+        if c.loops.len() == 0 {
+            return Err(c_err(&*c, vt.VmErrKind.Compile, line, col, "'continue' outside loop"));
+        }
+        const li: usize = c.loops.len() - 1;
+        const use_patch: bool = c.loops.get_ref(li).use_cont_patches;
+        const tgt: u32 = c.loops.get_ref(li).cont_target;
+        if use_patch {
+            const jp: u32 = c_emit(c, vt.OP_JMP, 0, line, col);
+            const lctx: ^LoopCtx = c.loops.get_mut(li);
+            lctx.cont_patches.push(jp);
+        } else {
+            const _ = c_emit(c, vt.OP_JMP, tgt, line, col);
+        }
+        return Ok;
+    }
+    if k == vt.ND_RETURN {
+        if nd.a != 0 {
+            comp_expr(c, ast, nd.a)?;
+        } else {
+            const _ = c_emit(c, vt.OP_NULL, 0, line, col);
+        }
+        if c.ret_ty != vt.TY_DYN {
+            const _ = c_emit(c, vt.OP_CHECK_TY, c.ret_ty as u32, line, col);
+        }
+        const _ = c_emit(c, vt.OP_RETURN, 0, line, col);
+        return Ok;
+    }
+    if k == vt.ND_TRAP {
+        if nd.a != 0 {
+            comp_expr(c, ast, nd.a)?;
+        } else {
+            const ci: u32 = c_add_const(c, dyn.Dyn.str_copy("script trap"));
+            const _ = c_emit(c, vt.OP_CONST, ci, line, col);
+        }
+        const _ = c_emit(c, vt.OP_TRAP, 0, line, col);
+        return Ok;
+    }
+    if k == vt.ND_EXPR_STMT {
+        comp_expr(c, ast, nd.a)?;
+        const _ = c_emit(c, vt.OP_POP, 0, line, col);
+        return Ok;
+    }
+    return Err(c_err(&*c, vt.VmErrKind.Compile, line, col, "unsupported statement node"));
+}
+
+pub fn compile(file: str, ast: &vt.Ast) -> Result(vt.Module, vt.VmErr) {
+    if ast.nodes.len() < 2 {
+        return Err(vt.VmErr.new(vt.VmErrKind.Compile, file, 1, 1, "empty AST"));
+    }
+    const root: &vt.Node = ast.nodes.get_ref(ast.nodes.len() - 1);
+
+    // Pass 1: collect all top-level function names (reject duplicates).
+    var fn_names: vec.Vec(text.String) = vec.Vec.new();
+    var i: u32 = 0;
+    while i < root.kid_len {
+        const fid: u32 = ast.kids.get((root.kid_start + i) as usize);
+        const fnd: &vt.Node = ast.nodes.get_ref(fid as usize);
+        var j: usize = 0;
+        while j < fn_names.len() {
+            if text.equal(fn_names.get_ref(j).as_str(), fnd.name.as_str()) {
+                return Err(vt.VmErr.new(vt.VmErrKind.Compile, file, fnd.line, fnd.col, "duplicate function definition"));
+            }
+            j = j + 1;
+        }
+        fn_names.push(fnd.name.clone());
+        i = i + 1;
+    }
+
+    // Pass 2: compile each function into a FnChunk.
+    var funcs: vec.Vec(vt.FnChunk) = vec.Vec.new();
+    var fi: u32 = 0;
+    while fi < root.kid_len {
+        const fid: u32 = ast.kids.get((root.kid_start + fi) as usize);
+        const fnd: &vt.Node = ast.nodes.get_ref(fid as usize);
+
+        var names_copy: vec.Vec(text.String) = vec.Vec.new();
+        var k: usize = 0;
+        while k < fn_names.len() {
+            names_copy.push(fn_names.get_ref(k).clone());
+            k = k + 1;
+        }
+
+        var param_tys: vec.Vec(u8) = vec.Vec.new();
+        var comp: FnComp = FnComp {
+            file: text.String.from_str(file),
+            fn_names: names_copy,
+            locals: vec.Vec.new(),
+            loops: vec.Vec.new(),
+            scope_depth: 0,
+            next_slot: 0,
+            max_slots: 0,
+            ret_ty: fnd.ty_tag,
+            chunk: vt.FnChunk {
+                name: fnd.name.clone(),
+                nparams: fnd.kid_len,
+                nlocals: 0,
+                param_tys: param_tys,
+                ret_ty: fnd.ty_tag,
+                code: vec.Vec.new(),
+                lines: vec.Vec.new(),
+                cols: vec.Vec.new(),
+                consts: vec.Vec.new(),
+                names: vec.Vec.new(),
+            },
+        };
+
+        var pi: u32 = 0;
+        while pi < fnd.kid_len {
+            const pid: u32 = ast.kids.get((fnd.kid_start + pi) as usize);
+            const pnd: &vt.Node = ast.nodes.get_ref(pid as usize);
+            const _ = c_declare_local(^comp, pnd.name.as_str(), true, pnd.ty_tag, pnd.line, pnd.col)?;
+            comp.chunk.param_tys.push(pnd.ty_tag);
+            pi = pi + 1;
+        }
+
+        comp_block(^comp, ast, fnd.a)?;
+
+        // Implicit trailing `return null;`
+        const _ = c_emit(^comp, vt.OP_NULL, 0, fnd.line, fnd.col);
+        const rt: u8 = comp.ret_ty;
+        if rt != vt.TY_DYN {
+            const _ = c_emit(^comp, vt.OP_CHECK_TY, rt as u32, fnd.line, fnd.col);
+        }
+        const _ = c_emit(^comp, vt.OP_RETURN, 0, fnd.line, fnd.col);
+        comp.chunk.nlocals = comp.max_slots;
+        var out_chunk: vt.FnChunk = vt.FnChunk {
+            name: text.String.new(),
+            nparams: 0,
+            nlocals: 0,
+            param_tys: vec.Vec.new(),
+            ret_ty: vt.TY_DYN,
+            code: vec.Vec.new(),
+            lines: vec.Vec.new(),
+            cols: vec.Vec.new(),
+            consts: vec.Vec.new(),
+            names: vec.Vec.new(),
+        };
+        swap(^comp.chunk, ^out_chunk);
+        funcs.push(out_chunk);
+        fi = fi + 1;
+    }
+
+    return Ok(vt.Module {
+        name: text.String.from_str(file),
+        funcs: funcs,
+    });
+}

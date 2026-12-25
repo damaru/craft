@@ -1,0 +1,37 @@
+pragma(dynamic);
+
+// Dynamic pricing & order rules loaded at runtime by the host application.
+// No ambient I/O — interacts with the host only through registered `host.*` callbacks.
+
+fn tier_discount_pct(tier: str) -> i64 {
+    if tier == "gold" { return 20; }
+    if tier == "silver" { return 10; }
+    return 0;
+}
+
+fn price_line(unit_cents: i64, qty: i64, tier: str) -> i64 {
+    const subtotal = unit_cents * qty;
+    const pct = tier_discount_pct(tier);
+    return subtotal - (subtotal * pct) / 100;
+}
+
+fn evaluate_order(order) {
+    const region = order.region;
+    const tier = order.tier;
+    var total = 0;
+
+    for item in order.items {
+        total += price_line(item.price, item.qty, tier);
+    }
+
+    const tax_pct = host.tax_rate(region);
+    const tax = (total * tax_pct) / 100;
+    const grand_total = total + tax;
+
+    host.log("evaluated order for region=" + region);
+    return map{
+        "subtotal": total,
+        "tax": tax,
+        "total": grand_total,
+    };
+}

@@ -1,0 +1,682 @@
+// std/vm/exec: stack bytecode VM over std/dyn.Dyn.
+// Pure safe Craft — enforces fuel, call depth, stack slots, cancellation,
+// and full trap containment (all runtime failures return VmErr).
+
+use dyn = include(std/dyn.craft);
+use text = include(std/str.craft);
+use vec = include(std/vec.craft);
+use vt = include(std/vm/types.craft);
+
+pub struct HostEntry {
+    pub name: text.String,
+    pub func: ([]dyn.Dyn) -> Result(dyn.Dyn, vt.VmErr),
+}
+
+struct Frame {
+    fn_idx: usize,
+    ip: usize,
+    base: usize,
+}
+
+fn x_err(file: str, kind: vt.VmErrKind, line: u32, col: u32, msg: str) -> vt.VmErr {
+    return vt.VmErr.new(kind, file, line, col, msg);
+}
+
+fn check_scalar_ty(v: dyn.Dyn, tag: u8, file: str, line: u32, col: u32) -> Result(void, vt.VmErr) {
+    if tag == vt.TY_DYN { return Ok; }
+    if tag == vt.TY_BOOL && v.is_bool() { return Ok; }
+    if tag == vt.TY_I64 && v.is_i64() { return Ok; }
+    if tag == vt.TY_F64 && v.is_f64() { return Ok; }
+    if tag == vt.TY_STR && v.is_str() { return Ok; }
+    return Err(x_err(file, vt.VmErrKind.Type, line, col, "runtime type annotation mismatch"));
+}
+
+fn stack_pop(stack: ^vec.Vec(dyn.Dyn), file: str, line: u32, col: u32) -> Result(dyn.Dyn, vt.VmErr) {
+    match stack.pop() {
+        Some(v) => { return Ok(v); }
+        None => { return Err(x_err(file, vt.VmErrKind.Verify, line, col, "operand stack underflow")); }
+    }
+}
+
+fn dyn_to_string(d: dyn.Dyn) -> text.String {
+    match d.try_as_str() {
+        Some(s) => { return text.String.from_str(s); }
+        None => { return text.String.new(); }
+    }
+}
+
+fn dyn_str_concat(a: dyn.Dyn, b: dyn.Dyn) -> dyn.Dyn {
+    var out: text.String = dyn_to_string(a);
+    const sb: text.String = dyn_to_string(b);
+    out.push_str(sb.as_str());
+    return dyn.Dyn.str_copy(out.as_str());
+}
+
+fn exec_add(a: dyn.Dyn, b: dyn.Dyn, file: str, line: u32, col: u32) -> Result(dyn.Dyn, vt.VmErr) {
+    if a.is_i64() && b.is_i64() {
+        return Ok(dyn.Dyn.from_i64(a.as_i64() + b.as_i64()));
+    }
+    if (a.is_i64() || a.is_f64()) && (b.is_i64() || b.is_f64()) {
+        return Ok(dyn.Dyn.from_f64(a.to_f64() + b.to_f64()));
+    }
+    if a.is_str() && b.is_str() {
+        return Ok(dyn_str_concat(a, b));
+    }
+    return Err(x_err(file, vt.VmErrKind.Type, line, col, "invalid operand types for '+'"));
+}
+
+fn exec_sub(a: dyn.Dyn, b: dyn.Dyn, file: str, line: u32, col: u32) -> Result(dyn.Dyn, vt.VmErr) {
+    if a.is_i64() && b.is_i64() {
+        return Ok(dyn.Dyn.from_i64(a.as_i64() - b.as_i64()));
+    }
+    if (a.is_i64() || a.is_f64()) && (b.is_i64() || b.is_f64()) {
+        return Ok(dyn.Dyn.from_f64(a.to_f64() - b.to_f64()));
+    }
+    return Err(x_err(file, vt.VmErrKind.Type, line, col, "invalid operand types for '-'"));
+}
+
+fn exec_mul(a: dyn.Dyn, b: dyn.Dyn, file: str, line: u32, col: u32) -> Result(dyn.Dyn, vt.VmErr) {
+    if a.is_i64() && b.is_i64() {
+        return Ok(dyn.Dyn.from_i64(a.as_i64() * b.as_i64()));
+    }
+    if (a.is_i64() || a.is_f64()) && (b.is_i64() || b.is_f64()) {
+        return Ok(dyn.Dyn.from_f64(a.to_f64() * b.to_f64()));
+    }
+    return Err(x_err(file, vt.VmErrKind.Type, line, col, "invalid operand types for '*'"));
+}
+
+fn exec_div(a: dyn.Dyn, b: dyn.Dyn, file: str, line: u32, col: u32) -> Result(dyn.Dyn, vt.VmErr) {
+    if a.is_i64() && b.is_i64() {
+        const av: i64 = a.as_i64();
+        const bv: i64 = b.as_i64();
+        if bv == 0 {
+            return Err(x_err(file, vt.VmErrKind.Trap, line, col, "division by zero"));
+        }
+        if av == (-9223372036854775807 - 1) && bv == -1 {
+            return Err(x_err(file, vt.VmErrKind.Trap, line, col, "integer division overflow"));
+        }
+        return Ok(dyn.Dyn.from_i64(av / bv));
+    }
+    if (a.is_i64() || a.is_f64()) && (b.is_i64() || b.is_f64()) {
+        const bv: f64 = b.to_f64();
+        if bv == 0.0 {
+            return Err(x_err(file, vt.VmErrKind.Trap, line, col, "float division by zero"));
+        }
+        return Ok(dyn.Dyn.from_f64(a.to_f64() / bv));
+    }
+    return Err(x_err(file, vt.VmErrKind.Type, line, col, "invalid operand types for '/'"));
+}
+
+fn exec_rem(a: dyn.Dyn, b: dyn.Dyn, file: str, line: u32, col: u32) -> Result(dyn.Dyn, vt.VmErr) {
+    if a.is_i64() && b.is_i64() {
+        const av: i64 = a.as_i64();
+        const bv: i64 = b.as_i64();
+        if bv == 0 {
+            return Err(x_err(file, vt.VmErrKind.Trap, line, col, "remainder by zero"));
+        }
+        if av == (-9223372036854775807 - 1) && bv == -1 {
+            return Err(x_err(file, vt.VmErrKind.Trap, line, col, "integer remainder overflow"));
+        }
+        return Ok(dyn.Dyn.from_i64(av % bv));
+    }
+    return Err(x_err(file, vt.VmErrKind.Type, line, col, "invalid operand types for '%'"));
+}
+
+fn exec_cmp(a: dyn.Dyn, b: dyn.Dyn, file: str, line: u32, col: u32) -> Result(i32, vt.VmErr) {
+    if a.is_i64() && b.is_i64() {
+        const av: i64 = a.as_i64();
+        const bv: i64 = b.as_i64();
+        if av < bv { return Ok(-1); }
+        if av > bv { return Ok(1); }
+        return Ok(0);
+    }
+    if (a.is_i64() || a.is_f64()) && (b.is_i64() || b.is_f64()) {
+        const av: f64 = a.to_f64();
+        const bv: f64 = b.to_f64();
+        if av < bv { return Ok(-1); }
+        if av > bv { return Ok(1); }
+        return Ok(0);
+    }
+    if a.is_str() && b.is_str() {
+        const sa: text.String = dyn_to_string(a);
+        const sb: text.String = dyn_to_string(b);
+        return Ok(text.compare(sa.as_str(), sb.as_str()));
+    }
+    return Err(x_err(file, vt.VmErrKind.Type, line, col, "cannot order values of these types"));
+}
+
+fn exec_get_index(recv: dyn.Dyn, key: dyn.Dyn, file: str, line: u32, col: u32) -> Result(dyn.Dyn, vt.VmErr) {
+    if recv.is_list() {
+        match key.try_as_i64() {
+            Some(idx) => {
+                if idx < 0 || (idx as usize) >= recv.len() {
+                    return Err(x_err(file, vt.VmErrKind.Trap, line, col, "list index out of bounds"));
+                }
+                match recv.at(key) {
+                    Some(v) => { return Ok(v); }
+                    None => { return Err(x_err(file, vt.VmErrKind.Trap, line, col, "list index out of bounds")); }
+                }
+            }
+            None => {
+                return Err(x_err(file, vt.VmErrKind.Type, line, col, "list index must be Int"));
+            }
+        }
+    }
+    if recv.is_map() {
+        if !key.is_str() {
+            return Err(x_err(file, vt.VmErrKind.Type, line, col, "map key must be Str"));
+        }
+        match recv.at(key) {
+            Some(v) => { return Ok(v); }
+            None => { return Err(x_err(file, vt.VmErrKind.Trap, line, col, "missing map key")); }
+        }
+    }
+    return Err(x_err(file, vt.VmErrKind.Type, line, col, "indexing requires List or Map"));
+}
+
+fn exec_set_index(recv: dyn.Dyn, key: dyn.Dyn, val: dyn.Dyn,
+                  file: str, line: u32, col: u32) -> Result(dyn.Dyn, vt.VmErr) {
+    if recv.is_list() {
+        match key.try_as_i64() {
+            Some(idx) => {
+                if idx < 0 || (idx as usize) >= recv.len() {
+                    return Err(x_err(file, vt.VmErrKind.Trap, line, col, "list index out of bounds"));
+                }
+                var r: dyn.Dyn = recv;
+                r.set(key, val);
+                return Ok(val);
+            }
+            None => {
+                return Err(x_err(file, vt.VmErrKind.Type, line, col, "list index must be Int"));
+            }
+        }
+    }
+    if recv.is_map() {
+        if !key.is_str() {
+            return Err(x_err(file, vt.VmErrKind.Type, line, col, "map key must be Str"));
+        }
+        var r: dyn.Dyn = recv;
+        r.set(key, val);
+        return Ok(val);
+    }
+    return Err(x_err(file, vt.VmErrKind.Type, line, col, "index assignment requires List or Map"));
+}
+
+fn exec_method(recv: dyn.Dyn, mname: str, args: []dyn.Dyn,
+               file: str, line: u32, col: u32) -> Result(dyn.Dyn, vt.VmErr) {
+    if text.equal(mname, "len") {
+        if args.len != 0 {
+            return Err(x_err(file, vt.VmErrKind.Arity, line, col, "len() takes 0 arguments"));
+        }
+        if recv.is_list() || recv.is_map() || recv.is_str() {
+            return Ok(dyn.Dyn.from_i64(recv.len() as i64));
+        }
+        return Err(x_err(file, vt.VmErrKind.Type, line, col, "len() requires List, Map, or Str"));
+    }
+    if text.equal(mname, "push") {
+        if args.len != 1 {
+            return Err(x_err(file, vt.VmErrKind.Arity, line, col, "push() takes 1 argument"));
+        }
+        if !recv.is_list() {
+            return Err(x_err(file, vt.VmErrKind.Type, line, col, "push() requires List"));
+        }
+        recv.push(args[0]);
+        return Ok(dyn.Dyn.nil());
+    }
+    if text.equal(mname, "pop") {
+        if args.len != 0 {
+            return Err(x_err(file, vt.VmErrKind.Arity, line, col, "pop() takes 0 arguments"));
+        }
+        if !recv.is_list() {
+            return Err(x_err(file, vt.VmErrKind.Type, line, col, "pop() requires List"));
+        }
+        match recv.pop() {
+            Some(v) => { return Ok(v); }
+            None => { return Ok(dyn.Dyn.nil()); }
+        }
+    }
+    if text.equal(mname, "has") {
+        if args.len != 1 {
+            return Err(x_err(file, vt.VmErrKind.Arity, line, col, "has() takes 1 argument"));
+        }
+        if !recv.is_list() && !recv.is_map() {
+            return Err(x_err(file, vt.VmErrKind.Type, line, col, "has() requires List or Map"));
+        }
+        return Ok(dyn.Dyn.from_bool(recv.has(args[0])));
+    }
+    if text.equal(mname, "keys") {
+        if args.len != 0 {
+            return Err(x_err(file, vt.VmErrKind.Arity, line, col, "keys() takes 0 arguments"));
+        }
+        if !recv.is_map() {
+            return Err(x_err(file, vt.VmErrKind.Type, line, col, "keys() requires Map"));
+        }
+        return Ok(recv.keys());
+    }
+    if text.equal(mname, "remove") {
+        if args.len != 1 {
+            return Err(x_err(file, vt.VmErrKind.Arity, line, col, "remove() takes 1 argument"));
+        }
+        if !recv.is_list() && !recv.is_map() {
+            return Err(x_err(file, vt.VmErrKind.Type, line, col, "remove() requires List or Map"));
+        }
+        match recv.remove(args[0]) {
+            Some(v) => { return Ok(v); }
+            None => { return Ok(dyn.Dyn.nil()); }
+        }
+    }
+    if text.equal(mname, "is_null") { return Ok(dyn.Dyn.from_bool(recv.is_null())); }
+    if text.equal(mname, "is_bool") { return Ok(dyn.Dyn.from_bool(recv.is_bool())); }
+    if text.equal(mname, "is_int")  { return Ok(dyn.Dyn.from_bool(recv.is_i64())); }
+    if text.equal(mname, "is_float") { return Ok(dyn.Dyn.from_bool(recv.is_f64())); }
+    if text.equal(mname, "is_str")  { return Ok(dyn.Dyn.from_bool(recv.is_str())); }
+    if text.equal(mname, "is_list") { return Ok(dyn.Dyn.from_bool(recv.is_list())); }
+    if text.equal(mname, "is_map")  { return Ok(dyn.Dyn.from_bool(recv.is_map())); }
+    return Err(x_err(file, vt.VmErrKind.MissingFunction, line, col, "unknown dynamic method"));
+}
+
+fn call_host_by_name(hosts: &vec.Vec(HostEntry), name: str, args: []dyn.Dyn,
+                     file: str, line: u32, col: u32) -> Result(dyn.Dyn, vt.VmErr) {
+    var i: usize = 0;
+    while i < hosts.len() {
+        const entry: &HostEntry = hosts.get_ref(i);
+        if text.equal(entry.name.as_str(), name) {
+            const f: ([]dyn.Dyn) -> Result(dyn.Dyn, vt.VmErr) = entry.func;
+            return f(args);
+        }
+        i = i + 1;
+    }
+    return Err(x_err(file, vt.VmErrKind.MissingFunction, line, col, "unregistered host function"));
+}
+
+pub fn run_fn(md: &vt.Module, fn_idx: usize, args: []dyn.Dyn,
+              hosts: &vec.Vec(HostEntry), lim: &vt.Limits,
+              cancel: Option(() -> bool)) -> Result(dyn.Dyn, vt.VmErr) {
+    const file: str = md.name.as_str();
+    if fn_idx >= md.funcs.len() {
+        return Err(x_err(file, vt.VmErrKind.MissingFunction, 1, 1, "function index out of range"));
+    }
+    const entry_ch: &vt.FnChunk = md.funcs.get_ref(fn_idx);
+    if args.len != (entry_ch.nparams as usize) {
+        return Err(x_err(file, vt.VmErrKind.Arity, 1, 1, "wrong number of arguments"));
+    }
+
+    var stack: vec.Vec(dyn.Dyn) = vec.Vec.new();
+    var pi: usize = 0;
+    while pi < args.len {
+        check_scalar_ty(args[pi], entry_ch.param_tys.get(pi), file, 1, 1)?;
+        stack.push(args[pi]);
+        pi = pi + 1;
+    }
+    while stack.len() < (entry_ch.nlocals as usize) {
+        stack.push(dyn.Dyn.nil());
+    }
+
+    var frames: vec.Vec(Frame) = vec.Vec.new();
+    frames.push(Frame { fn_idx: fn_idx, ip: 0, base: 0 });
+
+    var steps: u64 = 0;
+
+    while frames.len() > 0 {
+        const fi_top: usize = frames.len() - 1;
+        const cur_fn: usize = frames.get_ref(fi_top).fn_idx;
+        const cur_ip: usize = frames.get_ref(fi_top).ip;
+        const cur_base: usize = frames.get_ref(fi_top).base;
+        const ch: &vt.FnChunk = md.funcs.get_ref(cur_fn);
+        const w: u32 = ch.code.get(cur_ip);
+        const op: u8 = vt.insn_op(w);
+        const arg: u32 = vt.insn_arg(w);
+        const line: u32 = ch.lines.get(cur_ip);
+        const col: u32 = ch.cols.get(cur_ip);
+
+        steps = steps + 1;
+        if steps > lim.max_steps {
+            return Err(x_err(file, vt.VmErrKind.Fuel, line, col, "execution step limit (fuel) exceeded"));
+        }
+        if (steps & 255) == 0 {
+            match cancel {
+                Some(cfn) => {
+                    if cfn() {
+                        return Err(x_err(file, vt.VmErrKind.Cancelled, line, col, "execution cancelled by host"));
+                    }
+                }
+                None => {}
+            }
+        }
+        if stack.len() > lim.max_stack_slots {
+            return Err(x_err(file, vt.VmErrKind.Memory, line, col, "operand stack limit exceeded"));
+        }
+
+        // Advance IP before executing (jumps/calls/returns override it).
+        const fmut: ^Frame = frames.get_mut(fi_top);
+        fmut.ip = cur_ip + 1;
+
+        if op == vt.OP_NOP {
+            continue;
+        }
+        if op == vt.OP_CONST {
+            stack.push(ch.consts.get(arg as usize));
+            continue;
+        }
+        if op == vt.OP_NULL {
+            stack.push(dyn.Dyn.nil());
+            continue;
+        }
+        if op == vt.OP_TRUE {
+            stack.push(dyn.Dyn.from_bool(true));
+            continue;
+        }
+        if op == vt.OP_FALSE {
+            stack.push(dyn.Dyn.from_bool(false));
+            continue;
+        }
+        if op == vt.OP_POP {
+            const _ = stack_pop(^stack, file, line, col)?;
+            continue;
+        }
+        if op == vt.OP_DUP {
+            const top: dyn.Dyn = stack.get(stack.len() - 1);
+            stack.push(top);
+            continue;
+        }
+        if op == vt.OP_LOAD_LOCAL {
+            const v: dyn.Dyn = stack.get(cur_base + (arg as usize));
+            stack.push(v);
+            continue;
+        }
+        if op == vt.OP_STORE_LOCAL {
+            const v: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            stack.set(cur_base + (arg as usize), v);
+            continue;
+        }
+        if op == vt.OP_CHECK_TY {
+            const v: dyn.Dyn = stack.get(stack.len() - 1);
+            check_scalar_ty(v, arg as u8, file, line, col)?;
+            continue;
+        }
+        if op == vt.OP_ADD {
+            const b: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const a: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const r: dyn.Dyn = exec_add(a, b, file, line, col)?;
+            stack.push(r);
+            continue;
+        }
+        if op == vt.OP_SUB {
+            const b: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const a: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const r: dyn.Dyn = exec_sub(a, b, file, line, col)?;
+            stack.push(r);
+            continue;
+        }
+        if op == vt.OP_MUL {
+            const b: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const a: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const r: dyn.Dyn = exec_mul(a, b, file, line, col)?;
+            stack.push(r);
+            continue;
+        }
+        if op == vt.OP_DIV {
+            const b: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const a: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const r: dyn.Dyn = exec_div(a, b, file, line, col)?;
+            stack.push(r);
+            continue;
+        }
+        if op == vt.OP_REM {
+            const b: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const a: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const r: dyn.Dyn = exec_rem(a, b, file, line, col)?;
+            stack.push(r);
+            continue;
+        }
+        if op == vt.OP_NEG {
+            const a: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            if a.is_i64() {
+                const av: i64 = a.as_i64();
+                if av == (-9223372036854775807 - 1) {
+                    return Err(x_err(file, vt.VmErrKind.Trap, line, col, "integer negation overflow"));
+                }
+                stack.push(dyn.Dyn.from_i64(-av));
+            } else if a.is_f64() {
+                stack.push(dyn.Dyn.from_f64(-a.as_f64()));
+            } else {
+                return Err(x_err(file, vt.VmErrKind.Type, line, col, "unary '-' requires Int or Float"));
+            }
+            continue;
+        }
+        if op == vt.OP_NOT {
+            const a: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            stack.push(dyn.Dyn.from_bool(!dyn.dyn_truthy(a)));
+            continue;
+        }
+        if op == vt.OP_EQ {
+            const b: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const a: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            stack.push(dyn.Dyn.from_bool(a.deep_eq(b)));
+            continue;
+        }
+        if op == vt.OP_NEQ {
+            const b: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const a: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            stack.push(dyn.Dyn.from_bool(!a.deep_eq(b)));
+            continue;
+        }
+        if op == vt.OP_LT || op == vt.OP_LE || op == vt.OP_GT || op == vt.OP_GE {
+            const b: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const a: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const c: i32 = exec_cmp(a, b, file, line, col)?;
+            var res: bool = false;
+            if op == vt.OP_LT { res = c < 0; }
+            else if op == vt.OP_LE { res = c <= 0; }
+            else if op == vt.OP_GT { res = c > 0; }
+            else { res = c >= 0; }
+            stack.push(dyn.Dyn.from_bool(res));
+            continue;
+        }
+        if op == vt.OP_JMP {
+            const fm: ^Frame = frames.get_mut(fi_top);
+            fm.ip = arg as usize;
+            continue;
+        }
+        if op == vt.OP_JMP_FALSE {
+            const cond: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            if !dyn.dyn_truthy(cond) {
+                const fm: ^Frame = frames.get_mut(fi_top);
+                fm.ip = arg as usize;
+            }
+            continue;
+        }
+        if op == vt.OP_JMP_FALSE_KEEP {
+            const cond: dyn.Dyn = stack.get(stack.len() - 1);
+            if !dyn.dyn_truthy(cond) {
+                const fm: ^Frame = frames.get_mut(fi_top);
+                fm.ip = arg as usize;
+            } else {
+                const _ = stack_pop(^stack, file, line, col)?;
+            }
+            continue;
+        }
+        if op == vt.OP_JMP_TRUE_KEEP {
+            const cond: dyn.Dyn = stack.get(stack.len() - 1);
+            if dyn.dyn_truthy(cond) {
+                const fm: ^Frame = frames.get_mut(fi_top);
+                fm.ip = arg as usize;
+            } else {
+                const _ = stack_pop(^stack, file, line, col)?;
+            }
+            continue;
+        }
+        if op == vt.OP_MAKE_LIST {
+            const cnt: usize = arg as usize;
+            const start_i: usize = stack.len() - cnt;
+            const lst: dyn.Dyn = dyn.Dyn.list();
+            var k: usize = 0;
+            while k < cnt {
+                lst.push(stack.get(start_i + k));
+                k = k + 1;
+            }
+            stack.truncate(start_i);
+            stack.push(lst);
+            continue;
+        }
+        if op == vt.OP_MAKE_MAP {
+            const pairs: usize = arg as usize;
+            const start_i: usize = stack.len() - (pairs * 2);
+            var mp: dyn.Dyn = dyn.Dyn.map();
+            var k: usize = 0;
+            while k < pairs {
+                const kv: dyn.Dyn = stack.get(start_i + k * 2);
+                const vv: dyn.Dyn = stack.get(start_i + k * 2 + 1);
+                if !kv.is_str() {
+                    return Err(x_err(file, vt.VmErrKind.Type, line, col, "map literal key must be Str"));
+                }
+                mp.set(kv, vv);
+                k = k + 1;
+            }
+            stack.truncate(start_i);
+            stack.push(mp);
+            continue;
+        }
+        if op == vt.OP_GET_INDEX {
+            const key: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const recv: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const r: dyn.Dyn = exec_get_index(recv, key, file, line, col)?;
+            stack.push(r);
+            continue;
+        }
+        if op == vt.OP_SET_INDEX {
+            const val: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const key: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const recv: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const r: dyn.Dyn = exec_set_index(recv, key, val, file, line, col)?;
+            stack.push(r);
+            continue;
+        }
+        if op == vt.OP_GET_FIELD {
+            const recv: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const key: dyn.Dyn = dyn.Dyn.str_copy(ch.names.get_ref(arg as usize).as_str());
+            const r: dyn.Dyn = exec_get_index(recv, key, file, line, col)?;
+            stack.push(r);
+            continue;
+        }
+        if op == vt.OP_SET_FIELD {
+            const val: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const recv: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const key: dyn.Dyn = dyn.Dyn.str_copy(ch.names.get_ref(arg as usize).as_str());
+            const r: dyn.Dyn = exec_set_index(recv, key, val, file, line, col)?;
+            stack.push(r);
+            continue;
+        }
+        if op == vt.OP_METHOD {
+            const ni: usize = (arg >> 8) as usize;
+            const nargs: usize = (arg & 255) as usize;
+            const start_i: usize = stack.len() - nargs;
+            var margs: vec.Vec(dyn.Dyn) = vec.Vec.new();
+            var k: usize = 0;
+            while k < nargs {
+                margs.push(stack.get(start_i + k));
+                k = k + 1;
+            }
+            stack.truncate(start_i);
+            const recv: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const r: dyn.Dyn = exec_method(recv, ch.names.get_ref(ni).as_str(), margs.as_slice(), file, line, col)?;
+            stack.push(r);
+            continue;
+        }
+        if op == vt.OP_ITER_PREP {
+            const it: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            if it.is_list() {
+                stack.push(it);
+                stack.push(dyn.Dyn.from_i64(it.len() as i64));
+                continue;
+            }
+            if it.is_map() {
+                const ks: dyn.Dyn = it.keys();
+                stack.push(ks);
+                stack.push(dyn.Dyn.from_i64(ks.len() as i64));
+                continue;
+            }
+            return Err(x_err(file, vt.VmErrKind.Type, line, col, "for-in requires List or Map"));
+        }
+        if op == vt.OP_CALL {
+            const callee_idx: usize = (arg >> 8) as usize;
+            const nargs: usize = (arg & 255) as usize;
+            if frames.len() >= (lim.max_call_depth as usize) {
+                return Err(x_err(file, vt.VmErrKind.StackDepth, line, col, "maximum call depth exceeded"));
+            }
+            const cch: &vt.FnChunk = md.funcs.get_ref(callee_idx);
+            const new_base: usize = stack.len() - nargs;
+            var k: usize = 0;
+            while k < nargs {
+                check_scalar_ty(stack.get(new_base + k), cch.param_tys.get(k), file, line, col)?;
+                k = k + 1;
+            }
+            while stack.len() < new_base + (cch.nlocals as usize) {
+                stack.push(dyn.Dyn.nil());
+            }
+            frames.push(Frame { fn_idx: callee_idx, ip: 0, base: new_base });
+            continue;
+        }
+        if op == vt.OP_HOST_CALL {
+            const ni: usize = (arg >> 8) as usize;
+            const nargs: usize = (arg & 255) as usize;
+            const start_i: usize = stack.len() - nargs;
+            var hargs: vec.Vec(dyn.Dyn) = vec.Vec.new();
+            var k: usize = 0;
+            while k < nargs {
+                hargs.push(stack.get(start_i + k));
+                k = k + 1;
+            }
+            stack.truncate(start_i);
+            const r: dyn.Dyn = call_host_by_name(hosts, ch.names.get_ref(ni).as_str(), hargs.as_slice(), file, line, col)?;
+            stack.push(r);
+            continue;
+        }
+        if op == vt.OP_HOST_INVOKE {
+            const args_d: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const name_d: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            if !name_d.is_str() {
+                return Err(x_err(file, vt.VmErrKind.Type, line, col, "host.invoke name must be Str"));
+            }
+            if !args_d.is_list() {
+                return Err(x_err(file, vt.VmErrKind.Type, line, col, "host.invoke args must be List"));
+            }
+            var hargs: vec.Vec(dyn.Dyn) = vec.Vec.new();
+            const n: usize = args_d.len();
+            var k: usize = 0;
+            while k < n {
+                match args_d.at(dyn.Dyn.from_i64(k as i64)) {
+                    Some(v) => { hargs.push(v); }
+                    None => {}
+                }
+                k = k + 1;
+            }
+            const hname: text.String = dyn_to_string(name_d);
+            const r: dyn.Dyn = call_host_by_name(hosts, hname.as_str(), hargs.as_slice(), file, line, col)?;
+            stack.push(r);
+            continue;
+        }
+        if op == vt.OP_TRAP {
+            const msg_d: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            if msg_d.is_str() {
+                const ms: text.String = dyn_to_string(msg_d);
+                return Err(x_err(file, vt.VmErrKind.Trap, line, col, ms.as_str()));
+            }
+            return Err(x_err(file, vt.VmErrKind.Trap, line, col, "script trap"));
+        }
+        if op == vt.OP_RETURN {
+            const ret_v: dyn.Dyn = stack_pop(^stack, file, line, col)?;
+            const _ = frames.pop();
+            stack.truncate(cur_base);
+            if frames.len() == 0 {
+                return Ok(ret_v);
+            }
+            stack.push(ret_v);
+            continue;
+        }
+
+        return Err(x_err(file, vt.VmErrKind.Verify, line, col, "unhandled opcode"));
+    }
+
+    return Ok(dyn.Dyn.nil());
+}

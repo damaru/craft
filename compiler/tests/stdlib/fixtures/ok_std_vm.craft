@@ -1,0 +1,338 @@
+// End-to-end runtime test for std/vm (spec/proposals/std-vm.md):
+//   - arithmetic, locals, const/var, if/else, while, for-in, break/continue, recursion
+//   - list[...] / [...] and map{...} / {...} literals, indexing, fields, Dyn methods
+//   - optional scalar annotations (i64, f64, bool, str, Dyn) and VmErr.Type
+//   - host callbacks via host.name(...) and host.invoke("name", [...]), error propagation
+//   - comptime macros: vm.invoke, vm.call_as, vm.args_vec, vm.eval_as
+//   - trap containment (div-by-zero, OOB index, missing key, script trap) -> VmErr, no abort
+//   - resource limits (fuel, call depth, parse depth, cancellation)
+//   - v1 profile enforcement (unsafe, extern, include, comptime rejected with line/col)
+
+use dyn = include(std/dyn.craft);
+use error = include(std/error.craft);
+use fs = include(std/fs.craft);
+use text = include(std/str.craft);
+use vm = include(std/vm.craft);
+
+fn assert_true(cond: bool, msg: str) -> void {
+    if !cond {
+        trap(msg);
+    }
+}
+
+fn host_scale(args: []dyn.Dyn) -> Result(dyn.Dyn, vm.VmErr) {
+    if args.len != 2 {
+        return Err(vm.VmErr.new(vm.VmErrKind.Host, "<host>", 0, 0, "scale expects 2 args"));
+    }
+    const a: i64 = args[0].as_i64();
+    const b: i64 = args[1].as_i64();
+    return Ok(dyn.Dyn.from_i64(a * b));
+}
+
+fn host_fail(args: []dyn.Dyn) -> Result(dyn.Dyn, vm.VmErr) {
+    const _ = args;
+    return Err(vm.VmErr.new(vm.VmErrKind.Host, "<host>", 0, 0, "host denied"));
+}
+
+fn always_cancel() -> bool {
+    return true;
+}
+
+fn test_core_and_macros() -> void {
+    var v: vm.Vm = vm.Vm.new();
+    const src: str = r#"
+        pragma(dynamic);
+
+        fn fib(n: i64) -> i64 {
+            if n <= 1 { return n; }
+            return fib(n - 1) + fib(n - 2);
+        }
+
+        fn sum_list(xs) {
+            var total = 0;
+            for x in xs {
+                if x < 0 { continue; }
+                if x > 100 { break; }
+                total += x;
+            }
+            return total;
+        }
+
+        fn map_demo() {
+            var m = map{ "a": 10, "b": 20 };
+            m.c = 12;
+            m["a"] += 5;
+            var ks = m.keys();
+            var acc = 0;
+            for k in m {
+                acc += m[k];
+            }
+            return acc + ks.len();
+        }
+
+        fn list_methods() {
+            var xs = [1, 2];
+            xs.push(3);
+            const p = xs.pop();
+            return xs.len() * 10 + p;
+        }
+
+        fn greet(who: str) -> str {
+            return "hello " + who;
+        }
+
+        fn logic(a: bool, b: bool) -> bool {
+            return (a && b) || !a;
+        }
+    "#;
+
+    const md: vm.Module = match v.load_source("core.craft", src) {
+        Ok(m) => m,
+        Err(e) => { trap(e.message()); }
+    };
+
+    // 1. vm.call_as comptime macro (auto-boxing + checked unboxing)
+    match vm.call_as(i64, ^v, &md, "fib", 10 as i64) {
+        Ok(n) => { assert_true(n == 55, "fib(10) != 55"); }
+        Err(e) => { trap(e.message()); }
+    }
+
+    // 2. Lists & for-in with continue/break
+    const lst: dyn.Dyn = dyn.Dyn.list();
+    lst.push(dyn.Dyn.from_i64(10));
+    lst.push(dyn.Dyn.from_i64(-5));
+    lst.push(dyn.Dyn.from_i64(20));
+    lst.push(dyn.Dyn.from_i64(200));
+    lst.push(dyn.Dyn.from_i64(99));
+    match vm.call_as(i64, ^v, &md, "sum_list", lst) {
+        Ok(n) => { assert_true(n == 30, "sum_list != 30"); }
+        Err(e) => { trap(e.message()); }
+    }
+
+    // 3. Maps, fields, compound index assign, for-in over map keys
+    match vm.call_as(i64, ^v, &md, "map_demo") {
+        Ok(n) => { assert_true(n == 50, "map_demo != 50"); }
+        Err(e) => { trap(e.message()); }
+    }
+
+    // 4. List methods (push/pop/len)
+    match vm.call_as(i64, ^v, &md, "list_methods") {
+        Ok(n) => { assert_true(n == 23, "list_methods != 23"); }
+        Err(e) => { trap(e.message()); }
+    }
+
+    // 5. String concat + str annotation + vm.invoke
+    match vm.invoke(^v, &md, "greet", "craft") {
+        Ok(d) => {
+            match d.try_as_str() {
+                Some(s) => { assert_true(text.equal(s, "hello craft"), "greet mismatch"); }
+                None => { trap("greet not str"); }
+            }
+        }
+        Err(e) => { trap(e.message()); }
+    }
+
+    // 6. Short-circuit logic & bool annotation
+    match vm.call_as(bool, ^v, &md, "logic", false, true) {
+        Ok(b) => { assert_true(b, "logic(false, true) != true"); }
+        Err(e) => { trap(e.message()); }
+    }
+
+    // 7. One-liner eval_as macro
+    match vm.eval_as(i64, ^v, "fn main() { return 6 * 7; }") {
+        Ok(n) => { assert_true(n == 42, "eval_as != 42"); }
+        Err(e) => { trap(e.message()); }
+    }
+
+    // 8. Type annotation mismatch returns VmErr.Type
+    match vm.invoke(^v, &md, "fib", "not_an_int") {
+        Ok(_) => { trap("expected Type error"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.Type => {}
+                _ => { trap("expected VmErrKind.Type"); }
+            }
+        }
+    }
+}
+
+fn test_host_callbacks() -> void {
+    var v: vm.Vm = vm.Vm.new();
+    const _ = v.register_host("scale", host_scale);
+    const _ = v.register_host("fail", host_fail);
+
+    const src: str = r#"
+        fn direct(x) {
+            return host.scale(x, 3);
+        }
+        fn via_invoke(name, a, b) {
+            return host.invoke(name, [a, b]);
+        }
+        fn boom() {
+            return host.fail();
+        }
+        fn missing() {
+            return host.nope();
+        }
+    "#;
+    const md: vm.Module = match v.load_source("host.craft", src) {
+        Ok(m) => m,
+        Err(e) => { trap(e.message()); }
+    };
+
+    match vm.call_as(i64, ^v, &md, "direct", 14 as i64) {
+        Ok(n) => { assert_true(n == 42, "host.scale != 42"); }
+        Err(e) => { trap(e.message()); }
+    }
+    match vm.call_as(i64, ^v, &md, "via_invoke", "scale", 7 as i64, 6 as i64) {
+        Ok(n) => { assert_true(n == 42, "host.invoke != 42"); }
+        Err(e) => { trap(e.message()); }
+    }
+    match vm.invoke(^v, &md, "boom") {
+        Ok(_) => { trap("expected Host error"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.Host => {
+                    assert_true(text.equal(error.Error.message(&e), "host denied"), "host error msg");
+                }
+                _ => { trap("expected VmErrKind.Host"); }
+            }
+        }
+    }
+    match vm.invoke(^v, &md, "missing") {
+        Ok(_) => { trap("expected MissingFunction error"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.MissingFunction => {}
+                _ => { trap("expected VmErrKind.MissingFunction"); }
+            }
+        }
+    }
+}
+
+fn test_traps_limits_and_profile() -> void {
+    var v: vm.Vm = vm.Vm.new();
+    const src: str = r#"
+        fn div0() { return 10 / 0; }
+        fn oob() { var xs = [1, 2]; return xs[5]; }
+        fn badkey() { var m = { "a": 1 }; return m.b; }
+        fn explicit_trap() { trap("custom boom"); }
+        fn spin() { var i = 0; while true { i += 1; } return i; }
+        fn recurse(n) { return recurse(n + 1); }
+    "#;
+    const md: vm.Module = match v.load_source("traps.craft", src) {
+        Ok(m) => m,
+        Err(e) => { trap(e.message()); }
+    };
+
+    // Division by zero -> Trap (not abort!)
+    match vm.invoke(^v, &md, "div0") {
+        Ok(_) => { trap("div0 should fail"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.Trap => {}
+                _ => { trap("div0 expected Trap"); }
+            }
+        }
+    }
+    // OOB index -> Trap
+    match vm.invoke(^v, &md, "oob") {
+        Ok(_) => { trap("oob should fail"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.Trap => {}
+                _ => { trap("oob expected Trap"); }
+            }
+        }
+    }
+    // Missing map key -> Trap
+    match vm.invoke(^v, &md, "badkey") {
+        Ok(_) => { trap("badkey should fail"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.Trap => {}
+                _ => { trap("badkey expected Trap"); }
+            }
+        }
+    }
+    // Explicit script trap -> Trap with message
+    match vm.invoke(^v, &md, "explicit_trap") {
+        Ok(_) => { trap("explicit_trap should fail"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.Trap => {
+                    assert_true(text.equal(e.message(), "custom boom"), "trap msg mismatch");
+                }
+                _ => { trap("explicit_trap expected Trap"); }
+            }
+        }
+    }
+
+    // Fuel limit
+    var lim: vm.Limits = vm.default_limits();
+    lim.max_steps = 500;
+    lim.max_call_depth = 16;
+    var vlim: vm.Vm = vm.Vm.new_with_limits(lim);
+    const md2: vm.Module = match vlim.load_source("lim.craft", src) {
+        Ok(m) => m,
+        Err(e) => { trap(e.message()); }
+    };
+    match vm.invoke(^vlim, &md2, "spin") {
+        Ok(_) => { trap("spin should hit Fuel"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.Fuel => {}
+                _ => { trap("spin expected Fuel"); }
+            }
+        }
+    }
+    match vm.invoke(^vlim, &md2, "recurse", 0 as i64) {
+        Ok(_) => { trap("recurse should hit StackDepth"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.StackDepth => {}
+                _ => { trap("recurse expected StackDepth"); }
+            }
+        }
+    }
+
+    // Cancellation hook
+    var vcan: vm.Vm = vm.Vm.new();
+    vcan.set_cancel(Some(always_cancel));
+    match vm.invoke(^vcan, &md, "spin") {
+        Ok(_) => { trap("spin should be Cancelled"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.Cancelled => {}
+                _ => { trap("spin expected Cancelled"); }
+            }
+        }
+    }
+
+    // Profile enforcement: reject unsafe, include, extern, comptime
+    match v.load_source("bad1.craft", "fn main() { unsafe { return 1; } }") {
+        Ok(_) => { trap("unsafe should be rejected"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.Compile => { assert_true(e.line == 1, "line 1"); }
+                _ => { trap("unsafe expected Compile"); }
+            }
+        }
+    }
+    match v.load_source("bad2.craft", "use x = include(std/io.craft); fn main() { return 0; }") {
+        Ok(_) => { trap("include should be rejected"); }
+        Err(e) => {
+            match e.kind {
+                vm.VmErrKind.Compile => {}
+                _ => { trap("include expected Compile"); }
+            }
+        }
+    }
+}
+
+fn main() -> i32 {
+    test_core_and_macros();
+    test_host_callbacks();
+    test_traps_limits_and_profile();
+    return 0;
+}

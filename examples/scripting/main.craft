@@ -1,0 +1,128 @@
+// Host application embedding the Craft dynamic scripting VM (`std/vm`).
+//
+// Build & run:
+//   craft build examples/scripting/main.craft -o /tmp/craft_scripting
+//   /tmp/craft_scripting
+
+use dyn = include(std/dyn.craft);
+use io = include(std/io.craft);
+use text = include(std/str.craft);
+use vm = include(std/vm.craft);
+
+// Host callback exposed to scripts as `host.tax_rate(region)`.
+fn host_tax_rate(args: []dyn.Dyn) -> Result(dyn.Dyn, vm.VmErr) {
+    if args.len != 1 {
+        return Err(vm.VmErr.new(vm.VmErrKind.Host, "<host>", 0, 0, "tax_rate expects 1 argument"));
+    }
+    match args[0].try_as_str() {
+        Some(region) => {
+            if text.equal(region, "EU") { return Ok(dyn.Dyn.from_i64(20)); }
+            if text.equal(region, "US") { return Ok(dyn.Dyn.from_i64(8)); }
+            return Ok(dyn.Dyn.from_i64(5));
+        }
+        None => {
+            return Err(vm.VmErr.new(vm.VmErrKind.Host, "<host>", 0, 0, "region must be a string"));
+        }
+    }
+}
+
+// Host callback exposed to scripts as `host.log(msg)`.
+fn host_log(args: []dyn.Dyn) -> Result(dyn.Dyn, vm.VmErr) {
+    if args.len == 1 {
+        match args[0].try_as_str() {
+            Some(msg) => {
+                io.println("[script]", msg);
+            }
+            None => {}
+        }
+    }
+    return Ok(dyn.Dyn.nil());
+}
+
+fn build_sample_order() -> dyn.Dyn {
+    var item1: dyn.Dyn = dyn.Dyn.map();
+    item1.set(dyn.Dyn.str_copy("price"), dyn.Dyn.from_i64(2500));
+    item1.set(dyn.Dyn.str_copy("qty"), dyn.Dyn.from_i64(2));
+
+    var item2: dyn.Dyn = dyn.Dyn.map();
+    item2.set(dyn.Dyn.str_copy("price"), dyn.Dyn.from_i64(1000));
+    item2.set(dyn.Dyn.str_copy("qty"), dyn.Dyn.from_i64(5));
+
+    const items: dyn.Dyn = dyn.Dyn.list();
+    items.push(item1);
+    items.push(item2);
+
+    var order: dyn.Dyn = dyn.Dyn.map();
+    order.set(dyn.Dyn.str_copy("region"), dyn.Dyn.str_copy("US"));
+    order.set(dyn.Dyn.str_copy("tier"), dyn.Dyn.str_copy("gold"));
+    order.set(dyn.Dyn.str_copy("items"), items);
+    return order;
+}
+
+fn main() -> i32 {
+    var lim: vm.Limits = vm.default_limits();
+    lim.max_steps = 50000;
+    var engine: vm.Vm = vm.Vm.new_with_limits(lim);
+
+    const _ = engine.register_host("tax_rate", host_tax_rate);
+    const _ = engine.register_host("log", host_log);
+
+    // 1. Load external script file `examples/scripting/rules.craft`.
+    const rules: vm.Module = match engine.load_file("examples/scripting/rules.craft") {
+        Ok(m) => m,
+        Err(e) => {
+            io.println("failed to load rules.craft:", e.message());
+            return 1;
+        }
+    };
+
+    // 2. Typed call using the `vm.call_as` comptime macro (auto-boxes args, unboxes i64).
+    match vm.call_as(i64, ^engine, &rules, "price_line", 1500, 3, "silver") {
+        Ok(cents) => {
+            io.println("price_line(1500, 3, silver) =", cents, "cents");
+        }
+        Err(e) => {
+            io.println("script error:", e.message());
+            return 1;
+        }
+    }
+
+    // 3. Pass a structured Dyn map to `evaluate_order` via `vm.invoke`.
+    const order: dyn.Dyn = build_sample_order();
+    match vm.invoke(^engine, &rules, "evaluate_order", order) {
+        Ok(summary) => {
+            const sub: i64 = summary.get(dyn.Dyn.str_copy("subtotal")).as_i64();
+            const tax: i64 = summary.get(dyn.Dyn.str_copy("tax")).as_i64();
+            const tot: i64 = summary.get(dyn.Dyn.str_copy("total")).as_i64();
+            io.println("order subtotal =", sub, "tax =", tax, "total =", tot);
+        }
+        Err(e) => {
+            io.println("order error:", e.message());
+            return 1;
+        }
+    }
+
+    // 4. One-liner inline expression evaluation with `vm.eval_as`.
+    match vm.eval_as(i64, ^engine, "fn main() { return (10 + 11) * 2; }") {
+        Ok(n) => {
+            io.println("eval_as =", n);
+        }
+        Err(e) => {
+            io.println("eval error:", e.message());
+            return 1;
+        }
+    }
+
+    // 5. Fuel-bounded execution safely contains runaway scripts without crashing.
+    match vm.eval_as(i64, ^engine, "fn main() { var i = 0; while true { i += 1; } return i; }") {
+        Ok(_) => {
+            io.println("unexpected success on infinite loop");
+            return 1;
+        }
+        Err(e) => {
+            io.println("contained runaway script:", e.message());
+        }
+    }
+
+    return 0;
+}

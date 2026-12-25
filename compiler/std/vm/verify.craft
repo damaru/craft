@@ -1,0 +1,224 @@
+// std/vm/verify: bytecode verifier for Craft dynamic scripts.
+// Checks opcodes, pool/local/fn/jump bounds, arity, and stack-height balance
+// before any bytecode is executed.
+
+use vec = include(std/vec.craft);
+use vt = include(std/vm/types.craft);
+
+fn v_err(file: str, line: u32, col: u32, msg: str) -> vt.VmErr {
+    return vt.VmErr.new(vt.VmErrKind.Verify, file, line, col, msg);
+}
+
+fn verify_chunk(file: str, md: &vt.Module, fi: usize, lim: &vt.Limits) -> Result(void, vt.VmErr) {
+    const ch: &vt.FnChunk = md.funcs.get_ref(fi);
+    const ncode: usize = ch.code.len();
+    if ncode == 0 {
+        return Err(v_err(file, 1, 1, "empty bytecode chunk"));
+    }
+    if ch.lines.len() != ncode || ch.cols.len() != ncode {
+        return Err(v_err(file, 1, 1, "line/col table length mismatch"));
+    }
+    if ch.nparams > ch.nlocals || ch.param_tys.len() != (ch.nparams as usize) {
+        return Err(v_err(file, 1, 1, "invalid parameter/local metadata"));
+    }
+
+    // Track known operand stack height at each instruction (-1 = unvisited).
+    var heights: vec.Vec(i32) = vec.Vec.new();
+    var i: usize = 0;
+    while i < ncode {
+        heights.push(-1);
+        i = i + 1;
+    }
+
+    var work: vec.Vec(usize) = vec.Vec.new();
+    heights.set(0, 0);
+    work.push(0);
+
+    while work.len() > 0 {
+        var ip: usize = 0;
+        match work.pop() {
+            Some(v) => { ip = v; }
+            None => { break; }
+        }
+        const h0: i32 = heights.get(ip);
+        const w: u32 = ch.code.get(ip);
+        const op: u8 = vt.insn_op(w);
+        const arg: u32 = vt.insn_arg(w);
+        const line: u32 = ch.lines.get(ip);
+        const col: u32 = ch.cols.get(ip);
+
+        var pops: i32 = 0;
+        var pushes: i32 = 0;
+        var falls: bool = true;
+        var has_jmp: bool = false;
+        var jmp_tgt: usize = 0;
+        var jmp_h_delta: i32 = 0;
+
+        if op == vt.OP_NOP {
+            // 0 -> 0
+        } else if op == vt.OP_CONST {
+            if (arg as usize) >= ch.consts.len() {
+                return Err(v_err(file, line, col, "constant pool index out of range"));
+            }
+            pushes = 1;
+        } else if op == vt.OP_NULL || op == vt.OP_TRUE || op == vt.OP_FALSE {
+            pushes = 1;
+        } else if op == vt.OP_POP {
+            pops = 1;
+        } else if op == vt.OP_DUP {
+            pops = 1;
+            pushes = 2;
+        } else if op == vt.OP_LOAD_LOCAL {
+            if arg >= ch.nlocals {
+                return Err(v_err(file, line, col, "local slot index out of range"));
+            }
+            pushes = 1;
+        } else if op == vt.OP_STORE_LOCAL {
+            if arg >= ch.nlocals {
+                return Err(v_err(file, line, col, "local slot index out of range"));
+            }
+            pops = 1;
+        } else if op == vt.OP_ADD || op == vt.OP_SUB || op == vt.OP_MUL ||
+                  op == vt.OP_DIV || op == vt.OP_REM || op == vt.OP_EQ ||
+                  op == vt.OP_NEQ || op == vt.OP_LT || op == vt.OP_LE ||
+                  op == vt.OP_GT || op == vt.OP_GE || op == vt.OP_GET_INDEX {
+            pops = 2;
+            pushes = 1;
+        } else if op == vt.OP_NEG || op == vt.OP_NOT {
+            pops = 1;
+            pushes = 1;
+        } else if op == vt.OP_CHECK_TY {
+            if arg < 1 || arg > 4 {
+                return Err(v_err(file, line, col, "invalid type tag in OP_CHECK_TY"));
+            }
+            pops = 1;
+            pushes = 1;
+        } else if op == vt.OP_JMP {
+            if (arg as usize) >= ncode {
+                return Err(v_err(file, line, col, "jump target out of range"));
+            }
+            falls = false;
+            has_jmp = true;
+            jmp_tgt = arg as usize;
+        } else if op == vt.OP_JMP_FALSE {
+            if (arg as usize) >= ncode {
+                return Err(v_err(file, line, col, "conditional jump target out of range"));
+            }
+            pops = 1;
+            has_jmp = true;
+            jmp_tgt = arg as usize;
+        } else if op == vt.OP_JMP_TRUE_KEEP || op == vt.OP_JMP_FALSE_KEEP {
+            if (arg as usize) >= ncode {
+                return Err(v_err(file, line, col, "short-circuit jump target out of range"));
+            }
+            // If jump taken: keeps top of stack (net 0).
+            // If fallthrough: pops top of stack (net -1).
+            pops = 1;
+            has_jmp = true;
+            jmp_tgt = arg as usize;
+            jmp_h_delta = 1;
+        } else if op == vt.OP_CALL {
+            const cfn: usize = (arg >> 8) as usize;
+            const nargs: u32 = arg & 255;
+            if cfn >= md.funcs.len() {
+                return Err(v_err(file, line, col, "call function index out of range"));
+            }
+            if nargs != md.funcs.get_ref(cfn).nparams {
+                return Err(v_err(file, line, col, "call argument count mismatch"));
+            }
+            pops = nargs as i32;
+            pushes = 1;
+        } else if op == vt.OP_HOST_CALL {
+            const ni: usize = (arg >> 8) as usize;
+            const nargs: u32 = arg & 255;
+            if ni >= ch.names.len() {
+                return Err(v_err(file, line, col, "host call name index out of range"));
+            }
+            pops = nargs as i32;
+            pushes = 1;
+        } else if op == vt.OP_HOST_INVOKE {
+            pops = 2;
+            pushes = 1;
+        } else if op == vt.OP_RETURN || op == vt.OP_TRAP {
+            pops = 1;
+            falls = false;
+        } else if op == vt.OP_MAKE_LIST {
+            pops = arg as i32;
+            pushes = 1;
+        } else if op == vt.OP_MAKE_MAP {
+            pops = (arg * 2) as i32;
+            pushes = 1;
+        } else if op == vt.OP_SET_INDEX {
+            pops = 3;
+            pushes = 1;
+        } else if op == vt.OP_GET_FIELD {
+            if (arg as usize) >= ch.names.len() {
+                return Err(v_err(file, line, col, "field name index out of range"));
+            }
+            pops = 1;
+            pushes = 1;
+        } else if op == vt.OP_SET_FIELD {
+            if (arg as usize) >= ch.names.len() {
+                return Err(v_err(file, line, col, "field name index out of range"));
+            }
+            pops = 2;
+            pushes = 1;
+        } else if op == vt.OP_METHOD {
+            const ni: usize = (arg >> 8) as usize;
+            const nargs: u32 = arg & 255;
+            if ni >= ch.names.len() {
+                return Err(v_err(file, line, col, "method name index out of range"));
+            }
+            pops = (nargs + 1) as i32;
+            pushes = 1;
+        } else if op == vt.OP_ITER_PREP {
+            pops = 1;
+            pushes = 2;
+        } else {
+            return Err(v_err(file, line, col, "unknown bytecode opcode"));
+        }
+
+        if h0 < pops {
+            return Err(v_err(file, line, col, "operand stack underflow"));
+        }
+        const h1: i32 = h0 - pops + pushes;
+        if (h1 as usize) > lim.max_stack_slots {
+            return Err(v_err(file, line, col, "operand stack exceeds max_stack_slots"));
+        }
+
+        if has_jmp {
+            const hj: i32 = h1 + jmp_h_delta;
+            const prev: i32 = heights.get(jmp_tgt);
+            if prev == -1 {
+                heights.set(jmp_tgt, hj);
+                work.push(jmp_tgt);
+            } else if prev != hj {
+                return Err(v_err(file, line, col, "inconsistent stack height at jump target"));
+            }
+        }
+        if falls {
+            const next_ip: usize = ip + 1;
+            if next_ip >= ncode {
+                return Err(v_err(file, line, col, "bytecode falls off end of function"));
+            }
+            const prev: i32 = heights.get(next_ip);
+            if prev == -1 {
+                heights.set(next_ip, h1);
+                work.push(next_ip);
+            } else if prev != h1 {
+                return Err(v_err(file, line, col, "inconsistent stack height at fallthrough"));
+            }
+        }
+    }
+    return Ok;
+}
+
+pub fn verify(md: &vt.Module, lim: &vt.Limits) -> Result(void, vt.VmErr) {
+    const file: str = md.name.as_str();
+    var fi: usize = 0;
+    while fi < md.funcs.len() {
+        verify_chunk(file, md, fi, lim)?;
+        fi = fi + 1;
+    }
+    return Ok;
+}
