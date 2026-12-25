@@ -15,7 +15,7 @@
 enum {
     CAP_ARGS, CAP_ENV_READ, CAP_ENV, CAP_CWD, CAP_SIGNALS, CAP_SIGNALS_POSIX,
     CAP_ENTROPY, CAP_FS_STDC, CAP_FS, CAP_SYMLINK, CAP_PROCESS, CAP_SHELL,
-    CAP_CLOCK_MONO, CAP_CLOCK_WALL, CAP_LOCAL_TZ, CAP_NET, CAP_OS_COUNT
+    CAP_CLOCK_MONO, CAP_CLOCK_WALL, CAP_LOCAL_TZ, CAP_NET, CAP_TERM, CAP_OS_COUNT
 };
 
 typedef struct { const char *name; bool on; } OsCap;
@@ -26,7 +26,7 @@ static const OsCap os_posix[CAP_OS_COUNT] = {
     { "HAS_ENTROPY", true }, { "HAS_FS_STDC", false }, { "HAS_FS", true },
     { "HAS_SYMLINK", true }, { "HAS_PROCESS", true }, { "HAS_SHELL", true },
     { "HAS_CLOCK_MONO", true }, { "HAS_CLOCK_WALL", true },
-    { "HAS_LOCAL_TZ", true }, { "HAS_NET", true },
+    { "HAS_LOCAL_TZ", true }, { "HAS_NET", true }, { "HAS_TERM", true },
 };
 
 static const OsCap os_stdc[CAP_OS_COUNT] = {
@@ -35,7 +35,7 @@ static const OsCap os_stdc[CAP_OS_COUNT] = {
     { "HAS_ENTROPY", false }, { "HAS_FS_STDC", true }, { "HAS_FS", false },
     { "HAS_SYMLINK", false }, { "HAS_PROCESS", false }, { "HAS_SHELL", true },
     { "HAS_CLOCK_MONO", false }, { "HAS_CLOCK_WALL", true },
-    { "HAS_LOCAL_TZ", false }, { "HAS_NET", false },
+    { "HAS_LOCAL_TZ", false }, { "HAS_NET", false }, { "HAS_TERM", false },
 };
 
 static const char *const os_macros[CAP_OS_COUNT] = {
@@ -43,7 +43,7 @@ static const char *const os_macros[CAP_OS_COUNT] = {
     "SC_HAS_SIGNALS", "SC_HAS_SIGNALS_POSIX", "SC_HAS_ENTROPY",
     "SC_HAS_FS_STDC", "SC_HAS_FS", "SC_HAS_SYMLINK", "SC_HAS_PROCESS",
     "SC_HAS_SHELL", "SC_HAS_CLOCK_MONO", "SC_HAS_CLOCK_WALL",
-    "SC_HAS_LOCAL_TZ", "SC_HAS_NET",
+    "SC_HAS_LOCAL_TZ", "SC_HAS_NET", "SC_HAS_TERM",
 };
 
 static bool is_none(const char *name) {

@@ -23,7 +23,8 @@ fn os_caps() -> i32 {
          + bit(t.HAS_CLOCK_MONO)
          + bit(t.HAS_CLOCK_WALL)
          + bit(t.HAS_LOCAL_TZ)
-         + bit(t.HAS_NET);
+         + bit(t.HAS_NET)
+         + bit(t.HAS_TERM);
 }
 
 fn c_caps() -> i32 {

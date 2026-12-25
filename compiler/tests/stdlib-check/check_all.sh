@@ -43,6 +43,7 @@ io.craft
 os.craft
 fs.craft
 process.craft
+readline.craft
 net.craft
 cli.craft
 log.craft

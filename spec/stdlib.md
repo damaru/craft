@@ -64,6 +64,7 @@ Every module below is Tier 2 (it allocates). **Binding-backed** items (named in 
 | Module | Spec | Replaces (C stdlib / POSIX) | Key contents |
 |---|---|---|---|
 | `std/io` | [io](lib/io.md) | `<stdio.h>` | `BufReader`/`BufWriter`; binding-backed: `read_file`, `write_file`, `append_file`, `Stdin`/`Stdout`/`Stderr`, variadic `print`/`println`/`eprint`/`eprintln` macros (OS family and `c_stdio`). `IoErr`, `Reader`, `Writer` are in `std/rw` |
+| `std/readline` | [readline](lib/readline.md) | `antirez/linenoise` | `Editor`, `History`, `CompletionList`, `Hint`; line editing, history, completion, hints, mask/multi-line, non-blocking `Editor.start/feed/stop`; binding-backed `sc_term_*` (`HAS_TERM`), with non-TTY line fallback |
 | `std/sync` | [sync](lib/sync.md) | `<threads.h>` | `Mutex(T)` (`lock`, `try_lock`, `lock_nc`), `RwLock(T)` (writer preference), `Condvar`, `Channel(T)`; imports `std/atomic`; the thread binding always exists (`single` fallback), so nothing is E214 |
 | `std/test` | [test](lib/test.md) | — | `expect*` assertions (recoverable failures; `std/assert` is the trapping counterpart) and the test runner for `test "name" { ... }` items; binding-backed: the report to the standard streams |
 | `std/fs` | [fs](lib/fs.md) | `<stdio.h>` (`fopen`/`remove`/`rename`) | `File` (`Drop`), `stat`, `read_dir`, `mkdir`, `remove`, `rename`, `canonicalize`, `exists` (all binding-backed: `sc_fs_*`) |

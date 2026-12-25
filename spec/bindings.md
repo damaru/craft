@@ -29,7 +29,7 @@ Each binding header defines the C macros below, each `0` or `1`; the build expos
 | `craft_thread.h` | `SC_THREAD_PARALLEL` (tasks run on more than one thread) | `HAS_THREADS` |
 | `craft_thread.h` | `SC_HAS_CLOCK` (sleeping and deadlines; without it `sleep`, `scope timeout(...)` and timed `select` arms are E200, `spec/concurrency.md` §2) | `HAS_CLOCK` |
 | `craft_thread.h` | `SC_HAS_LOCK_FREE_ATOMIC64` (the 64-bit `sc_atomic64_*` operations are lock-free; information only, nothing is gated on it, `Atomic(u64)` always exists) | `HAS_LOCK_FREE_ATOMIC64` |
-| `craft_os.h` | `SC_HAS_ARGS`, `SC_HAS_ENV_READ`, `SC_HAS_ENV`, `SC_HAS_CWD`, `SC_HAS_SIGNALS`, `SC_HAS_SIGNALS_POSIX`, `SC_HAS_ENTROPY`, `SC_HAS_FS_STDC`, `SC_HAS_FS`, `SC_HAS_SYMLINK`, `SC_HAS_PROCESS`, `SC_HAS_SHELL`, `SC_HAS_CLOCK_MONO`, `SC_HAS_CLOCK_WALL`, `SC_HAS_LOCAL_TZ`, `SC_HAS_NET` | `HAS_ARGS` ... `HAS_NET` |
+| `craft_os.h` | `SC_HAS_ARGS`, `SC_HAS_ENV_READ`, `SC_HAS_ENV`, `SC_HAS_CWD`, `SC_HAS_SIGNALS`, `SC_HAS_SIGNALS_POSIX`, `SC_HAS_ENTROPY`, `SC_HAS_FS_STDC`, `SC_HAS_FS`, `SC_HAS_SYMLINK`, `SC_HAS_PROCESS`, `SC_HAS_SHELL`, `SC_HAS_CLOCK_MONO`, `SC_HAS_CLOCK_WALL`, `SC_HAS_LOCAL_TZ`, `SC_HAS_NET`, `SC_HAS_TERM` | `HAS_ARGS` ... `HAS_NET` |
 | GC binding | none: `HAS_GC` is true exactly when a GC binding is selected | `HAS_GC` |
 
 - `HAS_THREADS` is derived from `SC_THREAD_PARALLEL` of the selected thread binding, not from its name. With no OS binding (`none`, or freestanding) every OS capability is false. `HAS_*` constants report **selection** (availability), never use.
@@ -141,8 +141,8 @@ The OS binding is the platform-specific part of libcraft that `std/os`, `std/fs`
 ### 3.1 Header, ABI and families
 - **Header.** `craft_os.h`, with the form of §1.1. It defines `SC_OS_ABI` (`1`) and declares `extern const int sc_os_abi_1;`, which every unit using a hosted OS module references, so a binding of another ABI fails at link (E406, §1.2). The OS binding's object also references the thread binding's `sc_thread_abi_1` (§2.1): an OS binding implies a thread binding, the `single` fallback when nothing else is selected.
 - **Selection.** `craft build --os-binding=posix|windows|stdc|none|PATH` (default: the hosted preset's reference binding, `none` for `--freestanding`; `spec/modules-and-tooling.md` §5); `stdc` is the C99-only binding (`spec/lib/os.md` §9.1).
-- **Binding families.** `sc_os_*` (`std/os`, §3.7), `sc_fs_*` (`std/fs` §9), `sc_proc_*` (`std/process` §9), `sc_net_*` (`std/net` §9), `sc_time_*` (`std/time` §9). The function tables of the last four stay in their module files and use the conventions of this section; the binding provides every function of every family it defines capabilities for. A module that is not used links nothing (§1.6).
-- **Capability C macros.** The OS header defines `SC_HAS_ARGS`, `SC_HAS_ENV_READ`, `SC_HAS_ENV`, `SC_HAS_CWD`, `SC_HAS_SIGNALS`, `SC_HAS_SIGNALS_POSIX`, `SC_HAS_ENTROPY`, `SC_HAS_FS_STDC`, `SC_HAS_FS`, `SC_HAS_SYMLINK`, `SC_HAS_PROCESS`, `SC_HAS_SHELL`, `SC_HAS_CLOCK_MONO`, `SC_HAS_CLOCK_WALL`, `SC_HAS_LOCAL_TZ`, `SC_HAS_NET` (each `0` or `1`; table of §1.4). The build exposes them as the `std/target` constants `HAS_ARGS`, `HAS_ENV_READ`, ..., `HAS_NET` (`spec/lib/target.md` §3).
+- **Binding families.** `sc_os_*` (`std/os`, §3.7), `sc_fs_*` (`std/fs` §9), `sc_proc_*` (`std/process` §9), `sc_net_*` (`std/net` §9), `sc_time_*` (`std/time` §9), `sc_term_*` (`std/readline`, §3.9). The function tables of the last four stay in their module files and use the conventions of this section; the binding provides every function of every family it defines capabilities for. A module that is not used links nothing (§1.6).
+- **Capability C macros.** The OS header defines `SC_HAS_ARGS`, `SC_HAS_ENV_READ`, `SC_HAS_ENV`, `SC_HAS_CWD`, `SC_HAS_SIGNALS`, `SC_HAS_SIGNALS_POSIX`, `SC_HAS_ENTROPY`, `SC_HAS_FS_STDC`, `SC_HAS_FS`, `SC_HAS_SYMLINK`, `SC_HAS_PROCESS`, `SC_HAS_SHELL`, `SC_HAS_CLOCK_MONO`, `SC_HAS_CLOCK_WALL`, `SC_HAS_LOCAL_TZ`, `SC_HAS_NET`, `SC_HAS_TERM` (each `0` or `1`; table of §1.4). The build exposes them as the `std/target` constants `HAS_ARGS`, `HAS_ENV_READ`, ..., `HAS_NET` (`spec/lib/target.md` §3).
 
 ### 3.2 Status and error kinds
 An operation that can fail returns `int`: `SC_OK` (0), or a negative `-SC_E_*` kind from the portable set `SC_E_NOTFOUND`, `SC_E_PERMISSION`, `SC_E_EXISTS`, `SC_E_NOTDIR`, `SC_E_ISDIR`, `SC_E_NOTEMPTY`, `SC_E_INVAL`, `SC_E_INTR`, `SC_E_AGAIN`, `SC_E_TIMEDOUT`, `SC_E_PIPE`, `SC_E_CONNREFUSED`, `SC_E_CONNRESET`, `SC_E_ADDRINUSE`, `SC_E_ADDRNOTAVAIL`, `SC_E_UNSUPPORTED`, `SC_E_NOMEM`, `SC_E_CANCELLED`, `SC_E_OTHER`. `int sc_os_raw_error(void)` returns the platform code (`errno`, `GetLastError`, `WSAGetLastError`) of the calling thread's most recent failure, which the Craft wrapper stores in `IoErr.os`. `SC_E_CANCELLED` is returned only by cancellable operations (§3.4).
@@ -245,6 +245,10 @@ and cancel hook so `Poller.wait` wakes on task cancellation, returning
 `-SC_E_CANCELLED`; the `stdc` profile polls in `poll_interval_ms` slices
 checking `sc_task_cancelled()` (`spec/lib/poll.md`).
 
+
+### 3.9 Terminal binding (`sc_term_*`)
+
+`std/readline` uses a small POSIX/Windows terminal family, gated by `SC_HAS_TERM` (`HAS_TERM`): `sc_term_isatty`, `sc_term_enter_raw`, `sc_term_leave_raw`, `sc_term_size`, `sc_term_read`, `sc_term_write`, `sc_term_clear`. Statuses follow §3.2; `sc_term_read` returns `SC_OK` with `got == 0` when the readiness wait times out, and `-SC_E_PIPE` at EOF; `sc_term_enter_raw` saves an opaque platform state into a caller-provided buffer. The POSIX implementation uses termios and poll(2); the C99-only `stdc` binding reports `SC_HAS_TERM 0`. No public `std/readline` API exposes a raw descriptor.
 
 ## 4. GC binding (`spec/language.md` §11.4)
 

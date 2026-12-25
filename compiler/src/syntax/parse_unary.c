@@ -89,7 +89,8 @@ const Node *p_postfix(Parser *p) {
             e = p_end(p, n);
             continue;
         }
-        if (t->kind == TK_PUNCT && t->id == P_DOT && p_peekn(p, 1)->kind == TK_IDENT) {
+        if (t->kind == TK_PUNCT && t->id == P_DOT &&
+            (p_peekn(p, 1)->kind == TK_IDENT || p_peekn(p, 1)->kind == TK_KW)) {
             Node *n;
 
             p_take(p);

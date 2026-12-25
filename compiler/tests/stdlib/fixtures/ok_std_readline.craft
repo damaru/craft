@@ -1,0 +1,70 @@
+// Runtime tests for std/readline: history, completion list, errors, and the
+// non-TTY fallback. Interactive editing is tested through the script/PTY case.
+use rl = include(std/readline.craft);
+use text = include(std/str.craft);
+use rw = include(std/rw.craft);
+use fs = include(std/fs.craft);
+
+fn main() -> i32 {
+    var h: rl.History = rl.History.new();
+    if h.len() != 0 || h.max_len() != 100 { return 1; }
+    if h.add("") { return 2; }
+    if h.add("bad\nline") { return 3; }
+    if !h.add("one") || !h.add("two") || !h.add("one") { return 4; }
+    if h.len() != 3 { return 5; }
+    match h.get(0) { Some(s) => { if s != "one" { return 6; } } None => { return 7; } }
+    h.set_max_len(2);
+    if h.len() != 2 { return 8; }
+    match h.get(0) { Some(s) => { if s != "two" { return 9; } } None => { return 10; } }
+
+    const path: str = "/tmp/craft_readline_history_test.txt";
+    const _ = fs.remove_file(path);
+    match h.save(path) {
+        Ok(_) => { }
+        Err(_) => { return 11; }
+    }
+    var h2: rl.History = rl.History.with_max_len(2);
+    match h2.load(path) {
+        Ok(n) => { if n != 2 { return 12; } }
+        Err(_) => { return 13; }
+    }
+    if h2.len() != 2 { return 14; }
+    const _ = fs.remove_file(path);
+    h2.clear();
+    if h2.len() != 0 { return 15; }
+
+    var cl: rl.CompletionList = rl.CompletionList.new();
+    cl.add("alpha");
+    cl.add("a\x01b");
+    cl.add("beta");
+    if cl.len() != 2 || cl.is_empty() { return 16; }
+    match cl.get(1) { Some(s) => { if s != "beta" { return 17; } } None => { return 18; } }
+    cl.clear();
+    if !cl.is_empty() { return 19; }
+
+    const eu: rl.ReadlineErr = rl.ReadlineErr { kind: rl.ReadlineErrKind.Unsupported, io: None };
+    const ec: rl.ReadlineErr = rl.ReadlineErr { kind: rl.ReadlineErrKind.Cancelled, io: None };
+    const el: rl.ReadlineErr = rl.ReadlineErr { kind: rl.ReadlineErrKind.Closed, io: None };
+    if eu.message() != "interactive terminal is not available" { return 20; }
+    if ec.message() != "input cancelled" { return 21; }
+    if el.message() != "input closed" { return 22; }
+    const ei: rl.ReadlineErr = rl.ReadlineErr { kind: rl.ReadlineErrKind.Io, io: Some(rw.IoErr { kind: rw.IoErrKind.NotFound, os: 0 }) };
+    if ei.message() != "not found" { return 23; }
+
+    var ed: rl.Editor = rl.Editor.new();
+    if ed.is_tty() { return 24; }
+    match ed.start() {
+        Err(e) => { if e.kind != rl.ReadlineErrKind.Unsupported { return 25; } }
+        Ok(_) => { return 26; }
+    }
+
+    const line: Option(text.String) = match rl.readline("prompt> ") {
+        Ok(v) => { v }
+        Err(_) => { return 27; }
+    };
+    match line {
+        Some(s) => { if s.as_str() != "hello world" { return 28; } }
+        None => { return 29; }
+    }
+    return 0;
+}

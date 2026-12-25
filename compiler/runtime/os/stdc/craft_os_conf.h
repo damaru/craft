@@ -17,6 +17,7 @@
 #define SC_HAS_CLOCK_WALL 1
 #define SC_HAS_LOCAL_TZ 0
 #define SC_HAS_NET 0
+#define SC_HAS_TERM 0
 
 #define SC_DIR_SIZE 64
 #define SC_CHILD_SIZE 64

@@ -115,6 +115,15 @@ int sc_os_entropy(uint8_t *buf, size_t n);
 void sc_stdio_lock(void);
 void sc_stdio_unlock(void);
 
+/* Terminal binding (spec/bindings.md, std/readline). */
+int sc_term_isatty(int fd, int *out);
+int sc_term_enter_raw(int fd, void *saved, size_t *saved_len);
+int sc_term_leave_raw(int fd, const void *saved, size_t saved_len);
+int sc_term_size(int fd, uint32_t *cols, uint32_t *rows);
+int sc_term_read(int fd, uint8_t *buf, size_t cap, uint64_t timeout_ms, size_t *got);
+int sc_term_write(int fd, const uint8_t *buf, size_t len, size_t *wrote);
+int sc_term_clear(int fd);
+
 int sc_env_get(const uint8_t *k, size_t kn, const uint8_t **v, size_t *vn);
 int sc_env_each(int (*cb)(void *, const uint8_t *, size_t, const uint8_t *, size_t), void *ctx);
 int sc_env_set(const uint8_t *k, size_t kn, const uint8_t *v, size_t vn);

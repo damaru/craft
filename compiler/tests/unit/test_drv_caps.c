@@ -17,7 +17,7 @@ static const char *const os_caps[] = {
     "HAS_ARGS", "HAS_ENV_READ", "HAS_ENV", "HAS_CWD",
     "HAS_SIGNALS", "HAS_SIGNALS_POSIX", "HAS_ENTROPY", "HAS_FS_STDC",
     "HAS_FS", "HAS_SYMLINK", "HAS_PROCESS", "HAS_SHELL",
-    "HAS_CLOCK_MONO", "HAS_CLOCK_WALL", "HAS_LOCAL_TZ", "HAS_NET",
+    "HAS_CLOCK_MONO", "HAS_CLOCK_WALL", "HAS_LOCAL_TZ", "HAS_NET", "HAS_TERM",
 };
 
 static const char *const th_caps[] = {
@@ -30,17 +30,17 @@ static const char *const c_caps[] = {
 
 static const bool posix_os[] = {
     true, true, true, true, true, true, true, false,
-    true, true, true, true, true, true, true, true,
+    true, true, true, true, true, true, true, true, true,
 };
 
 static const bool stdc_os[] = {
     true, true, false, false, true, false, false, true,
-    false, false, false, true, false, true, false, false,
+    false, false, false, true, false, true, false, false, false,
 };
 
 static const bool none_os[] = {
     false, false, false, false, false, false, false, false,
-    false, false, false, false, false, false, false, false,
+    false, false, false, false, false, false, false, false, false,
 };
 
 static const bool posix_th[] = { true, true, true };
@@ -163,7 +163,8 @@ static void path_binding_caps(void) {
               "#define SC_HAS_CLOCK_MONO 0\n"
               "#define SC_HAS_CLOCK_WALL 1\n"
               "#define SC_HAS_LOCAL_TZ 0\n"
-              "#define SC_HAS_NET 1U\n", f);
+              "#define SC_HAS_NET 1U\n"
+              "#define SC_HAS_TERM 1U\n", f);
         fclose(f);
 
         tcfg_host(&c);
@@ -177,6 +178,7 @@ static void path_binding_caps(void) {
         /* "1L" and "1U" */
         CHECK(target_cap(&c, "HAS_FS"));
         CHECK(target_cap(&c, "HAS_NET"));
+        CHECK(target_cap(&c, "HAS_TERM"));
         /* an expression this cannot evaluate: present, so on */
         CHECK(target_cap(&c, "HAS_ARGS"));
         /* "0" */

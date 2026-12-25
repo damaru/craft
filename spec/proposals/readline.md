@@ -1,6 +1,6 @@
 # Proposal: `std/readline` — interactive line editing, history, completion and masking
 
-Status: **Proposed**. Port of `antirez/linenoise` as a standard-library module.
+Status: **Implemented**. Port of `antirez/linenoise` as a standard-library module.
 Amends/relates: `spec/stdlib.md` (new module row), `spec/lib/readline.md` (target module spec once adopted), `spec/bindings.md` (terminal binding family `sc_term_*`), `compiler/std/readline.craft`.
 
 Tier: 2 (the editor and history allocate `String`, `Vec(String)`; no allocator in the line-character state machine). Interactive editing is **binding-backed** by a terminal binding family `sc_term_*` and the target capability `HAS_TERM`; importing the module is never E214, while calling an interactive operation without that capability or binding is E214 at the call. A non-terminal fallback reads one line from `std/io.Stdin` without raw-mode editing.

@@ -58,6 +58,7 @@ HAS_CLOCK_MONO = true
 HAS_CLOCK_WALL = true
 HAS_LOCAL_TZ = true
 HAS_NET = true
+HAS_TERM = true
 EOF
 }
 
@@ -143,7 +144,7 @@ write_expected "$D/exp.free" \
     HAS_SIGNALS=false HAS_SIGNALS_POSIX=false HAS_ENTROPY=false \
     HAS_FS_STDC=false HAS_FS=false HAS_SYMLINK=false HAS_PROCESS=false \
     HAS_SHELL=false HAS_CLOCK_MONO=false HAS_CLOCK_WALL=false \
-    HAS_LOCAL_TZ=false HAS_NET=false
+    HAS_LOCAL_TZ=false HAS_NET=false HAS_TERM=false
 expect_consts freestanding "$D/exp.free" \
     --target=linux-x86_64 --freestanding
 
@@ -169,7 +170,7 @@ expect_consts os_posix "$D/exp.os_posix" \
 write_expected "$D/exp.os_stdc" \
     HAS_ENV=false HAS_CWD=false HAS_SIGNALS_POSIX=false HAS_ENTROPY=false \
     HAS_FS_STDC=true HAS_FS=false HAS_SYMLINK=false HAS_PROCESS=false \
-    HAS_CLOCK_MONO=false HAS_LOCAL_TZ=false HAS_NET=false
+    HAS_CLOCK_MONO=false HAS_LOCAL_TZ=false HAS_NET=false HAS_TERM=false
 expect_consts os_stdc "$D/exp.os_stdc" \
     --target=linux-x86_64 --os-binding=stdc
 write_expected "$D/exp.os_none" \
@@ -177,7 +178,7 @@ write_expected "$D/exp.os_none" \
     HAS_SIGNALS=false HAS_SIGNALS_POSIX=false HAS_ENTROPY=false \
     HAS_FS_STDC=false HAS_FS=false HAS_SYMLINK=false HAS_PROCESS=false \
     HAS_SHELL=false HAS_CLOCK_MONO=false HAS_CLOCK_WALL=false \
-    HAS_LOCAL_TZ=false HAS_NET=false
+    HAS_LOCAL_TZ=false HAS_NET=false HAS_TERM=false
 expect_consts os_none "$D/exp.os_none" \
     --target=linux-x86_64 --os-binding=none
 
@@ -212,7 +213,7 @@ write_expected "$D/exp.arm32" \
     HAS_SIGNALS=false HAS_SIGNALS_POSIX=false HAS_ENTROPY=false \
     HAS_FS_STDC=false HAS_FS=false HAS_SYMLINK=false HAS_PROCESS=false \
     HAS_SHELL=false HAS_CLOCK_MONO=false HAS_CLOCK_WALL=false \
-    HAS_LOCAL_TZ=false HAS_NET=false
+    HAS_LOCAL_TZ=false HAS_NET=false HAS_TERM=false
 expect_consts arm32 "$D/exp.arm32" --target=arm32-none --release
 
 # A user target file: unknown arch/OS become Other, big-endian is exposed,
@@ -254,7 +255,7 @@ write_expected "$D/exp.board" \
     HAS_SIGNALS=false HAS_SIGNALS_POSIX=false HAS_ENTROPY=false \
     HAS_FS_STDC=false HAS_FS=false HAS_SYMLINK=false HAS_PROCESS=false \
     HAS_SHELL=false HAS_CLOCK_MONO=false HAS_CLOCK_WALL=false \
-    HAS_LOCAL_TZ=false HAS_NET=false
+    HAS_LOCAL_TZ=false HAS_NET=false HAS_TERM=false
 expect_consts board_other "$D/exp.board" \
     --target "$D/board.target" --release
 

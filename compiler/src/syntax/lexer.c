@@ -175,6 +175,7 @@ TokVec lex_file(Ast *ast, FileId f, unsigned *nerr) {
             } else if (k != KW_NONE) {
                 Token *tok = lex_push(&c, TK_KW, start, i);
                 tok->id = (uint8_t)k;
+                tok->sym = sym;
             } else {
                 Token *tok = lex_push(&c, TK_IDENT, start, i);
                 tok->sym = sym;

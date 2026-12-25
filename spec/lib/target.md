@@ -69,6 +69,7 @@ pub const HAS_CLOCK_MONO:    bool;    // time.Instant
 pub const HAS_CLOCK_WALL:    bool;    // time.SystemTime.now
 pub const HAS_LOCAL_TZ:      bool;    // SystemTime.local_offset_min
 pub const HAS_NET:           bool;    // std/net sockets
+pub const HAS_TERM:          bool;    // std/readline terminal binding
 ```
 
 The constants are *intrinsic constants* (`pub const NAME: T;`, no initializer; `language.md` §3.1): the unit is compiler-provided, like the prelude, and the compiler supplies each value from the target configuration (§5). This declaration form is legal only in a compiler-provided unit (E116 elsewhere). The interface exports the declarations and no bodies (the same convention as `std/meta`).

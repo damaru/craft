@@ -162,7 +162,11 @@ const Node *p_fn(Parser *p, bool pub, bool ct) {
                 head->a = p_generics(p);
             p_expect(p, P_DOT);
             n->a = head;
-            n->name = p_ident(p);
+            if (p_peek(p)->kind == TK_KW) {
+                n->name = p_take(p)->sym;
+            } else {
+                n->name = p_ident(p);
+            }
         }
     }
     if (p_at(p, P_LPAREN) && p_peekn(p, 1)->kind == TK_PUNCT && p_peekn(p, 1)->id == P_ELLIPSIS) {

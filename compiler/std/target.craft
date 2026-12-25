@@ -53,3 +53,4 @@ pub const HAS_CLOCK_MONO:    bool;
 pub const HAS_CLOCK_WALL:    bool;
 pub const HAS_LOCAL_TZ:      bool;
 pub const HAS_NET:           bool;
+pub const HAS_TERM:          bool;

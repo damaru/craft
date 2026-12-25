@@ -37,5 +37,6 @@ const HAS_CLOCK_MONO: bool = t.HAS_CLOCK_MONO;
 const HAS_CLOCK_WALL: bool = t.HAS_CLOCK_WALL;
 const HAS_LOCAL_TZ: bool = t.HAS_LOCAL_TZ;
 const HAS_NET: bool = t.HAS_NET;
+const HAS_TERM: bool = t.HAS_TERM;
 
 fn main() -> i32 { return 0; }

@@ -145,7 +145,7 @@ void ct_register_target(void) {
         "HAS_ARGS", "HAS_ENV_READ", "HAS_ENV", "HAS_CWD",
         "HAS_SIGNALS", "HAS_SIGNALS_POSIX", "HAS_ENTROPY",
         "HAS_FS_STDC", "HAS_FS", "HAS_SYMLINK", "HAS_PROCESS", "HAS_SHELL",
-        "HAS_CLOCK_MONO", "HAS_CLOCK_WALL", "HAS_LOCAL_TZ", "HAS_NET",
+        "HAS_CLOCK_MONO", "HAS_CLOCK_WALL", "HAS_LOCAL_TZ", "HAS_NET", "HAS_TERM",
     };
 
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++)

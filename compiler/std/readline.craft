@@ -1,0 +1,906 @@
+// ============================================================================
+// STATUS: IMPLEMENTED — std/readline (line editing, history, completion, hints).
+//
+// Spec:         spec/lib/readline.md, spec/bindings.md terminal binding
+// Bindings:     terminal family `sc_term_*`; gated by target.HAS_TERM
+// Safety:       public API is safe; unsafe is confined to the terminal wrappers
+//               and the explicit borrowed-History pointer.
+// REVISIT-M7-RULES: terminal binding calls and I/O loops are excluded from
+//               contracts; history/completion algorithms are pure data.
+// ============================================================================
+
+use target = include(std/target.craft);
+use io = include(std/io.craft);
+use rw = include(std/rw.craft);
+use text = include(std/str.craft);
+use vec = include(std/vec.craft);
+use fs = include(std/fs.craft);
+use error = include(std/error.craft);
+use utf8 = include(std/utf8.craft);
+
+extern "C" {
+    fn sc_term_isatty(fd: c_int, out: ptr c_int) -> c_int;
+    fn sc_term_enter_raw(fd: c_int, saved: ptr void, saved_len: ptr usize) -> c_int;
+    fn sc_term_leave_raw(fd: c_int, saved: ptr const void, saved_len: usize) -> c_int;
+    fn sc_term_size(fd: c_int, cols: ptr u32, rows: ptr u32) -> c_int;
+    fn sc_term_read(fd: c_int, buf: ptr u8, cap: usize, timeout_ms: u64, got: ptr usize) -> c_int;
+    fn sc_term_write(fd: c_int, buf: ptr const u8, len: usize, wrote: ptr usize) -> c_int;
+    fn sc_term_clear(fd: c_int) -> c_int;
+}
+
+pub enum ReadlineErrKind {
+    Io,
+    Unsupported,
+    Cancelled,
+    Closed,
+}
+
+pub struct ReadlineErr {
+    pub kind: ReadlineErrKind,
+    pub io: Option(rw.IoErr),
+}
+
+pub fn ReadlineErr.message(a: lifetime, self: ref(a, ReadlineErr)) -> str(a) {
+    match self.kind {
+        ReadlineErrKind.Io => {
+            match &self.io {
+                Some(e) => { return e.message(); }
+                None => { return "i/o error"; }
+            }
+        }
+        ReadlineErrKind.Unsupported => { return "interactive terminal is not available"; }
+        ReadlineErrKind.Cancelled   => { return "input cancelled"; }
+        ReadlineErrKind.Closed      => { return "input closed"; }
+    }
+}
+
+implement error.Error(ReadlineErr) {
+    const message = ReadlineErr.message;
+}
+
+fn err_kind(k: ReadlineErrKind) -> ReadlineErr {
+    return ReadlineErr { kind: k, io: None };
+}
+
+fn err_io(e: rw.IoErr) -> ReadlineErr {
+    return ReadlineErr { kind: ReadlineErrKind.Io, io: Some(e) };
+}
+
+fn err_status(rc: c_int) -> ReadlineErr {
+    if rc == -16 { return err_kind(ReadlineErrKind.Unsupported); }
+    if rc == -11 { return err_kind(ReadlineErrKind.Closed); }
+    if rc == -18 { return err_kind(ReadlineErrKind.Cancelled); }
+    return err_io(rw.IoErr.from_status(rc, 0));
+}
+
+fn term_isatty() -> bool {
+    var out: c_int = 0;
+    unsafe {
+        if sc_term_isatty(0, ^out as ptr c_int) != 0 { return false; }
+    }
+    return out != 0;
+}
+
+fn term_write_bytes(b: []u8) -> Result(void, ReadlineErr) {
+    var off: usize = 0;
+    while off < b.len {
+        const rem: []u8 = b[off..b.len];
+        var wrote: usize = 0;
+        var rc: c_int = 0;
+        unsafe {
+            rc = sc_term_write(1, raw_ptr(rem), rem.len, ^wrote as ptr usize);
+        }
+        if rc != 0 { return Err(err_status(rc)); }
+        if wrote == 0 { return Err(err_kind(ReadlineErrKind.Io)); }
+        off = off + wrote;
+    }
+    return Ok();
+}
+
+fn term_write_str(s: str) -> Result(void, ReadlineErr) {
+    var off: usize = 0;
+    while off < s.len {
+        const rem: str = s[off..s.len];
+        var wrote: usize = 0;
+        var rc: c_int = 0;
+        unsafe {
+            rc = sc_term_write(1, raw_ptr(rem), rem.len, ^wrote as ptr usize);
+        }
+        if rc != 0 { return Err(err_status(rc)); }
+        if wrote == 0 { return Err(err_kind(ReadlineErrKind.Io)); }
+        off = off + wrote;
+    }
+    return Ok();
+}
+
+fn term_clear() -> Result(void, ReadlineErr) {
+    var rc: c_int = 0;
+    unsafe { rc = sc_term_clear(1); }
+    if rc != 0 { return Err(err_status(rc)); }
+    return Ok();
+}
+
+// ---- Completion list ----
+
+pub struct CompletionList {
+    items: vec.Vec(text.String),
+}
+
+pub fn CompletionList.new() -> CompletionList {
+    return CompletionList { items: vec.Vec.new() };
+}
+
+pub fn CompletionList.len(self: &CompletionList) -> usize {
+    return self.items.len();
+}
+
+pub fn CompletionList.is_empty(self: &CompletionList) -> bool {
+    return self.items.is_empty();
+}
+
+fn candidate_ok(s: str) -> bool {
+    var i: usize = 0;
+    while i < s.len {
+        const b: u8 = s[i];
+        if b < 32 && b != 9 && b != 10 { return false; }
+        if b == 127 { return false; }
+        i = i + 1;
+    }
+    return true;
+}
+
+pub fn CompletionList.add(self: ^CompletionList, candidate: str) -> void {
+    if !candidate_ok(candidate) { return; }
+    self.items.push(text.String.from_str(candidate));
+}
+
+pub fn CompletionList.get(self: &CompletionList, index: usize) -> Option(str) {
+    if index >= self.items.len() { return None; }
+    return Some(self.items[index].as_str());
+}
+
+pub fn CompletionList.clear(self: ^CompletionList) -> void {
+    self.items.clear();
+}
+
+// ---- Hint ----
+
+pub struct Hint {
+    pub text: text.String,
+    pub color: Option(u8),
+    pub bold: bool,
+}
+
+// ---- History ----
+
+pub struct History {
+    entries: vec.Vec(text.String),
+    max_len_v: usize,
+}
+
+pub fn History.new() -> History {
+    return History.with_max_len(100);
+}
+
+pub fn History.with_max_len(max_len: usize) -> History {
+    return History { entries: vec.Vec.new(), max_len_v: max_len };
+}
+
+pub fn History.add(self: ^History, line: str) -> bool {
+    if self.max_len_v == 0 || line.len == 0 { return false; }
+    var i: usize = 0;
+    while i < line.len {
+        const b: u8 = line[i];
+        if b == 10 || b == 13 { return false; }
+        i = i + 1;
+    }
+    self.entries.push(text.String.from_str(line));
+    while self.entries.len() > self.max_len_v {
+        const _ = self.entries.remove(0);
+    }
+    return true;
+}
+
+pub fn History.set_max_len(self: ^History, max_len: usize) -> void {
+    self.max_len_v = max_len;
+    while self.entries.len() > self.max_len_v {
+        const _ = self.entries.remove(0);
+    }
+}
+
+pub fn History.max_len(self: &History) -> usize {
+    return self.max_len_v;
+}
+
+pub fn History.len(self: &History) -> usize {
+    return self.entries.len();
+}
+
+pub fn History.get(self: &History, index: usize) -> Option(str) {
+    if index >= self.entries.len() { return None; }
+    const r: ref(text.String) = self.entries.get_ref(index);
+    return Some(r.as_str());
+}
+
+pub fn History.clear(self: ^History) -> void {
+    self.entries.clear();
+}
+
+pub fn History.save(self: &History, path: str) -> Result(void, rw.IoErr) {
+    var data: vec.Vec(u8) = vec.Vec.new();
+    var i: usize = 0;
+    while i < self.entries.len() {
+        const r: ref(text.String) = self.entries.get_ref(i);
+        const sl: []u8 = r.as_bytes();
+        var j: usize = 0;
+        while j < sl.len {
+            data.push(sl[j]);
+            j = j + 1;
+        }
+        data.push(10);
+        i = i + 1;
+    }
+    var opts: fs.OpenOptions = fs.OpenOptions.create_write();
+    opts.mode = 384;
+    var f: fs.File = match fs.File.open_with(path, opts) {
+        Err(e) => { return Err(e); }
+        Ok(v) => { v }
+    };
+    match rw.write_all(^f, data.as_slice()) {
+        Err(e) => { return Err(e); }
+        Ok(_) => { }
+    }
+    return Ok();
+}
+
+pub fn History.load(self: ^History, path: str) -> Result(usize, rw.IoErr) {
+    var f: fs.File = match fs.File.open(path) {
+        Err(e) => { return Err(e); }
+        Ok(v) => { v }
+    };
+    var raw: vec.Vec(u8) = vec.Vec.new();
+    var tmp: [4096]u8;
+    while true {
+        match f.read(^tmp[0..4096]) {
+            Err(e) => {
+                if e.kind == rw.IoErrKind.Interrupted { continue; }
+                return Err(e);
+            }
+            Ok(n) => {
+                if n == 0 { break; }
+                var i: usize = 0;
+                while i < n { raw.push(tmp[i]); i = i + 1; }
+            }
+        }
+    }
+    var count: usize = 0;
+    var beg: usize = 0;
+    var i: usize = 0;
+    while i < raw.len() {
+        if raw[i] == 10 {
+            var end: usize = i;
+            if end > beg && raw[end - 1] == 13 { end = end - 1; }
+            if end > beg {
+                const sl: []u8 = raw.as_slice();
+                const line: str = str.from_bytes(sl[beg..end]);
+                if self.add(line) { count = count + 1; }
+            }
+            beg = i + 1;
+        }
+        i = i + 1;
+    }
+    return Ok(count);
+}
+
+// ---- Editor ----
+
+fn no_completer(prefix: str, out: ^CompletionList) -> void {
+    const _ = prefix;
+    const _ = out;
+}
+
+fn null_history() -> ptr const History {
+    unsafe { return 0 as ptr const History; }
+}
+
+fn no_hinter(prefix: str) -> Option(Hint) {
+    const _ = prefix;
+    return None;
+}
+
+pub struct Editor {
+    line: vec.Vec(u8),
+    cursor: usize,
+    hist_index: isize,
+    draft: vec.Vec(u8),
+    history_owned: History,
+    history_ext: ptr const History,
+    prompt_v: text.String,
+    mask: bool,
+    multiline: bool,
+    max_len: usize,
+    active: bool,
+    term_saved: vec.Vec(u8),
+    term_saved_len: usize,
+    completer: (str, ^CompletionList) -> void,
+    has_completer: bool,
+    hinter: (str) -> Option(Hint),
+    has_hinter: bool,
+}
+
+pub enum FeedResult {
+    Pending,
+    Line(text.String),
+    Interrupted,
+    Eof,
+}
+
+pub fn Editor.new() -> Editor {
+    var saved: vec.Vec(u8) = vec.Vec.with_capacity(256);
+    saved.resize(256, 0);
+    return Editor {
+        line: vec.Vec.new(),
+        cursor: 0,
+        hist_index: -1,
+        draft: vec.Vec.new(),
+        history_owned: History.new(),
+        history_ext: null_history(),
+        prompt_v: text.String.new(),
+        mask: false,
+        multiline: false,
+        max_len: 0,
+        active: false,
+        term_saved: saved,
+        term_saved_len: 256,
+        completer: no_completer,
+        has_completer: false,
+        hinter: no_hinter,
+        has_hinter: false,
+    };
+}
+
+pub fn Editor.with_history(self: ^Editor, history: ^History) -> void {
+    self.history_ext = history as ptr const History;
+}
+
+pub fn Editor.own_history(self: ^Editor, history: History) -> void {
+    self.history_owned = history;
+    self.history_ext = null_history();
+}
+
+pub fn Editor.prompt(self: ^Editor, prompt: str) -> void {
+    self.prompt_v = text.String.from_str(prompt);
+}
+
+pub fn Editor.set_multiline(self: ^Editor, enabled: bool) -> void {
+    self.multiline = enabled;
+}
+
+pub fn Editor.set_mask(self: ^Editor, enabled: bool) -> void {
+    self.mask = enabled;
+}
+
+pub fn Editor.set_max_len(self: ^Editor, max_len: usize) -> void {
+    self.max_len = max_len;
+}
+
+pub fn Editor.set_completer(self: ^Editor, cb: (str, ^CompletionList) -> void) -> void {
+    self.completer = cb;
+    self.has_completer = true;
+}
+
+pub fn Editor.set_hinter(self: ^Editor, cb: (str) -> Option(Hint)) -> void {
+    self.hinter = cb;
+    self.has_hinter = true;
+}
+
+pub fn Editor.is_tty(self: &Editor) -> bool {
+    return term_isatty();
+}
+
+fn editor_hist_len(e: ^Editor) -> usize {
+    const hp: ptr const History = e.history_ext;
+    if hp == null_history() { return e.history_owned.len(); }
+    unsafe { return (*hp).len(); }
+}
+
+fn editor_hist_line(e: ^Editor, index: usize) -> Option(text.String) {
+    const hp: ptr const History = e.history_ext;
+    if hp == null_history() {
+        match e.history_owned.get(index) {
+            Some(s) => { return Some(text.String.from_str(s)); }
+            None => { return None; }
+        }
+    }
+    unsafe {
+        match (*hp).get(index) {
+            Some(s) => { return Some(text.String.from_str(s)); }
+            None => { return None; }
+        }
+    }
+}
+
+fn editor_set_line(e: ^Editor, s: str) -> void {
+    e.line.clear();
+    var i: usize = 0;
+    while i < s.len {
+        e.line.push(s[i]);
+        i = i + 1;
+    }
+    e.cursor = e.line.len();
+}
+
+fn editor_set_from_vec(e: ^Editor, v: vec.Vec(u8)) -> void {
+    e.line = v;
+    e.cursor = e.line.len();
+}
+
+fn prev_scalar(e: ^Editor) -> usize {
+    var pos: usize = e.cursor;
+    if pos == 0 { return 0; }
+    pos = pos - 1;
+    while pos > 0 && (e.line[pos] & 0xC0) == 0x80 {
+        pos = pos - 1;
+    }
+    return pos;
+}
+
+fn next_scalar(e: ^Editor) -> usize {
+    var pos: usize = e.cursor;
+    if pos >= e.line.len() { return e.line.len(); }
+    pos = pos + 1;
+    while pos < e.line.len() && (e.line[pos] & 0xC0) == 0x80 {
+        pos = pos + 1;
+    }
+    return pos;
+}
+
+fn delete_prev(e: ^Editor) -> void {
+    const beg: usize = prev_scalar(e);
+    while e.line.len() > beg && e.cursor > beg {
+        e.cursor = e.cursor - 1;
+        const _ = e.line.remove(e.cursor);
+    }
+}
+
+fn delete_at(e: ^Editor) -> void {
+    if e.cursor >= e.line.len() { return; }
+    const end: usize = next_scalar(e);
+    while e.line.len() > e.cursor && e.line.len() > e.cursor && e.cursor < end {
+        const _ = e.line.remove(e.cursor);
+        if e.line.len() < end { break; }
+    }
+}
+
+fn insert_byte(e: ^Editor, b: u8) -> void {
+    if e.max_len > 0 && e.line.len() >= e.max_len { return; }
+    e.line.insert(e.cursor, b);
+    e.cursor = e.cursor + 1;
+}
+
+fn kill_to_end(e: ^Editor) -> void {
+    while e.line.len() > e.cursor {
+        const _ = e.line.remove(e.cursor);
+    }
+}
+
+fn kill_to_start(e: ^Editor) -> void {
+    while e.cursor > 0 {
+        e.cursor = e.cursor - 1;
+        const _ = e.line.remove(e.cursor);
+    }
+}
+
+fn kill_word(e: ^Editor) -> void {
+    while e.cursor > 0 && e.line[e.cursor - 1] == 32 {
+        e.cursor = e.cursor - 1;
+        const _ = e.line.remove(e.cursor);
+    }
+    while e.cursor > 0 && e.line[e.cursor - 1] != 32 {
+        e.cursor = e.cursor - 1;
+        const _ = e.line.remove(e.cursor);
+    }
+}
+
+fn hist_move(e: ^Editor, up: bool) -> void {
+    const n: usize = editor_hist_len(e);
+    if n == 0 { return; }
+    if up {
+        if e.hist_index < 0 {
+            e.draft = e.line.clone();
+            e.hist_index = (n - 1) as isize;
+        } else if e.hist_index > 0 {
+            e.hist_index = e.hist_index - 1;
+        } else {
+            return;
+        }
+        match editor_hist_line(e, e.hist_index as usize) {
+            Some(s) => { editor_set_line(e, s.as_str()); }
+            None => { }
+        }
+    } else {
+        if e.hist_index < 0 { return; }
+        if e.hist_index + 1 < (n as isize) {
+            e.hist_index = e.hist_index + 1;
+            match editor_hist_line(e, e.hist_index as usize) {
+                Some(s) => { editor_set_line(e, s.as_str()); }
+                None => { }
+            }
+        } else {
+            e.hist_index = -1;
+            const d: vec.Vec(u8) = e.draft.clone();
+            editor_set_from_vec(e, d);
+        }
+    }
+}
+
+fn line_str(e: ^Editor) -> str {
+    return str.from_bytes(e.line.as_slice());
+}
+
+fn prefix_str(e: ^Editor) -> str {
+    return str.from_bytes(e.line.as_slice()[0..e.cursor]);
+}
+
+fn complete(e: ^Editor) -> void {
+    if !e.has_completer { return; }
+    var list: CompletionList = CompletionList.new();
+    const cb: (str, ^CompletionList) -> void = e.completer;
+    cb(prefix_str(e), ^list);
+    if list.len() == 0 { return; }
+    if list.len() == 1 {
+        match list.get(0) {
+            Some(c) => {
+                var p: usize = e.cursor;
+                while p > 0 {
+                    p = p - 1;
+                    const _ = e.line.remove(p);
+                }
+                e.cursor = 0;
+                var i: usize = 0;
+                while i < c.len { insert_byte(e, c[i]); i = i + 1; }
+            }
+            None => { }
+        }
+        return;
+    }
+    // Insert the longest common prefix of the candidates.
+    var prefix: text.String = text.String.from_str("");
+    match list.get(0) {
+        Some(c0) => { prefix = text.String.from_str(c0); }
+        None => { return; }
+    }
+    var i: usize = 1;
+    while i < list.len() {
+        match list.get(i) {
+            Some(c) => {
+                const cs: str = c;
+                var n: usize = 0;
+                while n < cs.len && n < prefix.len() && cs[n] == prefix[n] { n = n + 1; }
+                prefix.truncate(n);
+            }
+            None => { }
+        }
+        i = i + 1;
+    }
+    var p2: usize = e.cursor;
+    while p2 > 0 {
+        p2 = p2 - 1;
+        const _ = e.line.remove(p2);
+    }
+    e.cursor = 0;
+    const pfx: str = prefix.as_str();
+    var j: usize = 0;
+    while j < pfx.len { insert_byte(e, pfx[j]); j = j + 1; }
+}
+
+fn redraw(e: ^Editor) -> Result(void, ReadlineErr) {
+    match term_write_str("\r\x1b[2K") {
+        Err(x) => { return Err(x); }
+        Ok(_) => { }
+    }
+    const p: str = e.prompt_v.as_str();
+    if p.len > 0 { match term_write_str(p) { Err(x)=>{return Err(x);} Ok(_)=>{} } }
+    if e.mask {
+        var count: usize = 0;
+        var i: usize = 0;
+        while i < e.line.len() {
+            if (e.line[i] & 0xC0) != 0x80 {
+                match term_write_str("*") { Err(x)=>{return Err(x);} Ok(_)=>{} }
+                count = count + 1;
+            }
+            i = i + 1;
+        }
+        const _ = count;
+    } else {
+        const s: str = line_str(e);
+        match term_write_str(s) { Err(x)=>{return Err(x);} Ok(_)=>{} }
+        if e.has_hinter && !e.mask {
+            const hf: (str) -> Option(Hint) = e.hinter;
+            match hf(prefix_str(e)) {
+                Some(h) => {
+                    if h.bold { match term_write_str("\x1b[1m") { Err(x)=>{return Err(x);} Ok(_)=>{} } }
+                    match h.color {
+                        Some(c) => {
+                            var cb: [24]u8 = [27, 91, 51, 56, 59, 53, 59, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+                            var cv: u32 = c as u32;
+                            var pos: usize = 8;
+                            if cv >= 100 { cb[7]=48+(cv/100) as u8; cb[8]=48+((cv/10)%10) as u8; cb[9]=48+(cv%10) as u8; cb[10]=109; pos=11; }
+                            else if cv >= 10 { cb[7]=48+(cv/10) as u8; cb[8]=48+(cv%10) as u8; cb[9]=109; pos=10; }
+                            else { cb[7]=48+cv as u8; cb[8]=109; pos=9; }
+                            match term_write_bytes(cb[0..pos]) { Err(x)=>{return Err(x);} Ok(_)=>{} }
+                        }
+                        None => { }
+                    }
+                    const hs: str = h.text.as_str();
+                    match term_write_str(hs) { Err(x)=>{return Err(x);} Ok(_)=>{} }
+                    match term_write_str("\x1b[0m") { Err(x)=>{return Err(x);} Ok(_)=>{} }
+                }
+                None => { }
+            }
+        }
+    }
+    // move cursor left by the bytes (or scalars when masked) after cursor
+    var left: usize = 0;
+    if e.mask {
+        var i: usize = e.cursor;
+        while i < e.line.len() {
+            if (e.line[i] & 0xC0) != 0x80 { left = left + 1; }
+            i = i + 1;
+        }
+    } else {
+        left = e.line.len() - e.cursor;
+    }
+    if left > 0 {
+        match term_write_str("\x1b[") { Err(x)=>{return Err(x);} Ok(_)=>{} }
+        var digits: [8]u8;
+        var dn: usize = 0;
+        var v: usize = left;
+        if v == 0 { digits[0]=48; dn=1; }
+        while v > 0 { digits[dn] = 48 + (v % 10) as u8; dn = dn + 1; v = v / 10; }
+        var k: usize = dn;
+        while k > 0 { k = k - 1; match term_write_bytes(digits[k..k + 1]) { Err(x)=>{return Err(x);} Ok(_)=>{} } }
+        match term_write_str("D") { Err(x)=>{return Err(x);} Ok(_)=>{} }
+    }
+    return Ok();
+}
+
+pub fn Editor.start(self: ^Editor) -> Result(void, ReadlineErr) {
+    if self.active { return Ok(); }
+    if !term_isatty() { return Err(err_kind(ReadlineErrKind.Unsupported)); }
+    self.line.clear();
+    self.cursor = 0;
+    self.hist_index = -1;
+    self.draft.clear();
+    self.term_saved_len = self.term_saved.len();
+    const sv: ^[]u8 = self.term_saved.as_slice_mut();
+    var rc: c_int = 0;
+    unsafe {
+        rc = sc_term_enter_raw(0, raw_ptr(sv) as ptr void, ^self.term_saved_len as ptr usize);
+    }
+    if rc != 0 { return Err(err_status(rc)); }
+    self.active = true;
+    return redraw(self);
+}
+
+pub fn Editor.stop(self: ^Editor) -> void {
+    if !self.active { return; }
+    self.active = false;
+    const sv: ^[]u8 = self.term_saved.as_slice_mut();
+    unsafe {
+        const _ = sc_term_leave_raw(0, raw_ptr(sv) as ptr const void, self.term_saved_len);
+    }
+}
+
+pub fn Editor.drop(self: ^Editor) -> void {
+    self.stop();
+}
+
+implement Drop(Editor) {
+    const drop = Editor.drop;
+}
+
+pub fn Editor.hide(self: ^Editor) -> Result(void, ReadlineErr) {
+    if !self.active { return Ok(); }
+    return term_write_str("\r\x1b[2K");
+}
+
+pub fn Editor.show(self: ^Editor) -> Result(void, ReadlineErr) {
+    if !self.active { return Ok(); }
+    return redraw(self);
+}
+
+pub fn Editor.clear_screen(self: ^Editor) -> Result(void, ReadlineErr) {
+    if !self.active { return Ok(); }
+    match term_clear() { Err(x)=>{return Err(x);} Ok(_)=>{} }
+    return redraw(self);
+}
+
+pub fn Editor.print_key_codes(self: ^Editor) -> Result(void, ReadlineErr) {
+    if !term_isatty() { return Err(err_kind(ReadlineErrKind.Unsupported)); }
+    var was_active: bool = self.active;
+    if !was_active {
+        match self.start() { Err(x)=>{return Err(x);} Ok(_)=>{} }
+    }
+    var buf: [16]u8;
+    while true {
+        var sl: []u8 = buf[0..16];
+        var got: usize = 0;
+        var rc: c_int = 0;
+        unsafe {
+            rc = sc_term_read(0, raw_ptr(sl), 16, 50, ^got as ptr usize);
+        }
+        if rc == -11 { break; }
+        if rc != 0 { self.stop(); return Err(err_status(rc)); }
+        var i: usize = 0;
+        while i < got {
+            const b: u8 = buf[i];
+            if b == 4 { self.stop(); return Ok(); }
+            match term_write_str("key: ") { Err(x)=>{self.stop();return Err(x);} Ok(_)=>{} }
+            // decimal code
+            var d: [3]u8;
+            var n: usize = 0;
+            var v: usize = b as usize;
+            if v == 0 { d[0]=48; n=1; }
+            while v > 0 { d[n]=48+(v%10) as u8; n=n+1; v=v/10; }
+            var k: usize = n;
+            while k > 0 { k=k-1; match term_write_bytes(d[k..k+1]) { Err(x)=>{self.stop();return Err(x);} Ok(_)=>{} } }
+            match term_write_str("\r\n") { Err(x)=>{self.stop();return Err(x);} Ok(_)=>{} }
+            i = i + 1;
+        }
+    }
+    if !was_active { self.stop(); }
+    return Ok();
+}
+
+fn finish_line(e: ^Editor, out: Result(FeedResult, ReadlineErr)) -> Result(FeedResult, ReadlineErr) {
+    e.stop();
+    return out;
+}
+
+pub fn Editor.feed(self: ^Editor) -> Result(FeedResult, ReadlineErr) {
+    if !self.active { return Err(err_kind(ReadlineErrKind.Closed)); }
+    var buf: [128]u8;
+    var sl: []u8 = buf[0..128];
+    var got: usize = 0;
+    var rc: c_int = 0;
+    unsafe {
+        rc = sc_term_read(0, raw_ptr(sl), 128, 20, ^got as ptr usize);
+    }
+    if rc == -11 {
+        match term_write_str("\r\n") { Err(x)=>{return finish_line(self, Err(x));} Ok(_)=>{} }
+        return finish_line(self, Ok(FeedResult.Eof));
+    }
+    if rc != 0 { return finish_line(self, Err(err_status(rc))); }
+    if got == 0 { return Ok(FeedResult.Pending); }
+    var i: usize = 0;
+    var dirty: bool = true;
+    while i < got {
+        const b: u8 = buf[i];
+        if b == 13 || b == 10 {
+            match term_write_str("\r\n") { Err(x)=>{return finish_line(self, Err(x));} Ok(_)=>{} }
+            const s: text.String = text.String.from_str(line_str(self));
+            self.line.clear();
+            self.cursor = 0;
+            return finish_line(self, Ok(FeedResult.Line(s)));
+        }
+        if b == 3 { // Ctrl-C
+            match term_write_str("^C\r\n") { Err(x)=>{return finish_line(self, Err(x));} Ok(_)=>{} }
+            self.line.clear();
+            self.cursor = 0;
+            self.hist_index = -1;
+            return finish_line(self, Ok(FeedResult.Interrupted));
+        }
+        if b == 4 { // Ctrl-D
+            if self.line.len() == 0 {
+                match term_write_str("\r\n") { Err(x)=>{return finish_line(self, Err(x));} Ok(_)=>{} }
+                return finish_line(self, Ok(FeedResult.Eof));
+            }
+            delete_at(self);
+        } else if b == 127 || b == 8 {
+            delete_prev(self);
+        } else if b == 1 {
+            self.cursor = 0;
+        } else if b == 5 {
+            self.cursor = self.line.len();
+        } else if b == 2 {
+            if self.cursor > 0 { self.cursor = prev_scalar(self); }
+        } else if b == 6 {
+            if self.cursor < self.line.len() { self.cursor = next_scalar(self); }
+        } else if b == 11 {
+            kill_to_end(self);
+        } else if b == 21 {
+            kill_to_start(self);
+        } else if b == 23 {
+            kill_word(self);
+        } else if b == 12 {
+            match term_clear() { Err(x)=>{return finish_line(self, Err(x));} Ok(_)=>{} }
+        } else if b == 9 {
+            complete(self);
+        } else if b == 27 {
+            if i + 2 < got && buf[i + 1] == 91 {
+                const c: u8 = buf[i + 2];
+                if c == 65 { hist_move(self, true); i = i + 2; }
+                else if c == 66 { hist_move(self, false); i = i + 2; }
+                else if c == 67 { if self.cursor < self.line.len() { self.cursor = next_scalar(self); } i = i + 2; }
+                else if c == 68 { if self.cursor > 0 { self.cursor = prev_scalar(self); } i = i + 2; }
+                else if c == 72 { self.cursor = 0; i = i + 2; }
+                else if c == 70 { self.cursor = self.line.len(); i = i + 2; }
+                else if c == 51 && i + 3 < got && buf[i + 3] == 126 { delete_at(self); i = i + 3; }
+                else { i = got; }
+            } else {
+                i = got;
+            }
+        } else if b >= 32 {
+            insert_byte(self, b);
+        }
+        i = i + 1;
+    }
+    if dirty {
+        match redraw(self) { Err(x)=>{return finish_line(self, Err(x));} Ok(_)=>{} }
+    }
+    return Ok(FeedResult.Pending);
+}
+
+fn read_stdin_line() -> Result(Option(text.String), ReadlineErr) {
+    var inp: io.Stdin = io.stdin();
+    var out: vec.Vec(u8) = vec.Vec.new();
+    var one: [1]u8;
+    while true {
+        match inp.read(^one[0..1]) {
+            Err(e) => {
+                if e.kind == rw.IoErrKind.Interrupted { continue; }
+                return Err(err_io(e));
+            }
+            Ok(n) => {
+                if n == 0 {
+                    if out.len() == 0 { return Ok(None); }
+                    break;
+                }
+                const b: u8 = one[0];
+                out.push(b);
+                if b == 10 { break; }
+            }
+        }
+    }
+    if out.len() > 0 && out[out.len() - 1] == 10 {
+        const _ = out.pop();
+    }
+    if out.len() > 0 && out[out.len() - 1] == 13 {
+        const _ = out.pop();
+    }
+    return Ok(Some(text.String.from_vec(out)));
+}
+
+pub fn Editor.readline(self: ^Editor) -> Result(Option(text.String), ReadlineErr) {
+    if !term_isatty() {
+        return read_stdin_line();
+    }
+    match self.start() {
+        Err(e) => { return Err(e); }
+        Ok(_) => { }
+    }
+    while true {
+        match self.feed() {
+            Err(e) => { self.stop(); return Err(e); }
+            Ok(r) => {
+                match r {
+                    FeedResult.Pending => { }
+                    FeedResult.Line(s) => { self.stop(); return Ok(Some(s)); }
+                    FeedResult.Eof => { self.stop(); return Ok(None); }
+                    FeedResult.Interrupted => { self.stop(); return Err(err_kind(ReadlineErrKind.Cancelled)); }
+                }
+            }
+        }
+    }
+}
+
+pub fn readline_with(editor: ^Editor, prompt: str) -> Result(Option(text.String), ReadlineErr) {
+    editor.prompt(prompt);
+    return editor.readline();
+}
+
+pub fn readline(prompt: str) -> Result(Option(text.String), ReadlineErr) {
+    var ed: Editor = Editor.new();
+    return readline_with(^ed, prompt);
+}
