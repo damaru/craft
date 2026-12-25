@@ -467,6 +467,9 @@ make -C compiler
 # Build the compiler plus the C99 runtime archive (build/libcraft.a)
 make -C compiler build
 
+# Build a project with up to N independent units compiled in parallel
+# craft build --jobs N main.craft (or -j N / -jN)
+
 # Install the compiler to ~/.local/bin/craft and toolchain assets to
 # ~/.local/lib/craft/{std,prelude,runtime,targets,rt}
 make -C compiler install

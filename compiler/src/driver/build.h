@@ -45,6 +45,8 @@ bool build_plan_provided(const BuildPlan *p, size_t i);
 int build_plan_why(const BuildPlan *p, size_t i);              /* StaleWhy.reason, 0 if current */
 const char *build_plan_why_what(const BuildPlan *p, size_t i);
 bool build_plan_propagated(const BuildPlan *p, size_t i);      /* stale through an import */
+size_t build_plan_ndeps(const BuildPlan *p, size_t i);          /* direct imports in the plan */
+long build_plan_dep(const BuildPlan *p, size_t i, size_t k);    /* dependency order index, or -1 */
 
 /* Compile one unit and run the C compiler on it. Each unit gets its own
    Session and is handed to the lowering stage's unit_compile; the generated C is compiled

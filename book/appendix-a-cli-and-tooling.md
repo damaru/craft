@@ -34,6 +34,7 @@ Exit codes are fixed:
 | `--no-line-directives` | Omit `#line N "file.craft"` directives from generated C |
 | `--restrict=on\|off` | Emit C99 `restrict` on parameters (default `on`) |
 | `--report[=FILE]` | Write the build report (embedded files, target config, proof statuses) |
+| `-j N`, `--jobs N` | Build independent units in parallel (1..256; default 1) |
 
 > **Refused C compiler flags (E409):** `-ffast-math`, `-Ofast`, `-funsafe-math-optimizations`, `-ffinite-math-only`, `-fassociative-math`, and `/fp:fast` break IEEE-754 semantics and are always rejected with **E409**. Use unit-level `pragma(fp(contract));` or `pragma(fp(reassoc));` when relaxed floating-point is intentionally desired.
 

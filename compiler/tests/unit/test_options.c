@@ -64,6 +64,18 @@ int main(void) {
         CHECK_EQ_INT(parse(&o, "--fuel", "nope", NULL), 2);
         CHECK_EQ_INT(parse(&o, "--fuel", "1000", NULL), 0);
         CHECK_EQ_INT((long long)o.fuel, 1000);
+        CHECK_EQ_INT(o.jobs, 1);
+        CHECK_EQ_INT(parse(&o, "--jobs", "4", NULL), 0);
+        CHECK_EQ_INT(o.jobs, 4);
+        CHECK_EQ_INT(parse(&o, "-j", "2", NULL), 0);
+        CHECK_EQ_INT(o.jobs, 2);
+        CHECK_EQ_INT(parse(&o, "-j3", NULL, NULL), 0);
+        CHECK_EQ_INT(o.jobs, 3);
+        CHECK_EQ_INT(parse(&o, "--jobs=8", NULL, NULL), 0);
+        CHECK_EQ_INT(o.jobs, 8);
+        CHECK_EQ_INT(parse(&o, "--jobs", "0", NULL), 2);
+        CHECK_EQ_INT(parse(&o, "-j", "x", NULL), 2);
+        CHECK_EQ_INT(parse(&o, "-j", NULL, NULL), 2);
         CHECK_EQ_INT(parse(&o, "--no-rebuild", "--test-mode", NULL), 0);
         CHECK(o.no_rebuild && o.test_mode);
         CHECK_EQ_INT(parse(&o, "--stop-after", "resolve", NULL), 0);

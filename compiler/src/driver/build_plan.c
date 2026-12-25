@@ -777,6 +777,28 @@ bool build_plan_has_source(const BuildPlan *p, size_t i) {
     return n ? n->has_source : false;
 }
 
+size_t build_plan_ndeps(const BuildPlan *p, size_t i) {
+    const PlanNode *n = plan_at(p, i);
+
+    return n ? n->ndeps : 0;
+}
+
+long build_plan_dep(const BuildPlan *p, size_t i, size_t k) {
+    const PlanNode *n = plan_at(p, i);
+    PlanNode *d;
+    size_t j;
+
+    if (!n || k >= n->ndeps)
+        return -1;
+    d = n->deps[k];
+    if (!d)
+        return -1;
+    for (j = 0; j < p->norder; j++)
+        if (p->order[j] == d)
+            return (long)j;
+    return -1;
+}
+
 bool build_plan_skip(const BuildPlan *p, size_t i) {
     const PlanNode *n = plan_at(p, i);
 

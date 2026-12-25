@@ -7,9 +7,15 @@
 #include "build.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 #include "base/codes.h"
 #include "base/srcmap.h"
@@ -454,11 +460,9 @@ done:
     return rc;
 }
 
-int build_run_plan(const BuildRunCtx *ctx, const BuildPlan *plan) {
+static int build_run_plan_sequential(const BuildRunCtx *ctx, const BuildPlan *plan) {
     size_t i, n;
 
-    if (!ctx || !plan)
-        return 2;
     n = build_plan_count(plan);
     for (i = 0; i < n; i++) {
         int state = build_plan_state(plan, i);
@@ -503,4 +507,164 @@ int build_run_plan(const BuildRunCtx *ctx, const BuildPlan *plan) {
             return rc;
     }
     return 0;
+}
+
+#ifndef _WIN32
+static bool plan_task_ready(const BuildPlan *plan, const unsigned char *done, size_t i) {
+    size_t k, nd = build_plan_ndeps(plan, i);
+
+    for (k = 0; k < nd; k++) {
+        long d = build_plan_dep(plan, i, k);
+
+        if (d >= 0 && (size_t)d < build_plan_count(plan) && !done[(size_t)d])
+            return false;
+    }
+    return true;
+}
+
+static int build_run_plan_parallel(const BuildRunCtx *ctx, const BuildPlan *plan, int jobs) {
+    size_t i, n = build_plan_count(plan);
+    unsigned char *done = xcalloc(n ? n : 1, 1);
+    unsigned char *running = xcalloc(n ? n : 1, 1);
+    pid_t *pids = xcalloc(n ? n : 1, sizeof *pids);
+    const char **names = xcalloc(n ? n : 1, sizeof *names);
+    size_t pending = 0, active = 0;
+    int fail = 0;
+
+    for (i = 0; i < n; i++) {
+        int state = build_plan_state(plan, i);
+        const char *name = build_plan_name(plan, i);
+        bool need = state == BUILD_UNIT_REBUILD;
+
+        if (build_plan_skip(plan, i)) {
+            done[i] = 1;
+            continue;
+        }
+        if (state == BUILD_UNIT_UNREBUILDABLE) {
+            fail = 1;
+            goto out;
+        }
+        if (ctx->opt && (ctx->opt->emit_c || ctx->opt->emit_only))
+            need = true;
+        if (!need && state == BUILD_UNIT_CURRENT) {
+            char *op = build_unit_path(ctx->opt, name, ".o");
+
+            if (!fs_is_regular(op))
+                need = true;
+            free(op);
+        }
+        if (!need && state == BUILD_UNIT_CURRENT &&
+            ctx->collect && ctx->collect->a) {
+            Summary *sum = NULL;
+
+            if (summary_sidecar_read(ctx, name, &sum) && sum)
+                collect_summary(ctx, sum);
+            else
+                need = true;
+        }
+        if (!need) {
+            done[i] = 1;
+            continue;
+        }
+        if (!build_plan_has_source(plan, i) || !build_plan_source(plan, i)) {
+            fail = 2;
+            goto out;
+        }
+        names[i] = name;
+        pending++;
+    }
+
+    while (active > 0 || (!fail && pending > 0)) {
+        while (!fail && active < (size_t)jobs && pending > 0) {
+            size_t pick = n;
+            pid_t pid;
+
+            for (i = 0; i < n; i++) {
+                if (!done[i] && !running[i] && names[i] &&
+                    plan_task_ready(plan, done, i)) {
+                    pick = i;
+                    break;
+                }
+            }
+            if (pick == n)
+                break;
+            fflush(NULL);
+            pid = fork();
+            if (pid < 0) {
+                fail = 2;
+                break;
+            }
+            if (pid == 0) {
+                int rc = build_run_unit_rel(ctx, build_plan_source(plan, pick),
+                                            names[pick], build_plan_rel(plan, pick),
+                                            NULL);
+
+                fflush(NULL);
+                _exit(rc);
+            }
+            running[pick] = 1;
+            pids[pick] = pid;
+            active++;
+            pending--;
+        }
+        if (active == 0) {
+            if (!fail && pending > 0)
+                fail = 2;
+            break;
+        }
+        {
+            int st = 0;
+            pid_t got = waitpid(-1, &st, 0);
+
+            if (got < 0) {
+                if (errno == EINTR)
+                    continue;
+                fail = 2;
+                break;
+            }
+            for (i = 0; i < n; i++)
+                if (running[i] && pids[i] == got)
+                    break;
+            if (i >= n)
+                continue;
+            running[i] = 0;
+            done[i] = 1;
+            active--;
+            {
+                int rc = WIFEXITED(st) ? WEXITSTATUS(st) : 2;
+
+                if (rc != 0) {
+                    if (!fail)
+                        fail = rc;
+                } else if (ctx->collect && ctx->collect->a) {
+                    Summary *sum = NULL;
+
+                    if (summary_sidecar_read(ctx, names[i], &sum) && sum)
+                        collect_summary(ctx, sum);
+                }
+            }
+        }
+    }
+
+out:
+    free(done);
+    free(running);
+    free(pids);
+    free(names);
+    return fail;
+}
+#endif
+
+int build_run_plan(const BuildRunCtx *ctx, const BuildPlan *plan) {
+    int jobs;
+
+    if (!ctx || !plan)
+        return 2;
+    jobs = (ctx->opt && ctx->opt->jobs > 1) ? ctx->opt->jobs : 1;
+#ifndef _WIN32
+    if (jobs > 1)
+        return build_run_plan_parallel(ctx, plan, jobs);
+#endif
+    (void)jobs;
+    return build_run_plan_sequential(ctx, plan);
 }

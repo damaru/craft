@@ -170,6 +170,23 @@ M6_BOOL(keep_c, keep_c)
 M6_BOOL(emit_only, emit_only)
 M6_BOOL(run, run)
 M6_BOOL(verbose, verbose)
+static bool opt_jobs(Options *o, const char *arg, FILE *err) {
+    char *end = NULL;
+    long v;
+
+    if (!arg || !*arg) {
+        fprintf(err, "craft: error: --jobs needs a positive integer\n");
+        return false;
+    }
+    errno = 0;
+    v = strtol(arg, &end, 10);
+    if (errno != 0 || !end || *end != '\0' || v < 1 || v > 256) {
+        fprintf(err, "craft: error: --jobs needs an integer in 1..256\n");
+        return false;
+    }
+    o->jobs = (int)v;
+    return true;
+}
 static bool opt_demangle(Options *o, const char *a, FILE *e) {
     (void)a;
     (void)e;
@@ -543,6 +560,8 @@ static const OptRow opt_table[] = {
     { "--stdio", false, opt_lsp_stdio, "communicate over stdio (the language server transport)" },
     { "--out-dir", true, opt_out_dir, "directory for generated C; for build the same control as --build-dir" },
     { "--build-dir", true, opt_build_dir, "build directory" },
+    { "-j", true, opt_jobs, "parallel unit builds (1..256; default 1)" },
+    { "--jobs", true, opt_jobs, "parallel unit builds (1..256; default 1)" },
     { "--rt-lib", true, opt_rt_lib, "runtime library directory" },
     { "--ld-flag", true, opt_ld_flag, "append a linker option (repeatable)" },
     { "--link", false, opt_link, "link the result" },
@@ -578,6 +597,7 @@ static const OptRow *row_named(const OptRow *table, const char *a, size_t n) {
 
 int options_parse(Options *o, int argc, char **argv, FILE *err) {
     memset(o, 0, sizeof *o);
+    o->jobs = 1;
     /* paths_find looks for the toolchain root beside the running binary
        when it has the path the user invoked; without it the search falls back
        to /proc/self/exe and then to the working directory, which is why
@@ -606,6 +626,10 @@ int options_parse(Options *o, int argc, char **argv, FILE *err) {
                         row = r;
                         break;
                     }
+            }
+            if (!row && a[0] == '-' && a[1] == 'j' && a[2] != '\0') {
+                row = row_named(opt_table, "-j", 2);
+                arg = a + 2;
             }
             if (!row) {
                 fprintf(err, "craft: error: unknown option %s\n", a);

@@ -131,6 +131,7 @@ Developer-tooling options are `craft fmt [FILE|DIR...]` (`--check` exits 1 if a 
 - `--emit-c`: stop after writing C.
 - `--no-rebuild`: report stale units instead of rebuilding them.
 - `--report[=FILE]`: write the build report.
+- `-j N`, `--jobs N` (also `-jN`): build up to `N` independent units in parallel (1..256, default 1); dependencies are ordered first and diagnostics from concurrent units may interleave.
 - `--strict-c`: compile the generated C with the strict warning flags of conformance testing.
 - `--json`: NDJSON diagnostics (§3).
 - `--restrict=on|off`: emit C99 `restrict` on parameters (default `on` in every build mode, `spec/language.md` §13.3); recorded in the configuration hash.

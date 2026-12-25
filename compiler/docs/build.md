@@ -90,6 +90,7 @@ when given, otherwise the last planned unit name, otherwise `a.out`.
 | `-o FILE` | Output executable path (also selects `build` when no command is named). |
 | `--out-dir DIR` | Output directory: for `build` the same control as `--build-dir`; for `link` the directory holding objects and generated C. |
 | `--build-dir DIR` | Build directory.  Naming both `--out-dir` and `--build-dir` with different values is a usage error (exit 2). |
+| `-j N`, `--jobs N`, `-jN` | Build up to `N` independent units in parallel (default 1). Dependencies are still built first; diagnostics from concurrent units may interleave. |
 | `--sci-dir DIR` | Write and look for interfaces under `DIR` instead of beside the sources.  Relative values are resolved at parse time and may not escape the working directory. |
 | `--keep-c` | Keep generated C files (including `sc_program_init.c`). |
 | `--emit-c`, `--emit-only` | In `build`, stop after emitting C and print generated `.c` paths on stdout; in `link`, `--emit-c` keeps the generated `sc_program_init.c`. |
