@@ -154,8 +154,12 @@ const SYS_SET_ROBUST: u64     = 273;
 const SYS_SPLICE: u64         = 275;
 const SYS_UTIMENSAT: u64      = 280;
 const SYS_EPOLL_PWAIT: u64    = 281;
+const SYS_TIMERFD_CREATE: u64 = 283;
 const SYS_FALLOCATE: u64      = 285;
+const SYS_TIMERFD_SETTIME: u64 = 286;
+const SYS_TIMERFD_GETTIME: u64 = 287;
 const SYS_ACCEPT4: u64        = 288;
+const SYS_SIGNALFD4: u64      = 289;
 const SYS_EVENTFD2: u64       = 290;
 const SYS_EPOLL_CREATE1: u64  = 291;
 const SYS_DUP3: u64           = 292;
@@ -418,6 +422,24 @@ fn do_read_fd(p: ptr proc.Process, fd: i32, buf: ptr u8, count: usize, use_off: 
             }
             proc.proc_yield();
         }
+    }
+    if (kind == vfs.FT_TIMERFD) {
+        if (count < 8) { return -22; }
+        var nonblock: bool = (unsafe { (*f).flags } & 0x800) != 0;
+        while (true) {
+            var now_ns: u64 = unsafe { cpu.rdtsc() } / 2;
+            var exp: u64 = 0;
+            var n: i64 = 0;
+            unsafe { n = vfs.timerfd_read(ino as usize, now_ns, &exp as ptr u64); }
+            if (n != -11 || nonblock) {
+                if (n == 8) { unsafe { *(buf as ptr u64) = exp; } }
+                return n;
+            }
+            proc.proc_yield();
+        }
+    }
+    if (kind == vfs.FT_SIGNALFD) {
+        return -11; // -EAGAIN
     }
     if (kind == vfs.FT_MEMFD) {
         var n: i64 = vfs.memfd_read(ino as usize, off, buf, count);
@@ -1116,6 +1138,10 @@ fn dispatch_epoll(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a4: u
                         } else if (k == vfs.FT_EVENTFD) {
                             if ((tev & 1) != 0 && vfs.eventfd_can_read((*tof).ino as usize)) { rev = rev | 1; }
                             if ((tev & 4) != 0) { rev = rev | 4; }
+                        } else if (k == vfs.FT_TIMERFD) {
+                            if ((tev & 1) != 0 && vfs.timerfd_can_read((*tof).ino as usize, cpu.rdtsc() / 2)) { rev = rev | 1; }
+                        } else if (k == vfs.FT_SIGNALFD) {
+                            rev = 0;
                         } else if (k == vfs.FT_CONSOLE) {
                             if ((tev & 1) != 0 && (cpu.inb(0x3F8 + 5) & 0x01) != 0) { rev = rev | 1; }
                             if ((tev & 4) != 0) { rev = rev | 4; }
@@ -1146,6 +1172,8 @@ fn fd_is_readable(of: ptr vfs.OpenFile) -> bool {
         if (k == vfs.FT_SOCK) { return net.net_can_read((*of).ino as usize); }
         if (k == vfs.FT_PIPE_R) { return vfs.pipe_can_read((*of).ino as usize); }
         if (k == vfs.FT_EVENTFD) { return vfs.eventfd_can_read((*of).ino as usize); }
+        if (k == vfs.FT_TIMERFD) { return vfs.timerfd_can_read((*of).ino as usize, cpu.rdtsc() / 2); }
+        if (k == vfs.FT_SIGNALFD) { return false; }
         if (k == vfs.FT_CONSOLE) { return (cpu.inb(0x3F8 + 5) & 0x01) != 0; }
         return true;
     }
@@ -1203,6 +1231,34 @@ fn dispatch_poll(p: ptr proc.Process, nr: u64, fds_p: ptr u8, nfds: usize, a3: u
             if (tries < max_tries) { proc.proc_yield(); }
         }
         return ready;
+    }
+}
+
+fn dispatch_timer_sig(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a4: u64) -> i64 {
+    unsafe {
+        if (nr == SYS_TIMERFD_CREATE) {
+            var tidx: i32 = vfs.timerfd_alloc();
+            if (tidx < 0) { return tidx as i64; }
+            var ofi: i32 = vfs.ofile_alloc(vfs.FT_TIMERFD, vfs.O_RDWR | ((a2 as u32) & 0x800), tidx as u32, false);
+            return if (ofi < 0) { ofi as i64 } else { proc.proc_alloc_fd(p, ofi, (a2 & 0x80000) != 0) as i64 };
+        }
+        if (nr == SYS_TIMERFD_SETTIME) {
+            var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+            if (f == null || (*f).kind != vfs.FT_TIMERFD) { return -22; }
+            if (a3 == 0) { return -14; }
+            var it: ptr const i64 = a3 as ptr const i64;
+            var intv_ns: u64 = ((*(it + 0)) as u64) * 1000000000 + ((*(it + 1)) as u64);
+            var val_ns: u64  = ((*(it + 2)) as u64) * 1000000000 + ((*(it + 3)) as u64);
+            if (a4 != 0) { serial.memset(a4 as ptr u8, 0, 32); }
+            return vfs.timerfd_settime((*f).ino as usize, cpu.rdtsc() / 2, val_ns, intv_ns);
+        }
+        if (nr == SYS_TIMERFD_GETTIME) {
+            if (a2 != 0) { serial.memset(a2 as ptr u8, 0, 32); }
+            return 0;
+        }
+        // SYS_SIGNALFD4
+        var ofi: i32 = vfs.ofile_alloc(vfs.FT_SIGNALFD, vfs.O_RDONLY | ((a4 as u32) & 0x800), 0, false);
+        return if (ofi < 0) { ofi as i64 } else { proc.proc_alloc_fd(p, ofi, (a4 & 0x80000) != 0) as i64 };
     }
 }
 
@@ -1526,10 +1582,12 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
         var eidx: i32 = vfs.eventfd_alloc(a1, (a2 & 0x800) != 0);
         if (eidx < 0) { ret = eidx as i64; }
         else {
-            var ofi: i32 = vfs.ofile_alloc(vfs.FT_EVENTFD, vfs.O_RDWR, eidx as u32, false);
+            var ofi: i32 = vfs.ofile_alloc(vfs.FT_EVENTFD, vfs.O_RDWR | ((a2 as u32) & 0x800), eidx as u32, false);
             if (ofi < 0) { ret = ofi as i64; }
             else { ret = proc.proc_alloc_fd(p, ofi, (a2 & 0x80000) != 0) as i64; }
         }
+    } else if (nr == SYS_TIMERFD_CREATE || nr == SYS_TIMERFD_SETTIME || nr == SYS_TIMERFD_GETTIME || nr == SYS_SIGNALFD4) {
+        ret = dispatch_timer_sig(p, nr, a1, a2, a3, a4);
     } else if (nr == SYS_MEMFD_CREATE) {
         var midx: i32 = vfs.memfd_alloc();
         if (midx < 0) { ret = midx as i64; }
