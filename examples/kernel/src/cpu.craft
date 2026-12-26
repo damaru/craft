@@ -293,16 +293,18 @@ pub extern "C" fn isr_dispatch(tf: ptr TrapFrame) -> void {
         return;
     }
 
-    if (vec == 14 && (err & 4) != 0 && (err & 1) == 0) {
+    if (vec == 14 && (err & 1) == 0) {
         var cr2: u64 = 0;
         var handled: u64 = 0;
-        unsafe {
-            cr2 = read_cr2();
-            asm("call proc_handle_pf", in("rdi") cr2, in("rsi") err, out("rax") handled,
-                clobber("rcx", "rdx", "r8", "r9", "r10", "r11", "memory"));
-        }
-        if (handled != 0) {
-            return;
+        unsafe { cr2 = read_cr2(); }
+        if (cr2 >= 0x1000 && cr2 < 0x0000800000000000) {
+            unsafe {
+                asm("call proc_handle_pf", in("rdi") cr2, in("rsi") err, out("rax") handled,
+                    clobber("rcx", "rdx", "r8", "r9", "r10", "r11", "memory"));
+            }
+            if (handled != 0) {
+                return;
+            }
         }
     }
 
