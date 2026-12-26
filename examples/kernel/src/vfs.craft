@@ -2,6 +2,7 @@
 // per-mount ro/rw (-EROFS) enforcement, refcounted OpenFile table, anonymous pipes,
 // and /dev/{console,null,zero,urandom}.
 
+use boot = include("boot.craft");
 use serial = include("serial.craft");
 use mem = include("mem.craft");
 use ext2 = include("ext2.craft");
@@ -22,6 +23,8 @@ pub const FT_9P: u8      = 9;
 pub const FT_EVENTFD: u8 = 10;
 pub const FT_MEMFD: u8   = 11;
 pub const FT_SOCK: u8    = 12;
+pub const FT_EPOLL: u8   = 13;
+pub const FT_PROC: u8    = 14;
 
 // Mount backend kinds
 pub const MNT_NONE: u8   = 0;
@@ -314,11 +317,24 @@ pub fn pipe_write_nonblock(idx: usize, src: ptr const u8, len: usize) -> i64 {
     }
 }
 
-// ---- EventFD & MemFD Pools ----
+pub fn pipe_can_read(idx: usize) -> bool {
+    if (idx >= MAX_PIPES) { return false; }
+    unsafe { return g_pipes[idx].used && (g_pipes[idx].count > 0 || g_pipes[idx].writers == 0); }
+}
+
+pub fn pipe_can_write(idx: usize) -> bool {
+    if (idx >= MAX_PIPES) { return false; }
+    unsafe { return g_pipes[idx].used && (g_pipes[idx].count < PIPE_BUF_SZ || g_pipes[idx].readers == 0); }
+}
+
+// ---- EventFD, MemFD & Epoll Pools ----
 
 const MAX_EVENTFDS: usize = 16;
 const MAX_MEMFDS: usize   = 16;
-const MEMFD_CAP: usize    = 65536; // 64 KiB per memfd
+const MEMFD_PAGES: usize  = 16;    // 64 KiB per memfd (page-aligned for MAP_SHARED)
+const MEMFD_CAP: usize    = 65536;
+const MAX_EPOLLS: usize   = 16;
+pub const EPOLL_MAX_ENTRIES: usize = 32;
 
 struct EventFd {
     used: bool,
@@ -329,11 +345,30 @@ struct EventFd {
 struct MemFd {
     used: bool,
     size: usize,
+    phys: u64,
     buf: ptr u8,
+}
+
+struct EpollEntry {
+    used: bool,
+    fd: i32,
+    events: u32,
+    data: u64,
+}
+
+struct EpollInst {
+    used: bool,
+    entries: [32]EpollEntry,
 }
 
 var g_eventfds: [16]EventFd;
 var g_memfds: [16]MemFd;
+var g_epolls: [16]EpollInst;
+
+pub fn eventfd_can_read(idx: usize) -> bool {
+    if (idx >= MAX_EVENTFDS) { return false; }
+    unsafe { return g_eventfds[idx].used && g_eventfds[idx].counter > 0; }
+}
 
 pub fn eventfd_alloc(initval: u64, nonblock: bool) -> i32 {
     var i: usize = 0;
@@ -376,17 +411,158 @@ pub fn memfd_alloc() -> i32 {
     while (i < MAX_MEMFDS) {
         unsafe {
             if (!g_memfds[i].used) {
-                var b: ptr u8 = mem.kzalloc(MEMFD_CAP);
-                if (b == null) { return -12; }
+                var phys: u64 = mem.pmm_alloc_pages(MEMFD_PAGES);
+                if (phys == 0) { return -12; }
                 g_memfds[i].used = true;
                 g_memfds[i].size = 0;
-                g_memfds[i].buf = b;
+                g_memfds[i].phys = phys;
+                g_memfds[i].buf = boot.phys_to_virt(phys) as ptr u8;
                 return i as i32;
             }
         }
         i = i + 1;
     }
     return -24;
+}
+
+pub fn memfd_phys_addr(idx: usize) -> u64 {
+    if (idx >= MAX_MEMFDS) { return 0; }
+    unsafe {
+        if (!g_memfds[idx].used) { return 0; }
+        return g_memfds[idx].phys;
+    }
+}
+
+pub fn is_memfd_phys(phys: u64) -> bool {
+    var i: usize = 0;
+    while (i < MAX_MEMFDS) {
+        unsafe {
+            if (g_memfds[i].used) {
+                var base: u64 = g_memfds[i].phys;
+                if (phys >= base && phys < base + (MEMFD_CAP as u64)) {
+                    return true;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    return false;
+}
+
+pub fn epoll_alloc() -> i32 {
+    var i: usize = 0;
+    while (i < MAX_EPOLLS) {
+        unsafe {
+            if (!g_epolls[i].used) {
+                g_epolls[i].used = true;
+                var j: usize = 0;
+                while (j < EPOLL_MAX_ENTRIES) {
+                    g_epolls[i].entries[j].used = false;
+                    j = j + 1;
+                }
+                return i as i32;
+            }
+        }
+        i = i + 1;
+    }
+    return -24;
+}
+
+pub fn epoll_ctl(ep_idx: usize, op: i32, fd: i32, events: u32, data: u64) -> i64 {
+    if (ep_idx >= MAX_EPOLLS) { return -9; }
+    unsafe {
+        if (!g_epolls[ep_idx].used) { return -9; }
+        // EPOLL_CTL_ADD = 1, EPOLL_CTL_DEL = 2, EPOLL_CTL_MOD = 3
+        if (op == 1) {
+            var free_slot: i32 = -1;
+            var j: usize = 0;
+            while (j < EPOLL_MAX_ENTRIES) {
+                if (g_epolls[ep_idx].entries[j].used && g_epolls[ep_idx].entries[j].fd == fd) {
+                    return -17; // -EEXIST
+                }
+                if (!g_epolls[ep_idx].entries[j].used && free_slot < 0) {
+                    free_slot = j as i32;
+                }
+                j = j + 1;
+            }
+            if (free_slot < 0) { return -12; }
+            g_epolls[ep_idx].entries[free_slot as usize].used = true;
+            g_epolls[ep_idx].entries[free_slot as usize].fd = fd;
+            g_epolls[ep_idx].entries[free_slot as usize].events = events;
+            g_epolls[ep_idx].entries[free_slot as usize].data = data;
+            return 0;
+        }
+        if (op == 2) {
+            var j: usize = 0;
+            while (j < EPOLL_MAX_ENTRIES) {
+                if (g_epolls[ep_idx].entries[j].used && g_epolls[ep_idx].entries[j].fd == fd) {
+                    g_epolls[ep_idx].entries[j].used = false;
+                    return 0;
+                }
+                j = j + 1;
+            }
+            return -2; // -ENOENT
+        }
+        if (op == 3) {
+            var j: usize = 0;
+            while (j < EPOLL_MAX_ENTRIES) {
+                if (g_epolls[ep_idx].entries[j].used && g_epolls[ep_idx].entries[j].fd == fd) {
+                    g_epolls[ep_idx].entries[j].events = events;
+                    g_epolls[ep_idx].entries[j].data = data;
+                    return 0;
+                }
+                j = j + 1;
+            }
+            return -2; // -ENOENT
+        }
+    }
+    return -22;
+}
+
+pub fn epoll_get_entry(ep_idx: usize, slot: usize, out_fd: ptr i32, out_events: ptr u32, out_data: ptr u64) -> bool {
+    if (ep_idx >= MAX_EPOLLS || slot >= EPOLL_MAX_ENTRIES) { return false; }
+    unsafe {
+        if (!g_epolls[ep_idx].used || !g_epolls[ep_idx].entries[slot].used) { return false; }
+        *out_fd = g_epolls[ep_idx].entries[slot].fd;
+        *out_events = g_epolls[ep_idx].entries[slot].events;
+        *out_data = g_epolls[ep_idx].entries[slot].data;
+        return true;
+    }
+}
+
+pub fn proc_file_content(id: u32) -> str {
+    if (id == 1) {
+        return "processor\t: 0\nvendor_id\t: GenuineCraft\nmodel name\t: Craft MicroVM x86_64\ncpu MHz\t\t: 2400.000\nflags\t\t: fpu sse sse2 syscall lm\n\n";
+    }
+    if (id == 2) {
+        return "MemTotal:       262144 kB\nMemFree:        200000 kB\nMemAvailable:   200000 kB\n";
+    }
+    if (id == 3) {
+        return "Linux version 6.6.0-craft (craft@microvm) (craftc) #1 SMP PREEMPT\n";
+    }
+    if (id == 4) {
+        return "1.00 1.00\n";
+    }
+    if (id == 5) {
+        return "Name:\tcraft-proc\nState:\tR (running)\nTgid:\t1\nPid:\t1\nUid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\nThreads:\t1\n";
+    }
+    if (id == 6) {
+        return "00400000-00410000 r-xp 00000000 00:00 0 [exe]\n7ffff7ff0000-7ffff8000000 rw-p 00000000 00:00 0 [stack]\n";
+    }
+    return "init\0";
+}
+
+pub fn proc_file_read(id: u32, off: u64, dst: ptr u8, len: usize) -> i64 {
+    var s: str = proc_file_content(id);
+    if (off >= (s.len as u64)) { return 0; }
+    var avail: usize = s.len - (off as usize);
+    var n: usize = if (len < avail) { len } else { avail };
+    var i: usize = 0;
+    while (i < n) {
+        unsafe { *(dst + i) = s[(off as usize) + i]; }
+        i = i + 1;
+    }
+    return n as i64;
 }
 
 pub fn memfd_read(idx: usize, off: u64, dst: ptr u8, len: usize) -> i64 {
@@ -513,10 +689,16 @@ pub fn ofile_dec(idx: i32) -> void {
                 g_eventfds[(*f).ino as usize].used = false;
             } else if ((*f).kind == FT_MEMFD) {
                 var mi: usize = (*f).ino as usize;
-                if (g_memfds[mi].buf != null) { mem.kfree(g_memfds[mi].buf); g_memfds[mi].buf = null; }
+                if (g_memfds[mi].phys != 0) {
+                    mem.pmm_free_pages(g_memfds[mi].phys, MEMFD_PAGES);
+                    g_memfds[mi].phys = 0;
+                    g_memfds[mi].buf = null;
+                }
                 g_memfds[mi].used = false;
             } else if ((*f).kind == FT_SOCK) {
                 net.net_close((*f).ino as usize);
+            } else if ((*f).kind == FT_EPOLL) {
+                g_epolls[(*f).ino as usize].used = false;
             }
             (*f).refcnt = 0;
             (*f).kind = FT_NONE;
@@ -608,6 +790,13 @@ pub fn vfs_open_at_path(cwd_path: ptr const u8, path: ptr const u8, flags: u32, 
         if (cstr_eq(ap, "/dev/console") || cstr_eq(ap, "/dev/tty") || cstr_eq(ap, "/dev/ttyS0")) {
             return ofile_alloc(FT_CONSOLE, flags, 0, false);
         }
+        if (cstr_eq(ap, "/proc/cpuinfo")) { return ofile_alloc(FT_PROC, flags, 1, false); }
+        if (cstr_eq(ap, "/proc/meminfo")) { return ofile_alloc(FT_PROC, flags, 2, false); }
+        if (cstr_eq(ap, "/proc/version")) { return ofile_alloc(FT_PROC, flags, 3, false); }
+        if (cstr_eq(ap, "/proc/uptime"))  { return ofile_alloc(FT_PROC, flags, 4, false); }
+        if (cstr_eq(ap, "/proc/self/status"))  { return ofile_alloc(FT_PROC, flags, 5, false); }
+        if (cstr_eq(ap, "/proc/self/maps"))    { return ofile_alloc(FT_PROC, flags, 6, false); }
+        if (cstr_eq(ap, "/proc/self/cmdline")) { return ofile_alloc(FT_PROC, flags, 7, false); }
 
         var rel: [256]u8;
         var midx: i32 = vfs_resolve_mount(ap, &rel[0] as ptr u8);
@@ -923,6 +1112,24 @@ pub fn vfs_stat_ofile(f: ptr const OpenFile, st: ptr LinuxStat) -> i64 {
         unsafe {
             (*st).st_mode = 0o140666; // S_IFSOCK
             (*st).st_nlink = 1;
+            (*st).st_blksize = 4096;
+        }
+        return 0;
+    }
+    if (kind == FT_EPOLL) {
+        unsafe {
+            (*st).st_mode = 0o100600;
+            (*st).st_nlink = 1;
+            (*st).st_blksize = 4096;
+        }
+        return 0;
+    }
+    if (kind == FT_PROC) {
+        var ps: str = proc_file_content(ino);
+        unsafe {
+            (*st).st_mode = 0o100444;
+            (*st).st_nlink = 1;
+            (*st).st_size = ps.len as i64;
             (*st).st_blksize = 4096;
         }
         return 0;
