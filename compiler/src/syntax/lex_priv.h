@@ -30,6 +30,7 @@ void lex_err(LexCtx *c, unsigned code, size_t at, const char *msg);
 size_t lex_number(LexCtx *c, size_t i);
 size_t lex_string(LexCtx *c, size_t i);
 size_t lex_raw(LexCtx *c, size_t i);
+size_t lex_fstring(LexCtx *c, size_t i);
 size_t lex_char(LexCtx *c, size_t i);
 
 #endif

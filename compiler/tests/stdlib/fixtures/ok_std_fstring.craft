@@ -1,0 +1,32 @@
+// Runtime interpolation: f"..." and rf"...", format specs, borrowing, braces.
+use io = include(std/io.craft);
+use text = include(std/str.craft);
+
+struct P { a: i32, b: i32 }
+
+comptime fn quote_it(x: expr) -> expr {
+    return quote { f"quoted={$x}" };
+}
+
+fn main() -> i32 {
+    var name: text.String = text.String.from_str("craft");
+    const n: i32 = 42;
+    const v: i32 = 7;
+    const a: text.String = f"hello {name.as_str()} n={n} add={v + 1}";
+    const b: text.String = f"dbg={name.as_str():?} hex={n:x} HEX={n:X} bin={n:b}";
+    const c: text.String = f"w=[{n:>5}] z=[{n:04}] c=[{n:^5}] fill=[{v:*>4}] f=[{1.0 / 3.0:.4}]";
+    const d: text.String = f"p={P { a: 3, b: 4 }.a} if={if n > 0 { "yes" } else { "no" }} braces={{{{ok}}}}";
+    const e: text.String = rf"raw\n{name.as_str()}\t";
+    const f: text.String = f"line1\nline2\t\u{41}";
+    const g: text.String = quote_it(n);
+    // Interpolation borrows its operands; name is not moved.
+    if name.as_str() != "craft" { return 1; }
+    io.println(a.as_str());
+    io.println(b.as_str());
+    io.println(c.as_str());
+    io.println(d.as_str());
+    io.println(e.as_str());
+    io.println(f.as_str());
+    io.println(g.as_str());
+    return 0;
+}

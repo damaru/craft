@@ -32,11 +32,16 @@ char_literal   = "'" ( char_char | escape | "\u{" hex_digit { hex_digit } "}" ) 
 string_literal = '"' { string_char | escape } '"' | raw_string ;
 raw_string     = "r" '"' { any byte } '"'
  | "r" "#"{n} '"' { any byte } '"' "#"{n}; (* n >= 1; verbatim body, §5 *)
+fstring_literal = ( "f" | "rf" | "fr" ) '"' { fstring_part } '"' ;
+fstring_part   = fstring_text
+               | "{{" | "}}"                         (* literal brace *)
+               | "{" expr [ ":" fmt_spec ] "}" ;     (* interpolation; fmt_spec is textual *)
 escape         = "\n" | "\t" | "\r" | "\0" | "\\" | '\"' | "\'" | "\x" hex_digit hex_digit ;
 ```
 
 Lexical rules:
 - A numeric literal must not be followed directly by an identifier character, except for a duration suffix on a decimal integer and the exponent of a float (`10u8`, `5sec`, `0x10s` and `1.5s` are errors, §5).
+- An f-string starts where `f` is immediately followed by `"`, or `rf`/`fr` is immediately followed by `"`; otherwise those letters begin an `ident`. `f"..."` processes standard escapes in text parts; `rf"..."`/`fr"..."` take text parts verbatim with line ends normalized to `\n`. In both, `{{` and `}}` are literal braces and `{ expr [ ":" spec ] }` is an interpolation. A `}` without a matching `{`, an unterminated interpolation, or an invalid format specifier is a compile-time error. Valid format specifiers are `?`, `x`, `X`, `b`, `o`, `:.N`, `:04`, and `:[fill][<|^|>][width]` (or combinations). An f-string is an expression of type `std/str.String`.
 - A raw string starts where the letter `r` is immediately followed by `"` or `#`; otherwise `r` begins an `ident`. A raw string takes its body as the source bytes verbatim (no escapes, line ends normalised to `\n`) up to the first `"` followed by the same number `n` of `#` as opened it (for `r"` the first `"`); one that is not closed before the end of the file is E115 (§5).
 - `@` is not part of Craft; the lexer rejects it as an invalid character (E100). `$` is only valid as part of a `splice`.
 - The reserved words of language.md §1.4 are tokens of their own and never `ident`: `alignof as asm break const continue defer else enum extern false fn for goto if in match null or pub quote return scope sizeof spawn start static struct test true type union unsafe use var when while`.
@@ -364,7 +369,7 @@ primary        = literal
                | dyn_literal ;                                     (* dynamic files only *)
 
 literal        = int_literal | float_literal | duration_literal | char_literal
-               | string_literal | "true" | "false" | "null" ;
+               | string_literal | fstring_literal | "true" | "false" | "null" ;
 
 array_literal = "[" [ array_elems ] "]"; (* [e1,..., eK], §4.3; in a dynamic file this is a dynamic list literal *)
 array_elems    = ".." | expr { "," expr } [ "," [ ".." [ "," ] ] ] ;  (* a trailing ".." zero-fills the rest *)

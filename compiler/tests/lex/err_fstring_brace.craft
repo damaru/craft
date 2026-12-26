@@ -1,0 +1,5 @@
+// expect: E114 line 3
+fn main() -> i32 {
+    const s = f"bad }";
+    return s.len as i32;
+}

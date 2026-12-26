@@ -15,6 +15,7 @@ static const char *kind_name(TokKind k) {
     case TK_DURATION: return "duration";
     case TK_CHAR: return "char";
     case TK_STRING: return "string";
+    case TK_FSTRING: return "fstring";
     case TK_SPLICE: return "splice";
     case TK_PUNCT: return "punct";
     case TK_UNDERSCORE: return "underscore";

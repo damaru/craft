@@ -159,6 +159,14 @@ TokVec lex_span(Ast *ast, FileId f, uint32_t lo, uint32_t hi, unsigned *nerr) {
         }
 
         start = i;
+        if ((ch == 'f' && i + 1 < len && t[i + 1] == '"') ||
+            ((ch == 'r' || ch == 'f') && i + 1 < len && t[i + 1] == 'f' &&
+             i + 2 < len && t[i + 2] == '"') ||
+            (ch == 'r' && i + 1 < len && t[i + 1] == 'f' &&
+             i + 2 < len && t[i + 2] == '"')) {
+            i = lex_fstring(&c, start);
+            continue;
+        }
         if (ch == 'r' && i + 1 < len && (t[i + 1] == '"' || t[i + 1] == '#')) {
             i = lex_raw(&c, start);
             continue;

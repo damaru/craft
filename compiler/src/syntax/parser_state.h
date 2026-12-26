@@ -112,6 +112,9 @@ bool p_closure_ahead(Parser *p);                   /* the group at `(` is follow
 NodeList p_args(Parser *p);                        /* after `(`, up to and including `)` */
 const Node *p_arg_term(Parser *p);
 const Node *p_select(Parser *p);                   /* at `select` followed by `{` */
+const Node *p_fstring(Parser *p);                  /* at TK_FSTRING */
+bool p_has_fstring(Parser *p);
+const Node *p_fstring_import(Parser *p, const char *alias, const char *path);
 
 /* -- parse_pat.c -- */
 const Node *p_pattern(Parser *p);                  /* or_pattern */

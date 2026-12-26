@@ -292,3 +292,212 @@ size_t lex_raw(LexCtx *c, size_t i) {
     (void)k;
     return i;
 }
+
+
+/* Skip one string/char literal or nested f-string while scanning the
+   expression part of an f-string. Returns the offset after it. */
+static size_t fskip_string(const char *t, size_t len, size_t i) {
+    char q = t[i++];
+
+    while (i < len) {
+        if (t[i] == '\\') {
+            i += (i + 1 < len) ? 2 : 1;
+            continue;
+        }
+        if (t[i] == q) {
+            i++;
+            break;
+        }
+        i++;
+    }
+    return i;
+}
+
+static size_t fskip_raw_string(const char *t, size_t len, size_t i) {
+    size_t hashes = 0;
+
+    i++;
+    while (i < len && t[i] == '#') {
+        hashes++;
+        i++;
+    }
+    if (i >= len || t[i] != '"')
+        return i;
+    i++;
+    while (i < len) {
+        if (t[i] == '"') {
+            size_t h = 0;
+
+            while (i + 1 + h < len && t[i + 1 + h] == '#')
+                h++;
+            if (h == hashes)
+                return i + 1 + hashes;
+        }
+        i++;
+    }
+    return i;
+}
+
+static size_t fskip_fstring(const char *t, size_t len, size_t i);
+
+static size_t fskip_expr(const char *t, size_t len, size_t i) {
+    int depth = 1;
+
+    while (i < len && depth > 0) {
+        char c = t[i];
+
+        if (c == '"' || c == '\'') {
+            i = fskip_string(t, len, i);
+            continue;
+        }
+        if (c == 'r' && i + 1 < len && (t[i + 1] == '"' || t[i + 1] == '#')) {
+            i = fskip_raw_string(t, len, i);
+            continue;
+        }
+        if (c == 'f' && i + 1 < len && t[i + 1] == '"') {
+            i = fskip_fstring(t, len, i);
+            continue;
+        }
+        if (c == 'r' && i + 1 < len && t[i + 1] == 'f' &&
+            i + 2 < len && t[i + 2] == '"') {
+            i = fskip_fstring(t, len, i);
+            continue;
+        }
+        if (c == '{') {
+            depth++;
+            i++;
+            continue;
+        }
+        if (c == '}') {
+            depth--;
+            i++;
+            continue;
+        }
+        i++;
+    }
+    return i;
+}
+
+static size_t fskip_fstring(const char *t, size_t len, size_t i) {
+    bool raw = false;
+
+    if (t[i] == 'r' || t[i] == 'f') {
+        if (t[i + 1] == 'f' || t[i + 1] == 'r') {
+            raw = true;
+            i += 2;
+        } else {
+            i++;
+        }
+    }
+    if (i >= len || t[i] != '"')
+        return i;
+    i++;
+    while (i < len) {
+        if (t[i] == '"') {
+            i++;
+            break;
+        }
+        if (!raw && t[i] == '\\') {
+            if (i + 1 < len && t[i + 1] == 'u' && i + 2 < len && t[i + 2] == '{') {
+                i += 3;
+                while (i < len && t[i] != '}')
+                    i++;
+                if (i < len)
+                    i++;
+            } else {
+                i += (i + 1 < len) ? 2 : 1;
+            }
+            continue;
+        }
+        if (t[i] == '{') {
+            if (i + 1 < len && t[i + 1] == '{') {
+                i += 2;
+                continue;
+            }
+            i++;
+            i = fskip_expr(t, len, i);
+            continue;
+        }
+        if (t[i] == '}' && i + 1 < len && t[i + 1] == '}') {
+            i += 2;
+            continue;
+        }
+        if ((unsigned char)t[i] >= 0x80) {
+            size_t u = lex_utf8((const unsigned char *)t + i, len - i);
+
+            i += u ? u : 1;
+            continue;
+        }
+        i++;
+    }
+    return i;
+}
+
+size_t lex_fstring(LexCtx *c, size_t i) {
+    const char *t = c->text;
+    size_t len = c->len, start = i;
+    bool raw = false;
+    Token *tok;
+
+    if (t[i] == 'r' || t[i] == 'f') {
+        if (i + 1 < len && (t[i + 1] == 'f' || t[i + 1] == 'r')) {
+            raw = true;
+            i += 2;
+        } else {
+            i++;
+        }
+    }
+    if (i >= len || t[i] != '"') {
+        lex_err(c, E_115, start, "f-string marker without a quote");
+        return i;
+    }
+    i++;
+    for (;;) {
+        if (i >= len) {
+            lex_err(c, E_100, start, "unterminated f-string");
+            break;
+        }
+        if (t[i] == '"') {
+            i++;
+            break;
+        }
+        if (!raw && t[i] == '\\') {
+            if (i + 1 < len && t[i + 1] == 'u' && i + 2 < len && t[i + 2] == '{') {
+                i += 3;
+                while (i < len && t[i] != '}')
+                    i++;
+                if (i < len)
+                    i++;
+            } else {
+                i += (i + 1 < len) ? 2 : 1;
+            }
+            continue;
+        }
+        if (t[i] == '{') {
+            if (i + 1 < len && t[i + 1] == '{') {
+                i += 2;
+                continue;
+            }
+            i++;
+            i = fskip_expr(t, len, i);
+            continue;
+        }
+        if (t[i] == '}' && i + 1 < len && t[i + 1] == '}') {
+            i += 2;
+            continue;
+        }
+        if ((unsigned char)t[i] >= 0x80) {
+            size_t u = lex_utf8((const unsigned char *)t + i, len - i);
+
+            if (u == 0)
+                lex_err(c, E_100, i, "invalid UTF-8 in f-string");
+            i += u ? u : 1;
+            continue;
+        }
+        i++;
+    }
+    tok = lex_push(c, TK_FSTRING, start, i);
+    if (raw)
+        tok->flags |= TF_RAW;
+    return i;
+}

@@ -9,6 +9,7 @@ typedef struct Ast Ast;
 
 typedef enum TokKind {
     TK_EOF, TK_IDENT, TK_KW, TK_INT, TK_FLOAT, TK_DURATION, TK_CHAR, TK_STRING,
+    TK_FSTRING,         /* f"..." / rf"...": raw span, parser desugars */
     TK_SPLICE,          /* $name: sym = name */
     TK_PUNCT, TK_UNDERSCORE             /* "_" alone */
 } TokKind;

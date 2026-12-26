@@ -987,6 +987,18 @@ const Node *p_file(Parser *p) {
             p_buf_push(p, &items, it);
         }
     }
+    if (p_has_fstring(p)) {
+        NodeBuf all = { 0 };
+        uint32_t k = 0;
+
+        while (k < items.n && items.v[k] && items.v[k]->kind == NK_PRAGMA)
+            p_buf_push(p, &all, items.v[k++]);
+        p_buf_push(p, &all, p_fstring_import(p, "$fstr_str", "std/str.craft"));
+        p_buf_push(p, &all, p_fstring_import(p, "$fstr_fmt", "std/fmt.craft"));
+        while (k < items.n)
+            p_buf_push(p, &all, items.v[k++]);
+        items = all;
+    }
     n = p_node(p, NK_FILE, t);
     n->list = p_freeze(p, &items);
     n->span.hi = p_prev(p)->hi;

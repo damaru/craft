@@ -55,6 +55,12 @@ const Node *p_primary(Parser *p) {
     case TK_STRING:
         p_leave(p);
         return lit_node(p, NK_STRING);
+    case TK_FSTRING: {
+        const Node *fs = p_fstring(p);
+
+        p_leave(p);
+        return fs;
+    }
     case TK_CHAR:
         p_leave(p);
         return lit_node(p, NK_CHAR);

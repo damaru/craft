@@ -94,6 +94,7 @@ static int leaf_kind(const Token *t) {
     case TK_DURATION:
     case TK_CHAR:
     case TK_STRING:
+    case TK_FSTRING:
         return CTK_LITERAL;
     case TK_PUNCT:
         return CTK_PUNCT;
