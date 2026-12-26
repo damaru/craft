@@ -308,6 +308,20 @@ pub extern "C" fn isr_dispatch(tf: ptr TrapFrame) -> void {
         }
     }
 
+    var cr2: u64 = 0;
+    if (vec == 14) {
+        unsafe { cr2 = read_cr2(); }
+    }
+    if ((cs & 3) == 3) {
+        // User-mode fault: kill only the faulting process (SIGSEGV) instead of panicking the kernel!
+        unsafe {
+            asm("call proc_user_fault",
+                in("rdi") vec, in("rsi") err, in("rdx") rip, in("rcx") rsp, in("r8") cr2,
+                clobber("rax", "r9", "r10", "r11", "memory"));
+        }
+        return;
+    }
+
     serial.serial_puts("\n[EXCEPTION] vec=");
     serial.serial_put_dec(vec);
     serial.serial_puts(" err=");
@@ -319,8 +333,6 @@ pub extern "C" fn isr_dispatch(tf: ptr TrapFrame) -> void {
     serial.serial_puts(" rsp=");
     serial.serial_put_hex(rsp);
     if (vec == 14) {
-        var cr2: u64 = 0;
-        unsafe { cr2 = read_cr2(); }
         serial.serial_puts(" cr2=");
         serial.serial_put_hex(cr2);
     }

@@ -543,6 +543,32 @@ pub extern "C" fn proc_handle_pf(cr2: u64, _err: u64) -> i32 {
     return 0;
 }
 
+pub extern "C" fn proc_user_fault(vec: u64, err: u64, rip: u64, rsp: u64, cr2: u64) -> void {
+    var p: ptr Process = proc_current();
+    serial.serial_puts("\n[fault] pid=");
+    if (p != null) {
+        unsafe {
+            serial.serial_put_i64((*p).pid as i64);
+            serial.serial_puts(" exe=");
+            serial.serial_puts_cstr(&(*p).exe_path[0] as ptr const u8);
+        }
+    } else {
+        serial.serial_puts("?");
+    }
+    serial.serial_puts(" vec=");
+    serial.serial_put_dec(vec);
+    serial.serial_puts(" err=");
+    serial.serial_put_hex(err);
+    serial.serial_puts(" rip=");
+    serial.serial_put_hex(rip);
+    serial.serial_puts(" rsp=");
+    serial.serial_put_hex(rsp);
+    serial.serial_puts(" cr2=");
+    serial.serial_put_hex(cr2);
+    serial.serial_puts(" (SIGSEGV)\n");
+    proc_exit_ex(139, true);
+}
+
 pub fn proc_fork(parent_frame: ptr const SyscallFrame) -> i64 {
     return proc_clone(parent_frame, 0, 0, 0, 0, 0);
 }
