@@ -441,6 +441,22 @@ fn do_read_fd(p: ptr proc.Process, fd: i32, buf: ptr u8, count: usize, use_off: 
     if (kind == vfs.FT_SIGNALFD) {
         return -11; // -EAGAIN
     }
+    if (kind == vfs.FT_PTY_M) {
+        var nonblock: bool = (unsafe { (*f).flags } & 0x800) != 0;
+        while (true) {
+            var n: i64 = vfs.pty_m_read(ino as usize, buf, count);
+            if (n != -11 || nonblock) { return n; }
+            proc.proc_yield();
+        }
+    }
+    if (kind == vfs.FT_PTY_S) {
+        var nonblock: bool = (unsafe { (*f).flags } & 0x800) != 0;
+        while (true) {
+            var n: i64 = vfs.pty_s_read(ino as usize, buf, count);
+            if (n != -11 || nonblock) { return n; }
+            proc.proc_yield();
+        }
+    }
     if (kind == vfs.FT_MEMFD) {
         var n: i64 = vfs.memfd_read(ino as usize, off, buf, count);
         if (n > 0 && !use_off) { unsafe { (*f).offset = off + (n as u64); } }
@@ -502,6 +518,12 @@ fn do_write_fd(p: ptr proc.Process, fd: i32, buf: ptr const u8, count: usize, us
     if (kind == vfs.FT_CONSOLE) {
         serial.serial_write(buf, count);
         return count as i64;
+    }
+    if (kind == vfs.FT_PTY_M) {
+        return vfs.pty_m_write(ino as usize, buf, count);
+    }
+    if (kind == vfs.FT_PTY_S) {
+        return vfs.pty_s_write(ino as usize, buf, count);
     }
     if (kind == vfs.FT_PIPE_W) {
         var written: usize = 0;
@@ -1142,6 +1164,12 @@ fn dispatch_epoll(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a4: u
                             if ((tev & 1) != 0 && vfs.timerfd_can_read((*tof).ino as usize, cpu.rdtsc() / 2)) { rev = rev | 1; }
                         } else if (k == vfs.FT_SIGNALFD) {
                             rev = 0;
+                        } else if (k == vfs.FT_PTY_M) {
+                            if ((tev & 1) != 0 && vfs.pty_m_can_read((*tof).ino as usize)) { rev = rev | 1; }
+                            if ((tev & 4) != 0) { rev = rev | 4; }
+                        } else if (k == vfs.FT_PTY_S) {
+                            if ((tev & 1) != 0 && vfs.pty_s_can_read((*tof).ino as usize)) { rev = rev | 1; }
+                            if ((tev & 4) != 0) { rev = rev | 4; }
                         } else if (k == vfs.FT_CONSOLE) {
                             if ((tev & 1) != 0 && (cpu.inb(0x3F8 + 5) & 0x01) != 0) { rev = rev | 1; }
                             if ((tev & 4) != 0) { rev = rev | 4; }
@@ -1174,6 +1202,8 @@ fn fd_is_readable(of: ptr vfs.OpenFile) -> bool {
         if (k == vfs.FT_EVENTFD) { return vfs.eventfd_can_read((*of).ino as usize); }
         if (k == vfs.FT_TIMERFD) { return vfs.timerfd_can_read((*of).ino as usize, cpu.rdtsc() / 2); }
         if (k == vfs.FT_SIGNALFD) { return false; }
+        if (k == vfs.FT_PTY_M) { return vfs.pty_m_can_read((*of).ino as usize); }
+        if (k == vfs.FT_PTY_S) { return vfs.pty_s_can_read((*of).ino as usize); }
         if (k == vfs.FT_CONSOLE) { return (cpu.inb(0x3F8 + 5) & 0x01) != 0; }
         return true;
     }
@@ -1865,7 +1895,7 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
     } else if (nr == SYS_IOCTL) {
         var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
         var req: u64 = a2;
-        if (f == null || (*f).kind != vfs.FT_CONSOLE) {
+        if (f == null || ((*f).kind != vfs.FT_CONSOLE && (*f).kind != vfs.FT_PTY_M && (*f).kind != vfs.FT_PTY_S)) {
             ret = -25; // -ENOTTY
         } else {
             tty_ensure_init();
@@ -1881,15 +1911,41 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
             } else if (req == 0x402C542B || req == 0x402C542C || req == 0x402C542D) { // TCSETS2 / TCSETSW2 / TCSETSF2 (44 bytes)
                 serial.memcpy((&g_termios as ptr Termios2) as ptr u8, a3 as ptr const u8, 44);
                 ret = 0;
+            } else if (req == 0x80045430 && (*f).kind == vfs.FT_PTY_M) { // TIOCGPTN
+                *(a3 as ptr u32) = (*f).ino;
+                ret = 0;
+            } else if (req == 0x40045431 && (*f).kind == vfs.FT_PTY_M) { // TIOCSPTLCK
+                ret = 0;
+            } else if (req == 0x5441 && (*f).kind == vfs.FT_PTY_M) { // TIOCGPTPEER
+                if (vfs.pty_slave_open((*f).ino as usize)) {
+                    var s_ofi: i32 = vfs.ofile_alloc(vfs.FT_PTY_S, vfs.O_RDWR | ((a3 as u32) & 0x800), (*f).ino, false);
+                    ret = if (s_ofi < 0) { s_ofi as i64 } else { proc.proc_alloc_fd(p, s_ofi, ((a3 as u32) & vfs.O_CLOEXEC) != 0) as i64 };
+                } else {
+                    ret = -5;
+                }
+            } else if (req == 0x540E) { // TIOCSCTTY
+                ret = 0;
             } else if (req == 0x541B) { // FIONREAD
-                *(a3 as ptr i32) = if ((cpu.inb(0x3F8 + 5) & 0x01) != 0) { 1 } else { 0 };
+                if ((*f).kind == vfs.FT_PTY_M) { *(a3 as ptr i32) = if (vfs.pty_m_can_read((*f).ino as usize)) { 1 } else { 0 }; }
+                else if ((*f).kind == vfs.FT_PTY_S) { *(a3 as ptr i32) = if (vfs.pty_s_can_read((*f).ino as usize)) { 1 } else { 0 }; }
+                else { *(a3 as ptr i32) = if ((cpu.inb(0x3F8 + 5) & 0x01) != 0) { 1 } else { 0 }; }
                 ret = 0;
             } else if (req == 0x5413) { // TIOCGWINSZ
                 var ws: ptr u16 = a3 as ptr u16;
-                *(ws + 0) = 24; // ws_row
-                *(ws + 1) = 80; // ws_col
-                *(ws + 2) = 0;
-                *(ws + 3) = 0;
+                if ((*f).kind == vfs.FT_PTY_M || (*f).kind == vfs.FT_PTY_S) {
+                    vfs.pty_get_winsize((*f).ino as usize, ws);
+                } else {
+                    *(ws + 0) = 24;
+                    *(ws + 1) = 80;
+                    *(ws + 2) = 0;
+                    *(ws + 3) = 0;
+                }
+                ret = 0;
+            } else if (req == 0x5414) { // TIOCSWINSZ
+                var ws: ptr const u16 = a3 as ptr const u16;
+                if ((*f).kind == vfs.FT_PTY_M || (*f).kind == vfs.FT_PTY_S) {
+                    vfs.pty_set_winsize((*f).ino as usize, *(ws + 0), *(ws + 1), *(ws + 2), *(ws + 3));
+                }
                 ret = 0;
             } else if (req == 0x540F) { // TIOCGPGRP
                 *(a3 as ptr i32) = g_tty_fg_pgrp;

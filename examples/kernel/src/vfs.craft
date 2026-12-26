@@ -27,6 +27,8 @@ pub const FT_EPOLL: u8    = 13;
 pub const FT_PROC: u8     = 14;
 pub const FT_TIMERFD: u8  = 15;
 pub const FT_SIGNALFD: u8 = 16;
+pub const FT_PTY_M: u8    = 17;
+pub const FT_PTY_S: u8    = 18;
 
 // Mount backend kinds
 pub const MNT_NONE: u8   = 0;
@@ -365,6 +367,8 @@ struct EpollInst {
 }
 
 const MAX_TIMERFDS: usize = 16;
+const MAX_PTYS: usize     = 8;
+const PTY_BUF_SZ: usize   = 4096;
 
 struct TimerFd {
     used: bool,
@@ -372,10 +376,186 @@ struct TimerFd {
     interval_ns: u64,
 }
 
+struct PtyPair {
+    used: bool,
+    m_refs: u32,
+    s_refs: u32,
+    m2s_buf: ptr u8,
+    m2s_head: usize,
+    m2s_tail: usize,
+    m2s_count: usize,
+    s2m_buf: ptr u8,
+    s2m_head: usize,
+    s2m_tail: usize,
+    s2m_count: usize,
+    ws_row: u16,
+    ws_col: u16,
+    ws_xpixel: u16,
+    ws_ypixel: u16,
+}
+
 var g_eventfds: [16]EventFd;
 var g_memfds: [16]MemFd;
 var g_epolls: [16]EpollInst;
 var g_timerfds: [16]TimerFd;
+var g_ptys: [8]PtyPair;
+
+pub fn pty_alloc() -> i32 {
+    var i: usize = 0;
+    while (i < MAX_PTYS) {
+        unsafe {
+            if (!g_ptys[i].used) {
+                var b1: ptr u8 = mem.kzalloc(PTY_BUF_SZ);
+                var b2: ptr u8 = mem.kzalloc(PTY_BUF_SZ);
+                if (b1 == null || b2 == null) {
+                    if (b1 != null) { mem.kfree(b1); }
+                    if (b2 != null) { mem.kfree(b2); }
+                    return -12;
+                }
+                g_ptys[i].used = true;
+                g_ptys[i].m_refs = 1;
+                g_ptys[i].s_refs = 0;
+                g_ptys[i].m2s_buf = b1;
+                g_ptys[i].m2s_head = 0;
+                g_ptys[i].m2s_tail = 0;
+                g_ptys[i].m2s_count = 0;
+                g_ptys[i].s2m_buf = b2;
+                g_ptys[i].s2m_head = 0;
+                g_ptys[i].s2m_tail = 0;
+                g_ptys[i].s2m_count = 0;
+                g_ptys[i].ws_row = 24;
+                g_ptys[i].ws_col = 80;
+                g_ptys[i].ws_xpixel = 0;
+                g_ptys[i].ws_ypixel = 0;
+                return i as i32;
+            }
+        }
+        i = i + 1;
+    }
+    return -24;
+}
+
+pub fn pty_is_used(idx: usize) -> bool {
+    if (idx >= MAX_PTYS) { return false; }
+    unsafe { return g_ptys[idx].used; }
+}
+
+pub fn pty_slave_open(idx: usize) -> bool {
+    if (idx >= MAX_PTYS) { return false; }
+    unsafe {
+        if (!g_ptys[idx].used) { return false; }
+        g_ptys[idx].s_refs = g_ptys[idx].s_refs + 1;
+        return true;
+    }
+}
+
+pub fn pty_set_winsize(idx: usize, row: u16, col: u16, xp: u16, yp: u16) -> void {
+    if (idx >= MAX_PTYS) { return; }
+    unsafe {
+        g_ptys[idx].ws_row = row;
+        g_ptys[idx].ws_col = col;
+        g_ptys[idx].ws_xpixel = xp;
+        g_ptys[idx].ws_ypixel = yp;
+    }
+}
+
+pub fn pty_get_winsize(idx: usize, out: ptr u16) -> void {
+    if (idx >= MAX_PTYS || out == null) { return; }
+    unsafe {
+        *(out + 0) = g_ptys[idx].ws_row;
+        *(out + 1) = g_ptys[idx].ws_col;
+        *(out + 2) = g_ptys[idx].ws_xpixel;
+        *(out + 3) = g_ptys[idx].ws_ypixel;
+    }
+}
+
+pub fn pty_m_can_read(idx: usize) -> bool {
+    if (idx >= MAX_PTYS) { return false; }
+    unsafe { return g_ptys[idx].used && g_ptys[idx].s2m_count > 0; }
+}
+
+pub fn pty_s_can_read(idx: usize) -> bool {
+    if (idx >= MAX_PTYS) { return false; }
+    unsafe { return g_ptys[idx].used && (g_ptys[idx].m2s_count > 0 || g_ptys[idx].m_refs == 0); }
+}
+
+pub fn pty_m_read(idx: usize, dst: ptr u8, len: usize) -> i64 {
+    if (idx >= MAX_PTYS) { return -9; }
+    unsafe {
+        if (!g_ptys[idx].used) { return -9; }
+        if (g_ptys[idx].s2m_count == 0) { return -11; }
+        var n: usize = if (len < g_ptys[idx].s2m_count) { len } else { g_ptys[idx].s2m_count };
+        var i: usize = 0;
+        while (i < n) {
+            *(dst + i) = *(g_ptys[idx].s2m_buf + g_ptys[idx].s2m_head);
+            g_ptys[idx].s2m_head = (g_ptys[idx].s2m_head + 1) % PTY_BUF_SZ;
+            i = i + 1;
+        }
+        g_ptys[idx].s2m_count = g_ptys[idx].s2m_count - n;
+        return n as i64;
+    }
+}
+
+pub fn pty_m_write(idx: usize, src: ptr const u8, len: usize) -> i64 {
+    if (idx >= MAX_PTYS) { return -9; }
+    unsafe {
+        if (!g_ptys[idx].used) { return -9; }
+        var avail: usize = PTY_BUF_SZ - g_ptys[idx].m2s_count;
+        if (avail == 0) { return -11; }
+        var n: usize = if (len < avail) { len } else { avail };
+        var i: usize = 0;
+        while (i < n) {
+            *(g_ptys[idx].m2s_buf + g_ptys[idx].m2s_tail) = *(src + i);
+            g_ptys[idx].m2s_tail = (g_ptys[idx].m2s_tail + 1) % PTY_BUF_SZ;
+            i = i + 1;
+        }
+        g_ptys[idx].m2s_count = g_ptys[idx].m2s_count + n;
+        return n as i64;
+    }
+}
+
+pub fn pty_s_read(idx: usize, dst: ptr u8, len: usize) -> i64 {
+    if (idx >= MAX_PTYS) { return -9; }
+    unsafe {
+        if (!g_ptys[idx].used) { return -9; }
+        if (g_ptys[idx].m2s_count == 0) {
+            if (g_ptys[idx].m_refs == 0) { return 0; }
+            return -11;
+        }
+        var n: usize = if (len < g_ptys[idx].m2s_count) { len } else { g_ptys[idx].m2s_count };
+        var i: usize = 0;
+        while (i < n) {
+            *(dst + i) = *(g_ptys[idx].m2s_buf + g_ptys[idx].m2s_head);
+            g_ptys[idx].m2s_head = (g_ptys[idx].m2s_head + 1) % PTY_BUF_SZ;
+            i = i + 1;
+        }
+        g_ptys[idx].m2s_count = g_ptys[idx].m2s_count - n;
+        return n as i64;
+    }
+}
+
+pub fn pty_s_write(idx: usize, src: ptr const u8, len: usize) -> i64 {
+    if (idx >= MAX_PTYS) { return -9; }
+    unsafe {
+        if (!g_ptys[idx].used) { return -9; }
+        var i: usize = 0;
+        while (i < len) {
+            var ch: u8 = *(src + i);
+            if (ch == 10 && g_ptys[idx].s2m_count + 2 <= PTY_BUF_SZ) {
+                *(g_ptys[idx].s2m_buf + g_ptys[idx].s2m_tail) = 13; // ONLCR: \n -> \r\n
+                g_ptys[idx].s2m_tail = (g_ptys[idx].s2m_tail + 1) % PTY_BUF_SZ;
+                g_ptys[idx].s2m_count = g_ptys[idx].s2m_count + 1;
+            }
+            if (g_ptys[idx].s2m_count < PTY_BUF_SZ) {
+                *(g_ptys[idx].s2m_buf + g_ptys[idx].s2m_tail) = ch;
+                g_ptys[idx].s2m_tail = (g_ptys[idx].s2m_tail + 1) % PTY_BUF_SZ;
+                g_ptys[idx].s2m_count = g_ptys[idx].s2m_count + 1;
+            }
+            i = i + 1;
+        }
+        return len as i64;
+    }
+}
 
 pub fn timerfd_alloc() -> i32 {
     var i: usize = 0;
@@ -770,6 +950,10 @@ pub fn ofile_inc(idx: i32) -> void {
             g_pipes[(*f).ino as usize].readers = g_pipes[(*f).ino as usize].readers + 1;
         } else if ((*f).kind == FT_PIPE_W) {
             g_pipes[(*f).ino as usize].writers = g_pipes[(*f).ino as usize].writers + 1;
+        } else if ((*f).kind == FT_PTY_M) {
+            g_ptys[(*f).ino as usize].m_refs = g_ptys[(*f).ino as usize].m_refs + 1;
+        } else if ((*f).kind == FT_PTY_S) {
+            g_ptys[(*f).ino as usize].s_refs = g_ptys[(*f).ino as usize].s_refs + 1;
         }
     }
 }
@@ -786,6 +970,22 @@ pub fn ofile_dec(idx: i32) -> void {
             var pi: usize = (*f).ino as usize;
             if (g_pipes[pi].writers > 0) { g_pipes[pi].writers = g_pipes[pi].writers - 1; }
             pipe_maybe_free(pi);
+        } else if ((*f).kind == FT_PTY_M) {
+            var pi: usize = (*f).ino as usize;
+            if (g_ptys[pi].m_refs > 0) { g_ptys[pi].m_refs = g_ptys[pi].m_refs - 1; }
+            if (g_ptys[pi].m_refs == 0 && g_ptys[pi].s_refs == 0 && g_ptys[pi].used) {
+                if (g_ptys[pi].m2s_buf != null) { mem.kfree(g_ptys[pi].m2s_buf); }
+                if (g_ptys[pi].s2m_buf != null) { mem.kfree(g_ptys[pi].s2m_buf); }
+                g_ptys[pi].used = false;
+            }
+        } else if ((*f).kind == FT_PTY_S) {
+            var pi: usize = (*f).ino as usize;
+            if (g_ptys[pi].s_refs > 0) { g_ptys[pi].s_refs = g_ptys[pi].s_refs - 1; }
+            if (g_ptys[pi].m_refs == 0 && g_ptys[pi].s_refs == 0 && g_ptys[pi].used) {
+                if (g_ptys[pi].m2s_buf != null) { mem.kfree(g_ptys[pi].m2s_buf); }
+                if (g_ptys[pi].s2m_buf != null) { mem.kfree(g_ptys[pi].s2m_buf); }
+                g_ptys[pi].used = false;
+            }
         }
         if ((*f).refcnt > 1) {
             (*f).refcnt = (*f).refcnt - 1;
@@ -899,6 +1099,21 @@ pub fn vfs_open_at_path(cwd_path: ptr const u8, path: ptr const u8, flags: u32, 
         if (cstr_eq(ap, "/dev/urandom") || cstr_eq(ap, "/dev/random")) { return ofile_alloc(FT_URANDOM, flags, 0, false); }
         if (cstr_eq(ap, "/dev/console") || cstr_eq(ap, "/dev/tty") || cstr_eq(ap, "/dev/ttyS0")) {
             return ofile_alloc(FT_CONSOLE, flags, 0, false);
+        }
+        if (cstr_eq(ap, "/dev/ptmx") || cstr_eq(ap, "/dev/pts/ptmx")) {
+            var pi: i32 = pty_alloc();
+            if (pi < 0) { return pi; }
+            return ofile_alloc(FT_PTY_M, flags, pi as u32, false);
+        }
+        if (cstr_len(ap) == 10 && serial.memcmp(ap, (&"/dev/pts/"[0]) as ptr const u8, 9) == 0) {
+            var d: u8 = *(ap + 9);
+            if (d >= 48 && d < 56) {
+                var pi: usize = (d - 48) as usize;
+                if (pty_slave_open(pi)) {
+                    return ofile_alloc(FT_PTY_S, flags, pi as u32, false);
+                }
+            }
+            return -2;
         }
         if (cstr_eq(ap, "/proc/cpuinfo")) { return ofile_alloc(FT_PROC, flags, 1, false); }
         if (cstr_eq(ap, "/proc/meminfo")) { return ofile_alloc(FT_PROC, flags, 2, false); }
@@ -1153,11 +1368,12 @@ pub fn vfs_stat_ofile(f: ptr const OpenFile, st: ptr LinuxStat) -> i64 {
         ino = (*f).ino;
         dev_idx = (*f).dev_idx;
     }
-    if (kind == FT_CONSOLE || kind == FT_NULL || kind == FT_ZERO || kind == FT_URANDOM) {
+    if (kind == FT_CONSOLE || kind == FT_NULL || kind == FT_ZERO || kind == FT_URANDOM || kind == FT_PTY_M || kind == FT_PTY_S) {
         unsafe {
             (*st).st_mode = 0o20666;
             (*st).st_nlink = 1;
             (*st).st_blksize = 4096;
+            if (kind == FT_PTY_S) { (*st).st_rdev = (136 << 8) | (ino as u64); }
         }
         return 0;
     }
