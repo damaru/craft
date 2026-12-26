@@ -1190,7 +1190,7 @@ fn dispatch_epoll(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a4: u
                             if ((tev & 1) != 0 && vfs.pty_s_can_read((*tof).ino as usize)) { rev = rev | 1; }
                             if ((tev & 4) != 0) { rev = rev | 4; }
                         } else if (k == vfs.FT_CONSOLE) {
-                            if ((tev & 1) != 0 && (cpu.inb(0x3F8 + 5) & 0x01) != 0) { rev = rev | 1; }
+                            if ((tev & 1) != 0 && serial.serial_has_input()) { rev = rev | 1; }
                             if ((tev & 4) != 0) { rev = rev | 4; }
                         } else {
                             rev = tev & 5;
@@ -1223,7 +1223,7 @@ fn fd_is_readable(of: ptr vfs.OpenFile) -> bool {
         if (k == vfs.FT_SIGNALFD) { return false; }
         if (k == vfs.FT_PTY_M) { return vfs.pty_m_can_read((*of).ino as usize); }
         if (k == vfs.FT_PTY_S) { return vfs.pty_s_can_read((*of).ino as usize); }
-        if (k == vfs.FT_CONSOLE) { return (cpu.inb(0x3F8 + 5) & 0x01) != 0; }
+        if (k == vfs.FT_CONSOLE) { return serial.serial_has_input(); }
         return true;
     }
 }

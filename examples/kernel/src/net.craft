@@ -19,7 +19,7 @@ const SOCK_CONNECTED: u8 = 4;
 const SOCK_CLOSED: u8    = 5;
 
 const MAX_SOCKS: usize = 32;
-const SOCK_BUF_SZ: usize = 8192;
+const SOCK_BUF_SZ: usize = 65536;
 const MAX_ACCEPT_Q: usize = 8;
 const MAX_CMSG_FDS: usize = 16;
 
@@ -169,7 +169,9 @@ fn send_tcp_segment(sidx: usize, flags: u8, payload: ptr const u8, plen: usize) 
         wr_be32(tcp, 8, (*s).tcp_ack);
         *(tcp + 12) = 0x50; // data offset = 5 (20 bytes)
         *(tcp + 13) = flags;
-        wr_be16(tcp, 14, 8192); // window
+        var win: usize = SOCK_BUF_SZ - (*s).rx_count;
+        if (win > 65535) { win = 65535; }
+        wr_be16(tcp, 14, win as u16); // advertised receive window
         if (plen > 0 && payload != null) {
             serial.memcpy(tcp + 20, payload, plen);
         }
@@ -325,13 +327,17 @@ fn handle_ipv4(frame: ptr const u8, flen: usize) -> void {
                         g_socks[i].peer_closed = true;
                     } else {
                         if (plen > 0) {
-                            sock_rx_push(i, tcp + doff, plen);
-                            g_socks[i].tcp_ack = seq + (plen as u32);
+                            if (seq == g_socks[i].tcp_ack) {
+                                var pushed: usize = sock_rx_push(i, tcp + doff, plen);
+                                g_socks[i].tcp_ack = seq + (pushed as u32);
+                            }
                             send_tcp_segment(i, 0x10, null, 0); // ACK
                         }
                         if ((tflags & 0x01) != 0) { // FIN
-                            g_socks[i].tcp_ack = g_socks[i].tcp_ack + 1;
-                            g_socks[i].peer_closed = true;
+                            if (seq + (plen as u32) == g_socks[i].tcp_ack) {
+                                g_socks[i].tcp_ack = g_socks[i].tcp_ack + 1;
+                                g_socks[i].peer_closed = true;
+                            }
                             send_tcp_segment(i, 0x10, null, 0); // ACK
                         }
                     }
@@ -692,6 +698,7 @@ pub fn net_sendto(sidx: usize, buf: ptr const u8, len: usize, dest_addr: ptr con
                     send_tcp_segment(sidx, 0x18, buf + off, chunk); // PSH+ACK
                     (*s).tcp_seq = (*s).tcp_seq + (chunk as u32);
                     off = off + chunk;
+                    net_poll();
                 }
                 return len as i64;
             }

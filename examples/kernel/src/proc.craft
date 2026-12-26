@@ -649,6 +649,24 @@ pub fn proc_wait4(target_pid: i32, wstatus_ptr: ptr i32, options: i32) -> i64 {
         }
         if (!has_child) { return -10; } // -ECHILD
         if ((options & 1) != 0) { return 0; } // WNOHANG
+        // Allow Ctrl-C on serial console to interrupt foreground child process
+        if (my_pid == 1 && serial.serial_consume_ctrlc()) {
+            serial.serial_puts("^C\n");
+            var k: usize = 0;
+            while (k < MAX_PROCS) {
+                unsafe {
+                    if (g_procs[k].state != PROC_UNUSED && g_procs[k].state != PROC_ZOMBIE && g_procs[k].ppid == my_pid) {
+                        var match_k: bool = (target_pid == -1 || target_pid == 0 || target_pid == g_procs[k].pid);
+                        if (match_k) {
+                            g_procs[k].exit_code = 130;
+                            g_procs[k].state = PROC_ZOMBIE;
+                        }
+                    }
+                }
+                k = k + 1;
+            }
+            continue;
+        }
         proc_yield();
     }
 }

@@ -34,12 +34,41 @@ pub fn serial_putc(c: u8) -> void {
     }
 }
 
+var g_serial_peek: i32 = -1;
+
+pub fn serial_has_input() -> bool {
+    unsafe {
+        if (g_serial_peek >= 0) { return true; }
+        return (inb_s(COM1_PORT + 5) & 0x01) != 0;
+    }
+}
+
 pub fn serial_getc_nonblock() -> i32 {
     unsafe {
+        if (g_serial_peek >= 0) {
+            var c: i32 = g_serial_peek;
+            g_serial_peek = -1;
+            return c;
+        }
         if ((inb_s(COM1_PORT + 5) & 0x01) == 0) {
             return -1;
         }
         return inb_s(COM1_PORT) as i32;
+    }
+}
+
+pub fn serial_consume_ctrlc() -> bool {
+    unsafe {
+        if (g_serial_peek == 3) {
+            g_serial_peek = -1;
+            return true;
+        }
+        if (g_serial_peek >= 0) { return false; }
+        if ((inb_s(COM1_PORT + 5) & 0x01) == 0) { return false; }
+        var c: i32 = inb_s(COM1_PORT) as i32;
+        if (c == 3) { return true; }
+        g_serial_peek = c;
+        return false;
     }
 }
 
