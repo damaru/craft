@@ -22,13 +22,14 @@ static bool g_crafti_cache_on;
 static Map *g_crafti_cache;
 static bool g_crafti_atexit;
 
-static bool is_crafti_path(const char *path) {
+static bool is_cached_path(const char *path) {
     size_t n;
 
     if (!path)
         return false;
     n = strlen(path);
-    return n >= 7 && strcmp(path + n - 7, ".crafti") == 0;
+    return (n >= 7 && strcmp(path + n - 7, ".crafti") == 0) ||
+           (n >= 6 && strcmp(path + n - 6, ".craft") == 0);
 }
 
 static char *fs_strdup_local(const char *s) {
@@ -90,7 +91,7 @@ void fs_cache_invalidate(const char *path) {
 void fs_cache_put(const char *path, const char *buf, size_t len) {
     CraftiBuf *cb;
 
-    if (!g_crafti_cache_on || !is_crafti_path(path) || !buf)
+    if (!g_crafti_cache_on || !is_cached_path(path) || !buf)
         return;
     fs_cache_invalidate(path);
     if (!g_crafti_cache) {
@@ -115,7 +116,7 @@ char *fs_read_all(const char *path, size_t *len) {
     long n;
     char *buf;
 
-    if (g_crafti_cache_on && g_crafti_cache && is_crafti_path(path)) {
+    if (g_crafti_cache_on && g_crafti_cache && is_cached_path(path)) {
         CraftiBuf *cb = (CraftiBuf *)map_get(g_crafti_cache, path);
 
         if (cb) {
@@ -159,7 +160,7 @@ char *fs_read_all(const char *path, size_t *len) {
     fclose(f);
     if (len)
         *len = (size_t)n;
-    if (g_crafti_cache_on && is_crafti_path(path))
+    if (g_crafti_cache_on && is_cached_path(path))
         fs_cache_put(path, buf, (size_t)n);
     return buf;
 }

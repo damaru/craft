@@ -686,11 +686,32 @@ static HirDef *forward_macro(Sema *s, const CMacro *m, Arena *ar, HirDefs *out, 
 
 /* ---------------------------------------------------------------- entry */
 
+static void hdefs_buf_push(HirDef ***buf, uint32_t *n, uint32_t *cap, HirDef *d) {
+    if (*n == *cap) {
+        uint32_t nc = *cap ? *cap * 2 : 64;
+
+        *buf = xrealloc(*buf, (size_t)nc * sizeof **buf);
+        *cap = nc;
+    }
+    (*buf)[(*n)++] = d;
+}
+
 int cmacro_translate(Sema *s, const TargetCfg *cfg, const CMacroSet *set, Arena *ar,
                      const CICEEnv *ice, const char *hdr, HirDefs *out,
                      CIncUntrSet *untr, Pos at) {
+    HirDef **buf = NULL;
+    uint32_t bn = 0, bcap = 0;
+    uint32_t init_n;
+
     if (!s || !set || !out)
         return 1;
+    init_n = out->n;
+    if (init_n) {
+        bcap = init_n + 64;
+        buf = xmalloc((size_t)bcap * sizeof *buf);
+        memcpy(buf, out->v, (size_t)init_n * sizeof *buf);
+        bn = init_n;
+    }
     for (uint32_t k = 0; k < set->n; k++) {
         const CMacro *m = &set->v[k];
         const CTok *toks;
@@ -715,14 +736,9 @@ int cmacro_translate(Sema *s, const TargetCfg *cfg, const CMacroSet *set, Arena 
                               "a function-like macro is not translated (Q67)", 0);
                 continue;
             }
-            {
-                HirDef **nv = arena_alloc(s->arena, (out->n + 1) * sizeof *nv);
-
-                if (out->n)
-                    memcpy(nv, out->v, out->n * sizeof *nv);
-                nv[out->n++] = fm;
-                out->v = nv;
-            }
+            hdefs_buf_push(&buf, &bn, &bcap, fm);
+            out->v = buf;
+            out->n = bn;
             continue;
         }
         if (!m->expanded) {
@@ -771,14 +787,17 @@ int cmacro_translate(Sema *s, const TargetCfg *cfg, const CMacroSet *set, Arena 
                                 "constant expression (Q67)", 0);
             continue;
         }
-        {
-            HirDef **nv = arena_alloc(s->arena, (out->n + 1) * sizeof *nv);
-
-            if (out->n)
-                memcpy(nv, out->v, out->n * sizeof *nv);
-            nv[out->n++] = d;
-            out->v = nv;
-        }
+        hdefs_buf_push(&buf, &bn, &bcap, d);
+        out->v = buf;
+        out->n = bn;
     }
+    if (bn > init_n) {
+        HirDef **nv = arena_alloc(s->arena, (size_t)bn * sizeof *nv);
+
+        memcpy(nv, buf, (size_t)bn * sizeof *nv);
+        out->v = nv;
+        out->n = bn;
+    }
+    free(buf);
     return 0;
 }

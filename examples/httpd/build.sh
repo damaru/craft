@@ -4,17 +4,24 @@
 set -u
 cd "$(dirname "$0")"
 ROOT=$(pwd)
-CRAFT="$ROOT/../../compiler/build/craft"
+if [ -z "${CRAFT:-}" ]; then
+    if [ -x "$ROOT/../../compiler/build/release/craft" ]; then
+        CRAFT="$ROOT/../../compiler/build/release/craft"
+    else
+        CRAFT="$ROOT/../../compiler/build/craft"
+    fi
+fi
 if [ ! -x "$CRAFT" ]; then
-    echo "build.sh: missing craft at $CRAFT (run: make -C compiler build)" >&2
+    echo "build.sh: missing craft at $CRAFT (run: make -C compiler release)" >&2
     exit 2
 fi
 TARGET=linux-x86_64
 case "$(uname -m)" in
   aarch64|arm64) TARGET=linux-aarch64 ;;
 esac
-BASE_FLAGS="--target $TARGET -I . --gc-binding=boehm --thread-binding=posix"
-rm -rf build
+JOBS=$(nproc 2>/dev/null || echo 4)
+BASE_FLAGS="--target $TARGET -I . -j $JOBS --gc-binding=boehm --thread-binding=posix"
+#rm -rf build
 mkdir -p build/h1_build build/h1_sci
 
 have_pkg() {
@@ -48,7 +55,7 @@ printf 'target: %s\n' "$TARGET"
 
 # ---- base HTTP/1.1 (always) ----
 echo "-- building httpd_h1 (no external protocol libraries) --"
-if "$CRAFT" build $BASE_FLAGS --out-dir build/h1_build --sci-dir build/h1_sci \
+if time "$CRAFT" build $BASE_FLAGS --out-dir build/h1_build --sci-dir build/h1_sci \
        main.craft -o build/httpd_h1 >build/h1.log 2>&1; then
     echo "httpd_h1: built build/httpd_h1"
 else
@@ -67,7 +74,7 @@ if [ "$HAVE_SSL" = 1 ] && [ "$HAVE_H2" = 1 ]; then
     CC_TLS_H2=$(cc_flags_from "$(pkg-config --cflags openssl libnghttp2 2>/dev/null)")
     echo "-- building httpd_tls_h2 (OpenSSL + nghttp2) --"
     mkdir -p build/tls_build build/tls_sci
-    if "$CRAFT" build $BASE_FLAGS $CC_TLS_H2 $LD_TLS_H2 --out-dir build/tls_build \
+    if time "$CRAFT" build $BASE_FLAGS $CC_TLS_H2 $LD_TLS_H2 --out-dir build/tls_build \
            --sci-dir build/tls_sci main_tls_h2.craft -o build/httpd_tls_h2 \
            >build/tls_h2.log 2>&1; then
         echo "httpd_tls_h2: built build/httpd_tls_h2"

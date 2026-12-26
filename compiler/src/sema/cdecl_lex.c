@@ -40,7 +40,7 @@ static bool xdigit(int c) {
 
 static CTok *push(CLexer *l, CTokKind kind, const char *p, uint32_t n) {
     if (l->n == l->cap) {
-        uint32_t cap = l->cap ? l->cap * 2 : 512;
+        uint32_t cap = l->cap ? l->cap * 2 : (l->len < 128 ? 16 : 512);
         CTok *v = arena_alloc(l->ar, cap * sizeof *v);
 
         if (l->v)
@@ -242,9 +242,18 @@ static void number(CLexer *l) {
    arena memory so a string macro is a byte string, not source text. */
 static void quoted(CLexer *l, int q) {
     size_t b = l->i;
-    uint8_t *out = arena_alloc(l->ar, l->len - l->i + 1);
+    size_t scan = l->i + 1;
+    uint8_t *out;
     size_t on = 0;
     CTok *t;
+
+    while (scan < l->len && l->src[scan] != q && l->src[scan] != '\n') {
+        if (l->src[scan] == '\\' && scan + 1 < l->len)
+            scan += 2;
+        else
+            scan++;
+    }
+    out = arena_alloc(l->ar, (scan - (l->i + 1)) + 1);
 
     advance(l);
     while (l->i < l->len && at(l, 0) != q && at(l, 0) != '\n') {

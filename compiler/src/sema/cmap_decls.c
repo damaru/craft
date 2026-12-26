@@ -58,6 +58,8 @@ typedef struct DecCtx {
     TdEnt *tds;
     uint32_t ntds;
     HirDefs *out;
+    HirDef **out_buf;
+    uint32_t out_n, out_cap;
     CIncUntrSet *untr;
     /* the names already handed out, for a header that declares one name twice */
     Sym *seen_names;
@@ -169,13 +171,14 @@ static int64_t width_value(int64_t v, int bits, bool sgn) {
 
 /* --------------------------------------------------------------- the table */
 
-static void defs_push(Sema *s, HirDefs *ds, HirDef *d) {
-    HirDef **v = arena_alloc(s->arena, (ds->n + 1) * sizeof *v);
+static void defs_push(DecCtx *c, HirDef *d) {
+    if (c->out_n == c->out_cap) {
+        uint32_t nc = c->out_cap ? c->out_cap * 2 : 64;
 
-    if (ds->n)
-        memcpy(v, ds->v, ds->n * sizeof *v);
-    v[ds->n++] = d;
-    ds->v = v;
+        c->out_buf = xrealloc(c->out_buf, (size_t)nc * sizeof *c->out_buf);
+        c->out_cap = nc;
+    }
+    c->out_buf[c->out_n++] = d;
 }
 
 static TagEnt *tag_find(DecCtx *c, CTag *tag) {
@@ -719,7 +722,7 @@ static void emit_def(DecCtx *c, HirDef *d) {
     c->seen_names[c->nseen] = d->name;
     c->seen_defs[c->nseen] = d;
     c->nseen++;
-    defs_push(c->s, c->out, d);
+    defs_push(c, d);
 }
 
 /* The header a declaration came from: the line markers give its path, and
@@ -921,6 +924,15 @@ static void prepass(DecCtx *c) {
 
     /* every typedef first, so a member or a signature that names one finds a
        declaration whatever the source order */
+    {
+        uint32_t td_max = 0;
+
+        for (CDecl *d = c->u->decls; d; d = d->next)
+            if (d->kind == CD_TYPEDEF && d->name)
+                td_max++;
+        if (td_max)
+            c->tds = xcalloc(td_max, sizeof *c->tds);
+    }
     for (CDecl *d = c->u->decls; d; d = d->next) {
         TdEnt *e;
         const char *nm;
@@ -929,15 +941,7 @@ static void prepass(DecCtx *c) {
             continue;
         if (td_find(c, d->name))
             continue;
-        {
-            TdEnt *nv = arena_alloc(s->arena, (c->ntds + 1) * sizeof *nv);
-
-            if (c->ntds)
-                memcpy(nv, c->tds, c->ntds * sizeof *nv);
-            c->tds = nv;
-        }
         e = &c->tds[c->ntds++];
-        memset(e, 0, sizeof *e);
         e->name = d->name;
         e->decl = d;
         e->state = ST_NEW;
@@ -1067,5 +1071,16 @@ int cmap_decls(Sema *s, const TargetCfg *cfg, CUnit *u, const char *hdr,
         }
         emit_def(&c, e->def);
     }
+    if (c.out_n) {
+        HirDef **nv = arena_alloc(s->arena, (size_t)(out->n + c.out_n) * sizeof *nv);
+
+        if (out->n)
+            memcpy(nv, out->v, (size_t)out->n * sizeof *nv);
+        memcpy(nv + out->n, c.out_buf, (size_t)c.out_n * sizeof *nv);
+        out->v = nv;
+        out->n += c.out_n;
+    }
+    free(c.out_buf);
+    free(c.tds);
     return 0;
 }

@@ -6,6 +6,7 @@
 #include "base/diag.h"
 #include "base/codes.h"
 #include "base/hash.h"
+#include "base/map.h"
 #include "driver/ccdrv.h"
 
 static char *dupstr(const char *s) {
@@ -166,6 +167,28 @@ static void info_release(CcInfo *out) {
     out->fam = CC_UNKNOWN;
 }
 
+static Map *g_cc_probe_cache;
+
+static void cc_probe_cache_free(void) {
+    size_t it = 0;
+    const void *k = NULL;
+    void *v = NULL;
+
+    if (!g_cc_probe_cache)
+        return;
+    while (map_next(g_cc_probe_cache, &it, &k, &v)) {
+        CcInfo *ci = (CcInfo *)v;
+
+        free((void *)k);
+        if (ci) {
+            info_release(ci);
+            free(ci);
+        }
+    }
+    map_free(g_cc_probe_cache);
+    g_cc_probe_cache = NULL;
+}
+
 bool cc_probe(const char *cc, CcInfo *out, Diags *d) {
     const char *path = cc && *cc ? cc : "cc";
     char *argv[] = {(char *)path, (char *)"-dM", (char *)"-E",
@@ -175,6 +198,17 @@ bool cc_probe(const char *cc, CcInfo *out, Diags *d) {
     int st;
 
     memset(out, 0, sizeof *out);
+    if (g_cc_probe_cache) {
+        const CcInfo *hit = (const CcInfo *)map_get(g_cc_probe_cache, path);
+
+        if (hit) {
+            *out = *hit;
+            out->path = dupstr(hit->path ? hit->path : path);
+            out->name = dupstr(hit->name ? hit->name : "unknown");
+            out->version = dupstr(hit->version ? hit->version : "unknown");
+            return true;
+        }
+    }
     out->fam = CC_UNKNOWN;
     out->path = dupstr(path);
     out->name = dupstr("unknown");
@@ -210,6 +244,19 @@ bool cc_probe(const char *cc, CcInfo *out, Diags *d) {
                      "only 0 is supported", path, out->flt_eval_method);
         info_release(out);
         return false;
+    }
+    {
+        CcInfo *saved = xmalloc(sizeof *saved);
+
+        *saved = *out;
+        saved->path = dupstr(out->path);
+        saved->name = dupstr(out->name);
+        saved->version = dupstr(out->version);
+        if (!g_cc_probe_cache) {
+            g_cc_probe_cache = map_new_str();
+            atexit(cc_probe_cache_free);
+        }
+        map_put(g_cc_probe_cache, dupstr(path), saved);
     }
     return true;
 }

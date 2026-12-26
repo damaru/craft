@@ -143,15 +143,6 @@ static const char *cc_identity(Sema *s, const SemaOpts *o, const char *cc) {
     return id;
 }
 
-static void defs_push(Sema *s, HirDefs *ds, HirDef *d) {
-    HirDef **v = arena_alloc(s->arena, (ds->n + 1) * sizeof *v);
-
-    if (ds->n)
-        memcpy(v, ds->v, ds->n * sizeof *v);
-    v[ds->n++] = d;
-    ds->v = v;
-}
-
 /* The preprocessor options common to every cinclude run: the configured C
    compiler, its target C flags and the -I/-D/-U the user gave (Q67, Q158). */
 static void cinc_opts(const TargetCfg *cfg_in, TargetCfg *local_cfg, const SemaOpts *o,
@@ -275,16 +266,34 @@ int cinclude_translate_full(Sema *s, const char *real, const char *name, bool qu
         cinc_macros_free(&set);
     }
 
-    /* the prelude-name partition */
-    for (uint32_t i = 0; i < all.n; i++) {
-        HirDef *d = all.v[i];
+    /* the prelude-name partition (two-pass exact allocation to avoid O(N^2)) */
+    {
+        uint32_t n_skip = 0, n_keep = 0;
 
-        if (!d)
-            continue;
-        if (cinclude_prelude_name(s, d->name))
-            defs_push(s, &out->skipped_prelude, d);
-        else
-            defs_push(s, &out->defs, d);
+        for (uint32_t i = 0; i < all.n; i++) {
+            HirDef *d = all.v[i];
+
+            if (!d)
+                continue;
+            if (cinclude_prelude_name(s, d->name))
+                n_skip++;
+            else
+                n_keep++;
+        }
+        if (n_skip)
+            out->skipped_prelude.v = arena_alloc(s->arena, n_skip * sizeof *out->skipped_prelude.v);
+        if (n_keep)
+            out->defs.v = arena_alloc(s->arena, n_keep * sizeof *out->defs.v);
+        for (uint32_t i = 0; i < all.n; i++) {
+            HirDef *d = all.v[i];
+
+            if (!d)
+                continue;
+            if (cinclude_prelude_name(s, d->name))
+                out->skipped_prelude.v[out->skipped_prelude.n++] = d;
+            else
+                out->defs.v[out->defs.n++] = d;
+        }
     }
 
     publish_untr(s, us, out);

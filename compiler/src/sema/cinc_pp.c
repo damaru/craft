@@ -36,9 +36,9 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include "base/hash.h"
+#include "base/map.h"
 #include "base/strbuf.h"
 #include "driver/ccdrv.h"
 
@@ -96,43 +96,47 @@ static void base_args(const CPPOpts *o, Args *a) {
     }
 }
 
-/* A temporary file holding `text`; its path is written into `path` (a caller
-   buffer of 64 bytes). */
-static bool temp_file(const char *text, char path[64]) {
-    const char *dir = getenv("TMPDIR");
-    int fd;
+/* Process-local cache of successful preprocessor runs, keyed by SHA-256 of
+   argv + input text. Inherited across fork() by parallel build workers. */
+typedef struct {
+    char key[65];
+    char *out;
+    size_t len;
+} PpCacheEnt;
 
-    snprintf(path, 64, "%s/sc-cinc-XXXXXX", dir && *dir ? dir : "/tmp");
-    fd = mkstemp(path);
-    if (fd < 0) {
-        path[0] = 0;
-        return false;
-    }
-    if (text) {
-        size_t n = strlen(text), off = 0;
+static Map *g_pp_cache = NULL;
+static bool g_pp_cache_atexit = false;
 
-        while (off < n) {
-            ssize_t w = write(fd, text + off, n - off);
+static void pp_cache_free(void) {
+    size_t it = 0;
+    const void *k = NULL;
+    void *v = NULL;
 
-            if (w <= 0) {
-                close(fd);
-                unlink(path);
-                path[0] = 0;
-                return false;
-            }
-            off += (size_t)w;
+    if (!g_pp_cache)
+        return;
+    while (map_next(g_pp_cache, &it, &k, &v)) {
+        PpCacheEnt *ent = v;
+        if (ent) {
+            free(ent->out);
+            free(ent);
         }
     }
-    close(fd);
-    return true;
+    map_free(g_pp_cache);
+    g_pp_cache = NULL;
 }
 
-/* One preprocessor run over `path`. `dM` selects `-dM`; `out` receives the
-   stdout, which the caller frees. */
-static CPPStatus run_pp(const CPPOpts *o, bool dM, const char *path, char **out,
-                        char *errbuf, size_t errn) {
+/* One preprocessor run over `text` (fed on stdin via `-x c -`). `dM` selects
+   `-dM`; `out` receives a newly allocated stdout string, which the caller
+   frees. Results are memoized in `g_pp_cache`. */
+static CPPStatus run_pp_text(const CPPOpts *o, bool dM, const char *text, char **out,
+                             char *errbuf, size_t errn) {
     Args a = { 0 };
     CcRun r = { 0 };
+    const char *src = text ? text : "";
+    size_t slen = strlen(src);
+    Sha256 h;
+    uint8_t dig[32];
+    char hex[65];
     int st;
 
     base_args(o, &a);
@@ -141,8 +145,29 @@ static CPPStatus run_pp(const CPPOpts *o, bool dM, const char *path, char **out,
     arg(&a, "-E");
     arg(&a, "-x");
     arg(&a, "c");
-    arg(&a, path);
-    st = cc_run(a.v, &r);
+    arg(&a, "-");
+
+    sha256_init(&h);
+    for (size_t i = 0; i < a.n; i++) {
+        sha256_update(&h, a.v[i], strlen(a.v[i]) + 1);
+    }
+    sha256_update(&h, "\x01", 1);
+    sha256_update(&h, src, slen);
+    sha256_final(&h, dig);
+    sha256_hex(dig, hex);
+
+    if (g_pp_cache) {
+        PpCacheEnt *hit = map_get(g_pp_cache, hex);
+        if (hit) {
+            args_free(&a);
+            char *dup = xmalloc(hit->len + 1);
+            memcpy(dup, hit->out, hit->len + 1);
+            *out = dup;
+            return CPP_OK;
+        }
+    }
+
+    st = cc_run_stdin(a.v, src, slen, &r);
     args_free(&a);
     if (st != 0) {
         err_set(errbuf, errn, "the C preprocessor failed", r.err);
@@ -151,6 +176,27 @@ static CPPStatus run_pp(const CPPOpts *o, bool dM, const char *path, char **out,
         return CPP_CC_FAILED;
     }
     free(r.err);
+
+    if (!g_pp_cache) {
+        g_pp_cache = map_new_str();
+        if (!g_pp_cache_atexit) {
+            atexit(pp_cache_free);
+            g_pp_cache_atexit = true;
+        }
+    }
+    {
+        size_t olen = r.out ? strlen(r.out) : 0;
+        PpCacheEnt *ent = xmalloc(sizeof *ent);
+        memcpy(ent->key, hex, 65);
+        ent->out = xmalloc(olen + 1);
+        if (r.out)
+            memcpy(ent->out, r.out, olen + 1);
+        else
+            ent->out[0] = 0;
+        ent->len = olen;
+        map_put(g_pp_cache, ent->key, ent);
+    }
+
     *out = r.out;
     return CPP_OK;
 }
@@ -219,17 +265,11 @@ static void hash_dump(const char *dump, char hex[65]) {
 }
 
 CPPStatus cinc_macro_hash(const CPPOpts *o, char out[65], char *errbuf, size_t errn) {
-    char path[64];
     char *dump = NULL;
     CPPStatus st;
 
     out[0] = 0;
-    if (!temp_file("/* the predefined macro set */\n", path)) {
-        err_set(errbuf, errn, "cannot create a temporary file", NULL);
-        return CPP_TMP_FAILED;
-    }
-    st = run_pp(o, true, path, &dump, errbuf, errn);
-    unlink(path);
+    st = run_pp_text(o, true, "", &dump, errbuf, errn);
     if (st != CPP_OK)
         return st;
     hash_dump(dump ? dump : "", out);
@@ -262,7 +302,6 @@ void cpp_result_free(CPPResult *r) {
 CPPStatus cinc_decls(const CPPOpts *o, const char *header, bool quoted, const char *dir,
                      CPPResult *out, char *errbuf, size_t errn) {
     DirOpts d;
-    char path[64];
     char *src;
     CPPStatus st;
 
@@ -271,17 +310,10 @@ CPPStatus cinc_decls(const CPPOpts *o, const char *header, bool quoted, const ch
         errbuf[0] = 0;
     with_dir(&d, o, quoted ? dir : NULL);
     src = include_line(header, quoted);
-    if (!temp_file(src, path)) {
-        free(src);
-        free(d.dirs);
-        err_set(errbuf, errn, "cannot create a temporary file", NULL);
-        return CPP_TMP_FAILED;
-    }
-    free(src);
-    st = run_pp(&d.o, false, path, &out->text, errbuf, errn);
+    st = run_pp_text(&d.o, false, src, &out->text, errbuf, errn);
     if (st == CPP_OK)
-        st = run_pp(&d.o, true, path, &out->dump, errbuf, errn);
-    unlink(path);
+        st = run_pp_text(&d.o, true, src, &out->dump, errbuf, errn);
+    free(src);
     if (st != CPP_OK) {
         free(d.dirs);
         cpp_result_free(out);
@@ -296,11 +328,8 @@ CPPStatus cinc_decls(const CPPOpts *o, const char *header, bool quoted, const ch
     }
     /* The dump of an empty file: what the compiler predefines, which the
        macro set subtracts. */
-    if (temp_file(NULL, path)) {
-        if (run_pp(&d.o, true, path, &out->base_dump, errbuf, errn) != CPP_OK)
-            out->base_dump = NULL;
-        unlink(path);
-    }
+    if (run_pp_text(&d.o, true, "", &out->base_dump, errbuf, errn) != CPP_OK)
+        out->base_dump = NULL;
     /* d.o.incdirs still points at d.dirs above: free the search list only
        after the last preprocessor run that reads it. */
     free(d.dirs);
@@ -565,7 +594,6 @@ static const char *decode_string(const char *p, char *out, size_t cap) {
 CPPStatus cinc_probe(const CPPOpts *o, const char *header, bool quoted, const char *dir,
                      CMacroSet *set, char *errbuf, size_t errn) {
     DirOpts d;
-    char path[64];
     Sb src;
     char *out = NULL;
     const char *pre = "#define SC_STR(...) SC_STR_(__VA_ARGS__)\n"
@@ -604,15 +632,8 @@ CPPStatus cinc_probe(const CPPOpts *o, const char *header, bool quoted, const ch
         sb_puts(&src, ")\n");
     }
     with_dir(&d, o, quoted ? dir : NULL);
-    if (!temp_file(sb_str(&src), path)) {
-        sb_free(&src);
-        free(d.dirs);
-        err_set(errbuf, errn, "cannot create a temporary file", NULL);
-        return CPP_TMP_FAILED;
-    }
+    st = run_pp_text(&d.o, false, sb_str(&src), &out, errbuf, errn);
     sb_free(&src);
-    st = run_pp(&d.o, false, path, &out, errbuf, errn);
-    unlink(path);
     free(d.dirs);
     if (st != CPP_OK) {
         free(out);
