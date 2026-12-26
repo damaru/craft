@@ -1713,10 +1713,19 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
         g_umask = (a1 as u32) & 0o777;
         ret = old_u as i64;
     } else if (nr == SYS_GETRLIMIT || nr == SYS_SETRLIMIT || nr == SYS_PRLIMIT64) {
+        var res: u64 = if (nr == SYS_PRLIMIT64) { a2 } else { a1 };
         var old_lim: ptr u64 = if (nr == SYS_PRLIMIT64) { a4 as ptr u64 } else if (nr == SYS_GETRLIMIT) { a2 as ptr u64 } else { null };
         if (old_lim != null) {
-            *(old_lim + 0) = 65536;
-            *(old_lim + 1) = 65536;
+            if (res == 3) { // RLIMIT_STACK = 8 MiB
+                *(old_lim + 0) = 8 * 1024 * 1024;
+                *(old_lim + 1) = 0xFFFFFFFFFFFFFFFF;
+            } else if (res == 7) { // RLIMIT_NOFILE
+                *(old_lim + 0) = proc.MAX_FDS as u64;
+                *(old_lim + 1) = proc.MAX_FDS as u64;
+            } else {
+                *(old_lim + 0) = 0xFFFFFFFFFFFFFFFF;
+                *(old_lim + 1) = 0xFFFFFFFFFFFFFFFF;
+            }
         }
         ret = 0;
     } else if (nr == SYS_GETRUSAGE || nr == SYS_TIMES) {
@@ -1950,7 +1959,7 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
             (*p).clear_child_tid = a1;
             ret = (*p).pid as i64;
         }
-    } else if (nr == SYS_SET_ROBUST || nr == SYS_RT_SIGACTION || nr == SYS_RT_SIGPROCMASK || nr == SYS_PRLIMIT64) {
+    } else if (nr == SYS_SET_ROBUST || nr == SYS_RT_SIGACTION || nr == SYS_RT_SIGPROCMASK || nr == 27) {
         ret = 0;
     } else if (nr == SYS_IOCTL) {
         var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);

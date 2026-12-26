@@ -565,6 +565,14 @@ pub extern "C" fn proc_user_fault(vec: u64, err: u64, rip: u64, rsp: u64, cr2: u
     serial.serial_put_hex(rsp);
     serial.serial_puts(" cr2=");
     serial.serial_put_hex(cr2);
+    if (mem.uaccess_valid(rip, 8) && mem.vmm_lookup(unsafe { (*p).pml4_phys }, rip) != 0) {
+        serial.serial_puts(" *rip=");
+        serial.serial_put_hex(unsafe { *(rip as ptr u64) });
+    }
+    if (mem.uaccess_valid(rsp, 8) && mem.vmm_lookup(unsafe { (*p).pml4_phys }, rsp) != 0) {
+        serial.serial_puts(" *rsp=");
+        serial.serial_put_hex(unsafe { *(rsp as ptr u64) });
+    }
     serial.serial_puts(" (SIGSEGV)\n");
     proc_exit_ex(139, true);
 }
