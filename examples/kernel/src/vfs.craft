@@ -334,8 +334,8 @@ pub fn pipe_can_write(idx: usize) -> bool {
 // ---- EventFD, MemFD & Epoll Pools ----
 
 const MAX_EVENTFDS: usize = 16;
-const MAX_MEMFDS: usize   = 16;
-const MEMFD_PAGES: usize  = 16;    // 64 KiB per memfd (page-aligned for MAP_SHARED)
+const MAX_MEMFDS: usize   = 32;
+const MEMFD_PAGES: usize  = 1;     // 4 KiB initial, grows on ftruncate up to 4 MiB
 const MEMFD_CAP: usize    = 65536;
 const MAX_EPOLLS: usize   = 16;
 pub const EPOLL_MAX_ENTRIES: usize = 32;
@@ -395,7 +395,7 @@ struct PtyPair {
 }
 
 var g_eventfds: [16]EventFd;
-var g_memfds: [16]MemFd;
+var g_memfds: [32]MemFd;
 var g_epolls: [16]EpollInst;
 var g_timerfds: [16]TimerFd;
 var g_ptys: [8]PtyPair;

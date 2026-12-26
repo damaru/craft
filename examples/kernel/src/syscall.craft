@@ -699,6 +699,13 @@ fn do_mmap(p: ptr proc.Process, addr: u64, length: u64, prot: u64, flags: u64, f
         }
     }
 
+    // PROT_NONE anonymous reservation (e.g. glibc 64 MiB malloc arenas / thread guard pages):
+    // reserve virtual address space without eagerly allocating physical frames;
+    // do_mprotect() will allocate physical pages on demand when permissions are upgraded.
+    if (prot == 0 && (flags & 0x20) != 0) {
+        return base as i64;
+    }
+
     var i: u64 = 0;
     while (i < pages) {
         var va: u64 = base + i * 4096;
@@ -736,12 +743,20 @@ fn do_mprotect(p: ptr proc.Process, addr: u64, length: u64, prot: u64) -> i64 {
     var pages: u64 = (length + 4095) / 4096;
     var pml4: u64 = 0;
     unsafe { pml4 = (*p).pml4_phys; }
+    if (prot == 0) { return 0; }
     var pte_flags: u64 = mem.PTE_P | mem.PTE_U;
     if ((prot & 2) != 0) { pte_flags = pte_flags | mem.PTE_W; }
     if ((prot & 4) == 0) { pte_flags = pte_flags | mem.PTE_NX; }
     var i: u64 = 0;
     while (i < pages) {
-        mem.vmm_protect_page(pml4, (addr & ~0xFFF) + i * 4096, pte_flags);
+        var va: u64 = (addr & ~0xFFF) + i * 4096;
+        if (mem.vmm_lookup(pml4, va) == 0) {
+            var phys: u64 = mem.pmm_alloc_page();
+            if (phys == 0) { return -12; }
+            mem.vmm_map_page(pml4, va, phys, pte_flags);
+        } else {
+            mem.vmm_protect_page(pml4, va, pte_flags);
+        }
         i = i + 1;
     }
     return 0;
@@ -1694,7 +1709,7 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
         if (a2 != 0) { *(a2 as ptr u32) = 0; }
         if (a3 != 0) { *(a3 as ptr u32) = 0; }
         ret = 0;
-    } else if (nr == SYS_GETGROUPS || nr == SYS_SETUID || nr == SYS_SETGID || nr == SYS_SETFSUID || nr == SYS_SETFSGID || nr == SYS_PRCTL || nr == SYS_SIGALTSTACK || nr == SYS_KILL || nr == SYS_TKILL || nr == SYS_TGKILL) {
+    } else if (nr == SYS_GETGROUPS || nr == SYS_SETUID || nr == SYS_SETGID || nr == SYS_SETFSUID || nr == SYS_SETFSGID || nr == SYS_PRCTL || nr == SYS_SIGALTSTACK || nr == SYS_KILL || nr == SYS_TKILL || nr == SYS_TGKILL || nr == 37) {
         ret = 0;
     } else if (nr == SYS_SCHED_GETAFF) {
         if (a3 != 0 && a2 >= 8) {

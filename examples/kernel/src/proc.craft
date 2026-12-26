@@ -9,7 +9,7 @@ use ext2 = include("ext2.craft");
 use vfs = include("vfs.craft");
 use elf = include("elf.craft");
 
-pub const MAX_PROCS: usize = 32;
+pub const MAX_PROCS: usize = 64;
 pub const MAX_FDS: usize   = 64;
 const KSTACK_PAGES: usize  = 4; // 16 KiB kernel stack per process
 const KSTACK_SIZE: u64     = 16384;
@@ -75,7 +75,7 @@ pub struct Process {
     pub fd_cloexec: [64]bool,
 }
 
-var g_procs: [32]Process;
+var g_procs: [64]Process;
 var g_cur_idx: i32 = -1;
 var g_next_pid: i32 = 1;
 
