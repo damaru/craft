@@ -114,7 +114,8 @@ esac
 
 [ -f "$BUILD/vmlinux" ] || sh "$SCRIPT_DIR/build.sh"
 
-CMDLINE="console=ttyS0 reboot=k panic=1 pci=off init=${INIT_BIN}"
+NOW_EPOCH=$(date +%s)
+CMDLINE="console=ttyS0 reboot=k panic=1 pci=off init=${INIT_BIN} epoch=${NOW_EPOCH}"
 [ "$ROOT_RO" = 1 ] && CMDLINE="$CMDLINE root_ro=1"
 [ -n "$CMDLINE_MOUNTS" ] && CMDLINE="$CMDLINE${CMDLINE_MOUNTS}"
 [ -n "$INIT_CMD" ] && CMDLINE="$CMDLINE init_cmd=${INIT_CMD}"

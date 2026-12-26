@@ -1016,6 +1016,7 @@ fn dispatch_socket(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a4: 
                     var n: i64 = net.net_sendto((*f).ino as usize, b, l, msg_name, msg_namelen);
                     if (n < 0) { return if (total > 0) { total } else { n }; }
                     total = total + n;
+                    if ((n as usize) < l) { break; }
                 }
                 i = i + 1;
             }
@@ -1320,6 +1321,12 @@ fn dispatch_timer_sig(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a
     }
 }
 
+var g_boot_epoch_sec: i64 = 1767225600; // default ~2026-01-01, overridden by cmdline epoch=...
+
+pub fn syscall_set_boot_epoch(epoch_sec: i64) -> void {
+    unsafe { g_boot_epoch_sec = epoch_sec; }
+}
+
 pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
     var p: ptr proc.Process = proc.proc_current();
     unsafe {
@@ -1369,6 +1376,7 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
             var n: i64 = do_write_fd(p, a1 as i32, b, l, false, 0);
             if (n < 0) { total = if (total > 0) { total } else { n }; break; }
             total = total + n;
+            if ((n as usize) < l) { break; }
             i = i + 1;
         }
         ret = total;
@@ -1729,7 +1737,7 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
             ret = -22;
         }
     } else if (nr == SYS_TIME) {
-        var secs: i64 = (cpu.rdtsc() / 2000000000) as i64;
+        var secs: i64 = g_boot_epoch_sec + ((cpu.rdtsc() / 2000000000) as i64);
         if (a1 != 0) { *(a1 as ptr i64) = secs; }
         ret = secs;
     } else if (nr == SYS_FUTEX) {
@@ -1807,7 +1815,7 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
         if (a1 != 0) {
             var tsc: u64 = cpu.rdtsc();
             var us: u64 = tsc / 2000;
-            *((a1 as ptr i64) + 0) = (us / 1000000) as i64;
+            *((a1 as ptr i64) + 0) = g_boot_epoch_sec + ((us / 1000000) as i64);
             *((a1 as ptr i64) + 1) = (us % 1000000) as i64;
         }
         ret = 0;
@@ -2003,8 +2011,9 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
         var tsc: u64 = 0;
         unsafe { tsc = cpu.rdtsc(); }
         var ns: u64 = tsc / 2; // approx ~2 GHz
+        var base_sec: i64 = if (a1 == 0 || a1 == 5) { g_boot_epoch_sec } else { 0 }; // CLOCK_REALTIME
         unsafe {
-            *(ts + 0) = (ns / 1000000000) as i64;
+            *(ts + 0) = base_sec + ((ns / 1000000000) as i64);
             *(ts + 1) = (ns % 1000000000) as i64;
         }
         ret = 0;

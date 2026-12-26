@@ -160,16 +160,27 @@ pub extern "C" fn kmain(boot_info_phys: u64, boot_mode: u64) -> void {
         initrd.initramfs_load(initrd_phys, initrd_size);
     }
 
-    // Parse root_ro=1 flag from cmdline
+    // Parse root_ro=1 and epoch=<unix_sec> flags from cmdline
     var root_ro: bool = false;
     if (cmdline != null) {
         var ci: usize = 0;
         var k_ro: str = "root_ro=1";
+        var k_ep: str = "epoch=";
         unsafe {
             while (*(cmdline + ci) != 0) {
                 if ((ci == 0 || *(cmdline + ci - 1) == 32) &&
                     serial.memcmp(cmdline + ci, (&k_ro[0]) as ptr const u8, 9) == 0) {
                     root_ro = true;
+                }
+                if ((ci == 0 || *(cmdline + ci - 1) == 32) &&
+                    serial.memcmp(cmdline + ci, (&k_ep[0]) as ptr const u8, 6) == 0) {
+                    var ep: i64 = 0;
+                    var j: usize = ci + 6;
+                    while (*(cmdline + j) >= 48 && *(cmdline + j) <= 57) {
+                        ep = ep * 10 + ((*(cmdline + j) - 48) as i64);
+                        j = j + 1;
+                    }
+                    if (ep > 0) { sys.syscall_set_boot_epoch(ep); }
                 }
                 ci = ci + 1;
             }
