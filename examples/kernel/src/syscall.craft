@@ -692,9 +692,10 @@ fn do_mmap(p: ptr proc.Process, addr: u64, length: u64, prot: u64, flags: u64, f
         }
     }
 
-    // PROT_NONE anonymous reservation OR large MAP_ANONYMOUS (> 64 KiB):
+    // PROT_NONE anonymous reservation OR large non-MAP_FIXED MAP_ANONYMOUS (> 64 KiB):
     // reserve virtual address space and demand-allocate physical pages on #PF / mprotect!
-    if ((flags & 0x20) != 0 && (prot == 0 || pages > 16)) {
+    // (Never skip MAP_FIXED here, because ld-linux uses MAP_FIXED|MAP_ANONYMOUS to zero .bss!)
+    if ((flags & 0x20) != 0 && (flags & 0x10) == 0 && (prot == 0 || pages > 16)) {
         if (prot != 0) {
             proc.proc_vma_add(p, base, base + pages * 4096, pte_flags, -1, 0);
         }
@@ -746,7 +747,10 @@ fn do_mmap(p: ptr proc.Process, addr: u64, length: u64, prot: u64, flags: u64, f
 }
 
 fn do_mprotect(p: ptr proc.Process, addr: u64, length: u64, prot: u64) -> i64 {
-    var pages: u64 = (length + 4095) / 4096;
+    if (length == 0) { return 0; }
+    var start_pg: u64 = addr & ~0xFFF;
+    var end_pg: u64 = (addr + length + 4095) & ~0xFFF;
+    var pages: u64 = (end_pg - start_pg) / 4096;
     var pml4: u64 = 0;
     unsafe { pml4 = (*p).pml4_phys; }
     if (prot == 0) { return 0; }
@@ -755,7 +759,7 @@ fn do_mprotect(p: ptr proc.Process, addr: u64, length: u64, prot: u64) -> i64 {
     if ((prot & 4) == 0) { pte_flags = pte_flags | mem.PTE_NX; }
     var i: u64 = 0;
     while (i < pages) {
-        var va: u64 = (addr & ~0xFFF) + i * 4096;
+        var va: u64 = start_pg + i * 4096;
         if (mem.vmm_lookup(pml4, va) == 0) {
             var phys: u64 = mem.pmm_alloc_page();
             if (phys == 0) { return -12; }
