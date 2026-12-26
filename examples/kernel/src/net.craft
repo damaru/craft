@@ -782,6 +782,18 @@ pub fn net_recvfrom_nonblock(sidx: usize, buf: ptr u8, len: usize, src_addr: ptr
 pub fn net_getsockname(sidx: usize, addr: ptr u8, addrlen: ptr u32) -> i64 {
     if (sidx >= MAX_SOCKS || addr == null || addrlen == null) { return -22; }
     unsafe {
+        if (g_socks[sidx].domain == AF_UNIX) {
+            var ulen: usize = g_socks[sidx].unix_path_len;
+            var need: usize = 2 + ulen + 1;
+            var cap: usize = (*addrlen) as usize;
+            if (cap < 2) { return -22; }
+            *(addr as ptr u16) = AF_UNIX as u16;
+            var cp: usize = if (ulen < cap - 2) { ulen } else { cap - 2 };
+            if (cp > 0) { serial.memcpy(addr + 2, &g_socks[sidx].unix_path[0] as ptr const u8, cp); }
+            if (2 + cp < cap) { *(addr + 2 + cp) = 0; }
+            *addrlen = if (need < cap) { need as u32 } else { cap as u32 };
+            return 0;
+        }
         if (*addrlen >= 16) {
             serial.memset(addr, 0, 16);
             *(addr as ptr u16) = g_socks[sidx].domain as u16;

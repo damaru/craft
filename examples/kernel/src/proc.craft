@@ -402,7 +402,13 @@ pub fn proc_clone(parent_frame: ptr const SyscallFrame, flags: u64, child_stack:
 
         (*child).kcontext_rsp = ctx_sp;
         (*child).state = PROC_RUNNABLE;
-        return (*child).tid as i64;
+        var ret_tid: i64 = (*child).tid as i64;
+        if ((flags & 0x00004000) != 0) { // CLONE_VFORK: suspend parent until child execve()s or exits
+            while ((*child).state != PROC_ZOMBIE && (*child).state != PROC_UNUSED && (*child).pml4_phys == cpml4) {
+                proc_yield();
+            }
+        }
+        return ret_tid;
     }
 }
 
@@ -440,8 +446,10 @@ pub fn proc_execve(frame: ptr SyscallFrame, path: ptr const u8,
     }
 
     var old_pml4: u64 = 0;
+    var was_shared: bool = false;
     unsafe {
         old_pml4 = (*p).pml4_phys;
+        was_shared = (*p).is_thread;
         (*p).pml4_phys = new_pml4;
         (*p).is_thread = false;
         (*p).brk_start = info.brk;
@@ -462,7 +470,9 @@ pub fn proc_execve(frame: ptr SyscallFrame, path: ptr const u8,
         }
 
         switch_hw_state(p);
-        mem.vmm_free_user(old_pml4);
+        if (!was_shared) {
+            mem.vmm_free_user(old_pml4);
+        }
 
         // Reset SyscallFrame to jump straight to the new binary's entry point
         serial.memset(frame as ptr u8, 0, 128);
@@ -588,11 +598,13 @@ pub fn proc_wait4(target_pid: i32, wstatus_ptr: ptr i32, options: i32) -> i64 {
                             if (wstatus_ptr != null) {
                                 *wstatus_ptr = (code & 0xFF) << 8; // WIFEXITED encoding
                             }
-                            var old_pml4: u64 = g_procs[i].pml4_phys;
-                            var old_ks: u64 = g_procs[i].kstack_phys;
-                            g_procs[i].state = PROC_UNUSED;
-                            mem.vmm_free_user(old_pml4);
-                            mem.pmm_free_pages(old_ks, KSTACK_PAGES);
+                            if ((options & 0x01000000) == 0) { // not WNOWAIT: reap zombie
+                                var old_pml4: u64 = g_procs[i].pml4_phys;
+                                var old_ks: u64 = g_procs[i].kstack_phys;
+                                g_procs[i].state = PROC_UNUSED;
+                                mem.vmm_free_user(old_pml4);
+                                mem.pmm_free_pages(old_ks, KSTACK_PAGES);
+                            }
                             return cpid as i64;
                         }
                     }

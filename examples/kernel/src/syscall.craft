@@ -81,6 +81,7 @@ const SYS_FDATASYNC: u64      = 75;
 const SYS_FTRUNCATE: u64      = 77;
 const SYS_GETCWD: u64         = 79;
 const SYS_CHDIR: u64          = 80;
+const SYS_FCHDIR: u64         = 81;
 const SYS_RENAME: u64         = 82;
 const SYS_MKDIR: u64          = 83;
 const SYS_RMDIR: u64          = 84;
@@ -138,6 +139,7 @@ const SYS_EXIT_GROUP: u64     = 231;
 const SYS_EPOLL_WAIT: u64     = 232;
 const SYS_EPOLL_CTL: u64      = 233;
 const SYS_TGKILL: u64         = 234;
+const SYS_WAITID: u64         = 247;
 const SYS_OPENAT: u64         = 257;
 const SYS_MKDIRAT: u64        = 258;
 const SYS_NEWFSTATAT: u64     = 262;
@@ -388,26 +390,29 @@ fn do_read_fd(p: ptr proc.Process, fd: i32, buf: ptr u8, count: usize, use_off: 
         return tty_read_blocking(buf, count);
     }
     if (kind == vfs.FT_PIPE_R) {
+        var nonblock: bool = (unsafe { (*f).flags } & 0x800) != 0;
         while (true) {
             var n: i64 = vfs.pipe_read_nonblock(ino as usize, buf, count);
-            if (n != -11) { return n; } // data, EOF(0), or error
+            if (n != -11 || nonblock) { return n; }
             proc.proc_yield();
         }
     }
     if (kind == vfs.FT_SOCK) {
+        var nonblock: bool = (unsafe { (*f).flags } & 0x800) != 0;
         while (true) {
             var n: i64 = net.net_recvfrom_nonblock(ino as usize, buf, count, null, null);
-            if (n != -11) { return n; }
+            if (n != -11 || nonblock) { return n; }
             proc.proc_yield();
         }
     }
     if (kind == vfs.FT_EVENTFD) {
         if (count < 8) { return -22; }
+        var nonblock: bool = (unsafe { (*f).flags } & 0x800) != 0;
         while (true) {
             var val: u64 = 0;
             var n: i64 = 0;
             unsafe { n = vfs.eventfd_read(ino as usize, &val as ptr u64); }
-            if (n != -11) {
+            if (n != -11 || nonblock) {
                 if (n == 8) { unsafe { *(buf as ptr u64) = val; } }
                 return n;
             }
@@ -542,9 +547,21 @@ fn resolve_dirfd_ino(p: ptr proc.Process, dirfd: i32) -> u32 {
     unsafe { return (*f).ino; }
 }
 
-fn do_openat(p: ptr proc.Process, _dirfd: i32, path: ptr const u8, flags: u32, mode: u32) -> i64 {
-    var ofi: i32 = 0;
-    unsafe { ofi = vfs.vfs_open_at_path(&(*p).cwd_path[0] as ptr const u8, path, flags, mode); }
+fn dirfd_base_path(p: ptr proc.Process, dirfd: i32) -> ptr const u8 {
+    unsafe {
+        if (dirfd != vfs.AT_FDCWD && dirfd >= 0) {
+            var df: ptr vfs.OpenFile = get_ofile(p, dirfd);
+            if (df != null && (*df).is_dir) {
+                return &(*df).dir_path[0] as ptr const u8;
+            }
+        }
+        return &(*p).cwd_path[0] as ptr const u8;
+    }
+}
+
+fn do_openat(p: ptr proc.Process, dirfd: i32, path: ptr const u8, flags: u32, mode: u32) -> i64 {
+    var base: ptr const u8 = dirfd_base_path(p, dirfd);
+    var ofi: i32 = vfs.vfs_open_at_path(base, path, flags, mode);
     if (ofi < 0) { return ofi as i64; }
     var fd: i32 = proc.proc_alloc_fd(p, ofi, (flags & vfs.O_CLOEXEC) != 0);
     if (fd < 0) {
@@ -557,8 +574,9 @@ fn do_openat(p: ptr proc.Process, _dirfd: i32, path: ptr const u8, flags: u32, m
 fn do_pipe2(p: ptr proc.Process, fds_out: ptr i32, flags: u32) -> i64 {
     var pidx: i32 = vfs.pipe_alloc();
     if (pidx < 0) { return pidx as i64; }
-    var of_r: i32 = vfs.ofile_alloc(vfs.FT_PIPE_R, vfs.O_RDONLY, pidx as u32, false);
-    var of_w: i32 = vfs.ofile_alloc(vfs.FT_PIPE_W, vfs.O_WRONLY, pidx as u32, false);
+    var nb: u32 = flags & 0x800; // O_NONBLOCK
+    var of_r: i32 = vfs.ofile_alloc(vfs.FT_PIPE_R, vfs.O_RDONLY | nb, pidx as u32, false);
+    var of_w: i32 = vfs.ofile_alloc(vfs.FT_PIPE_W, vfs.O_WRONLY | nb, pidx as u32, false);
     if (of_r < 0 || of_w < 0) { return -23; }
     var clo: bool = (flags & vfs.O_CLOEXEC) != 0;
     var rfd: i32 = proc.proc_alloc_fd(p, of_r, clo);
@@ -620,8 +638,10 @@ fn do_mmap(p: ptr proc.Process, addr: u64, length: u64, prot: u64, flags: u64, f
     if ((flags & 0x01) != 0 && (flags & 0x20) == 0 && fd >= 0) {
         var f: ptr vfs.OpenFile = get_ofile(p, fd);
         if (f != null && unsafe { (*f).kind } == vfs.FT_MEMFD) {
-            var mphys: u64 = vfs.memfd_phys_addr(unsafe { (*f).ino } as usize);
-            if (mphys != 0 && offset + (pages * 4096) <= 65536) {
+            var mi: usize = unsafe { (*f).ino } as usize;
+            var mphys: u64 = vfs.memfd_phys_addr(mi);
+            var mcap: u64 = vfs.memfd_cap_bytes(mi) as u64;
+            if (mphys != 0 && offset + (pages * 4096) <= mcap) {
                 var i: u64 = 0;
                 while (i < pages) {
                     mem.vmm_map_page(pml4, base + i * 4096, mphys + offset + i * 4096, pte_flags);
@@ -785,7 +805,8 @@ fn dispatch_socket(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a4: 
         if (nr == SYS_SOCKET) {
             var sidx: i32 = net.net_socket(a1 as i32, a2 as i32, a3 as i32);
             if (sidx < 0) { return sidx as i64; }
-            var ofi: i32 = vfs.ofile_alloc(vfs.FT_SOCK, vfs.O_RDWR, sidx as u32, false);
+            var oflags: u32 = vfs.O_RDWR | ((a2 as u32) & 0x800); // preserve SOCK_NONBLOCK
+            var ofi: i32 = vfs.ofile_alloc(vfs.FT_SOCK, oflags, sidx as u32, false);
             if (ofi < 0) { net.net_close(sidx as usize); return ofi as i64; }
             return proc.proc_alloc_fd(p, ofi, ((a2 as u32) & vfs.O_CLOEXEC) != 0) as i64;
         }
@@ -794,8 +815,9 @@ fn dispatch_socket(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a4: 
             var sb: i32 = 0;
             var rc: i64 = net.net_socketpair(a1 as i32, a2 as i32, &sa as ptr i32, &sb as ptr i32);
             if (rc < 0) { return rc; }
-            var ofa: i32 = vfs.ofile_alloc(vfs.FT_SOCK, vfs.O_RDWR, sa as u32, false);
-            var ofb: i32 = vfs.ofile_alloc(vfs.FT_SOCK, vfs.O_RDWR, sb as u32, false);
+            var oflags: u32 = vfs.O_RDWR | ((a2 as u32) & 0x800);
+            var ofa: i32 = vfs.ofile_alloc(vfs.FT_SOCK, oflags, sa as u32, false);
+            var ofb: i32 = vfs.ofile_alloc(vfs.FT_SOCK, oflags, sb as u32, false);
             var clo: bool = ((a2 as u32) & vfs.O_CLOEXEC) != 0;
             var fda: i32 = proc.proc_alloc_fd(p, ofa, clo);
             var fdb: i32 = proc.proc_alloc_fd(p, ofb, clo);
@@ -806,7 +828,20 @@ fn dispatch_socket(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a4: 
         }
         if (nr == SYS_BIND) {
             var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
-            return if (f != null && (*f).kind == vfs.FT_SOCK) { net.net_bind((*f).ino as usize, a2 as ptr const u8, a3 as usize) } else { -88 };
+            if (f == null || (*f).kind != vfs.FT_SOCK) { return -88; }
+            var ap: ptr const u8 = a2 as ptr const u8;
+            var alen: usize = a3 as usize;
+            if (ap != null && alen > 2 && *(ap as ptr const u16) == (net.AF_UNIX as u16) && *(ap + 2) != 0 && *(ap + 2) != 47) {
+                var norm: [110]u8;
+                var tmp_abs: [256]u8;
+                vfs.vfs_normalize_path(&(*p).cwd_path[0] as ptr const u8, ap + 2, &tmp_abs[0] as ptr u8);
+                *( (&norm[0]) as ptr u16 ) = net.AF_UNIX as u16;
+                var nl: usize = 0;
+                while (nl < 106 && tmp_abs[nl] != 0) { norm[2 + nl] = tmp_abs[nl]; nl = nl + 1; }
+                norm[2 + nl] = 0;
+                return net.net_bind((*f).ino as usize, &norm[0] as ptr const u8, 2 + nl + 1);
+            }
+            return net.net_bind((*f).ino as usize, ap, alen);
         }
         if (nr == SYS_LISTEN) {
             var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
@@ -816,11 +851,13 @@ fn dispatch_socket(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a4: 
             var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
             if (f == null || (*f).kind != vfs.FT_SOCK) { return -88; }
             var clo: bool = (nr == SYS_ACCEPT4) && (((a4 as u32) & vfs.O_CLOEXEC) != 0);
+            var new_nb: u32 = if (nr == SYS_ACCEPT4) { (a4 as u32) & 0x800 } else { 0 };
+            var nonblock: bool = ((*f).flags & 0x800) != 0;
             while (true) {
                 var ns: i32 = net.net_accept_nonblock((*f).ino as usize, a2 as ptr u8, a3 as ptr u32);
-                if (ns != -11) {
+                if (ns != -11 || nonblock) {
                     if (ns < 0) { return ns as i64; }
-                    var ofi: i32 = vfs.ofile_alloc(vfs.FT_SOCK, vfs.O_RDWR, ns as u32, false);
+                    var ofi: i32 = vfs.ofile_alloc(vfs.FT_SOCK, vfs.O_RDWR | new_nb, ns as u32, false);
                     return proc.proc_alloc_fd(p, ofi, clo) as i64;
                 }
                 proc.proc_yield();
@@ -828,23 +865,38 @@ fn dispatch_socket(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a4: 
         }
         if (nr == SYS_CONNECT) {
             var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
-            return if (f != null && (*f).kind == vfs.FT_SOCK) { net.net_connect((*f).ino as usize, a2 as ptr const u8, a3 as usize) } else { -88 };
+            if (f == null || (*f).kind != vfs.FT_SOCK) { return -88; }
+            var ap: ptr const u8 = a2 as ptr const u8;
+            var alen: usize = a3 as usize;
+            if (ap != null && alen > 2 && *(ap as ptr const u16) == (net.AF_UNIX as u16) && *(ap + 2) != 0 && *(ap + 2) != 47) {
+                var norm: [110]u8;
+                var tmp_abs: [256]u8;
+                vfs.vfs_normalize_path(&(*p).cwd_path[0] as ptr const u8, ap + 2, &tmp_abs[0] as ptr u8);
+                *( (&norm[0]) as ptr u16 ) = net.AF_UNIX as u16;
+                var nl: usize = 0;
+                while (nl < 106 && tmp_abs[nl] != 0) { norm[2 + nl] = tmp_abs[nl]; nl = nl + 1; }
+                norm[2 + nl] = 0;
+                return net.net_connect((*f).ino as usize, &norm[0] as ptr const u8, 2 + nl + 1);
+            }
+            return net.net_connect((*f).ino as usize, ap, alen);
         }
         if (nr == SYS_SENDTO) {
             var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
             if (f == null || (*f).kind != vfs.FT_SOCK) { return -88; }
+            var nonblock: bool = (((*f).flags & 0x800) != 0) || ((a4 & 0x40) != 0);
             while (true) {
                 var n: i64 = net.net_sendto((*f).ino as usize, a2 as ptr const u8, a3 as usize, a5 as ptr const u8, a6 as usize);
-                if (n != -11) { return n; }
+                if (n != -11 || nonblock) { return n; }
                 proc.proc_yield();
             }
         }
         if (nr == SYS_RECVFROM) {
             var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
             if (f == null || (*f).kind != vfs.FT_SOCK) { return -88; }
+            var nonblock: bool = (((*f).flags & 0x800) != 0) || ((a4 & 0x40) != 0);
             while (true) {
                 var n: i64 = net.net_recvfrom_nonblock((*f).ino as usize, a2 as ptr u8, a3 as usize, a5 as ptr u8, a6 as ptr u32);
-                if (n != -11) { return n; }
+                if (n != -11 || nonblock) { return n; }
                 proc.proc_yield();
             }
         }
@@ -1087,6 +1139,73 @@ fn dispatch_epoll(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a4: u
     }
 }
 
+fn fd_is_readable(of: ptr vfs.OpenFile) -> bool {
+    if (of == null) { return false; }
+    unsafe {
+        var k: u8 = (*of).kind;
+        if (k == vfs.FT_SOCK) { return net.net_can_read((*of).ino as usize); }
+        if (k == vfs.FT_PIPE_R) { return vfs.pipe_can_read((*of).ino as usize); }
+        if (k == vfs.FT_EVENTFD) { return vfs.eventfd_can_read((*of).ino as usize); }
+        if (k == vfs.FT_CONSOLE) { return (cpu.inb(0x3F8 + 5) & 0x01) != 0; }
+        return true;
+    }
+}
+
+fn fd_is_writable(of: ptr vfs.OpenFile) -> bool {
+    if (of == null) { return false; }
+    unsafe {
+        var k: u8 = (*of).kind;
+        if (k == vfs.FT_SOCK) { return net.net_can_write((*of).ino as usize); }
+        if (k == vfs.FT_PIPE_W) { return vfs.pipe_can_write((*of).ino as usize); }
+        return true;
+    }
+}
+
+fn dispatch_poll(p: ptr proc.Process, nr: u64, fds_p: ptr u8, nfds: usize, a3: u64) -> i64 {
+    unsafe {
+        var max_tries: usize = 1;
+        if (nr == SYS_POLL) {
+            var tmo: i32 = a3 as i32;
+            if (tmo < 0) { max_tries = 10000000; }
+            else if (tmo > 0) { max_tries = (tmo as usize) * 50; }
+        } else {
+            // ppoll(fds, nfds, timespec*)
+            if (a3 == 0) { max_tries = 10000000; }
+            else {
+                var tv_s: i64 = *(a3 as ptr const i64);
+                var tv_ns: i64 = *((a3 as ptr const i64) + 1);
+                if (tv_s > 0 || tv_ns > 0) { max_tries = 2000; }
+            }
+        }
+        var tries: usize = 0;
+        var ready: i64 = 0;
+        while (tries < max_tries) {
+            ready = 0;
+            var i: usize = 0;
+            while (i < nfds) {
+                var ent: ptr u8 = fds_p + i * 8;
+                var fd: i32 = *(ent as ptr i32);
+                var ev: i16 = *((ent + 4) as ptr i16);
+                var rev: i16 = 0;
+                if (fd >= 0) {
+                    var of: ptr vfs.OpenFile = get_ofile(p, fd);
+                    if (of != null) {
+                        if ((ev & 0x0001) != 0 && fd_is_readable(of)) { rev = rev | 0x0001; }
+                        if ((ev & 0x0004) != 0 && fd_is_writable(of)) { rev = rev | 0x0004; }
+                    }
+                }
+                *((ent + 6) as ptr i16) = rev;
+                if (rev != 0) { ready = ready + 1; }
+                i = i + 1;
+            }
+            if (ready > 0) { break; }
+            tries = tries + 1;
+            if (tries < max_tries) { proc.proc_yield(); }
+        }
+        return ready;
+    }
+}
+
 pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
     var p: ptr proc.Process = proc.proc_current();
     unsafe {
@@ -1310,14 +1429,24 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
             serial.memcpy(&(*p).cwd_path[0] as ptr u8, &abs[0] as ptr const u8, 256);
             ret = 0;
         }
+    } else if (nr == SYS_FCHDIR) {
+        var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+        if (f == null) { ret = -9; }
+        else if (!(*f).is_dir) { ret = -20; }
+        else {
+            serial.memcpy(&(*p).cwd_path[0] as ptr u8, &(*f).dir_path[0] as ptr const u8, 128);
+            ret = 0;
+        }
     } else if (nr == SYS_MKDIR || nr == SYS_MKDIRAT) {
+        var base: ptr const u8 = if (nr == SYS_MKDIRAT) { dirfd_base_path(p, a1 as i32) } else { &(*p).cwd_path[0] as ptr const u8 };
         var path: ptr const u8 = if (nr == SYS_MKDIRAT) { a2 as ptr const u8 } else { a1 as ptr const u8 };
         var mode: u32 = if (nr == SYS_MKDIRAT) { a3 as u32 } else { a2 as u32 };
-        ret = vfs.vfs_mkdir_at(&(*p).cwd_path[0] as ptr const u8, path, mode);
+        ret = vfs.vfs_mkdir_at(base, path, mode);
     } else if (nr == SYS_UNLINK || nr == SYS_RMDIR || nr == SYS_UNLINKAT) {
+        var base: ptr const u8 = if (nr == SYS_UNLINKAT) { dirfd_base_path(p, a1 as i32) } else { &(*p).cwd_path[0] as ptr const u8 };
         var path: ptr const u8 = if (nr == SYS_UNLINKAT) { a2 as ptr const u8 } else { a1 as ptr const u8 };
         var uflags: u32 = if (nr == SYS_UNLINKAT) { a3 as u32 } else if (nr == SYS_RMDIR) { 0x200 } else { 0 };
-        ret = vfs.vfs_unlink_at(&(*p).cwd_path[0] as ptr const u8, path, uflags);
+        ret = vfs.vfs_unlink_at(base, path, uflags);
     } else if (nr == SYS_RENAME || nr == SYS_RENAMEAT || nr == SYS_RENAMEAT2) {
         var oldp: ptr const u8 = if (nr == SYS_RENAME) { a1 as ptr const u8 } else { a2 as ptr const u8 };
         var newp: ptr const u8 = if (nr == SYS_RENAME) { a2 as ptr const u8 } else { a4 as ptr const u8 };
@@ -1497,38 +1626,8 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
             ret = 0;
         }
     } else if (nr == SYS_POLL || nr == SYS_PPOLL) {
-        // Basic poll: mark console/files/pipes ready if readable/writable
-        var fds_p: ptr u8 = a1 as ptr u8;
-        var nfds: usize = a2 as usize;
-        var ready: i64 = 0;
-        var i: usize = 0;
-        while (i < nfds) {
-            var ent: ptr u8 = fds_p + i * 8;
-            var fd: i32 = *(ent as ptr i32);
-            var ev: i16 = *((ent + 4) as ptr i16);
-            var rev: i16 = 0;
-            var of: ptr vfs.OpenFile = get_ofile(p, fd);
-            if (of != null) {
-                if ((*of).kind == vfs.FT_CONSOLE) {
-                    if ((ev & 0x0001) != 0 && (cpu.inb(0x3F8 + 5) & 0x01) != 0) {
-                        rev = rev | 0x0001; // POLLIN only if UART RX ready
-                    }
-                    if ((ev & 0x0004) != 0) {
-                        rev = rev | 0x0004; // POLLOUT always ready
-                    }
-                } else {
-                    rev = ev & 0x0005; // POLLIN | POLLOUT
-                }
-            }
-            *((ent + 6) as ptr i16) = rev;
-            if (rev != 0) { ready = ready + 1; }
-            i = i + 1;
-        }
-        ret = ready;
+        ret = dispatch_poll(p, nr, a1 as ptr u8, a2 as usize, a3);
     } else if (nr == SYS_SELECT || nr == SYS_PSELECT6) {
-        // Check readfds (a2) for actual UART RX availability:
-        // - timeout == NULL: block until input arrives (used by readline's rl_getc)
-        // - timeout == 0: return 0 immediately if idle (used by readline's rl_input_available)
         var nfds: usize = a1 as usize;
         var rfds: ptr u64 = a2 as ptr u64;
         var wfds: ptr u64 = a3 as ptr u64;
@@ -1536,12 +1635,12 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
         var tmo: ptr const i64 = a5 as ptr const i64;
         var wait_forever: bool = (tmo == null);
         if (!wait_forever) {
-            // If non-zero timeout, wait only briefly; if zero timeout, don't block
             var tv_s: i64 = *(tmo + 0);
             var tv_ns: i64 = *(tmo + 1);
             if (tv_s == 0 && tv_ns == 0) { wait_forever = false; }
         }
         var in_rmask: u64 = if (rfds != null && nfds > 0) { *rfds } else { 0 };
+        var in_wmask: u64 = if (wfds != null && nfds > 0) { *wfds } else { 0 };
         var ready: i64 = 0;
         while (true) {
             ready = 0;
@@ -1551,16 +1650,9 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
                 while (fd < nfds && fd < 32) {
                     if ((in_rmask & ((1 as u64) << (fd as u64))) != 0) {
                         var of: ptr vfs.OpenFile = get_ofile(p, fd as i32);
-                        if (of != null) {
-                            if ((*of).kind == vfs.FT_CONSOLE) {
-                                if ((cpu.inb(0x3F8 + 5) & 0x01) != 0) {
-                                    out_mask = out_mask | ((1 as u64) << (fd as u64));
-                                    ready = ready + 1;
-                                }
-                            } else {
-                                out_mask = out_mask | ((1 as u64) << (fd as u64));
-                                ready = ready + 1;
-                            }
+                        if (fd_is_readable(of)) {
+                            out_mask = out_mask | ((1 as u64) << (fd as u64));
+                            ready = ready + 1;
                         }
                     }
                     fd = fd + 1;
@@ -1568,8 +1660,19 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
                 *rfds = out_mask;
             }
             if (wfds != null && nfds > 0) {
-                var wmask: u64 = *wfds;
-                if (wmask != 0) { ready = ready + 1; }
+                var out_wmask: u64 = 0;
+                var fd: usize = 0;
+                while (fd < nfds && fd < 32) {
+                    if ((in_wmask & ((1 as u64) << (fd as u64))) != 0) {
+                        var of: ptr vfs.OpenFile = get_ofile(p, fd as i32);
+                        if (fd_is_writable(of)) {
+                            out_wmask = out_wmask | ((1 as u64) << (fd as u64));
+                            ready = ready + 1;
+                        }
+                    }
+                    fd = fd + 1;
+                }
+                *wfds = out_wmask;
             }
             if (efds != null && nfds > 0) {
                 *efds = 0;
@@ -1629,7 +1732,7 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
         ret = dispatch_socket(p, nr, a1, a2, a3, a4, a5, a6);
     } else if (nr == SYS_FADVISE64) {
         ret = 0;
-    } else if (nr == SYS_RSEQ || nr == SYS_CLONE3 || nr == SYS_SECCOMP || nr == SYS_IO_URING_SETUP) {
+    } else if (nr == SYS_RSEQ || nr == SYS_CLONE3 || nr == SYS_SECCOMP || nr == SYS_IO_URING_SETUP || nr == 239) {
         ret = -38; // -ENOSYS (clean fallback)
     } else if (nr == SYS_FORK || nr == SYS_VFORK) {
         ret = proc.proc_fork(frame as ptr const proc.SyscallFrame);
@@ -1643,6 +1746,27 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
         if (ret == 0) { return; } // frame already populated for new binary!
     } else if (nr == SYS_WAIT4) {
         ret = proc.proc_wait4(a1 as i32, a2 as ptr i32, a3 as i32);
+    } else if (nr == SYS_WAITID) {
+        // waitid(idtype=a1, id=a2, siginfo_t*=a3, options=a4)
+        var target_pid: i32 = if (a1 == 1) { a2 as i32 } else { -1 };
+        var wopts: i32 = ((a4 & 1) | (a4 & 0x01000000)) as i32; // WNOHANG | WNOWAIT
+        var wst: i32 = 0;
+        var wpid: i64 = proc.proc_wait4(target_pid, &wst as ptr i32, wopts);
+        if (wpid < 0) {
+            ret = wpid;
+        } else {
+            if (a3 != 0) {
+                var si: ptr u8 = a3 as ptr u8;
+                serial.memset(si, 0, 128);
+                if (wpid > 0) {
+                    *((si + 0) as ptr i32) = 17; // SIGCHLD
+                    *((si + 8) as ptr i32) = 1;  // CLD_EXITED
+                    *((si + 16) as ptr i32) = wpid as i32;
+                    *((si + 24) as ptr i32) = (wst >> 8) & 0xFF;
+                }
+            }
+            ret = 0;
+        }
     } else if (nr == SYS_EXIT) {
         proc.proc_exit_ex(a1 as i32, false);
         return;

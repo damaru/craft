@@ -345,6 +345,7 @@ struct EventFd {
 struct MemFd {
     used: bool,
     size: usize,
+    pages: usize,
     phys: u64,
     buf: ptr u8,
 }
@@ -415,6 +416,7 @@ pub fn memfd_alloc() -> i32 {
                 if (phys == 0) { return -12; }
                 g_memfds[i].used = true;
                 g_memfds[i].size = 0;
+                g_memfds[i].pages = MEMFD_PAGES;
                 g_memfds[i].phys = phys;
                 g_memfds[i].buf = boot.phys_to_virt(phys) as ptr u8;
                 return i as i32;
@@ -433,13 +435,22 @@ pub fn memfd_phys_addr(idx: usize) -> u64 {
     }
 }
 
+pub fn memfd_cap_bytes(idx: usize) -> usize {
+    if (idx >= MAX_MEMFDS) { return 0; }
+    unsafe {
+        if (!g_memfds[idx].used) { return 0; }
+        return g_memfds[idx].pages * 4096;
+    }
+}
+
 pub fn is_memfd_phys(phys: u64) -> bool {
     var i: usize = 0;
     while (i < MAX_MEMFDS) {
         unsafe {
             if (g_memfds[i].used) {
                 var base: u64 = g_memfds[i].phys;
-                if (phys >= base && phys < base + (MEMFD_CAP as u64)) {
+                var cap: u64 = (g_memfds[i].pages as u64) * 4096;
+                if (phys >= base && phys < base + cap) {
                     return true;
                 }
             }
@@ -582,9 +593,10 @@ pub fn memfd_write(idx: usize, off: u64, src: ptr const u8, len: usize) -> i64 {
     if (idx >= MAX_MEMFDS) { return -9; }
     unsafe {
         if (!g_memfds[idx].used) { return -9; }
-        if ((off as usize) >= MEMFD_CAP) { return -28; }
+        var cap: usize = g_memfds[idx].pages * 4096;
+        if ((off as usize) >= cap) { return -28; }
         var n: usize = len;
-        if ((off as usize) + n > MEMFD_CAP) { n = MEMFD_CAP - (off as usize); }
+        if ((off as usize) + n > cap) { n = cap - (off as usize); }
         serial.memcpy(g_memfds[idx].buf + (off as usize), src, n);
         if ((off as usize) + n > g_memfds[idx].size) {
             g_memfds[idx].size = (off as usize) + n;
@@ -598,7 +610,25 @@ pub fn memfd_truncate(idx: usize, new_size: u64) -> i64 {
     unsafe {
         if (!g_memfds[idx].used) { return -9; }
         var sz: usize = new_size as usize;
-        if (sz > MEMFD_CAP) { sz = MEMFD_CAP; }
+        var cap: usize = g_memfds[idx].pages * 4096;
+        if (sz > cap) {
+            var need_pages: usize = (sz + 4095) / 4096;
+            if (need_pages > 1024) { need_pages = 1024; } // up to 4 MiB per memfd (for Wayland wl_shm)
+            var new_phys: u64 = mem.pmm_alloc_pages(need_pages);
+            if (new_phys == 0) { return -12; }
+            var new_buf: ptr u8 = boot.phys_to_virt(new_phys) as ptr u8;
+            if (g_memfds[idx].size > 0 && g_memfds[idx].buf != null) {
+                serial.memcpy(new_buf, g_memfds[idx].buf as ptr const u8, g_memfds[idx].size);
+            }
+            if (g_memfds[idx].phys != 0) {
+                mem.pmm_free_pages(g_memfds[idx].phys, g_memfds[idx].pages);
+            }
+            g_memfds[idx].phys = new_phys;
+            g_memfds[idx].buf = new_buf;
+            g_memfds[idx].pages = need_pages;
+            cap = need_pages * 4096;
+        }
+        if (sz > cap) { sz = cap; }
         g_memfds[idx].size = sz;
         return 0;
     }
@@ -617,6 +647,7 @@ pub struct OpenFile {
     pub dev_idx: usize,  // 9p device index
     pub readonly: bool,  // mount-level read-only flag
     pub is_dir: bool,
+    pub dir_path: [128]u8,
 }
 
 var g_ofiles: [128]OpenFile;
@@ -634,6 +665,8 @@ pub fn ofile_alloc_full(kind: u8, flags: u32, ino: u32, dev_idx: usize, readonly
                 g_ofiles[i].dev_idx = dev_idx;
                 g_ofiles[i].readonly = readonly;
                 g_ofiles[i].is_dir = is_dir;
+                g_ofiles[i].dir_path[0] = 47;
+                g_ofiles[i].dir_path[1] = 0;
                 return i as i32;
             }
         }
@@ -651,6 +684,19 @@ pub fn ofile_get(idx: i32) -> ptr OpenFile {
     unsafe {
         if (g_ofiles[idx as usize].kind == FT_NONE) { return null; }
         return &g_ofiles[idx as usize] as ptr OpenFile;
+    }
+}
+
+pub fn ofile_set_dir_path(idx: i32, path: ptr const u8) -> void {
+    var f: ptr OpenFile = ofile_get(idx);
+    if (f == null || path == null) { return; }
+    var n: usize = 0;
+    unsafe {
+        while (n < 126 && *(path + n) != 0) {
+            (*f).dir_path[n] = *(path + n);
+            n = n + 1;
+        }
+        (*f).dir_path[n] = 0;
     }
 }
 
@@ -690,8 +736,9 @@ pub fn ofile_dec(idx: i32) -> void {
             } else if ((*f).kind == FT_MEMFD) {
                 var mi: usize = (*f).ino as usize;
                 if (g_memfds[mi].phys != 0) {
-                    mem.pmm_free_pages(g_memfds[mi].phys, MEMFD_PAGES);
+                    mem.pmm_free_pages(g_memfds[mi].phys, g_memfds[mi].pages);
                     g_memfds[mi].phys = 0;
+                    g_memfds[mi].pages = 0;
                     g_memfds[mi].buf = null;
                 }
                 g_memfds[mi].used = false;
@@ -852,6 +899,7 @@ pub fn vfs_open_at_path(cwd_path: ptr const u8, path: ptr const u8, flags: u32, 
                 p9.p9_truncate(mdev, fid, 0);
             }
             var ofi: i32 = ofile_alloc_full(FT_9P, flags, fid, mdev, mro, is_dir);
+            if (ofi >= 0 && is_dir) { ofile_set_dir_path(ofi, ap); }
             if (ofi >= 0 && (flags & O_APPEND) != 0 && !is_dir && grc == 0) {
                 var f: ptr OpenFile = ofile_get(ofi);
                 (*f).offset = st.size;
@@ -878,6 +926,7 @@ pub fn vfs_open_at_path(cwd_path: ptr const u8, path: ptr const u8, flags: u32, 
             if ((flags & O_DIRECTORY) != 0 && !is_dir) { return -20; }
             if (!is_dir && (flags & O_TRUNC) != 0) { ext2.ext2_truncate(ino, 0); }
             var ofi: i32 = ofile_alloc_full(FT_EXT2, flags, ino, 0, mro, is_dir);
+            if (ofi >= 0 && is_dir) { ofile_set_dir_path(ofi, ap); }
             if (ofi >= 0 && (flags & O_APPEND) != 0 && !is_dir) {
                 var f: ptr OpenFile = ofile_get(ofi);
                 (*f).offset = inode.size as u64;
