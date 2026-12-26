@@ -53,7 +53,7 @@ socat "TCP-LISTEN:${PORT},reuseaddr,fork" "UNIX-CONNECT:${HOST_SOCK}" &
 SOCAT_PID=$!
 sleep 0.2
 
-GUEST_SCRIPT="export HOME=/tmp XDG_RUNTIME_DIR=/tmp XDG_DATA_HOME=/tmp XDG_CONFIG_HOME=/tmp XDG_CACHE_HOME=/tmp GSETTINGS_BACKEND=memory; rm -f /tmp/wp-guest.sock; socat UNIX-LISTEN:/tmp/wp-guest.sock,fork TCP:10.0.2.2:${PORT} & sleep 1; waypipe --no-gpu -s /tmp/wp-guest.sock server -- ${APP_CMD}"
+GUEST_SCRIPT="export HOME=/tmp XDG_RUNTIME_DIR=/tmp XDG_DATA_HOME=/tmp XDG_CONFIG_HOME=/tmp XDG_CACHE_HOME=/tmp GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 GTK_A11Y=none DBUS_SESSION_BUS_ADDRESS=disabled:; rm -f /tmp/wp-guest.sock; socat UNIX-LISTEN:/tmp/wp-guest.sock,fork TCP:10.0.2.2:${PORT} & sleep 1; waypipe --no-gpu -s /tmp/wp-guest.sock server -- ${APP_CMD}"
 
 echo "[run-gui] launching '${APP_CMD}' inside Craft MicroVM (mem=${MEM_MB}MiB, port=${PORT})..."
 echo "[run-gui] press Ctrl-C to stop app, or Ctrl-A then x to exit QEMU."
