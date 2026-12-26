@@ -1,38 +1,41 @@
 # Craft Linux-Compatible MicroVM Kernel
 
-A freestanding x86_64 Linux-ABI-compatible OS kernel written **100% in Craft + inline assembly** (`examples/kernel/src/*.craft`), designed to run as a KVM sandbox under **Firecracker** or **QEMU `microvm`**.
+A freestanding x86_64 Linux-ABI-compatible OS kernel written **100% in Craft + inline assembly** (`examples/kernel/src/*.craft`), running under **Firecracker** and **QEMU `microvm`** (KVM).
 
-## Features
+## Capabilities
 
-- **Dual MicroVM Boot (`src/boot.craft`, `kernel.ld`)**:
-  - **Firecracker 64-bit Direct ELF boot** (`e_entry = _start64` at `0x100000`, parses Linux `boot_params` e820, cmdline, initrd).
-  - **PVH 32-bit boot** (`PT_NOTE` `XEN_ELFNOTE_PHYS32_ENTRY = _start32`, parses `hvm_start_info` for QEMU `microvm` and Firecracker PVH).
-  - High-half kernel (`0xFFFFFFFF80000000`) + 4 GiB direct physical map (`0xFFFF888000000000`), leaving the full standard Linux lower half (`0x0000000000000000..0x00007FFFFFFFFFFF`) unobstructed for user binaries.
-- **x86_64 CPU & Protection (`src/cpu.craft`, `src/serial.craft`)**:
-  - Ring-0 / Ring-3 GDT + 64-bit TSS (`RSP0`), IDT (CPU exceptions + IRQ stubs), SSE/FXSR enablement, COM1 (`0x3F8`) serial console, clean VM exit (i8042 reset for Firecracker, triple-fault reset for QEMU `microvm -no-reboot`), and freestanding Craft runtime trap/bounds hooks.
-- **Memory Management (`src/mem.craft`)**:
-  - 4 KiB physical frame bitmap allocator, 4-level x86_64 page tables (`PML4 -> PDPT -> PD -> PT`), per-process user address spaces (`vmm_new_user_pml4`, `vmm_clone_user` deep copy for `fork`, `vmm_free_user`), and kernel heap (`kmalloc`/`kzalloc`/`kfree`).
-- **Host Filesystem Access (`src/virtio_blk.craft`, `src/ext2.craft`, `src/initramfs.craft`, `src/vfs.craft`)**:
-  - **VirtIO-MMIO** (v1 legacy & v2 modern) `virtio-blk` driver discovering devices via Firecracker's `virtio_mmio.device=...` cmdline or standard MMIO slots.
-  - Read/write **ext2** filesystem (1024/2048/4096-byte blocks, direct + single/double indirect blocks, create/write/truncate/mkdir/unlink/`getdents64`).
-  - **initramfs** (`cpio` `newc`) parser + `/dev/{console,null,zero}` + refcounted open-file table and anonymous pipes.
-- **Multi-Process Linux x86_64 ABI (`src/elf.craft`, `src/proc.craft`, `src/syscall.craft`)**:
-  - Static **ELF64** loader (`PT_LOAD` with W^X page flags, standard Linux initial stack with `argc`/`argv`/`envp`/`auxv`).
-  - `SYSCALL`/`SYSRET` MSR entry (`LSTAR`, `STAR`, `SFMASK`, `swapgs`).
-  - Multi-process scheduler with inline-asm context switching, `fork`/`vfork`/`clone`, `execve`, `wait4`, `exit`/`exit_group`, `pipe`/`pipe2`, `dup`/`dup2`/`dup3`, `brk`, `mmap`/`munmap`, `arch_prctl` (`ARCH_SET_FS`), `read`/`write`/`readv`/`writev`/`pread64`/`pwrite64`, `open`/`openat`/`close`/`lseek`/`stat`/`fstat`/`newfstatat`/`ftruncate`/`mkdir`/`mkdirat`/`unlink`/`unlinkat`/`getdents64`/`getcwd`/`chdir`/`uname`/`clock_gettime`/`getrandom`.
+- **Dual MicroVM Boot** ([boot.craft](src/boot.craft), [kernel.ld](kernel.ld)):
+  - **Firecracker 64-bit Direct ELF** (`_start64` / `boot_params`) and **PVH 32-bit** (`XEN_ELFNOTE_PHYS32_ENTRY` -> `_start32` / `hvm_start_info`).
+  - High-half kernel (`0xFFFFFFFF80000000`) + 4 GiB direct physmap (`0xFFFF888000000000`), leaving the entire Linux lower half unobstructed for userland binaries.
+- **CPU, Memory & Protection** ([cpu.craft](src/cpu.craft), [serial.craft](src/serial.craft), [mem.craft](src/mem.craft)):
+  - Ring-0/Ring-3 GDT + 64-bit TSS, IDT, SSE/FXSR, COM1 serial TTY (canonical + raw `termios2` / `TCGETS2` / `TCSETSW2` / `pselect6`), 4-level paging (`vmm_clone_user`, `vmm_protect_page`, `uaccess_valid`), physical frame allocator, and kernel heap.
+- **Multi-Mount VFS & Host Filesystems** ([virtio_blk.craft](src/virtio_blk.craft), [virtio_9p.craft](src/virtio_9p.craft), [ext2.craft](src/ext2.craft), [initramfs.craft](src/initramfs.craft), [vfs.craft](src/vfs.craft)):
+  - **VirtIO-MMIO `virtio-9p`** (9P2000.L): mount live host directories directly as `/` or arbitrary `--mount` bind mounts (`ro` / `rw` with `-EROFS` enforcement).
+  - **VirtIO-MMIO `virtio-blk`** (v1 legacy & v2 modern, Firecracker-verified) + read/write **ext2** + `cpio newc` **initramfs** + `/dev/{console,null,zero,urandom}`.
+- **Dynamic Linux Userland, Multi-Process & Multi-Threading** ([elf.craft](src/elf.craft), [proc.craft](src/proc.craft), [syscall.craft](src/syscall.craft)):
+  - Static & dynamic (`PT_INTERP` -> `ld-linux-x86-64.so.2`) ELF64 loader running real host `/usr/bin/bash` + glibc + coreutils.
+  - `fork`/`vfork`, shared-VM `clone` threads (`CLONE_VM | CLONE_THREAD | CLONE_SETTLS | CLONE_CHILD_CLEARTID`), `futex` (`FUTEX_WAIT`/`FUTEX_WAKE`), `execve`, `wait4`, `pipe2`, `eventfd2`, `memfd_create`, `splice`/`sendfile`/`copy_file_range`, `/proc/self/exe`.
+- **Networking** ([virtio_net.craft](src/virtio_net.craft), [net.craft](src/net.craft)):
+  - VirtIO-MMIO `virtio-net` driver (RX/TX virtqueues) + Ethernet, ARP, IPv4, ICMP Echo Reply, UDP, TCP, loopback `127.0.0.1`, and `AF_INET` + `AF_UNIX` BSD sockets (`socket`, `socketpair`, `bind`, `listen`, `accept`/`accept4`, `connect`, `sendto`/`recvfrom`, `getsockname`/`getpeername`, `setsockopt`/`getsockopt`).
 
-## Build & Test
+## Quick Start
 
 ```sh
-# Build build/vmlinux (100% Craft + inline asm)
-sh examples/kernel/build.sh
+# 1. Interactive /usr/bin/bash from a live host folder (ro) with rw + ro bind mounts:
+examples/kernel/craft-vm.sh \
+  --root=examples/kernel/build/bashroot,ro \
+  --mount type=bind,src=/tmp/my_data,dst=/data,rw \
+  --mount type=bind,src=/tmp/ro_cfg,dst=/etc/cfg,readonly \
+  --net \
+  --init=/usr/bin/bash
 
-# Build static Linux userland tests, ext2 image, boot on QEMU microvm, and verify
-sh examples/kernel/test.sh
+# 2. Interactive /usr/bin/bash on Firecracker (ext2 image):
+examples/kernel/run-bash.sh firecracker
 
-# Run interactively under QEMU microvm (uses /dev/kvm when available)
-sh examples/kernel/run-qemu.sh
-
-# Run under Firecracker (requires `firecracker` binary and /dev/kvm)
-sh examples/kernel/run-firecracker.sh
+# 3. Run all 5 end-to-end verification suites:
+sh examples/kernel/test.sh         # static Linux x86_64 ABI + ext2 persistence
+sh examples/kernel/test-bash.sh    # dynamic /usr/bin/bash + glibc + coreutils
+sh examples/kernel/test-mounts.sh  # live host-dir root (ro) + rw/ro bind mounts
+sh examples/kernel/test-threads.sh # glibc pthreads + futex + eventfd2 + memfd_create
+sh examples/kernel/test-net.sh     # virtio-net + AF_UNIX + UDP + TCP HTTP server/client
 ```

@@ -7,6 +7,7 @@ use mem = include("mem.craft");
 use ext2 = include("ext2.craft");
 use p9 = include("virtio_9p.craft");
 use initrd = include("initramfs.craft");
+use net = include("net.craft");
 
 pub const FT_NONE: u8    = 0;
 pub const FT_CONSOLE: u8 = 1;
@@ -20,6 +21,7 @@ pub const FT_URANDOM: u8 = 8;
 pub const FT_9P: u8      = 9;
 pub const FT_EVENTFD: u8 = 10;
 pub const FT_MEMFD: u8   = 11;
+pub const FT_SOCK: u8    = 12;
 
 // Mount backend kinds
 pub const MNT_NONE: u8   = 0;
@@ -513,6 +515,8 @@ pub fn ofile_dec(idx: i32) -> void {
                 var mi: usize = (*f).ino as usize;
                 if (g_memfds[mi].buf != null) { mem.kfree(g_memfds[mi].buf); g_memfds[mi].buf = null; }
                 g_memfds[mi].used = false;
+            } else if ((*f).kind == FT_SOCK) {
+                net.net_close((*f).ino as usize);
             }
             (*f).refcnt = 0;
             (*f).kind = FT_NONE;
@@ -904,6 +908,14 @@ pub fn vfs_stat_ofile(f: ptr const OpenFile, st: ptr LinuxStat) -> i64 {
     if (kind == FT_EVENTFD) {
         unsafe {
             (*st).st_mode = 0o100600;
+            (*st).st_nlink = 1;
+            (*st).st_blksize = 4096;
+        }
+        return 0;
+    }
+    if (kind == FT_SOCK) {
+        unsafe {
+            (*st).st_mode = 0o140666; // S_IFSOCK
             (*st).st_nlink = 1;
             (*st).st_blksize = 4096;
         }

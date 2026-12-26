@@ -10,6 +10,7 @@ use blk = include("virtio_blk.craft");
 use p9 = include("virtio_9p.craft");
 use ext2 = include("ext2.craft");
 use initrd = include("initramfs.craft");
+use net = include("net.craft");
 use vfs = include("vfs.craft");
 use proc = include("proc.craft");
 use sys = include("syscall.craft");
@@ -238,6 +239,9 @@ pub extern "C" fn kmain(boot_info_phys: u64, boot_mode: u64) -> void {
             }
         }
     }
+
+    // Probe VirtIO-MMIO network device (virtio-net)
+    net.net_init(cmdline);
 
     proc.proc_init();
 

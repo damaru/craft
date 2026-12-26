@@ -20,6 +20,7 @@ INIT_CMD=""
 MEM_MB=256
 BACKEND="qemu"
 SERIAL_LOG=""
+ENABLE_NET=0
 
 # Collected bind mounts (up to 7)
 M_COUNT=0
@@ -85,6 +86,7 @@ while [ $# -gt 0 ]; do
       --cmd) shift; INIT_CMD="${1:-}" ;;
       --mem=*) MEM_MB="${1#--mem=}" ;;
       --backend=*) BACKEND="${1#--backend=}" ;;
+      --net) ENABLE_NET=1 ;;
       --log=*) SERIAL_LOG="${1#--log=}" ;;
       -h|--help) usage ;;
       *) echo "craft-vm: unknown argument '$1'" >&2; usage ;;
@@ -187,6 +189,10 @@ if [ "${USE_KVM:-1}" = "1" ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
     if [ -z "$SERIAL_LOG" ]; then
         KVM_FLAG="-enable-kvm"
     fi
+fi
+
+if [ "$ENABLE_NET" = 1 ]; then
+    QEMU_DEV_ARGS="$QEMU_DEV_ARGS -netdev user,id=net0 -device virtio-net-device,netdev=net0"
 fi
 
 if [ -n "$SERIAL_LOG" ]; then

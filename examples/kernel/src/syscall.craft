@@ -8,6 +8,7 @@ use mem = include("mem.craft");
 use ext2 = include("ext2.craft");
 use p9 = include("virtio_9p.craft");
 use initrd = include("initramfs.craft");
+use net = include("net.craft");
 use vfs = include("vfs.craft");
 use proc = include("proc.craft");
 
@@ -50,7 +51,19 @@ const SYS_DUP2: u64           = 33;
 const SYS_NANOSLEEP: u64      = 35;
 const SYS_GETPID: u64         = 39;
 const SYS_SENDFILE: u64       = 40;
+const SYS_SOCKET: u64         = 41;
+const SYS_CONNECT: u64        = 42;
+const SYS_ACCEPT: u64         = 43;
+const SYS_SENDTO: u64         = 44;
+const SYS_RECVFROM: u64       = 45;
+const SYS_SHUTDOWN: u64       = 48;
+const SYS_BIND: u64           = 49;
+const SYS_LISTEN: u64         = 50;
+const SYS_GETSOCKNAME: u64    = 51;
 const SYS_GETPEERNAME: u64    = 52;
+const SYS_SOCKETPAIR: u64     = 53;
+const SYS_SETSOCKOPT: u64     = 54;
+const SYS_GETSOCKOPT: u64     = 55;
 const SYS_CLONE: u64          = 56;
 const SYS_FORK: u64           = 57;
 const SYS_VFORK: u64          = 58;
@@ -129,6 +142,7 @@ const SYS_PPOLL: u64          = 271;
 const SYS_SET_ROBUST: u64     = 273;
 const SYS_SPLICE: u64         = 275;
 const SYS_EPOLL_PWAIT: u64    = 281;
+const SYS_ACCEPT4: u64        = 288;
 const SYS_EVENTFD2: u64       = 290;
 const SYS_EPOLL_CREATE1: u64  = 291;
 const SYS_DUP3: u64           = 292;
@@ -367,6 +381,13 @@ fn do_read_fd(p: ptr proc.Process, fd: i32, buf: ptr u8, count: usize, use_off: 
             proc.proc_yield();
         }
     }
+    if (kind == vfs.FT_SOCK) {
+        while (true) {
+            var n: i64 = net.net_recvfrom_nonblock(ino as usize, buf, count, null, null);
+            if (n != -11) { return n; }
+            proc.proc_yield();
+        }
+    }
     if (kind == vfs.FT_EVENTFD) {
         if (count < 8) { return -22; }
         while (true) {
@@ -451,6 +472,13 @@ fn do_write_fd(p: ptr proc.Process, fd: i32, buf: ptr const u8, count: usize, us
             break;
         }
         return written as i64;
+    }
+    if (kind == vfs.FT_SOCK) {
+        while (true) {
+            var n: i64 = net.net_sendto(ino as usize, buf, count, null, 0);
+            if (n != -11) { return n; }
+            proc.proc_yield();
+        }
     }
     if (kind == vfs.FT_EVENTFD) {
         if (count < 8) { return -22; }
@@ -706,6 +734,91 @@ fn write_str_field(dst: ptr u8, s: str) -> void {
         i = i + 1;
     }
     unsafe { *(dst + s.len) = 0; }
+}
+
+fn dispatch_socket(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a4: u64, a5: u64, a6: u64) -> i64 {
+    unsafe {
+        if (nr == SYS_SOCKET) {
+            var sidx: i32 = net.net_socket(a1 as i32, a2 as i32, a3 as i32);
+            if (sidx < 0) { return sidx as i64; }
+            var ofi: i32 = vfs.ofile_alloc(vfs.FT_SOCK, vfs.O_RDWR, sidx as u32, false);
+            if (ofi < 0) { net.net_close(sidx as usize); return ofi as i64; }
+            return proc.proc_alloc_fd(p, ofi, ((a2 as u32) & vfs.O_CLOEXEC) != 0) as i64;
+        }
+        if (nr == SYS_SOCKETPAIR) {
+            var sa: i32 = 0;
+            var sb: i32 = 0;
+            var rc: i64 = net.net_socketpair(a1 as i32, a2 as i32, &sa as ptr i32, &sb as ptr i32);
+            if (rc < 0) { return rc; }
+            var ofa: i32 = vfs.ofile_alloc(vfs.FT_SOCK, vfs.O_RDWR, sa as u32, false);
+            var ofb: i32 = vfs.ofile_alloc(vfs.FT_SOCK, vfs.O_RDWR, sb as u32, false);
+            var clo: bool = ((a2 as u32) & vfs.O_CLOEXEC) != 0;
+            var fda: i32 = proc.proc_alloc_fd(p, ofa, clo);
+            var fdb: i32 = proc.proc_alloc_fd(p, ofb, clo);
+            var out_p: ptr i32 = a4 as ptr i32;
+            *(out_p + 0) = fda;
+            *(out_p + 1) = fdb;
+            return 0;
+        }
+        if (nr == SYS_BIND) {
+            var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+            return if (f != null && (*f).kind == vfs.FT_SOCK) { net.net_bind((*f).ino as usize, a2 as ptr const u8, a3 as usize) } else { -88 };
+        }
+        if (nr == SYS_LISTEN) {
+            var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+            return if (f != null && (*f).kind == vfs.FT_SOCK) { net.net_listen((*f).ino as usize, a2 as i32) } else { -88 };
+        }
+        if (nr == SYS_ACCEPT || nr == SYS_ACCEPT4) {
+            var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+            if (f == null || (*f).kind != vfs.FT_SOCK) { return -88; }
+            var clo: bool = (nr == SYS_ACCEPT4) && (((a4 as u32) & vfs.O_CLOEXEC) != 0);
+            while (true) {
+                var ns: i32 = net.net_accept_nonblock((*f).ino as usize, a2 as ptr u8, a3 as ptr u32);
+                if (ns != -11) {
+                    if (ns < 0) { return ns as i64; }
+                    var ofi: i32 = vfs.ofile_alloc(vfs.FT_SOCK, vfs.O_RDWR, ns as u32, false);
+                    return proc.proc_alloc_fd(p, ofi, clo) as i64;
+                }
+                proc.proc_yield();
+            }
+        }
+        if (nr == SYS_CONNECT) {
+            var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+            return if (f != null && (*f).kind == vfs.FT_SOCK) { net.net_connect((*f).ino as usize, a2 as ptr const u8, a3 as usize) } else { -88 };
+        }
+        if (nr == SYS_SENDTO) {
+            var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+            if (f == null || (*f).kind != vfs.FT_SOCK) { return -88; }
+            while (true) {
+                var n: i64 = net.net_sendto((*f).ino as usize, a2 as ptr const u8, a3 as usize, a5 as ptr const u8, a6 as usize);
+                if (n != -11) { return n; }
+                proc.proc_yield();
+            }
+        }
+        if (nr == SYS_RECVFROM) {
+            var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+            if (f == null || (*f).kind != vfs.FT_SOCK) { return -88; }
+            while (true) {
+                var n: i64 = net.net_recvfrom_nonblock((*f).ino as usize, a2 as ptr u8, a3 as usize, a5 as ptr u8, a6 as ptr u32);
+                if (n != -11) { return n; }
+                proc.proc_yield();
+            }
+        }
+        if (nr == SYS_SHUTDOWN || nr == SYS_SETSOCKOPT) { return 0; }
+        if (nr == SYS_GETSOCKOPT) {
+            if (a4 != 0) { *(a4 as ptr i32) = 0; }
+            return 0;
+        }
+        if (nr == SYS_GETSOCKNAME) {
+            var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+            return if (f != null && (*f).kind == vfs.FT_SOCK) { net.net_getsockname((*f).ino as usize, a2 as ptr u8, a3 as ptr u32) } else { -88 };
+        }
+        if (nr == SYS_GETPEERNAME) {
+            var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+            return if (f != null && (*f).kind == vfs.FT_SOCK) { net.net_getpeername((*f).ino as usize, a2 as ptr u8, a3 as ptr u32) } else { -88 };
+        }
+    }
+    return -38;
 }
 
 pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
@@ -1242,8 +1355,8 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
             if (rn <= 0) { ret = rn; }
             else { ret = do_write_fd(p, a3 as i32, &kbuf[0] as ptr const u8, rn as usize, false, 0); }
         }
-    } else if (nr == SYS_GETPEERNAME) {
-        ret = -88; // -ENOTSOCK
+    } else if ((nr >= SYS_SOCKET && nr <= SYS_GETSOCKOPT) || nr == SYS_ACCEPT4) {
+        ret = dispatch_socket(p, nr, a1, a2, a3, a4, a5, a6);
     } else if (nr == SYS_FADVISE64) {
         ret = 0;
     } else if (nr == SYS_RSEQ || nr == SYS_CLONE3) {

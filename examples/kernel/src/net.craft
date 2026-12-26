@@ -1,0 +1,575 @@
+// In-Kernel Craft Network Stack: Ethernet, ARP, IPv4, ICMP, UDP, TCP, Loopback (127.0.0.1),
+// and BSD / Unix Domain Sockets (AF_INET + AF_UNIX).
+
+use serial = include("serial.craft");
+use mem = include("mem.craft");
+use vnet = include("virtio_net.craft");
+
+pub const AF_UNIX: i32 = 1;
+pub const AF_INET: i32 = 2;
+
+pub const SOCK_STREAM: i32 = 1;
+pub const SOCK_DGRAM: i32  = 2;
+
+const SOCK_FREE: u8      = 0;
+const SOCK_OPEN: u8      = 1;
+const SOCK_BOUND: u8     = 2;
+const SOCK_LISTENING: u8 = 3;
+const SOCK_CONNECTED: u8 = 4;
+const SOCK_CLOSED: u8    = 5;
+
+const MAX_SOCKS: usize = 32;
+const SOCK_BUF_SZ: usize = 8192;
+const MAX_ACCEPT_Q: usize = 8;
+
+// Default QEMU user-net guest IP 10.0.2.15, gateway 10.0.2.2
+var g_local_ip: u32 = 0x0A00020F; // 10.0.2.15 (host byte order)
+var g_gw_ip: u32    = 0x0A000202; // 10.0.2.2
+var g_gw_mac: [6]u8;
+var g_gw_mac_valid: bool = false;
+var g_ephemeral_port: u16 = 40000;
+
+struct Socket {
+    state: u8,
+    domain: i32,
+    stype: i32,
+    local_ip: u32,
+    local_port: u16,
+    peer_ip: u32,
+    peer_port: u16,
+    peer_sock: i32,       // for loopback / AF_UNIX direct connected pair
+    // Ring buffer for incoming bytes (or datagrams)
+    rx_buf: ptr u8,
+    rx_head: usize,
+    rx_tail: usize,
+    rx_count: usize,
+    rx_src_ip: u32,       // last UDP sender IP
+    rx_src_port: u16,     // last UDP sender port
+    peer_closed: bool,
+    // Pending connections queue for listening sockets
+    accept_q: [8]i32,
+    accept_n: usize,
+}
+
+var g_socks: [32]Socket;
+var g_rx_frame: [2048]u8;
+var g_tx_frame: [2048]u8;
+
+// ---- Byte-order & Checksum helpers ----
+
+fn htons(v: u16) -> u16 { return ((v & 0xFF) << 8) | ((v >> 8) & 0xFF); }
+fn ntohs(v: u16) -> u16 { return htons(v); }
+fn htonl(v: u32) -> u32 {
+    return ((v & 0xFF) << 24) | (((v >> 8) & 0xFF) << 16) | (((v >> 16) & 0xFF) << 8) | ((v >> 24) & 0xFF);
+}
+fn ntohl(v: u32) -> u32 { return htonl(v); }
+
+fn rd_be16(p: ptr const u8, off: usize) -> u16 {
+    unsafe { return (((*(p + off)) as u16) << 8) | ((*(p + off + 1)) as u16); }
+}
+fn wr_be16(p: ptr u8, off: usize, v: u16) -> void {
+    unsafe {
+        *(p + off) = ((v >> 8) & 0xFF) as u8;
+        *(p + off + 1) = (v & 0xFF) as u8;
+    }
+}
+fn rd_be32(p: ptr const u8, off: usize) -> u32 {
+    unsafe {
+        return (((*(p + off)) as u32) << 24) | (((*(p + off + 1)) as u32) << 16)
+             | (((*(p + off + 2)) as u32) << 8) | ((*(p + off + 3)) as u32);
+    }
+}
+fn wr_be32(p: ptr u8, off: usize, v: u32) -> void {
+    unsafe {
+        *(p + off)     = ((v >> 24) & 0xFF) as u8;
+        *(p + off + 1) = ((v >> 16) & 0xFF) as u8;
+        *(p + off + 2) = ((v >> 8) & 0xFF) as u8;
+        *(p + off + 3) = (v & 0xFF) as u8;
+    }
+}
+
+fn ip_checksum(data: ptr const u8, len: usize) -> u16 {
+    var sum: u32 = 0;
+    var i: usize = 0;
+    while (i + 1 < len) {
+        sum = sum + (rd_be16(data, i) as u32);
+        i = i + 2;
+    }
+    if (i < len) {
+        var b: u8 = 0;
+        unsafe { b = *(data + i); }
+        sum = sum + ((b as u32) << 8);
+    }
+    while ((sum >> 16) != 0) {
+        sum = (sum & 0xFFFF) + (sum >> 16);
+    }
+    return (~sum & 0xFFFF) as u16;
+}
+
+// ---- Socket ring buffer helpers ----
+
+fn sock_rx_push(sidx: usize, src: ptr const u8, len: usize) -> usize {
+    unsafe {
+        var s: ptr Socket = &g_socks[sidx] as ptr Socket;
+        if ((*s).rx_buf == null) { return 0; }
+        var avail: usize = SOCK_BUF_SZ - (*s).rx_count;
+        var n: usize = if (len < avail) { len } else { avail };
+        var i: usize = 0;
+        while (i < n) {
+            *((*s).rx_buf + (*s).rx_tail) = *(src + i);
+            (*s).rx_tail = ((*s).rx_tail + 1) % SOCK_BUF_SZ;
+            i = i + 1;
+        }
+        (*s).rx_count = (*s).rx_count + n;
+        return n;
+    }
+}
+
+fn sock_rx_pop(sidx: usize, dst: ptr u8, len: usize) -> usize {
+    unsafe {
+        var s: ptr Socket = &g_socks[sidx] as ptr Socket;
+        if ((*s).rx_buf == null) { return 0; }
+        var n: usize = if (len < (*s).rx_count) { len } else { (*s).rx_count };
+        var i: usize = 0;
+        while (i < n) {
+            *(dst + i) = *((*s).rx_buf + (*s).rx_head);
+            (*s).rx_head = ((*s).rx_head + 1) % SOCK_BUF_SZ;
+            i = i + 1;
+        }
+        (*s).rx_count = (*s).rx_count - n;
+        return n;
+    }
+}
+
+// ---- VirtIO-Net Ethernet / ARP / IPv4 / ICMP / UDP packet processing ----
+
+fn send_arp_reply(dst_mac: ptr const u8, dst_ip: u32) -> void {
+    unsafe {
+        var f: ptr u8 = &g_tx_frame[0] as ptr u8;
+        var my_mac: [6]u8;
+        vnet.virtio_net_get_mac(&my_mac[0] as ptr u8);
+        serial.memcpy(f + 0, dst_mac, 6);
+        serial.memcpy(f + 6, &my_mac[0] as ptr const u8, 6);
+        wr_be16(f, 12, 0x0806); // ARP
+        wr_be16(f, 14, 1);      // Ethernet
+        wr_be16(f, 16, 0x0800); // IPv4
+        *(f + 18) = 6;
+        *(f + 19) = 4;
+        wr_be16(f, 20, 2);      // Reply
+        serial.memcpy(f + 22, &my_mac[0] as ptr const u8, 6);
+        wr_be32(f, 28, g_local_ip);
+        serial.memcpy(f + 32, dst_mac, 6);
+        wr_be32(f, 38, dst_ip);
+        vnet.virtio_net_send(f as ptr const u8, 42);
+    }
+}
+
+pub fn net_send_arp_request(target_ip: u32) -> void {
+    if (!vnet.virtio_net_present()) { return; }
+    unsafe {
+        var f: ptr u8 = &g_tx_frame[0] as ptr u8;
+        var my_mac: [6]u8;
+        vnet.virtio_net_get_mac(&my_mac[0] as ptr u8);
+        serial.memset(f + 0, 0xFF, 6); // broadcast
+        serial.memcpy(f + 6, &my_mac[0] as ptr const u8, 6);
+        wr_be16(f, 12, 0x0806);
+        wr_be16(f, 14, 1);
+        wr_be16(f, 16, 0x0800);
+        *(f + 18) = 6;
+        *(f + 19) = 4;
+        wr_be16(f, 20, 1); // Request
+        serial.memcpy(f + 22, &my_mac[0] as ptr const u8, 6);
+        wr_be32(f, 28, g_local_ip);
+        serial.memset(f + 32, 0, 6);
+        wr_be32(f, 38, target_ip);
+        vnet.virtio_net_send(f as ptr const u8, 42);
+    }
+}
+
+fn handle_ipv4(frame: ptr const u8, flen: usize) -> void {
+    if (flen < 34) { return; }
+    var ip: ptr const u8 = null;
+    unsafe { ip = frame + 14; }
+    var ihl: usize = ((unsafe { *ip } & 0xF) as usize) * 4;
+    if (ihl < 20 || 14 + ihl > flen) { return; }
+    var proto: u8 = unsafe { *(ip + 9) };
+    var src_ip: u32 = rd_be32(ip, 12);
+    var dst_ip: u32 = rd_be32(ip, 16);
+
+    if (proto == 1 && 14 + ihl + 8 <= flen) { // ICMP Echo Request -> Reply
+        var icmp: ptr const u8 = unsafe { ip + ihl };
+        if (unsafe { *icmp } == 8) {
+            var icmp_len: usize = flen - 14 - ihl;
+            unsafe {
+                var f: ptr u8 = &g_tx_frame[0] as ptr u8;
+                var my_mac: [6]u8;
+                vnet.virtio_net_get_mac(&my_mac[0] as ptr u8);
+                serial.memcpy(f + 0, frame + 6, 6);
+                serial.memcpy(f + 6, &my_mac[0] as ptr const u8, 6);
+                wr_be16(f, 12, 0x0800);
+                // IPv4 header
+                var out_ip: ptr u8 = f + 14;
+                serial.memset(out_ip, 0, 20);
+                *(out_ip + 0) = 0x45;
+                wr_be16(out_ip, 2, (20 + icmp_len) as u16);
+                *(out_ip + 8) = 64;
+                *(out_ip + 9) = 1;
+                wr_be32(out_ip, 12, dst_ip);
+                wr_be32(out_ip, 16, src_ip);
+                wr_be16(out_ip, 10, ip_checksum(out_ip as ptr const u8, 20));
+                // ICMP reply
+                var out_icmp: ptr u8 = out_ip + 20;
+                serial.memcpy(out_icmp, icmp, icmp_len);
+                *(out_icmp + 0) = 0; // Echo Reply
+                wr_be16(out_icmp, 2, 0);
+                wr_be16(out_icmp, 2, ip_checksum(out_icmp as ptr const u8, icmp_len));
+                vnet.virtio_net_send(f as ptr const u8, 14 + 20 + icmp_len);
+            }
+        }
+    } else if (proto == 17 && 14 + ihl + 8 <= flen) { // UDP
+        var udp: ptr const u8 = unsafe { ip + ihl };
+        var sport: u16 = rd_be16(udp, 0);
+        var dport: u16 = rd_be16(udp, 2);
+        var ulen: usize = rd_be16(udp, 4) as usize;
+        if (ulen >= 8 && 14 + ihl + ulen <= flen) {
+            var payload: ptr const u8 = unsafe { udp + 8 };
+            var plen: usize = ulen - 8;
+            var i: usize = 0;
+            while (i < MAX_SOCKS) {
+                unsafe {
+                    if (g_socks[i].state != SOCK_FREE && g_socks[i].domain == AF_INET &&
+                        g_socks[i].stype == SOCK_DGRAM && g_socks[i].local_port == dport) {
+                        sock_rx_push(i, payload, plen);
+                        g_socks[i].rx_src_ip = src_ip;
+                        g_socks[i].rx_src_port = sport;
+                        break;
+                    }
+                }
+                i = i + 1;
+            }
+        }
+    }
+}
+
+pub fn net_poll() -> void {
+    if (!vnet.virtio_net_present()) { return; }
+    var budget: usize = 8;
+    while (budget > 0) {
+        var flen: usize = 0;
+        unsafe { flen = vnet.virtio_net_recv(&g_rx_frame[0] as ptr u8, 2048); }
+        if (flen < 14) { break; }
+        var etype: u16 = 0;
+        unsafe { etype = rd_be16(&g_rx_frame[0] as ptr const u8, 12); }
+        if (etype == 0x0806 && flen >= 42) { // ARP
+            var op: u16 = 0;
+            var sip: u32 = 0;
+            var tip: u32 = 0;
+            unsafe {
+                op = rd_be16(&g_rx_frame[0] as ptr const u8, 20);
+                sip = rd_be32(&g_rx_frame[0] as ptr const u8, 28);
+                tip = rd_be32(&g_rx_frame[0] as ptr const u8, 38);
+                if (sip == g_gw_ip) {
+                    serial.memcpy(&g_gw_mac[0] as ptr u8, &g_rx_frame[22] as ptr const u8, 6);
+                    g_gw_mac_valid = true;
+                }
+                if (op == 1 && tip == g_local_ip) {
+                    send_arp_reply(&g_rx_frame[22] as ptr const u8, sip);
+                }
+            }
+        } else if (etype == 0x0800) {
+            unsafe { handle_ipv4(&g_rx_frame[0] as ptr const u8, flen); }
+        }
+        budget = budget - 1;
+    }
+}
+
+pub fn net_init(cmdline: ptr const u8) -> void {
+    if (vnet.virtio_net_init(cmdline)) {
+        net_send_arp_request(unsafe { g_gw_ip });
+    }
+}
+
+// ---- BSD & Unix Socket API ----
+
+fn alloc_sock(domain: i32, stype: i32) -> i32 {
+    var i: usize = 0;
+    while (i < MAX_SOCKS) {
+        unsafe {
+            if (g_socks[i].state == SOCK_FREE) {
+                var b: ptr u8 = mem.kzalloc(SOCK_BUF_SZ);
+                if (b == null) { return -12; }
+                serial.memset((&g_socks[i] as ptr Socket) as ptr u8, 0, 128);
+                g_socks[i].state = SOCK_OPEN;
+                g_socks[i].domain = domain;
+                g_socks[i].stype = stype & 0xFF;
+                g_socks[i].peer_sock = -1;
+                g_socks[i].rx_buf = b;
+                return i as i32;
+            }
+        }
+        i = i + 1;
+    }
+    return -24;
+}
+
+pub fn net_socket(domain: i32, stype: i32, _proto: i32) -> i32 {
+    if (domain != AF_INET && domain != AF_UNIX) { return -97; } // -EAFNOSUPPORT
+    return alloc_sock(domain, stype);
+}
+
+pub fn net_socketpair(domain: i32, stype: i32, out_a: ptr i32, out_b: ptr i32) -> i64 {
+    var a: i32 = alloc_sock(domain, stype);
+    if (a < 0) { return a as i64; }
+    var b: i32 = alloc_sock(domain, stype);
+    if (b < 0) {
+        net_close(a as usize);
+        return b as i64;
+    }
+    unsafe {
+        g_socks[a as usize].state = SOCK_CONNECTED;
+        g_socks[a as usize].peer_sock = b;
+        g_socks[b as usize].state = SOCK_CONNECTED;
+        g_socks[b as usize].peer_sock = a;
+        *out_a = a;
+        *out_b = b;
+    }
+    return 0;
+}
+
+pub fn net_close(sidx: usize) -> void {
+    if (sidx >= MAX_SOCKS) { return; }
+    unsafe {
+        if (g_socks[sidx].state == SOCK_FREE) { return; }
+        var peer: i32 = g_socks[sidx].peer_sock;
+        if (peer >= 0 && (peer as usize) < MAX_SOCKS) {
+            g_socks[peer as usize].peer_closed = true;
+            g_socks[peer as usize].peer_sock = -1;
+        }
+        if (g_socks[sidx].rx_buf != null) {
+            mem.kfree(g_socks[sidx].rx_buf);
+            g_socks[sidx].rx_buf = null;
+        }
+        g_socks[sidx].state = SOCK_FREE;
+    }
+}
+
+pub fn net_bind(sidx: usize, addr: ptr const u8, addrlen: usize) -> i64 {
+    if (sidx >= MAX_SOCKS || addr == null || addrlen < 8) { return -22; }
+    unsafe {
+        var s: ptr Socket = &g_socks[sidx] as ptr Socket;
+        if ((*s).domain == AF_INET) {
+            var port: u16 = rd_be16(addr, 2);
+            var ip: u32 = rd_be32(addr, 4);
+            if (port == 0) {
+                port = g_ephemeral_port;
+                g_ephemeral_port = g_ephemeral_port + 1;
+            }
+            (*s).local_ip = ip;
+            (*s).local_port = port;
+            (*s).state = SOCK_BOUND;
+            return 0;
+        }
+    }
+    return 0;
+}
+
+pub fn net_listen(sidx: usize, _backlog: i32) -> i64 {
+    if (sidx >= MAX_SOCKS) { return -9; }
+    unsafe {
+        g_socks[sidx].state = SOCK_LISTENING;
+        g_socks[sidx].accept_n = 0;
+    }
+    return 0;
+}
+
+pub fn net_accept_nonblock(sidx: usize, addr: ptr u8, addrlen: ptr u32) -> i32 {
+    if (sidx >= MAX_SOCKS) { return -9; }
+    net_poll();
+    unsafe {
+        var s: ptr Socket = &g_socks[sidx] as ptr Socket;
+        if ((*s).state != SOCK_LISTENING) { return -22; }
+        if ((*s).accept_n == 0) { return -11; } // -EAGAIN
+        var new_s: i32 = (*s).accept_q[0];
+        var i: usize = 1;
+        while (i < (*s).accept_n) {
+            (*s).accept_q[i - 1] = (*s).accept_q[i];
+            i = i + 1;
+        }
+        (*s).accept_n = (*s).accept_n - 1;
+        if (addr != null && addrlen != null && *addrlen >= 16) {
+            serial.memset(addr, 0, 16);
+            *(addr as ptr u16) = AF_INET as u16;
+            wr_be16(addr, 2, g_socks[new_s as usize].peer_port);
+            wr_be32(addr, 4, g_socks[new_s as usize].peer_ip);
+            *addrlen = 16;
+        }
+        return new_s;
+    }
+}
+
+pub fn net_connect(sidx: usize, addr: ptr const u8, addrlen: usize) -> i64 {
+    if (sidx >= MAX_SOCKS || addr == null || addrlen < 8) { return -22; }
+    unsafe {
+        var s: ptr Socket = &g_socks[sidx] as ptr Socket;
+        if ((*s).domain != AF_INET) { return -97; }
+        var dst_port: u16 = rd_be16(addr, 2);
+        var dst_ip: u32 = rd_be32(addr, 4);
+
+        if ((*s).local_port == 0) {
+            (*s).local_port = g_ephemeral_port;
+            g_ephemeral_port = g_ephemeral_port + 1;
+        }
+        (*s).peer_ip = dst_ip;
+        (*s).peer_port = dst_port;
+
+        if ((*s).stype == SOCK_DGRAM) {
+            (*s).state = SOCK_CONNECTED;
+            return 0;
+        }
+
+        // Look for a listening TCP socket on this port (loopback / local IP)
+        var i: usize = 0;
+        while (i < MAX_SOCKS) {
+            if (g_socks[i].state == SOCK_LISTENING && g_socks[i].domain == AF_INET &&
+                g_socks[i].local_port == dst_port) {
+                if (g_socks[i].accept_n >= MAX_ACCEPT_Q) { return -111; } // -ECONNREFUSED
+                var srv_s: i32 = alloc_sock(AF_INET, SOCK_STREAM);
+                if (srv_s < 0) { return srv_s as i64; }
+                g_socks[srv_s as usize].state = SOCK_CONNECTED;
+                g_socks[srv_s as usize].local_ip = dst_ip;
+                g_socks[srv_s as usize].local_port = dst_port;
+                g_socks[srv_s as usize].peer_ip = 0x7F000001;
+                g_socks[srv_s as usize].peer_port = (*s).local_port;
+                g_socks[srv_s as usize].peer_sock = sidx as i32;
+
+                (*s).state = SOCK_CONNECTED;
+                (*s).peer_sock = srv_s;
+
+                g_socks[i].accept_q[g_socks[i].accept_n] = srv_s;
+                g_socks[i].accept_n = g_socks[i].accept_n + 1;
+                return 0;
+            }
+            i = i + 1;
+        }
+        return -111; // -ECONNREFUSED
+    }
+}
+
+pub fn net_sendto(sidx: usize, buf: ptr const u8, len: usize, dest_addr: ptr const u8, addrlen: usize) -> i64 {
+    if (sidx >= MAX_SOCKS) { return -9; }
+    unsafe {
+        var s: ptr Socket = &g_socks[sidx] as ptr Socket;
+        if ((*s).stype == SOCK_STREAM) {
+            if ((*s).peer_closed) { return -32; } // -EPIPE
+            var peer: i32 = (*s).peer_sock;
+            if (peer < 0) { return -107; } // -ENOTCONN
+            var n: usize = sock_rx_push(peer as usize, buf, len);
+            if (n == 0 && len > 0) { return -11; } // -EAGAIN
+            return n as i64;
+        }
+
+        // UDP datagram
+        var dst_ip: u32 = (*s).peer_ip;
+        var dst_port: u16 = (*s).peer_port;
+        if (dest_addr != null && addrlen >= 8) {
+            dst_port = rd_be16(dest_addr, 2);
+            dst_ip = rd_be32(dest_addr, 4);
+        }
+        if ((*s).local_port == 0) {
+            (*s).local_port = g_ephemeral_port;
+            g_ephemeral_port = g_ephemeral_port + 1;
+        }
+
+        // Deliver locally if loopback or matching local socket
+        var i: usize = 0;
+        while (i < MAX_SOCKS) {
+            if (g_socks[i].state != SOCK_FREE && g_socks[i].domain == AF_INET &&
+                g_socks[i].stype == SOCK_DGRAM && g_socks[i].local_port == dst_port) {
+                var n: usize = sock_rx_push(i, buf, len);
+                g_socks[i].rx_src_ip = 0x7F000001;
+                g_socks[i].rx_src_port = (*s).local_port;
+                return n as i64;
+            }
+            i = i + 1;
+        }
+
+        // Otherwise transmit UDP/IPv4/Ethernet frame over virtio-net!
+        if (vnet.virtio_net_present() && len <= 1472) {
+            var f: ptr u8 = &g_tx_frame[0] as ptr u8;
+            var my_mac: [6]u8;
+            vnet.virtio_net_get_mac(&my_mac[0] as ptr u8);
+            if (g_gw_mac_valid) { serial.memcpy(f + 0, &g_gw_mac[0] as ptr const u8, 6); }
+            else { serial.memset(f + 0, 0xFF, 6); }
+            serial.memcpy(f + 6, &my_mac[0] as ptr const u8, 6);
+            wr_be16(f, 12, 0x0800);
+            var ip: ptr u8 = f + 14;
+            serial.memset(ip, 0, 20);
+            *(ip + 0) = 0x45;
+            wr_be16(ip, 2, (20 + 8 + len) as u16);
+            *(ip + 8) = 64;
+            *(ip + 9) = 17; // UDP
+            wr_be32(ip, 12, g_local_ip);
+            wr_be32(ip, 16, dst_ip);
+            wr_be16(ip, 10, ip_checksum(ip as ptr const u8, 20));
+            var udp: ptr u8 = ip + 20;
+            wr_be16(udp, 0, (*s).local_port);
+            wr_be16(udp, 2, dst_port);
+            wr_be16(udp, 4, (8 + len) as u16);
+            wr_be16(udp, 6, 0);
+            serial.memcpy(udp + 8, buf, len);
+            vnet.virtio_net_send(f as ptr const u8, 14 + 20 + 8 + len);
+            return len as i64;
+        }
+        return len as i64;
+    }
+}
+
+pub fn net_recvfrom_nonblock(sidx: usize, buf: ptr u8, len: usize, src_addr: ptr u8, addrlen: ptr u32) -> i64 {
+    if (sidx >= MAX_SOCKS) { return -9; }
+    net_poll();
+    unsafe {
+        var s: ptr Socket = &g_socks[sidx] as ptr Socket;
+        if ((*s).rx_count == 0) {
+            if ((*s).peer_closed) { return 0; } // EOF
+            return -11; // -EAGAIN
+        }
+        var n: usize = sock_rx_pop(sidx, buf, len);
+        if (src_addr != null && addrlen != null && *addrlen >= 16) {
+            serial.memset(src_addr, 0, 16);
+            *(src_addr as ptr u16) = AF_INET as u16;
+            wr_be16(src_addr, 2, (*s).rx_src_port);
+            wr_be32(src_addr, 4, (*s).rx_src_ip);
+            *addrlen = 16;
+        }
+        return n as i64;
+    }
+}
+
+pub fn net_getsockname(sidx: usize, addr: ptr u8, addrlen: ptr u32) -> i64 {
+    if (sidx >= MAX_SOCKS || addr == null || addrlen == null) { return -22; }
+    unsafe {
+        if (*addrlen >= 16) {
+            serial.memset(addr, 0, 16);
+            *(addr as ptr u16) = g_socks[sidx].domain as u16;
+            wr_be16(addr, 2, g_socks[sidx].local_port);
+            wr_be32(addr, 4, g_socks[sidx].local_ip);
+            *addrlen = 16;
+        }
+    }
+    return 0;
+}
+
+pub fn net_getpeername(sidx: usize, addr: ptr u8, addrlen: ptr u32) -> i64 {
+    if (sidx >= MAX_SOCKS || addr == null || addrlen == null) { return -22; }
+    unsafe {
+        if (g_socks[sidx].state != SOCK_CONNECTED) { return -107; }
+        if (*addrlen >= 16) {
+            serial.memset(addr, 0, 16);
+            *(addr as ptr u16) = g_socks[sidx].domain as u16;
+            wr_be16(addr, 2, g_socks[sidx].peer_port);
+            wr_be32(addr, 4, g_socks[sidx].peer_ip);
+            *addrlen = 16;
+        }
+    }
+    return 0;
+}

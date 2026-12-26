@@ -1,0 +1,365 @@
+// VirtIO-MMIO (v1 legacy & v2 modern) Network Device Driver (virtio-net).
+// Supports both QEMU microvm (-device virtio-net-device) and Firecracker TAP devices.
+
+use boot = include("boot.craft");
+use serial = include("serial.craft");
+use mem = include("mem.craft");
+
+const VIRTIO_MAGIC: u32  = 0x74726976;
+const VIRTIO_DEV_NET: u32 = 1;
+
+const REG_MAGIC: u64            = 0x000;
+const REG_VERSION: u64          = 0x004;
+const REG_DEVICE_ID: u64        = 0x008;
+const REG_DEV_FEATURES: u64     = 0x010;
+const REG_DEV_FEATURES_SEL: u64 = 0x014;
+const REG_DRV_FEATURES: u64     = 0x020;
+const REG_DRV_FEATURES_SEL: u64 = 0x024;
+const REG_GUEST_PAGE_SZ: u64    = 0x028;
+const REG_QUEUE_SEL: u64        = 0x030;
+const REG_QUEUE_NUM_MAX: u64    = 0x034;
+const REG_QUEUE_NUM: u64        = 0x038;
+const REG_QUEUE_ALIGN: u64      = 0x03C;
+const REG_QUEUE_PFN: u64        = 0x040;
+const REG_QUEUE_READY: u64      = 0x044;
+const REG_QUEUE_NOTIFY: u64     = 0x050;
+const REG_INT_STATUS: u64       = 0x060;
+const REG_INT_ACK: u64          = 0x064;
+const REG_STATUS: u64           = 0x070;
+const REG_QUEUE_DESC_LO: u64    = 0x080;
+const REG_QUEUE_DESC_HI: u64    = 0x084;
+const REG_QUEUE_AVAIL_LO: u64   = 0x090;
+const REG_QUEUE_AVAIL_HI: u64   = 0x094;
+const REG_QUEUE_USED_LO: u64    = 0x0A0;
+const REG_QUEUE_USED_HI: u64    = 0x0A4;
+const REG_CONFIG: u64           = 0x100;
+
+const STATUS_ACK: u32       = 1;
+const STATUS_DRIVER: u32    = 2;
+const STATUS_DRIVER_OK: u32 = 4;
+const STATUS_FEAT_OK: u32   = 8;
+
+const VRING_DESC_F_WRITE: u16 = 2;
+const Q_SIZE: usize = 16;
+const PKT_SLOT_SZ: usize = 2048;
+
+pragma(packed)
+struct VirtqDesc {
+    addr: u64,
+    len: u32,
+    flags: u16,
+    next: u16,
+}
+
+pragma(packed)
+struct VirtqAvail {
+    flags: u16,
+    idx: u16,
+    ring: [16]u16,
+    used_event: u16,
+}
+
+pragma(packed)
+struct VirtqUsedElem {
+    id: u32,
+    len: u32,
+}
+
+pragma(packed)
+struct VirtqUsed {
+    flags: u16,
+    idx: u16,
+    ring: [16]VirtqUsedElem,
+    avail_event: u16,
+}
+
+var g_net_present: bool = false;
+var g_net_mmio: u64 = 0;
+var g_net_ver: u32 = 0;
+var g_net_hdr_len: usize = 10; // 10 for v1 legacy, 12 for v2 modern
+var g_net_mac: [6]u8;
+
+// RX queue (queue 0)
+var g_rx_desc: ptr VirtqDesc;
+var g_rx_avail: ptr VirtqAvail;
+var g_rx_used: ptr VirtqUsed;
+var g_rx_bufs_phys: u64 = 0; // 16 * 2048 = 32 KiB (8 pages)
+var g_rx_last_used: u16 = 0;
+
+// TX queue (queue 1)
+var g_tx_desc: ptr VirtqDesc;
+var g_tx_avail: ptr VirtqAvail;
+var g_tx_used: ptr VirtqUsed;
+var g_tx_buf_phys: u64 = 0;  // 1 page (4096 bytes)
+var g_tx_last_used: u16 = 0;
+
+fn mmio_r32(base: u64, off: u64) -> u32 {
+    unsafe { return volatile_read((base + off) as ptr const u32); }
+}
+
+fn mmio_r8(base: u64, off: u64) -> u8 {
+    unsafe { return volatile_read((base + off) as ptr const u8); }
+}
+
+fn mmio_w32(base: u64, off: u64, v: u32) -> void {
+    unsafe { volatile_write((base + off) as ptr u32, v); }
+}
+
+fn mb() -> void {
+    unsafe { asm("mfence", options(nostack)); }
+}
+
+fn setup_queue(base: u64, ver: u32, qidx: u32, out_desc: ptr (ptr VirtqDesc),
+               out_avail: ptr (ptr VirtqAvail), out_used: ptr (ptr VirtqUsed)) -> bool {
+    mmio_w32(base, REG_QUEUE_SEL, qidx);
+    if (mmio_r32(base, REG_QUEUE_NUM_MAX) < (Q_SIZE as u32)) { return false; }
+    mmio_w32(base, REG_QUEUE_NUM, Q_SIZE as u32);
+
+    var ring_phys: u64 = mem.pmm_alloc_pages(2);
+    if (ring_phys == 0) { return false; }
+    var desc_phys: u64 = ring_phys;
+    var avail_phys: u64 = ring_phys + 256;
+    var used_phys: u64 = ring_phys + 4096;
+
+    if (ver == 1) {
+        mmio_w32(base, REG_GUEST_PAGE_SZ, 4096);
+        mmio_w32(base, REG_QUEUE_ALIGN, 4096);
+        mmio_w32(base, REG_QUEUE_PFN, (ring_phys / 4096) as u32);
+    } else {
+        mmio_w32(base, REG_QUEUE_DESC_LO, (desc_phys & 0xFFFFFFFF) as u32);
+        mmio_w32(base, REG_QUEUE_DESC_HI, (desc_phys >> 32) as u32);
+        mmio_w32(base, REG_QUEUE_AVAIL_LO, (avail_phys & 0xFFFFFFFF) as u32);
+        mmio_w32(base, REG_QUEUE_AVAIL_HI, (avail_phys >> 32) as u32);
+        mmio_w32(base, REG_QUEUE_USED_LO, (used_phys & 0xFFFFFFFF) as u32);
+        mmio_w32(base, REG_QUEUE_USED_HI, (used_phys >> 32) as u32);
+        mmio_w32(base, REG_QUEUE_READY, 1);
+    }
+
+    unsafe {
+        *out_desc = boot.phys_to_virt(desc_phys) as ptr VirtqDesc;
+        *out_avail = boot.phys_to_virt(avail_phys) as ptr VirtqAvail;
+        *out_used = boot.phys_to_virt(used_phys) as ptr VirtqUsed;
+    }
+    return true;
+}
+
+fn try_probe_net(phys_base: u64) -> bool {
+    var base: u64 = boot.phys_to_virt(phys_base);
+    if (mmio_r32(base, REG_MAGIC) != VIRTIO_MAGIC) { return false; }
+    var ver: u32 = mmio_r32(base, REG_VERSION);
+    if (ver != 1 && ver != 2) { return false; }
+    if (mmio_r32(base, REG_DEVICE_ID) != VIRTIO_DEV_NET) { return false; }
+
+    mmio_w32(base, REG_STATUS, 0);
+    mb();
+    mmio_w32(base, REG_STATUS, STATUS_ACK);
+    mb();
+    mmio_w32(base, REG_STATUS, STATUS_ACK | STATUS_DRIVER);
+    mb();
+
+    mmio_w32(base, REG_DEV_FEATURES_SEL, 0);
+    var f0: u32 = mmio_r32(base, REG_DEV_FEATURES);
+    mmio_w32(base, REG_DRV_FEATURES_SEL, 0);
+    mmio_w32(base, REG_DRV_FEATURES, f0 & (1 << 5)); // VIRTIO_NET_F_MAC
+
+    if (ver == 2) {
+        mmio_w32(base, REG_DEV_FEATURES_SEL, 1);
+        var f1: u32 = mmio_r32(base, REG_DEV_FEATURES);
+        mmio_w32(base, REG_DRV_FEATURES_SEL, 1);
+        mmio_w32(base, REG_DRV_FEATURES, f1 & 1); // VIRTIO_F_VERSION_1
+        mmio_w32(base, REG_STATUS, STATUS_ACK | STATUS_DRIVER | STATUS_FEAT_OK);
+        mb();
+        if ((mmio_r32(base, REG_STATUS) & STATUS_FEAT_OK) == 0) { return false; }
+    }
+
+    var rx_d: ptr VirtqDesc = null;
+    var rx_a: ptr VirtqAvail = null;
+    var rx_u: ptr VirtqUsed = null;
+    var tx_d: ptr VirtqDesc = null;
+    var tx_a: ptr VirtqAvail = null;
+    var tx_u: ptr VirtqUsed = null;
+    unsafe {
+        if (!setup_queue(base, ver, 0, &rx_d as ptr (ptr VirtqDesc), &rx_a as ptr (ptr VirtqAvail), &rx_u as ptr (ptr VirtqUsed))) { return false; }
+        if (!setup_queue(base, ver, 1, &tx_d as ptr (ptr VirtqDesc), &tx_a as ptr (ptr VirtqAvail), &tx_u as ptr (ptr VirtqUsed))) { return false; }
+    }
+
+    var rx_bufs: u64 = mem.pmm_alloc_pages(8); // 16 * 2048 bytes
+    var tx_buf: u64 = mem.pmm_alloc_page();
+    if (rx_bufs == 0 || tx_buf == 0) { return false; }
+
+    // Pre-populate all 16 RX descriptors
+    var i: usize = 0;
+    unsafe {
+        while (i < Q_SIZE) {
+            (*(rx_d + i)).addr = rx_bufs + ((i * PKT_SLOT_SZ) as u64);
+            (*(rx_d + i)).len = PKT_SLOT_SZ as u32;
+            (*(rx_d + i)).flags = VRING_DESC_F_WRITE;
+            (*(rx_d + i)).next = 0;
+            (*rx_a).ring[i] = i as u16;
+            i = i + 1;
+        }
+        mb();
+        (*rx_a).idx = Q_SIZE as u16;
+        mb();
+    }
+
+    var ok_st: u32 = STATUS_ACK | STATUS_DRIVER | STATUS_DRIVER_OK;
+    if (ver == 2) { ok_st = ok_st | STATUS_FEAT_OK; }
+    mmio_w32(base, REG_STATUS, ok_st);
+    mb();
+    mmio_w32(base, REG_QUEUE_NOTIFY, 0);
+
+    unsafe {
+        g_net_present = true;
+        g_net_mmio = base;
+        g_net_ver = ver;
+        g_net_hdr_len = if (ver == 2) { 12 } else { 10 };
+        g_rx_desc = rx_d;
+        g_rx_avail = rx_a;
+        g_rx_used = rx_u;
+        g_rx_bufs_phys = rx_bufs;
+        g_rx_last_used = 0;
+        g_tx_desc = tx_d;
+        g_tx_avail = tx_a;
+        g_tx_used = tx_u;
+        g_tx_buf_phys = tx_buf;
+        g_tx_last_used = 0;
+        var m: usize = 0;
+        while (m < 6) {
+            g_net_mac[m] = mmio_r8(base, REG_CONFIG + (m as u64));
+            m = m + 1;
+        }
+    }
+
+    serial.serial_puts("[virtio-net] found v");
+    serial.serial_put_dec(ver as u64);
+    serial.serial_puts(" at phys=");
+    serial.serial_put_hex(phys_base);
+    serial.serial_puts("\n");
+    return true;
+}
+
+fn parse_hex_u64(p: ptr const u8) -> u64 {
+    var i: usize = 0;
+    unsafe {
+        if (*(p + 0) == 48 && (*(p + 1) == 120 || *(p + 1) == 88)) { i = 2; }
+    }
+    var val: u64 = 0;
+    while (true) {
+        var c: u8 = 0;
+        unsafe { c = *(p + i); }
+        if (c >= 48 && c <= 57) { val = (val << 4) | ((c - 48) as u64); }
+        else if (c >= 97 && c <= 102) { val = (val << 4) | ((c - 87) as u64); }
+        else if (c >= 65 && c <= 70) { val = (val << 4) | ((c - 55) as u64); }
+        else { break; }
+        i = i + 1;
+    }
+    return val;
+}
+
+pub fn virtio_net_init(cmdline: ptr const u8) -> bool {
+    if (cmdline != null) {
+        var i: usize = 0;
+        while (true) {
+            var c: u8 = 0;
+            var c1: u8 = 0;
+            var c2: u8 = 0;
+            unsafe {
+                c = *(cmdline + i);
+                if (c == 0) { break; }
+                c1 = *(cmdline + i + 1);
+                c2 = *(cmdline + i + 2);
+            }
+            if (c == 64 && c1 == 48 && (c2 == 120 || c2 == 88)) {
+                var addr: u64 = 0;
+                unsafe { addr = parse_hex_u64(cmdline + i + 1); }
+                if (addr >= 0x100000 && try_probe_net(addr)) { return true; }
+            }
+            i = i + 1;
+        }
+    }
+    var k: u64 = 0;
+    while (k < 32) {
+        if (try_probe_net(0xFEB00000 + k * 0x200)) { return true; }
+        k = k + 1;
+    }
+    return false;
+}
+
+pub fn virtio_net_present() -> bool {
+    unsafe { return g_net_present; }
+}
+
+pub fn virtio_net_get_mac(out: ptr u8) -> void {
+    unsafe { serial.memcpy(out, &g_net_mac[0] as ptr const u8, 6); }
+}
+
+pub fn virtio_net_send(frame: ptr const u8, len: usize) -> bool {
+    unsafe {
+        if (!g_net_present || len == 0 || len > 1518) { return false; }
+        var hdr_len: usize = g_net_hdr_len;
+        var tx_virt: ptr u8 = boot.phys_to_virt(g_tx_buf_phys) as ptr u8;
+        serial.memset(tx_virt, 0, hdr_len);
+        serial.memcpy(tx_virt + hdr_len, frame, len);
+
+        (*(g_tx_desc + 0)).addr = g_tx_buf_phys;
+        (*(g_tx_desc + 0)).len = (hdr_len + len) as u32;
+        (*(g_tx_desc + 0)).flags = 0;
+        (*(g_tx_desc + 0)).next = 0;
+
+        var aidx: u16 = (*g_tx_avail).idx;
+        (*g_tx_avail).ring[(aidx as usize) % Q_SIZE] = 0;
+        mb();
+        (*g_tx_avail).idx = aidx + 1;
+        mb();
+        mmio_w32(g_net_mmio, REG_QUEUE_NOTIFY, 1);
+
+        var spin: u64 = 0;
+        while (spin < 5000000) {
+            mb();
+            var uidx: u16 = volatile_read(&((*g_tx_used).idx) as ptr const u16);
+            if (uidx != g_tx_last_used) {
+                g_tx_last_used = uidx;
+                var ist: u32 = mmio_r32(g_net_mmio, REG_INT_STATUS);
+                if (ist != 0) { mmio_w32(g_net_mmio, REG_INT_ACK, ist); }
+                return true;
+            }
+            spin = spin + 1;
+        }
+    }
+    return false;
+}
+
+// Non-blocking receive of one Ethernet frame; returns frame length or 0 if none pending
+pub fn virtio_net_recv(dst: ptr u8, max_len: usize) -> usize {
+    unsafe {
+        if (!g_net_present) { return 0; }
+        mb();
+        var uidx: u16 = volatile_read(&((*g_rx_used).idx) as ptr const u16);
+        if (uidx == g_rx_last_used) { return 0; }
+
+        var slot: usize = (g_rx_last_used as usize) % Q_SIZE;
+        var id: u32 = (*g_rx_used).ring[slot].id;
+        var total_len: usize = (*g_rx_used).ring[slot].len as usize;
+        g_rx_last_used = g_rx_last_used + 1;
+
+        var hdr_len: usize = g_net_hdr_len;
+        var copied: usize = 0;
+        if (total_len > hdr_len) {
+            var flen: usize = total_len - hdr_len;
+            if (flen > max_len) { flen = max_len; }
+            var pkt_virt: ptr const u8 = (boot.phys_to_virt(g_rx_bufs_phys) + (((id as usize) * PKT_SLOT_SZ) as u64)) as ptr const u8;
+            serial.memcpy(dst, pkt_virt + hdr_len, flen);
+            copied = flen;
+        }
+
+        // Re-post descriptor back to RX avail ring
+        var aidx: u16 = (*g_rx_avail).idx;
+        (*g_rx_avail).ring[(aidx as usize) % Q_SIZE] = id as u16;
+        mb();
+        (*g_rx_avail).idx = aidx + 1;
+        mb();
+        mmio_w32(g_net_mmio, REG_QUEUE_NOTIFY, 0);
+        return copied;
+    }
+}
