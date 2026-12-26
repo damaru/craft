@@ -364,8 +364,9 @@ pub fn syscall_init() -> void {
 
 fn get_ofile(p: ptr proc.Process, fd: i32) -> ptr vfs.OpenFile {
     if (fd < 0 || (fd as usize) >= proc.MAX_FDS) { return null; }
+    var owner: ptr proc.Process = proc.proc_group_leader(p);
     var ofi: i32 = 0;
-    unsafe { ofi = (*p).fds[fd as usize]; }
+    unsafe { ofi = (*owner).fds[fd as usize]; }
     return vfs.ofile_get(ofi);
 }
 
@@ -634,13 +635,14 @@ fn do_pipe2(p: ptr proc.Process, fds_out: ptr i32, flags: u32) -> i64 {
 }
 
 fn do_brk(p: ptr proc.Process, req: u64) -> i64 {
+    var owner: ptr proc.Process = proc.proc_group_leader(p);
     var cur: u64 = 0;
     var brk_min: u64 = 0;
     var pml4: u64 = 0;
     unsafe {
-        cur = (*p).brk_cur;
-        brk_min = (*p).brk_start;
-        pml4 = (*p).pml4_phys;
+        cur = (*owner).brk_cur;
+        brk_min = (*owner).brk_start;
+        pml4 = (*owner).pml4_phys;
     }
     if (req == 0 || req < brk_min) { return cur as i64; }
     var old_pg: u64 = (cur + 4095) & ~0xFFF;
@@ -656,22 +658,23 @@ fn do_brk(p: ptr proc.Process, req: u64) -> i64 {
             va = va + 4096;
         }
     }
-    unsafe { (*p).brk_cur = req; }
+    unsafe { (*owner).brk_cur = req; }
     return req as i64;
 }
 
 fn do_mmap(p: ptr proc.Process, addr: u64, length: u64, prot: u64, flags: u64, fd: i32, offset: u64) -> i64 {
     if (length == 0) { return -22; } // -EINVAL
+    var owner: ptr proc.Process = proc.proc_group_leader(p);
     var pages: u64 = (length + 4095) / 4096;
     var pml4: u64 = 0;
     var base: u64 = 0;
     unsafe {
-        pml4 = (*p).pml4_phys;
+        pml4 = (*owner).pml4_phys;
         if ((flags & 0x10) != 0 && addr != 0) { // MAP_FIXED
             base = addr & ~0xFFF;
         } else {
-            (*p).mmap_next = (*p).mmap_next - (pages * 4096);
-            base = (*p).mmap_next;
+            (*owner).mmap_next = (*owner).mmap_next - (pages * 4096);
+            base = (*owner).mmap_next;
         }
     }
     var pte_flags: u64 = mem.PTE_P | mem.PTE_U;
@@ -963,11 +966,12 @@ fn dispatch_socket(p: ptr proc.Process, nr: u64, a1: u64, a2: u64, a3: u64, a4: 
                 var cmsg_typ: i32 = *((ctrl + 12) as ptr const i32);
                 if (cmsg_lvl == 1 && cmsg_typ == 1 && cmsg_len > 16 && cmsg_len <= ctrllen) {
                     var nfds: usize = (cmsg_len - 16) / 4;
+                    var fowner: ptr proc.Process = proc.proc_group_leader(p);
                     var fi: usize = 0;
                     while (fi < nfds) {
                         var ufd: i32 = *((ctrl + 16 + fi * 4) as ptr const i32);
-                        if (ufd >= 0 && (ufd as usize) < proc.MAX_FDS && (*p).fds[ufd as usize] >= 0) {
-                            var ofi: i32 = (*p).fds[ufd as usize];
+                        if (ufd >= 0 && (ufd as usize) < proc.MAX_FDS && (*fowner).fds[ufd as usize] >= 0) {
+                            var ofi: i32 = (*fowner).fds[ufd as usize];
                             vfs.ofile_inc(ofi);
                             if (!net.net_send_cmsg_fd((*f).ino as usize, ofi)) {
                                 vfs.ofile_dec(ofi);
@@ -1354,13 +1358,14 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
             ret = -9;
         } else {
             unsafe {
-                var ofi: i32 = (*p).fds[fd as usize];
+                var owner: ptr proc.Process = proc.proc_group_leader(p);
+                var ofi: i32 = (*owner).fds[fd as usize];
                 if (ofi < 0) {
                     ret = -9;
                 } else {
                     vfs.ofile_dec(ofi);
-                    (*p).fds[fd as usize] = -1;
-                    (*p).fd_cloexec[fd as usize] = false;
+                    (*owner).fds[fd as usize] = -1;
+                    (*owner).fd_cloexec[fd as usize] = false;
                     ret = 0;
                 }
             }

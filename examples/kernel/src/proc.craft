@@ -10,7 +10,7 @@ use vfs = include("vfs.craft");
 use elf = include("elf.craft");
 
 pub const MAX_PROCS: usize = 32;
-pub const MAX_FDS: usize   = 32;
+pub const MAX_FDS: usize   = 64;
 const KSTACK_PAGES: usize  = 4; // 16 KiB kernel stack per process
 const KSTACK_SIZE: u64     = 16384;
 
@@ -71,13 +71,29 @@ pub struct Process {
     pub cwd_ino: u32,
     pub cwd_path: [256]u8,
     pub exe_path: [256]u8,
-    pub fds: [32]i32,        // index into vfs OpenFile table, or -1
-    pub fd_cloexec: [32]bool,
+    pub fds: [64]i32,        // index into vfs OpenFile table, or -1
+    pub fd_cloexec: [64]bool,
 }
 
 var g_procs: [32]Process;
 var g_cur_idx: i32 = -1;
 var g_next_pid: i32 = 1;
+
+pub fn proc_group_leader(p: ptr Process) -> ptr Process {
+    if (p == null) { return null; }
+    unsafe {
+        if (!(*p).is_thread || (*p).pid == (*p).tid) { return p; }
+        var target: i32 = (*p).pid;
+        var i: usize = 0;
+        while (i < MAX_PROCS) {
+            if (g_procs[i].state != PROC_UNUSED && g_procs[i].tid == target) {
+                return &g_procs[i] as ptr Process;
+            }
+            i = i + 1;
+        }
+        return p;
+    }
+}
 
 // Low-level context switch & syscall_return_stub in pure inline asm
 pragma(used)
@@ -162,12 +178,13 @@ pub fn proc_current() -> ptr Process {
 }
 
 pub fn proc_alloc_fd_from(p: ptr Process, ofi: i32, min_fd: i32, cloexec: bool) -> i32 {
+    var owner: ptr Process = proc_group_leader(p);
     var fd: usize = if (min_fd > 0) { min_fd as usize } else { 0 };
     while (fd < MAX_FDS) {
         unsafe {
-            if ((*p).fds[fd] < 0) {
-                (*p).fds[fd] = ofi;
-                (*p).fd_cloexec[fd] = cloexec;
+            if ((*owner).fds[fd] < 0) {
+                (*owner).fds[fd] = ofi;
+                (*owner).fd_cloexec[fd] = cloexec;
                 return fd as i32;
             }
         }
@@ -186,7 +203,18 @@ fn proc_alloc_slot() -> i32 {
         unsafe {
             if (g_procs[i].state == PROC_UNUSED) {
                 var p: ptr Process = &g_procs[i] as ptr Process;
-                serial.memset(p as ptr u8, 0, 800);
+                (*p).state = PROC_UNUSED;
+                (*p).exit_code = 0;
+                (*p).is_thread = false;
+                (*p).futex_addr = 0;
+                (*p).pml4_phys = 0;
+                (*p).kstack_phys = 0;
+                (*p).kstack_top = 0;
+                (*p).kcontext_rsp = 0;
+                (*p).brk_start = 0;
+                (*p).brk_cur = 0;
+                (*p).fs_base = 0;
+                (*p).clear_child_tid = 0;
                 var f: usize = 0;
                 while (f < MAX_FDS) {
                     (*p).fds[f] = -1;
@@ -367,16 +395,20 @@ pub fn proc_clone(parent_frame: ptr const SyscallFrame, flags: u64, child_stack:
             *(ctid_ptr as ptr i32) = (*child).tid;
         }
 
-        // Clone FD table and bump refcounts
-        var f: usize = 0;
-        while (f < MAX_FDS) {
-            var ofi: i32 = (*parent).fds[f];
-            (*child).fds[f] = ofi;
-            (*child).fd_cloexec[f] = (*parent).fd_cloexec[f];
-            if (ofi >= 0) {
-                vfs.ofile_inc(ofi);
+        // Clone FD table and bump refcounts (unless CLONE_THREAD|CLONE_FILES shares leader's table)
+        var share_files: bool = ((flags & CLONE_THREAD) != 0) && ((flags & CLONE_FILES) != 0);
+        if (!share_files) {
+            var fowner: ptr Process = proc_group_leader(parent);
+            var f: usize = 0;
+            while (f < MAX_FDS) {
+                var ofi: i32 = (*fowner).fds[f];
+                (*child).fds[f] = ofi;
+                (*child).fd_cloexec[f] = (*fowner).fd_cloexec[f];
+                if (ofi >= 0) {
+                    vfs.ofile_inc(ofi);
+                }
+                f = f + 1;
             }
-            f = f + 1;
         }
 
         // Copy SyscallFrame onto top of child's kernel stack with rax = 0
@@ -502,14 +534,17 @@ pub fn proc_exit_ex(status: i32, exit_group: bool) -> void {
             proc_futex_wake(ctid, 1);
         }
 
-        // Close all open FDs (signals EOF on pipes!)
-        var f: usize = 0;
-        while (f < MAX_FDS) {
-            if ((*p).fds[f] >= 0) {
-                vfs.ofile_dec((*p).fds[f]);
-                (*p).fds[f] = -1;
+        // Close all open FDs (only when process/group exits, not a single worker thread)
+        if (!is_thr || exit_group) {
+            var fowner: ptr Process = proc_group_leader(p);
+            var f: usize = 0;
+            while (f < MAX_FDS) {
+                if ((*fowner).fds[f] >= 0) {
+                    vfs.ofile_dec((*fowner).fds[f]);
+                    (*fowner).fds[f] = -1;
+                }
+                f = f + 1;
             }
-            f = f + 1;
         }
 
         // On exit_group, terminate sibling threads in the same thread group

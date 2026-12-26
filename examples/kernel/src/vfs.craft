@@ -877,7 +877,7 @@ pub fn memfd_truncate(idx: usize, new_size: u64) -> i64 {
 
 // ---- Global OpenFile Table ----
 
-pub const MAX_OFILES: usize = 128;
+pub const MAX_OFILES: usize = 256;
 
 pub struct OpenFile {
     pub kind: u8,
@@ -891,7 +891,7 @@ pub struct OpenFile {
     pub dir_path: [128]u8,
 }
 
-var g_ofiles: [128]OpenFile;
+var g_ofiles: [256]OpenFile;
 
 pub fn ofile_alloc_full(kind: u8, flags: u32, ino: u32, dev_idx: usize, readonly: bool, is_dir: bool) -> i32 {
     var i: usize = 0;
