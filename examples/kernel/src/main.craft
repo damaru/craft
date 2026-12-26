@@ -92,7 +92,8 @@ pub extern "C" fn kmain(boot_info_phys: u64, boot_mode: u64) -> void {
                         var e: ptr const HvmMemmapEntry = mm + (i as usize);
                         if ((*e).etype == 1) { // usable RAM
                             var end: u64 = (*e).addr + (*e).size;
-                            if (end > max_ram && end <= (512 * 1024 * 1024)) {
+                            if (end > (2048 * 1024 * 1024)) { end = 2048 * 1024 * 1024; }
+                            if (end > max_ram) {
                                 max_ram = end;
                             }
                         }
@@ -119,7 +120,8 @@ pub extern "C" fn kmain(boot_info_phys: u64, boot_mode: u64) -> void {
                     var e: ptr const E820Entry = e820 + i;
                     if ((*e).etype == 1) {
                         var end: u64 = (*e).addr + (*e).size;
-                        if (end > max_ram && end <= (512 * 1024 * 1024)) {
+                        if (end > (2048 * 1024 * 1024)) { end = 2048 * 1024 * 1024; }
+                        if (end > max_ram) {
                             max_ram = end;
                         }
                     }

@@ -804,7 +804,60 @@ pub fn proc_file_content(id: u32) -> str {
     return "init\0";
 }
 
+fn append_str(dst: ptr u8, pos: usize, s: str) -> usize {
+    var i: usize = 0;
+    while (i < s.len) {
+        unsafe { *(dst + pos + i) = s[i]; }
+        i = i + 1;
+    }
+    return pos + s.len;
+}
+
+fn append_dec(dst: ptr u8, pos: usize, val: u64) -> usize {
+    var tmp: [24]u8;
+    var n: usize = 0;
+    var v: u64 = val;
+    if (v == 0) {
+        tmp[0] = 48;
+        n = 1;
+    } else {
+        while (v > 0 && n < 24) {
+            tmp[n] = (48 + (v % 10)) as u8;
+            v = v / 10;
+            n = n + 1;
+        }
+    }
+    var i: usize = 0;
+    while (i < n) {
+        unsafe { *(dst + pos + i) = tmp[n - 1 - i]; }
+        i = i + 1;
+    }
+    return pos + n;
+}
+
 pub fn proc_file_read(id: u32, off: u64, dst: ptr u8, len: usize) -> i64 {
+    if (id == 2) {
+        // Live /proc/meminfo from PMM
+        var mbuf: [256]u8;
+        var tot_kb: u64 = (mem.pmm_total_count() as u64) * 4;
+        var free_kb: u64 = (mem.pmm_free_count() as u64) * 4;
+        var p: usize = 0;
+        unsafe {
+            var bp: ptr u8 = &mbuf[0] as ptr u8;
+            p = append_str(bp, p, "MemTotal:       ");
+            p = append_dec(bp, p, tot_kb);
+            p = append_str(bp, p, " kB\nMemFree:        ");
+            p = append_dec(bp, p, free_kb);
+            p = append_str(bp, p, " kB\nMemAvailable:   ");
+            p = append_dec(bp, p, free_kb);
+            p = append_str(bp, p, " kB\n");
+        }
+        if (off >= (p as u64)) { return 0; }
+        var avail: usize = p - (off as usize);
+        var n: usize = if (len < avail) { len } else { avail };
+        unsafe { serial.memcpy(dst, (&mbuf[0] as ptr const u8) + (off as usize), n); }
+        return n as i64;
+    }
     var s: str = proc_file_content(id);
     if (off >= (s.len as u64)) { return 0; }
     var avail: usize = s.len - (off as usize);

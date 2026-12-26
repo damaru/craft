@@ -13,12 +13,12 @@ pub const PTE_PS: u64 = 0x080;
 pub const PTE_NX: u64 = (1 as u64) << 63;
 const PTE_ADDR_MASK: u64 = 0x000FFFFFFFFFF000;
 
-// ---- Physical Memory Manager (bitmap up to 512 MiB = 131072 frames) ----
+// ---- Physical Memory Manager (bitmap up to 2 GiB = 524288 frames) ----
 
-const MAX_FRAMES: usize = 131072;
-const BITMAP_WORDS: usize = 2048; // 131072 / 64
+const MAX_FRAMES: usize = 524288;
+const BITMAP_WORDS: usize = 8192; // 524288 / 64
 
-var g_pmm_bitmap: [2048]u64;
+var g_pmm_bitmap: [8192]u64;
 var g_pmm_total_frames: usize = 0;
 var g_pmm_free_frames: usize = 0;
 var g_pmm_hint: usize = 0;
@@ -72,6 +72,10 @@ pub fn pmm_init(total_mem_bytes: u64, reserve_end_phys: u64) -> void {
 
 pub fn pmm_free_count() -> usize {
     unsafe { return g_pmm_free_frames; }
+}
+
+pub fn pmm_total_count() -> usize {
+    unsafe { return g_pmm_total_frames; }
 }
 
 pub fn pmm_zero_phys(paddr: u64, pages: usize) -> void {
