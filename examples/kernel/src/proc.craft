@@ -321,7 +321,10 @@ pub fn proc_futex_wait(uaddr: u64, expected: u32) -> i64 {
         (*p).state = PROC_BLOCKED;
     }
     proc_yield();
-    unsafe { (*p).futex_addr = 0; }
+    unsafe {
+        (*p).state = PROC_RUNNING;
+        (*p).futex_addr = 0;
+    }
     return 0;
 }
 

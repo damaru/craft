@@ -1777,8 +1777,11 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
         var op: u64 = a2 & 0x7F; // mask off FUTEX_PRIVATE_FLAG (128) & FUTEX_CLOCK_REALTIME (256)
         if (op == 0 || op == 9) { // FUTEX_WAIT / FUTEX_WAIT_BITSET
             ret = proc.proc_futex_wait(a1, a3 as u32);
-        } else if (op == 1 || op == 10) { // FUTEX_WAKE / FUTEX_WAKE_BITSET
+        } else if (op == 1 || op == 10 || op == 3 || op == 4) { // FUTEX_WAKE / WAKE_BITSET / REQUEUE / CMP_REQUEUE
             ret = proc.proc_futex_wake(a1, a3 as i32);
+            if ((op == 3 || op == 4) && a5 != 0) {
+                proc.proc_futex_wake(a5, 1000);
+            }
         } else {
             ret = 0;
         }
