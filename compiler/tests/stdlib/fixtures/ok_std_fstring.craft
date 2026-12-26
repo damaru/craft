@@ -8,6 +8,10 @@ comptime fn quote_it(x: expr) -> expr {
     return quote { f"quoted={$x}" };
 }
 
+comptime fn fold_it() -> str(static) {
+    return f"fold={40 + 2:>3} hex={42:x} dbg={"q":?}";
+}
+
 fn main() -> i32 {
     var name: text.String = text.String.from_str("craft");
     const n: i32 = 42;
@@ -19,6 +23,7 @@ fn main() -> i32 {
     const e: text.String = rf"raw\n{name.as_str()}\t";
     const f: text.String = f"line1\nline2\t\u{41}";
     const g: text.String = quote_it(n);
+    const folded: str(static) = fold_it();
     // Interpolation borrows its operands; name is not moved.
     if name.as_str() != "craft" { return 1; }
     io.println(a.as_str());
@@ -28,5 +33,6 @@ fn main() -> i32 {
     io.println(e.as_str());
     io.println(f.as_str());
     io.println(g.as_str());
+    io.println(folded);
     return 0;
 }

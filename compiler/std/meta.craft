@@ -117,6 +117,7 @@ pub comptime fn assert(cond: expr, msg: str) -> token;
 // stays private to the expansion.
 pub comptime fn ident(s: str) -> ident;
 pub comptime fn to_text(v: expr) -> str(static);
+pub comptime fn format_fstring(v: expr, kind: u32, width: u64, has_prec: bool, prec: u64, fill: char, align: u32, zero: bool) -> str(static);
 pub comptime fn to_hex(v: expr) -> str(static);
 pub comptime fn bytes(s: str) -> expr;
 pub comptime fn from_bytes(b: expr) -> str(static);

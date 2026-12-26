@@ -339,6 +339,188 @@ static int bi_cstr(CtCtx *cx, const CtCall *call, CtVal *out) {
     return 0;
 }
 
+
+static void append_utf8_sb(Sb *b, uint32_t cp) {
+    char tmp[4];
+    size_t n = fmt_utf8(cp, tmp);
+
+    for (size_t i = 0; i < n; i++)
+        sb_putc(b, tmp[i]);
+}
+
+static void append_debug_escaped(Sb *b, const char *p, size_t n, char quote) {
+    sb_putc(b, quote);
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)p[i];
+
+        switch (c) {
+        case '\\': sb_puts(b, "\\\\"); break;
+        case '\n': sb_puts(b, "\\n"); break;
+        case '\r': sb_puts(b, "\\r"); break;
+        case '\t': sb_puts(b, "\\t"); break;
+        case '\0': sb_puts(b, "\\0"); break;
+        default:
+            if (c == (unsigned char)quote)
+                sb_printf(b, "\\%c", quote);
+            else if (c >= 32 && c < 127)
+                sb_putc(b, (char)c);
+            else
+                sb_printf(b, "\\x%02x", (unsigned)c);
+            break;
+        }
+    }
+    sb_putc(b, quote);
+}
+
+static void append_base_digits(Sb *b, uint64_t v, unsigned radix, bool upper) {
+    static const char lo[] = "0123456789abcdef";
+    static const char hi[] = "0123456789ABCDEF";
+    char tmp[65];
+    size_t n = 0;
+
+    if (v == 0) {
+        sb_putc(b, '0');
+        return;
+    }
+    while (v) {
+        tmp[n++] = (upper ? hi : lo)[v % radix];
+        v /= radix;
+    }
+    while (n)
+        sb_putc(b, tmp[--n]);
+}
+
+static void append_padded(Sb *out, const char *body, size_t n, uint32_t fill,
+                          uint32_t align, uint64_t width, uint32_t default_align) {
+    size_t pad = width > n ? (size_t)(width - n) : 0;
+    size_t left, right;
+    uint32_t al = align == 3 ? default_align : align; /* 0 left, 1 right, 2 center */
+
+    if (al == 0) {
+        left = 0;
+        right = pad;
+    } else if (al == 1) {
+        left = pad;
+        right = 0;
+    } else {
+        left = pad / 2;
+        right = pad - left;
+    }
+    for (size_t i = 0; i < left; i++)
+        append_utf8_sb(out, fill);
+    for (size_t i = 0; i < n; i++)
+        sb_putc(out, body[i]);
+    for (size_t i = 0; i < right; i++)
+        append_utf8_sb(out, fill);
+}
+
+static int bi_format_fstring(CtCtx *cx, const CtCall *call, CtVal *out) {
+    const CtVal *v;
+    uint64_t kind = 0, width = 0, prec = 0, align = 3;
+    bool has_prec = false, zero = false;
+    uint32_t fill = 32;
+    Sb body, sb;
+
+    if (call->nargs != 8)
+        return wrong_kind(cx, call, "arguments", "f-string format arguments", NULL);
+    v = call->args[0];
+    if (!v)
+        return wrong_kind(cx, call, "value", "a value", NULL);
+    if (call->args[1] && call->args[1]->k == CV_INT) kind = norm_u(call->args[1]);
+    if (call->args[2] && call->args[2]->k == CV_INT) width = norm_u(call->args[2]);
+    if (call->args[3] && call->args[3]->k == CV_BOOL) has_prec = call->args[3]->as.b;
+    if (call->args[4] && call->args[4]->k == CV_INT) prec = norm_u(call->args[4]);
+    if (call->args[5] && call->args[5]->k == CV_CHAR) fill = call->args[5]->as.ch;
+    if (call->args[6] && call->args[6]->k == CV_INT) align = norm_u(call->args[6]);
+    if (call->args[7] && call->args[7]->k == CV_BOOL) zero = call->args[7]->as.b;
+    sb_init(&body);
+    switch (v->k) {
+    case CV_STR:
+    case CV_BYTES: {
+        const char *p = v->as.s.p;
+        size_t n = v->as.s.n;
+
+        if (has_prec && prec < n)
+            n = (size_t)prec;
+        if (kind == 1)
+            append_debug_escaped(&body, p, n, '"');
+        else
+            for (size_t i = 0; i < n; i++)
+                sb_putc(&body, p[i]);
+        break;
+    }
+    case CV_CHAR:
+        if (kind == 1) {
+            char tmp[4];
+            size_t n = fmt_utf8(v->as.ch, tmp);
+
+            append_debug_escaped(&body, tmp, n, '\'');
+        } else {
+            append_utf8_sb(&body, v->as.ch);
+        }
+        break;
+    case CV_BOOL:
+        sb_puts(&body, v->as.b ? "true" : "false");
+        break;
+    case CV_INT: {
+        bool neg = false;
+
+        if (kind == 2 || kind == 3 || kind == 4 || kind == 5) {
+            append_base_digits(&body, norm_u(v), kind == 2 || kind == 3 ? 16 : kind == 4 ? 2 : 8, kind == 3);
+        } else if (v->sgn && norm_s(v) < 0) {
+            neg = true;
+            sb_putc(&body, '-');
+            append_base_digits(&body, (uint64_t)0 - (uint64_t)norm_s(v), 10, false);
+        } else {
+            append_base_digits(&body, norm_u(v), 10, false);
+        }
+        if (zero && align == 3 && width > sb_len(&body)) {
+            size_t pad = (size_t)(width - sb_len(&body));
+            Sb z;
+
+            sb_init(&z);
+            if (neg)
+                sb_putc(&z, '-');
+            for (size_t i = 0; i < pad; i++)
+                sb_putc(&z, '0');
+            for (size_t i = neg ? 1 : 0; i < sb_len(&body); i++)
+                sb_putc(&z, body.p[i]);
+            sb_free(&body);
+            body = z;
+        }
+        break;
+    }
+    case CV_FLOAT: {
+        char buf[128];
+        int p = has_prec ? (int)prec : 6;
+        int n = snprintf(buf, sizeof buf, "%.*f", p, v->as.f);
+
+        if (n > 0)
+            for (int i = 0; i < n && (size_t)i < sizeof buf; i++)
+                sb_putc(&body, buf[i]);
+        break;
+    }
+    default:
+        sb_free(&body);
+        return wrong_kind(cx, call, "value", "an integer, float, bool, char, str or bytes", v);
+    }
+    sb_init(&sb);
+    if (v->k == CV_FLOAT || v->k == CV_INT)
+        append_padded(&sb, sb_str(&body), sb_len(&body), fill, align, width, 1);
+    else
+        append_padded(&sb, sb_str(&body), sb_len(&body), fill, align, width,
+                      v->k == CV_STR || v->k == CV_BYTES ? 0 : 0);
+    if (bill(cx, sb_len(&sb), call->pos)) {
+        sb_free(&body);
+        sb_free(&sb);
+        return 1;
+    }
+    *out = *copy_str(cx, sb_str(&sb), sb_len(&sb));
+    sb_free(&body);
+    sb_free(&sb);
+    return 0;
+}
+
 void ct_register_meta_str(void) {
     (void)ct_register_intrinsic("std/meta", "concat", bi_concat);
     (void)ct_register_intrinsic("std/meta", "to_text", bi_to_text);
@@ -346,5 +528,6 @@ void ct_register_meta_str(void) {
     (void)ct_register_intrinsic("std/meta", "bytes", bi_bytes);
     (void)ct_register_intrinsic("std/meta", "from_bytes", bi_from_bytes);
     (void)ct_register_intrinsic("std/meta", "ident", bi_ident);
+    (void)ct_register_intrinsic("std/meta", "format_fstring", bi_format_fstring);
     (void)ct_register_intrinsic("std/str", "cstr", bi_cstr);
 }

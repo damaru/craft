@@ -14,6 +14,7 @@
    compiler-private module aliases, injected as synthetic imports by p_file. */
 #define FSTR_STR_ALIAS "$fstr_str"
 #define FSTR_FMT_ALIAS "$fstr_fmt"
+#define FSTR_META_ALIAS "$fstr_meta"
 #define FSTR_BUF_ALIAS "$fstr_buf"
 
 typedef struct FStrTokBuf { Token *v; size_t n, cap; } FStrTokBuf;
@@ -658,6 +659,98 @@ const Node *p_fstring(Parser *p) {
     }
 
     fb_init(&tb);
+    if (p->in_ct_fn) {
+        /* Compile-time f-strings fold into meta.concat/meta.format, producing
+           a str(static) with no runtime String allocation or formatting. */
+        uint32_t nreal = 0;
+        bool single_lit = true;
+
+        p->need_fstr_meta = 1;
+        for (size_t k = 0; k < nparts; k++) {
+            if (parts[k].is_expr || parts[k].lit_len)
+                nreal++;
+            if (parts[k].is_expr || parts[k].lit_len == 0)
+                single_lit = single_lit && !parts[k].is_expr;
+        }
+        if (nreal == 0) {
+            Token *t = fb_add(&tb, TK_STRING, ft);
+
+            t->sym = intern(ast_interner(p->ast), "", 0);
+        } else if (single_lit) {
+            for (size_t k = 0; k < nparts; k++)
+                if (!parts[k].is_expr && parts[k].lit_len) {
+                    Token *t = fb_add(&tb, TK_STRING, ft);
+
+                    t->sym = parts[k].lit;
+                    break;
+                }
+        } else {
+            uint32_t emitted = 0;
+
+            fb_path2(&tb, p->ast, FSTR_META_ALIAS, "concat", ft);
+            fb_punct(&tb, P_LPAREN, ft);
+            for (size_t k = 0; k < nparts; k++) {
+                FPart *part = &parts[k];
+
+                if (!part->is_expr && part->lit_len == 0)
+                    continue;
+                if (emitted++)
+                    fb_punct(&tb, P_COMMA, ft);
+                if (!part->is_expr) {
+                    Token *t = fb_add(&tb, TK_STRING, ft);
+
+                    t->sym = part->lit;
+                    continue;
+                }
+                fb_path2(&tb, p->ast, FSTR_META_ALIAS, "format_fstring", ft);
+                fb_punct(&tb, P_LPAREN, ft);
+                for (uint32_t ti = 0; ti < part->ntoks; ti++) {
+                    Token *t = fb_add(&tb, (TokKind)part->toks[ti].kind, ft);
+
+                    *t = part->toks[ti];
+                }
+                fb_punct(&tb, P_COMMA, ft);
+                fb_int(&tb, p->ast, part->has_spec && part->spec.has_kind ? (uint64_t)part->spec.kind : 0, ft);
+                fb_punct(&tb, P_COMMA, ft);
+                fb_int(&tb, p->ast, part->has_spec && part->spec.has_width ? part->spec.width : 0, ft);
+                fb_punct(&tb, P_COMMA, ft);
+                fb_bool(&tb, part->has_spec && part->spec.has_prec, ft);
+                fb_punct(&tb, P_COMMA, ft);
+                fb_int(&tb, p->ast, part->has_spec && part->spec.has_prec ? part->spec.prec : 0, ft);
+                fb_punct(&tb, P_COMMA, ft);
+                fb_char(&tb, part->has_spec ? (unsigned char)part->spec.fill : 32, ft);
+                fb_punct(&tb, P_COMMA, ft);
+                {
+                    uint64_t ac = 3;
+
+                    if (part->has_spec && part->spec.has_align)
+                        ac = part->spec.align == '<' ? 0 : part->spec.align == '>' ? 1 : 2;
+                    fb_int(&tb, p->ast, ac, ft);
+                }
+                fb_punct(&tb, P_COMMA, ft);
+                fb_bool(&tb, part->has_spec && part->spec.zero, ft);
+                fb_punct(&tb, P_RPAREN, ft);
+            }
+            fb_punct(&tb, P_RPAREN, ft);
+        }
+        {
+            ParseOpts po = *p->opts;
+
+            po.splices = p->splices != 0;
+            po.dynamic = p->dynamic != 0;
+            out = (Node *)parse_tokens(p->ast, tb.v, (uint32_t)tb.n, PC_EXPR, p->org, &po);
+        }
+        fb_free(&tb);
+        free(parts);
+        if (!out) {
+            err = p_node(p, NK_ERROR, ft);
+            err->span.hi = ft->hi;
+            p_leave(p);
+            return err;
+        }
+        p_leave(p);
+        return out;
+    }
     fb_punct(&tb, P_LBRACE, ft);
     fb_kw(&tb, KW_VAR, ft);
     fb_ident(&tb, p->ast, FSTR_BUF_ALIAS, ft);

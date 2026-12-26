@@ -18,6 +18,7 @@ typedef struct Parser {
     uint8_t guard;                          /* inside a match guard: `(x) =>` ends the guard */
     uint8_t dynamic;                        /* list[ and map{ are literals (Q101) */
     uint8_t in_extern, in_req, in_ct_fn;    /* member/operation contexts for E116/E117 */
+    uint8_t need_fstr_meta;                 /* at least one postponed f-string fold needs std/meta */
     uint8_t first_item;                     /* the next item is the first of the file (file pragma) */
     const Node *paren;                      /* last NF_PAREN expression, for &(a[i..j]) */
     unsigned depth;                         /* nesting guard, 256 */

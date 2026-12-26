@@ -256,7 +256,11 @@ const Node *p_fn(Parser *p, bool pub, bool ct) {
     p_contracts(p, &contracts);
     n->list2 = p_freeze(p, &contracts);
     if (p_at(p, P_LBRACE)) {
+        uint8_t ctf = p->in_ct_fn;
+
+        p->in_ct_fn = (n->flags & NF_CT) != 0;
         n->c = p_block(p);
+        p->in_ct_fn = ctf;
     } else {
         /* A bodiless method declaration is an intrinsic declaration in a
            compiler-provided unit (language §6.7 and §13.1's own example
@@ -544,7 +548,13 @@ static const Node *p_macro(Parser *p, bool pub) {
         }
         p_unexpected(p, "a macro body");
     }
-    n->c = p_block(p);
+    {
+        uint8_t ctf = p->in_ct_fn;
+
+        p->in_ct_fn = 1;
+        n->c = p_block(p);
+        p->in_ct_fn = ctf;
+    }
     return p_end(p, n);
 }
 
@@ -995,6 +1005,8 @@ const Node *p_file(Parser *p) {
             p_buf_push(p, &all, items.v[k++]);
         p_buf_push(p, &all, p_fstring_import(p, "$fstr_str", "std/str.craft"));
         p_buf_push(p, &all, p_fstring_import(p, "$fstr_fmt", "std/fmt.craft"));
+        if (p->need_fstr_meta)
+            p_buf_push(p, &all, p_fstring_import(p, "$fstr_meta", "std/meta.craft"));
         while (k < items.n)
             p_buf_push(p, &all, items.v[k++]);
         items = all;
