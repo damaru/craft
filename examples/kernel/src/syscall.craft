@@ -681,28 +681,22 @@ fn do_mmap(p: ptr proc.Process, addr: u64, length: u64, prot: u64, flags: u64, f
     if ((prot & 2) != 0) { pte_flags = pte_flags | mem.PTE_W; } // PROT_WRITE
     if ((prot & 4) == 0) { pte_flags = pte_flags | mem.PTE_NX; } // !PROT_EXEC
 
-    // MAP_SHARED (0x01) on FT_MEMFD: map shared physical pages directly (for Wayland wl_shm!)
+    // MAP_SHARED (0x01) on FT_MEMFD: demand-paged sparse shared physical pages (supports up to 1 GiB wl_shm!)
     if ((flags & 0x01) != 0 && (flags & 0x20) == 0 && fd >= 0) {
         var f: ptr vfs.OpenFile = get_ofile(p, fd);
         if (f != null && unsafe { (*f).kind } == vfs.FT_MEMFD) {
-            var mi: usize = unsafe { (*f).ino } as usize;
-            var mphys: u64 = vfs.memfd_phys_addr(mi);
-            var mcap: u64 = vfs.memfd_cap_bytes(mi) as u64;
-            if (mphys != 0 && offset + (pages * 4096) <= mcap) {
-                var i: u64 = 0;
-                while (i < pages) {
-                    mem.vmm_map_page(pml4, base + i * 4096, mphys + offset + i * 4096, pte_flags);
-                    i = i + 1;
-                }
-                return base as i64;
-            }
+            var mi: i32 = unsafe { (*f).ino } as i32;
+            proc.proc_vma_add(p, base, base + pages * 4096, pte_flags, mi, offset);
+            return base as i64;
         }
     }
 
-    // PROT_NONE anonymous reservation (e.g. glibc 64 MiB malloc arenas / thread guard pages):
-    // reserve virtual address space without eagerly allocating physical frames;
-    // do_mprotect() will allocate physical pages on demand when permissions are upgraded.
-    if (prot == 0 && (flags & 0x20) != 0) {
+    // PROT_NONE anonymous reservation OR large MAP_ANONYMOUS (> 64 KiB):
+    // reserve virtual address space and demand-allocate physical pages on #PF / mprotect!
+    if ((flags & 0x20) != 0 && (prot == 0 || pages > 16)) {
+        if (prot != 0) {
+            proc.proc_vma_add(p, base, base + pages * 4096, pte_flags, -1, 0);
+        }
         return base as i64;
     }
 
@@ -775,14 +769,18 @@ fn do_mprotect(p: ptr proc.Process, addr: u64, length: u64, prot: u64) -> i64 {
 
 fn do_munmap(p: ptr proc.Process, addr: u64, length: u64) -> i64 {
     var pages: u64 = (length + 4095) / 4096;
+    var base: u64 = addr & ~0xFFF;
     var pml4: u64 = 0;
     unsafe { pml4 = (*p).pml4_phys; }
     var i: u64 = 0;
     while (i < pages) {
-        var phys: u64 = mem.vmm_unmap_page(pml4, (addr & ~0xFFF) + i * 4096);
-        if (phys != 0 && !vfs.is_memfd_phys(phys)) { mem.pmm_free_page(phys); }
+        var va: u64 = base + i * 4096;
+        var is_mfd: bool = proc.proc_vma_is_memfd(p, va);
+        var phys: u64 = mem.vmm_unmap_page(pml4, va);
+        if (phys != 0 && !is_mfd) { mem.pmm_free_page(phys); }
         i = i + 1;
     }
+    proc.proc_vma_remove(p, base, base + pages * 4096);
     return 0;
 }
 

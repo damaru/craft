@@ -349,9 +349,7 @@ struct EventFd {
 struct MemFd {
     used: bool,
     size: usize,
-    pages: usize,
-    phys: u64,
-    buf: ptr u8,
+    l1_phys: u64, // 2-level sparse page table: 512 L2 tables * 512 pages * 4 KiB = up to 1 GiB!
 }
 
 struct EpollEntry {
@@ -653,13 +651,11 @@ pub fn memfd_alloc() -> i32 {
     while (i < MAX_MEMFDS) {
         unsafe {
             if (!g_memfds[i].used) {
-                var phys: u64 = mem.pmm_alloc_pages(MEMFD_PAGES);
-                if (phys == 0) { return -12; }
+                var l1: u64 = mem.pmm_alloc_page();
+                if (l1 == 0) { return -12; }
                 g_memfds[i].used = true;
                 g_memfds[i].size = 0;
-                g_memfds[i].pages = MEMFD_PAGES;
-                g_memfds[i].phys = phys;
-                g_memfds[i].buf = boot.phys_to_virt(phys) as ptr u8;
+                g_memfds[i].l1_phys = l1;
                 return i as i32;
             }
         }
@@ -668,37 +664,54 @@ pub fn memfd_alloc() -> i32 {
     return -24;
 }
 
-pub fn memfd_phys_addr(idx: usize) -> u64 {
-    if (idx >= MAX_MEMFDS) { return 0; }
+pub fn memfd_get_page(idx: usize, page_idx: usize, alloc: bool) -> u64 {
+    if (idx >= MAX_MEMFDS || page_idx >= 262144) { return 0; } // max 1 GiB
     unsafe {
-        if (!g_memfds[idx].used) { return 0; }
-        return g_memfds[idx].phys;
-    }
-}
-
-pub fn memfd_cap_bytes(idx: usize) -> usize {
-    if (idx >= MAX_MEMFDS) { return 0; }
-    unsafe {
-        if (!g_memfds[idx].used) { return 0; }
-        return g_memfds[idx].pages * 4096;
-    }
-}
-
-pub fn is_memfd_phys(phys: u64) -> bool {
-    var i: usize = 0;
-    while (i < MAX_MEMFDS) {
-        unsafe {
-            if (g_memfds[i].used) {
-                var base: u64 = g_memfds[i].phys;
-                var cap: u64 = (g_memfds[i].pages as u64) * 4096;
-                if (phys >= base && phys < base + cap) {
-                    return true;
-                }
-            }
+        if (!g_memfds[idx].used || g_memfds[idx].l1_phys == 0) { return 0; }
+        var i1: usize = page_idx / 512;
+        var i2: usize = page_idx % 512;
+        var l1: ptr u64 = boot.phys_to_virt(g_memfds[idx].l1_phys) as ptr u64;
+        var l2_phys: u64 = *(l1 + i1);
+        if (l2_phys == 0) {
+            if (!alloc) { return 0; }
+            l2_phys = mem.pmm_alloc_page();
+            if (l2_phys == 0) { return 0; }
+            *(l1 + i1) = l2_phys;
         }
-        i = i + 1;
+        var l2: ptr u64 = boot.phys_to_virt(l2_phys) as ptr u64;
+        var p_phys: u64 = *(l2 + i2);
+        if (p_phys == 0) {
+            if (!alloc) { return 0; }
+            p_phys = mem.pmm_alloc_page();
+            if (p_phys == 0) { return 0; }
+            *(l2 + i2) = p_phys;
+        }
+        return p_phys;
     }
-    return false;
+}
+
+fn memfd_free_all(idx: usize) -> void {
+    unsafe {
+        if (g_memfds[idx].l1_phys == 0) { return; }
+        var l1: ptr u64 = boot.phys_to_virt(g_memfds[idx].l1_phys) as ptr u64;
+        var i1: usize = 0;
+        while (i1 < 512) {
+            var l2_phys: u64 = *(l1 + i1);
+            if (l2_phys != 0) {
+                var l2: ptr u64 = boot.phys_to_virt(l2_phys) as ptr u64;
+                var i2: usize = 0;
+                while (i2 < 512) {
+                    var p_phys: u64 = *(l2 + i2);
+                    if (p_phys != 0) { mem.pmm_free_page(p_phys); }
+                    i2 = i2 + 1;
+                }
+                mem.pmm_free_page(l2_phys);
+            }
+            i1 = i1 + 1;
+        }
+        mem.pmm_free_page(g_memfds[idx].l1_phys);
+        g_memfds[idx].l1_phys = 0;
+    }
 }
 
 pub fn epoll_alloc() -> i32 {
@@ -875,11 +888,26 @@ pub fn memfd_read(idx: usize, off: u64, dst: ptr u8, len: usize) -> i64 {
     unsafe {
         if (!g_memfds[idx].used) { return -9; }
         if (off >= (g_memfds[idx].size as u64)) { return 0; }
-        var n: usize = len;
+        var total: usize = len;
         var avail: usize = g_memfds[idx].size - (off as usize);
-        if (n > avail) { n = avail; }
-        serial.memcpy(dst, (g_memfds[idx].buf as ptr const u8) + (off as usize), n);
-        return n as i64;
+        if (total > avail) { total = avail; }
+        var done: usize = 0;
+        while (done < total) {
+            var cur: usize = (off as usize) + done;
+            var pg: usize = cur / 4096;
+            var poff: usize = cur % 4096;
+            var chunk: usize = 4096 - poff;
+            if (chunk > total - done) { chunk = total - done; }
+            var paddr: u64 = memfd_get_page(idx, pg, false);
+            if (paddr == 0) {
+                serial.memset(dst + done, 0, chunk);
+            } else {
+                var src: ptr const u8 = (boot.phys_to_virt(paddr) as ptr const u8) + poff;
+                serial.memcpy(dst + done, src, chunk);
+            }
+            done = done + chunk;
+        }
+        return done as i64;
     }
 }
 
@@ -887,15 +915,23 @@ pub fn memfd_write(idx: usize, off: u64, src: ptr const u8, len: usize) -> i64 {
     if (idx >= MAX_MEMFDS) { return -9; }
     unsafe {
         if (!g_memfds[idx].used) { return -9; }
-        var cap: usize = g_memfds[idx].pages * 4096;
-        if ((off as usize) >= cap) { return -28; }
-        var n: usize = len;
-        if ((off as usize) + n > cap) { n = cap - (off as usize); }
-        serial.memcpy(g_memfds[idx].buf + (off as usize), src, n);
-        if ((off as usize) + n > g_memfds[idx].size) {
-            g_memfds[idx].size = (off as usize) + n;
+        var done: usize = 0;
+        while (done < len) {
+            var cur: usize = (off as usize) + done;
+            var pg: usize = cur / 4096;
+            var poff: usize = cur % 4096;
+            var chunk: usize = 4096 - poff;
+            if (chunk > len - done) { chunk = len - done; }
+            var paddr: u64 = memfd_get_page(idx, pg, true);
+            if (paddr == 0) { return if (done > 0) { done as i64 } else { -12 }; }
+            var dst: ptr u8 = (boot.phys_to_virt(paddr) as ptr u8) + poff;
+            serial.memcpy(dst, src + done, chunk);
+            done = done + chunk;
         }
-        return n as i64;
+        if ((off as usize) + done > g_memfds[idx].size) {
+            g_memfds[idx].size = (off as usize) + done;
+        }
+        return done as i64;
     }
 }
 
@@ -903,27 +939,7 @@ pub fn memfd_truncate(idx: usize, new_size: u64) -> i64 {
     if (idx >= MAX_MEMFDS) { return -9; }
     unsafe {
         if (!g_memfds[idx].used) { return -9; }
-        var sz: usize = new_size as usize;
-        var cap: usize = g_memfds[idx].pages * 4096;
-        if (sz > cap) {
-            var need_pages: usize = (sz + 4095) / 4096;
-            if (need_pages > 8192) { need_pages = 8192; } // up to 32 MiB per memfd (4K/HiDPI Wayland wl_shm)
-            var new_phys: u64 = mem.pmm_alloc_pages(need_pages);
-            if (new_phys == 0) { return -12; }
-            var new_buf: ptr u8 = boot.phys_to_virt(new_phys) as ptr u8;
-            if (g_memfds[idx].size > 0 && g_memfds[idx].buf != null) {
-                serial.memcpy(new_buf, g_memfds[idx].buf as ptr const u8, g_memfds[idx].size);
-            }
-            if (g_memfds[idx].phys != 0) {
-                mem.pmm_free_pages(g_memfds[idx].phys, g_memfds[idx].pages);
-            }
-            g_memfds[idx].phys = new_phys;
-            g_memfds[idx].buf = new_buf;
-            g_memfds[idx].pages = need_pages;
-            cap = need_pages * 4096;
-        }
-        if (sz > cap) { sz = cap; }
-        g_memfds[idx].size = sz;
+        g_memfds[idx].size = new_size as usize;
         return 0;
     }
 }
@@ -1049,12 +1065,7 @@ pub fn ofile_dec(idx: i32) -> void {
                 g_eventfds[(*f).ino as usize].used = false;
             } else if ((*f).kind == FT_MEMFD) {
                 var mi: usize = (*f).ino as usize;
-                if (g_memfds[mi].phys != 0) {
-                    mem.pmm_free_pages(g_memfds[mi].phys, g_memfds[mi].pages);
-                    g_memfds[mi].phys = 0;
-                    g_memfds[mi].pages = 0;
-                    g_memfds[mi].buf = null;
-                }
+                memfd_free_all(mi);
                 g_memfds[mi].used = false;
             } else if ((*f).kind == FT_SOCK) {
                 net.net_close((*f).ino as usize);

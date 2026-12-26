@@ -11,8 +11,18 @@ use elf = include("elf.craft");
 
 pub const MAX_PROCS: usize = 64;
 pub const MAX_FDS: usize   = 64;
+pub const MAX_VMAS: usize  = 64;
 const KSTACK_PAGES: usize  = 4; // 16 KiB kernel stack per process
 const KSTACK_SIZE: u64     = 16384;
+
+pub struct Vma {
+    pub used: bool,
+    pub va_start: u64,
+    pub va_end: u64,
+    pub pte_flags: u64,
+    pub memfd_idx: i32, // -1 for anonymous demand-paged, >= 0 for FT_MEMFD MAP_SHARED
+    pub file_off: u64,
+}
 
 pub const PROC_UNUSED: u8   = 0;
 pub const PROC_RUNNABLE: u8 = 1;
@@ -73,6 +83,7 @@ pub struct Process {
     pub exe_path: [256]u8,
     pub fds: [64]i32,        // index into vfs OpenFile table, or -1
     pub fd_cloexec: [64]bool,
+    pub vmas: [64]Vma,
 }
 
 var g_procs: [64]Process;
@@ -220,6 +231,11 @@ fn proc_alloc_slot() -> i32 {
                     (*p).fds[f] = -1;
                     (*p).fd_cloexec[f] = false;
                     f = f + 1;
+                }
+                var v: usize = 0;
+                while (v < MAX_VMAS) {
+                    (*p).vmas[v].used = false;
+                    v = v + 1;
                 }
                 (*p).pid = g_next_pid;
                 (*p).tid = g_next_pid;
@@ -409,6 +425,13 @@ pub fn proc_clone(parent_frame: ptr const SyscallFrame, flags: u64, child_stack:
                 }
                 f = f + 1;
             }
+            if (!share_vm) {
+                var v: usize = 0;
+                while (v < MAX_VMAS) {
+                    (*child).vmas[v] = (*fowner).vmas[v];
+                    v = v + 1;
+                }
+            }
         }
 
         // Copy SyscallFrame onto top of child's kernel stack with rax = 0
@@ -442,6 +465,81 @@ pub fn proc_clone(parent_frame: ptr const SyscallFrame, flags: u64, child_stack:
         }
         return ret_tid;
     }
+}
+
+pub fn proc_vma_add(p: ptr Process, va_start: u64, va_end: u64, pte_flags: u64, memfd_idx: i32, file_off: u64) -> void {
+    var owner: ptr Process = proc_group_leader(p);
+    if (owner == null) { return; }
+    var i: usize = 0;
+    while (i < MAX_VMAS) {
+        unsafe {
+            if (!(*owner).vmas[i].used) {
+                (*owner).vmas[i].used = true;
+                (*owner).vmas[i].va_start = va_start;
+                (*owner).vmas[i].va_end = va_end;
+                (*owner).vmas[i].pte_flags = pte_flags;
+                (*owner).vmas[i].memfd_idx = memfd_idx;
+                (*owner).vmas[i].file_off = file_off;
+                return;
+            }
+        }
+        i = i + 1;
+    }
+}
+
+pub fn proc_vma_is_memfd(p: ptr Process, va: u64) -> bool {
+    var owner: ptr Process = proc_group_leader(p);
+    if (owner == null) { return false; }
+    var i: usize = 0;
+    while (i < MAX_VMAS) {
+        unsafe {
+            if ((*owner).vmas[i].used && va >= (*owner).vmas[i].va_start && va < (*owner).vmas[i].va_end) {
+                return (*owner).vmas[i].memfd_idx >= 0;
+            }
+        }
+        i = i + 1;
+    }
+    return false;
+}
+
+pub fn proc_vma_remove(p: ptr Process, va_start: u64, va_end: u64) -> void {
+    var owner: ptr Process = proc_group_leader(p);
+    if (owner == null) { return; }
+    var i: usize = 0;
+    while (i < MAX_VMAS) {
+        unsafe {
+            if ((*owner).vmas[i].used && (*owner).vmas[i].va_start >= va_start && (*owner).vmas[i].va_end <= va_end) {
+                (*owner).vmas[i].used = false;
+            }
+        }
+        i = i + 1;
+    }
+}
+
+pub extern "C" fn proc_handle_pf(cr2: u64, _err: u64) -> i32 {
+    var p: ptr Process = proc_current();
+    var owner: ptr Process = proc_group_leader(p);
+    if (owner == null) { return 0; }
+    var va: u64 = cr2 & ~0xFFF;
+    var i: usize = 0;
+    while (i < MAX_VMAS) {
+        unsafe {
+            if ((*owner).vmas[i].used && va >= (*owner).vmas[i].va_start && va < (*owner).vmas[i].va_end) {
+                var phys: u64 = 0;
+                if ((*owner).vmas[i].memfd_idx >= 0) {
+                    var page_idx: usize = (((va - (*owner).vmas[i].va_start) + (*owner).vmas[i].file_off) / 4096) as usize;
+                    phys = vfs.memfd_get_page((*owner).vmas[i].memfd_idx as usize, page_idx, true);
+                } else {
+                    phys = mem.pmm_alloc_page();
+                }
+                if (phys == 0) { return 0; }
+                mem.vmm_map_page((*owner).pml4_phys, va, phys, (*owner).vmas[i].pte_flags);
+                return 1;
+            }
+        }
+        i = i + 1;
+    }
+    return 0;
 }
 
 pub fn proc_fork(parent_frame: ptr const SyscallFrame) -> i64 {
@@ -488,6 +586,11 @@ pub fn proc_execve(frame: ptr SyscallFrame, path: ptr const u8,
         (*p).brk_cur = info.brk;
         (*p).mmap_next = 0x0000700000000000;
         (*p).fs_base = 0;
+        var vi: usize = 0;
+        while (vi < MAX_VMAS) {
+            (*p).vmas[vi].used = false;
+            vi = vi + 1;
+        }
         vfs.vfs_normalize_path(&(*p).cwd_path[0] as ptr const u8, path, &(*p).exe_path[0] as ptr u8);
 
         // Close CLOEXEC descriptors
