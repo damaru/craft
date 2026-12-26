@@ -1,6 +1,6 @@
 # Proposal: Runtime String Interpolation (`f"..."`)
 
-Status: **Implemented** — Phase 1–2: lexer/parser desugaring, `f"..."`/`rf"..."`, implicit `std/str` + `std/fmt` imports, format specifiers, borrowing/evaluation order, and quote `$` splices. Phase 3 optimizations (streaming sink and comptime folding) remain future work.
+Status: **Implemented** — Phase 1–2: lexer/parser desugaring, `f"..."`/`rf"..."`, implicit `std/str` + `std/fmt` imports, format specifiers, borrowing/evaluation order, and quote `$` splices. Phase 3 includes comptime folding via `meta.concat`/`meta.format_fstring` and zero-allocation streaming for the `io.print`/`println`/`eprint`/`eprintln` sink family; streaming `fmt.write` sinks remain future work.
 Amends/relates: `spec/grammar.md` §1.6 (string literals), §2.8 (expressions), `spec/language.md` §1.5, §7, `compiler/std/fmt.craft`, `compiler/std/str.craft`, `compiler/src/syntax/lex_str.c`, `compiler/src/sema/sugar_*.c`.
 Motivation: Craft already has compile-time string concatenation (`meta.concat` / `meta.to_text`) and `io.println(a, b, ...)`, but building formatted runtime strings (CLI output, HTTP/JSON messages, benchmark tables, error messages) currently requires verbose imperative `String.push_str` / `append_u64` sequences. Runtime string interpolation (`f"..."`) provides concise, type-checked, zero-format-parsing-overhead string formatting that lowers directly to `std/fmt` and `std/str`.
 

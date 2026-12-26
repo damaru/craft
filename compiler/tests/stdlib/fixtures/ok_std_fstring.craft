@@ -34,5 +34,8 @@ fn main() -> i32 {
     io.println(f.as_str());
     io.println(g.as_str());
     io.println(folded);
+    // Direct io print-family sinks stream straight to stdout without a String.
+    io.print(f"print={n}");
+    io.println(f" interp={v}+{n}={v + n} hex={n:x} w=[{n:>4}]");
     return 0;
 }

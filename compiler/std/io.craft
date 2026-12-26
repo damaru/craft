@@ -617,6 +617,26 @@ pub fn Printer.arg(T: type, self: ^Printer, v: ref(T)) where fmt.Format(T) {
     }
 }
 
+pub fn Printer.write_str(self: ^Printer, s: str) -> void {
+    match self.err {
+        Some(_) => { return; }
+        None => { }
+    }
+    if self.to_stderr {
+        var w: Stderr = stderr();
+        match rw.write_str(^w, s) {
+            Err(e) => { self.err = Some(e); }
+            Ok(_) => { }
+        }
+    } else {
+        var w: Stdout = stdout();
+        match rw.write_str(^w, s) {
+            Err(e) => { self.err = Some(e); }
+            Ok(_) => { }
+        }
+    }
+}
+
 pub fn Printer.write_byte(self: ^Printer, b: u8) -> void {
     match self.err {
         Some(_) => { return; }

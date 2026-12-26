@@ -42,6 +42,13 @@ typedef struct FPart {
     FSpec spec;
 } FPart;
 
+typedef struct FStrInfo {
+    const Node *block;
+    FPart *parts;
+    size_t nparts;
+    struct FStrInfo *next;
+} FStrInfo;
+
 static void fb_init(FStrTokBuf *b) {
     memset(b, 0, sizeof *b);
 }
@@ -814,13 +821,202 @@ const Node *p_fstring(Parser *p) {
         out = (Node *)parse_tokens(p->ast, tb.v, (uint32_t)tb.n, PC_EXPR, p->org, &po);
     }
     fb_free(&tb);
-    free(parts);
     if (!out) {
+        free(parts);
         err = p_node(p, NK_ERROR, ft);
         err->span.hi = ft->hi;
         p_leave(p);
         return err;
     }
+    {
+        FStrInfo *fi = arena_alloc(p->tmp, sizeof *fi);
+
+        fi->block = out;
+        fi->nparts = nparts;
+        fi->parts = nparts ? arena_alloc(p->tmp, nparts * sizeof *fi->parts) : NULL;
+        if (nparts)
+            memcpy(fi->parts, parts, nparts * sizeof *fi->parts);
+        fi->next = (FStrInfo *)p->fstr_info;
+        p->fstr_info = fi;
+    }
+    free(parts);
     p_leave(p);
     return out;
+}
+
+/* ---- zero-allocation sink optimization ---- */
+
+typedef struct FStrSinkCtx {
+    Parser *p;
+    Sym io_aliases[16];
+    uint32_t nio;
+} FStrSinkCtx;
+
+static bool sink_alias(FStrSinkCtx *cx, Sym s) {
+    for (uint32_t i = 0; i < cx->nio; i++)
+        if (cx->io_aliases[i] == s)
+            return true;
+    return false;
+}
+
+static FStrInfo *sink_info(Parser *p, const Node *block) {
+    for (FStrInfo *fi = (FStrInfo *)p->fstr_info; fi; fi = fi->next)
+        if (fi->block == block)
+            return fi;
+    return NULL;
+}
+
+static void sink_visit_node(FStrSinkCtx *cx, Node *n);
+
+static void sink_child_cb(const Node *child, const char *slot, void *ud) {
+    (void)slot;
+    sink_visit_node((FStrSinkCtx *)ud, (Node *)child);
+}
+
+static bool sink_try_optimize(FStrSinkCtx *cx, Node *n) {
+    Parser *p = cx->p;
+    Node *callee, *base;
+    const char *aname, *mname, *path;
+    int is_err = -1, newline = 0;
+    FStrInfo *fi;
+    Node *arg;
+    FStrTokBuf tb;
+    Node *nb;
+
+    if (n->kind != NK_CALL || !n->a || n->a->kind != NK_DOT || n->list.n != 1)
+        return false;
+    callee = (Node *)n->a;
+    base = (Node *)callee->a;
+    if (!base || base->kind != NK_IDENT)
+        return false;
+    if (!sink_alias(cx, base->name))
+        return false;
+    mname = node_text(p->ast, callee->name);
+    if (strcmp(mname, "println") == 0) { is_err = 0; newline = 1; }
+    else if (strcmp(mname, "print") == 0) { is_err = 0; newline = 0; }
+    else if (strcmp(mname, "eprintln") == 0) { is_err = 1; newline = 1; }
+    else if (strcmp(mname, "eprint") == 0) { is_err = 1; newline = 0; }
+    else return false;
+    arg = (Node *)n->list.v[0];
+    if (!arg || arg->kind != NK_BLOCK)
+        return false;
+    fi = sink_info(p, arg);
+    if (!fi)
+        return false;
+    (void)aname;
+    (void)path;
+    p->need_fstr_io = 1;
+    fb_init(&tb);
+    fb_punct(&tb, P_LBRACE, &(Token){ .file = n->span.file, .lo = n->span.lo, .hi = n->span.hi });
+    {
+        const Token *at = &(Token){ .file = n->span.file, .lo = n->span.lo, .hi = n->span.hi };
+
+        fb_kw(&tb, KW_VAR, at);
+        fb_ident(&tb, p->ast, "$fstr_p", at);
+        fb_punct(&tb, P_COLON, at);
+        fb_path2(&tb, p->ast, "$fstr_io", "Printer", at);
+        fb_punct(&tb, P_ASSIGN, at);
+        fb_path3(&tb, p->ast, "$fstr_io", "Printer", "begin", at);
+        fb_punct(&tb, P_LPAREN, at);
+        fb_bool(&tb, is_err != 0, at);
+        fb_punct(&tb, P_RPAREN, at);
+        fb_punct(&tb, P_SEMI, at);
+        for (size_t k = 0; k < fi->nparts; k++) {
+            FPart *part = &fi->parts[k];
+
+            if (!part->is_expr) {
+                if (!part->lit_len)
+                    continue;
+                fb_ident(&tb, p->ast, "$fstr_p", at);
+                fb_punct(&tb, P_DOT, at);
+                fb_ident(&tb, p->ast, "write_str", at);
+                fb_punct(&tb, P_LPAREN, at);
+                {
+                    Token *t = fb_add(&tb, TK_STRING, at);
+
+                    t->sym = part->lit;
+                }
+                fb_punct(&tb, P_RPAREN, at);
+                fb_punct(&tb, P_SEMI, at);
+                continue;
+            }
+            fb_ident(&tb, p->ast, "$fstr_p", at);
+            fb_punct(&tb, P_DOT, at);
+            fb_ident(&tb, p->ast, "arg_with", at);
+            fb_punct(&tb, P_LPAREN, at);
+            fb_punct(&tb, P_AMP, at);
+            fb_punct(&tb, P_LPAREN, at);
+            for (uint32_t ti = 0; ti < part->ntoks; ti++) {
+                Token *t = fb_add(&tb, (TokKind)part->toks[ti].kind, at);
+
+                *t = part->toks[ti];
+            }
+            fb_punct(&tb, P_RPAREN, at);
+            fb_punct(&tb, P_COMMA, at);
+            emit_spec(&tb, p->ast, &part->spec, at);
+            fb_punct(&tb, P_RPAREN, at);
+            fb_punct(&tb, P_SEMI, at);
+        }
+        fb_kw(&tb, KW_CONST, at);
+        fb_add(&tb, TK_UNDERSCORE, at);
+        fb_punct(&tb, P_ASSIGN, at);
+        fb_ident(&tb, p->ast, "$fstr_p", at);
+        fb_punct(&tb, P_DOT, at);
+        fb_ident(&tb, p->ast, "end", at);
+        fb_punct(&tb, P_LPAREN, at);
+        fb_bool(&tb, newline != 0, at);
+        fb_punct(&tb, P_RPAREN, at);
+        fb_punct(&tb, P_SEMI, at);
+    }
+    fb_punct(&tb, P_RBRACE, &(Token){ .file = n->span.file, .lo = n->span.lo, .hi = n->span.hi });
+    {
+        ParseOpts po = *p->opts;
+        uint32_t oid = n->id;
+        Span osp = n->span;
+
+        po.splices = p->splices != 0;
+        po.dynamic = p->dynamic != 0;
+        nb = (Node *)parse_tokens(p->ast, tb.v, (uint32_t)tb.n, PC_EXPR, p->org, &po);
+        fb_free(&tb);
+        if (!nb)
+            return false;
+        *n = *nb;
+        n->id = oid;
+        n->span = osp;
+        return true;
+    }
+}
+
+static void sink_visit_node(FStrSinkCtx *cx, Node *n) {
+    if (!n || n->kind == NK_ERROR)
+        return;
+    if (sink_try_optimize(cx, n))
+        return;
+    ast_children(n, sink_child_cb, cx);
+}
+
+void p_fstring_sink_optimize(Parser *p, NodeBuf *items) {
+    FStrSinkCtx cx;
+    uint32_t i;
+
+    if (!p || !items || !p->fstr_info)
+        return;
+    memset(&cx, 0, sizeof cx);
+    cx.p = p;
+    for (i = 0; i < items->n; i++) {
+        const Node *it = items->v[i];
+
+        if (!it || it->kind != NK_IMPORT || !it->name || !it->a)
+            continue;
+        if (it->a->kind != NK_BARE_PATH && it->a->kind != NK_STRING)
+            continue;
+        if (strcmp(node_text(p->ast, it->a->name), "std/io.craft") == 0 &&
+            cx.nio < sizeof cx.io_aliases / sizeof cx.io_aliases[0])
+            cx.io_aliases[cx.nio++] = it->name;
+    }
+    if (!cx.nio)
+        return;
+    for (i = 0; i < items->n; i++)
+        if (items->v[i])
+            sink_visit_node(&cx, (Node *)items->v[i]);
 }

@@ -19,6 +19,8 @@ typedef struct Parser {
     uint8_t dynamic;                        /* list[ and map{ are literals (Q101) */
     uint8_t in_extern, in_req, in_ct_fn;    /* member/operation contexts for E116/E117 */
     uint8_t need_fstr_meta;                 /* at least one postponed f-string fold needs std/meta */
+    uint8_t need_fstr_io;                   /* a sink optimization needs std/io */
+    void *fstr_info;                        /* FStrInfo list from p_fstring (parser tmp arena) */
     uint8_t first_item;                     /* the next item is the first of the file (file pragma) */
     const Node *paren;                      /* last NF_PAREN expression, for &(a[i..j]) */
     unsigned depth;                         /* nesting guard, 256 */
@@ -116,6 +118,7 @@ const Node *p_select(Parser *p);                   /* at `select` followed by `{
 const Node *p_fstring(Parser *p);                  /* at TK_FSTRING */
 bool p_has_fstring(Parser *p);
 const Node *p_fstring_import(Parser *p, const char *alias, const char *path);
+void p_fstring_sink_optimize(Parser *p, NodeBuf *items);
 
 /* -- parse_pat.c -- */
 const Node *p_pattern(Parser *p);                  /* or_pattern */

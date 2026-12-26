@@ -17,7 +17,7 @@ if [ "$prc" -ne 0 ]; then
     cat "$SCRATCH/run.out" "$SCRATCH/run.err" >&2
     exit 1
 fi
-want=$(printf 'hello craft n=42 add=8\ndbg="craft" hex=2a HEX=2A bin=101010\nw=[   42] z=[0042] c=[ 42  ] fill=[***7] f=[0.3333]\np=3 if=yes braces={{ok}}\nraw\\ncraft\\t\nline1\nline2\tA\nquoted=42\nfold= 42 hex=2a dbg=\"q\"')
+want=$(printf 'hello craft n=42 add=8\ndbg="craft" hex=2a HEX=2A bin=101010\nw=[   42] z=[0042] c=[ 42  ] fill=[***7] f=[0.3333]\np=3 if=yes braces={{ok}}\nraw\\ncraft\\t\nline1\nline2\tA\nquoted=42\nfold= 42 hex=2a dbg=\"q\"\nprint=42 interp=7+42=49 hex=2a w=[  42]')
 got=$(cat "$SCRATCH/run.out")
 if [ "$got" != "$want" ]; then
     printf 'FAIL ok_std_fstring: stdout [%s], wanted [%s]\n' "$got" "$want" >&2

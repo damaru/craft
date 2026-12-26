@@ -997,6 +997,7 @@ const Node *p_file(Parser *p) {
             p_buf_push(p, &items, it);
         }
     }
+    p_fstring_sink_optimize(p, &items);
     if (p_has_fstring(p)) {
         NodeBuf all = { 0 };
         uint32_t k = 0;
@@ -1007,6 +1008,8 @@ const Node *p_file(Parser *p) {
         p_buf_push(p, &all, p_fstring_import(p, "$fstr_fmt", "std/fmt.craft"));
         if (p->need_fstr_meta)
             p_buf_push(p, &all, p_fstring_import(p, "$fstr_meta", "std/meta.craft"));
+        if (p->need_fstr_io)
+            p_buf_push(p, &all, p_fstring_import(p, "$fstr_io", "std/io.craft"));
         while (k < items.n)
             p_buf_push(p, &all, items.v[k++]);
         items = all;
