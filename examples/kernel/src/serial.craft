@@ -1,0 +1,241 @@
+// COM1 (0x3F8) serial console, kernel logging, panic, and freestanding runtime hooks.
+
+const COM1_PORT: u16 = 0x3F8;
+
+unsafe fn outb_s(port: u16, val: u8) -> void {
+    unsafe { asm("outb {0}, {1}", in("al") val, in("dx") port, options(nomem, nostack)); }
+}
+
+unsafe fn inb_s(port: u16) -> u8 {
+    var r: u8 = 0;
+    unsafe { asm("inb {1}, {0}", out("al") r, in("dx") port, options(nomem, nostack)); }
+    return r;
+}
+
+pub fn serial_init() -> void {
+    unsafe {
+        outb_s(COM1_PORT + 1, 0x00); // Disable interrupts
+        outb_s(COM1_PORT + 3, 0x80); // Enable DLAB
+        outb_s(COM1_PORT + 0, 0x01); // 115200 baud (divisor 1)
+        outb_s(COM1_PORT + 1, 0x00);
+        outb_s(COM1_PORT + 3, 0x03); // 8N1
+        outb_s(COM1_PORT + 2, 0xC7); // Enable FIFO
+        outb_s(COM1_PORT + 4, 0x0B); // IRQs enabled, RTS/DSR set
+    }
+}
+
+pub fn serial_putc(c: u8) -> void {
+    unsafe {
+        var spin: u32 = 0;
+        while ((inb_s(COM1_PORT + 5) & 0x20) == 0 && spin < 100000) {
+            spin = spin + 1;
+        }
+        outb_s(COM1_PORT, c);
+    }
+}
+
+pub fn serial_getc_nonblock() -> i32 {
+    unsafe {
+        if ((inb_s(COM1_PORT + 5) & 0x01) == 0) {
+            return -1;
+        }
+        return inb_s(COM1_PORT) as i32;
+    }
+}
+
+pub fn serial_write(buf: ptr const u8, len: usize) -> void {
+    var i: usize = 0;
+    while (i < len) {
+        var c: u8 = 0;
+        unsafe { c = *(buf + i); }
+        if (c == 10) {
+            serial_putc(13);
+        }
+        serial_putc(c);
+        i = i + 1;
+    }
+}
+
+pub fn serial_puts(s: str) -> void {
+    var i: usize = 0;
+    while (i < s.len) {
+        var c: u8 = s[i];
+        if (c == 10) {
+            serial_putc(13);
+        }
+        serial_putc(c);
+        i = i + 1;
+    }
+}
+
+pub fn serial_puts_cstr(p: ptr const u8) -> void {
+    var i: usize = 0;
+    while (true) {
+        var c: u8 = 0;
+        unsafe { c = *(p + i); }
+        if (c == 0) { break; }
+        if (c == 10) { serial_putc(13); }
+        serial_putc(c);
+        i = i + 1;
+    }
+}
+
+pub fn serial_put_hex(v: u64) -> void {
+    serial_puts("0x");
+    var shift: i32 = 60;
+    var started: bool = false;
+    while (shift >= 0) {
+        var nib: u8 = ((v >> (shift as u64)) & 0xF) as u8;
+        if (nib != 0 || started || shift == 0) {
+            started = true;
+            if (nib < 10) {
+                serial_putc(48 + nib);
+            } else {
+                serial_putc(87 + nib); // 'a' - 10 = 87
+            }
+        }
+        shift = shift - 4;
+    }
+}
+
+pub fn serial_put_dec(v: u64) -> void {
+    if (v == 0) {
+        serial_putc(48);
+        return;
+    }
+    var buf: [24]u8;
+    var n: usize = 0;
+    var x: u64 = v;
+    while (x > 0 && n < 24) {
+        buf[n] = (48 + (x % 10)) as u8;
+        x = x / 10;
+        n = n + 1;
+    }
+    while (n > 0) {
+        n = n - 1;
+        serial_putc(buf[n]);
+    }
+}
+
+pub fn serial_put_i64(v: i64) -> void {
+    if (v < 0) {
+        serial_putc(45); // '-'
+        serial_put_dec((0 - v) as u64);
+    } else {
+        serial_put_dec(v as u64);
+    }
+}
+
+pub fn kpanic(msg: str) -> void {
+    serial_puts("\n[KERNEL PANIC] ");
+    serial_puts(msg);
+    serial_puts("\n");
+    unsafe {
+        // Trigger clean VM reset on Firecracker/QEMU (i8042 reset) then halt
+        outb_s(0x64, 0xFE);
+        while (true) {
+            asm("cli; hlt");
+        }
+    }
+}
+
+// ---- Freestanding runtime & compiler-required memory/trap hooks ----
+
+pub extern "C" fn k_craft_trap(file: ptr const u8, line: u32, col: u32) -> void {
+    serial_puts("\n[CRAFT TRAP] ");
+    if (file != null) { serial_puts_cstr(file); }
+    serial_puts(":");
+    serial_put_dec(line as u64);
+    serial_puts(":");
+    serial_put_dec(col as u64);
+    serial_puts("\n");
+    kpanic("runtime trap");
+}
+
+pragma(used)
+pub fn __trap_aliases_asm() -> void {
+    unsafe {
+        asm(r#"
+.pushsection .text, "ax"
+.globl sc_trap
+.globl sc_trap_op
+.globl sc_trap_bounds
+sc_trap:
+sc_trap_op:
+sc_trap_bounds:
+  jmp k_craft_trap
+.globl memcpy
+memcpy:
+  jmp sc_U6serialU5craftF6memcpy
+.globl memmove
+memmove:
+  jmp sc_U6serialU5craftF7memmove
+.globl memset
+memset:
+  jmp sc_U6serialU5craftF6memset
+.globl memcmp
+memcmp:
+  jmp sc_U6serialU5craftF6memcmp
+.popsection
+"#);
+    }
+}
+
+pub fn memcpy(dst: ptr u8, src: ptr const u8, n: usize) -> ptr u8 {
+    var i: usize = 0;
+    unsafe {
+        while (i < n) {
+            *(dst + i) = *(src + i);
+            i = i + 1;
+        }
+    }
+    return dst;
+}
+
+pub fn memmove(dst: ptr u8, src: ptr const u8, n: usize) -> ptr u8 {
+    unsafe {
+        var d: usize = dst as usize;
+        var s: usize = src as usize;
+        if (d < s || d >= s + n) {
+            var i: usize = 0;
+            while (i < n) {
+                *(dst + i) = *(src + i);
+                i = i + 1;
+            }
+        } else {
+            var i: usize = n;
+            while (i > 0) {
+                i = i - 1;
+                *(dst + i) = *(src + i);
+            }
+        }
+    }
+    return dst;
+}
+
+pub fn memset(dst: ptr u8, c: i32, n: usize) -> ptr u8 {
+    var i: usize = 0;
+    var b: u8 = (c & 0xFF) as u8;
+    unsafe {
+        while (i < n) {
+            *(dst + i) = b;
+            i = i + 1;
+        }
+    }
+    return dst;
+}
+
+pub fn memcmp(a: ptr const u8, b: ptr const u8, n: usize) -> i32 {
+    var i: usize = 0;
+    unsafe {
+        while (i < n) {
+            var ca: u8 = *(a + i);
+            var cb: u8 = *(b + i);
+            if (ca != cb) {
+                return (ca as i32) - (cb as i32);
+            }
+            i = i + 1;
+        }
+    }
+    return 0;
+}

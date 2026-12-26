@@ -1,0 +1,231 @@
+// Craft Linux-compatible x86_64 KVM / Firecracker Kernel entry (`kmain`).
+// Parses Linux boot_params (Firecracker) & PVH hvm_start_info (QEMU microvm / Firecracker PVH),
+// initializes hardware, memory, VirtIO-MMIO block, ext2/initramfs, SYSCALL ABI, and spawns /init.
+
+use boot = include("boot.craft");
+use serial = include("serial.craft");
+use cpu = include("cpu.craft");
+use mem = include("mem.craft");
+use blk = include("virtio_blk.craft");
+use ext2 = include("ext2.craft");
+use initrd = include("initramfs.craft");
+use proc = include("proc.craft");
+use sys = include("syscall.craft");
+
+var g_init_kstack: [16384]u8;
+
+pragma(packed)
+struct HvmStartInfo {
+    magic: u32,
+    version: u32,
+    flags: u32,
+    nr_modules: u32,
+    modlist_paddr: u64,
+    cmdline_paddr: u64,
+    rsdp_paddr: u64,
+    memmap_paddr: u64,
+    memmap_entries: u32,
+    reserved: u32,
+}
+
+pragma(packed)
+struct HvmModlistEntry {
+    paddr: u64,
+    size: u64,
+    cmdline_paddr: u64,
+    reserved: u64,
+}
+
+pragma(packed)
+struct HvmMemmapEntry {
+    addr: u64,
+    size: u64,
+    etype: u32,
+    reserved: u32,
+}
+
+pragma(packed)
+struct E820Entry {
+    addr: u64,
+    size: u64,
+    etype: u32,
+}
+
+pub extern "C" fn kmain(boot_info_phys: u64, boot_mode: u64) -> void {
+    serial.serial_init();
+    serial.serial_puts("\n========================================\n");
+    serial.serial_puts(" Craft Linux-Compatible MicroVM Kernel\n");
+    serial.serial_puts("========================================\n");
+
+    var init_rsp0: u64 = 0;
+    unsafe { init_rsp0 = ((&g_init_kstack[0] as ptr const u8) as u64) + 16384; }
+    cpu.gdt_init(init_rsp0);
+    cpu.idt_init();
+    sys.syscall_init();
+
+    var total_mem: u64 = 128 * 1024 * 1024; // default 128 MiB
+    var initrd_phys: u64 = 0;
+    var initrd_size: u64 = 0;
+    var cmdline: ptr const u8 = null;
+
+    if (boot_info_phys != 0 && boot_mode == 1) {
+        // PVH hvm_start_info
+        unsafe {
+            var hvm: ptr const HvmStartInfo = boot.phys_to_virt(boot_info_phys) as ptr const HvmStartInfo;
+            if ((*hvm).magic == 0x336EC578) {
+                if ((*hvm).cmdline_paddr != 0) {
+                    cmdline = boot.phys_to_virt((*hvm).cmdline_paddr) as ptr const u8;
+                }
+                if ((*hvm).nr_modules > 0 && (*hvm).modlist_paddr != 0) {
+                    var mods: ptr const HvmModlistEntry = boot.phys_to_virt((*hvm).modlist_paddr) as ptr const HvmModlistEntry;
+                    initrd_phys = (*mods).paddr;
+                    initrd_size = (*mods).size;
+                }
+                if ((*hvm).memmap_entries > 0 && (*hvm).memmap_paddr != 0) {
+                    var mm: ptr const HvmMemmapEntry = boot.phys_to_virt((*hvm).memmap_paddr) as ptr const HvmMemmapEntry;
+                    var max_ram: u64 = 0;
+                    var i: u32 = 0;
+                    while (i < (*hvm).memmap_entries) {
+                        var e: ptr const HvmMemmapEntry = mm + (i as usize);
+                        if ((*e).etype == 1) { // usable RAM
+                            var end: u64 = (*e).addr + (*e).size;
+                            if (end > max_ram && end <= (512 * 1024 * 1024)) {
+                                max_ram = end;
+                            }
+                        }
+                        i = i + 1;
+                    }
+                    if (max_ram > 0) { total_mem = max_ram; }
+                }
+            }
+        }
+    } else if (boot_info_phys != 0 && boot_mode == 0) {
+        // Linux x86_64 boot_params (Firecracker direct ELF boot)
+        unsafe {
+            var bp: ptr const u8 = boot.phys_to_virt(boot_info_phys) as ptr const u8;
+            var cmd_p: u32 = *((bp + 0x228) as ptr const u32);
+            if (cmd_p != 0) { cmdline = boot.phys_to_virt(cmd_p as u64) as ptr const u8; }
+            initrd_phys = *((bp + 0x218) as ptr const u32) as u64;
+            initrd_size = *((bp + 0x21C) as ptr const u32) as u64;
+            var n_e820: u8 = *(bp + 0x1E8);
+            if (n_e820 > 0) {
+                var e820: ptr const E820Entry = (bp + 0x2D0) as ptr const E820Entry;
+                var max_ram: u64 = 0;
+                var i: usize = 0;
+                while (i < (n_e820 as usize) && i < 128) {
+                    var e: ptr const E820Entry = e820 + i;
+                    if ((*e).etype == 1) {
+                        var end: u64 = (*e).addr + (*e).size;
+                        if (end > max_ram && end <= (512 * 1024 * 1024)) {
+                            max_ram = end;
+                        }
+                    }
+                    i = i + 1;
+                }
+                if (max_ram > 0) { total_mem = max_ram; }
+            }
+        }
+    }
+
+    var reserve_end: u64 = boot.kernel_phys_end();
+    if (initrd_phys != 0 && initrd_size != 0) {
+        var rd_end: u64 = initrd_phys + initrd_size;
+        if (rd_end > reserve_end) { reserve_end = rd_end; }
+    }
+    // Leave extra safety margin for boot_params / cmdline
+    if (reserve_end < 0x400000) { reserve_end = 0x400000; }
+
+    mem.pmm_init(total_mem, reserve_end);
+
+    serial.serial_puts("[boot] mode=");
+    serial.serial_puts(if (boot_mode == 1) { "PVH" } else { "Linux64" });
+    serial.serial_puts(" ram=");
+    serial.serial_put_dec(total_mem / (1024 * 1024));
+    serial.serial_puts(" MiB free_pages=");
+    serial.serial_put_dec(mem.pmm_free_count() as u64);
+    serial.serial_puts("\n");
+    if (cmdline != null) {
+        serial.serial_puts("[boot] cmdline: ");
+        serial.serial_puts_cstr(cmdline);
+        serial.serial_puts("\n");
+    }
+
+    // Load initramfs if present
+    if (initrd_phys != 0 && initrd_size != 0) {
+        initrd.initramfs_load(initrd_phys, initrd_size);
+    }
+
+    // Probe VirtIO-MMIO block device & mount ext2
+    if (blk.virtio_blk_init(cmdline)) {
+        if (!ext2.ext2_mount()) {
+            serial.serial_puts("[ext2] virtio-blk found, but no valid ext2 superblock\n");
+        }
+    } else {
+        serial.serial_puts("[virtio-blk] no block device found (using initramfs if present)\n");
+    }
+
+    proc.proc_init();
+
+    // Parse optional `init=/path/to/bin` from kernel cmdline (default `/init`)
+    var init_buf: [128]u8;
+    var init_default: str = "/init\0";
+    unsafe { serial.memcpy(&init_buf[0] as ptr u8, (&init_default[0]) as ptr const u8, 6); }
+
+    var arg_c_flag: str = "-c\0";
+    var cmd_buf: [256]u8;
+    var has_init_cmd: bool = false;
+
+    if (cmdline != null) {
+        var i: usize = 0;
+        while (true) {
+            var c: u8 = 0;
+            unsafe { c = *(cmdline + i); }
+            if (c == 0) { break; }
+            var at_word: bool = (i == 0);
+            if (!at_word) {
+                var prev: u8 = 0;
+                unsafe { prev = *(cmdline + i - 1); }
+                at_word = (prev == 32);
+            }
+            if (at_word) {
+                var k_init: str = "init=";
+                var k_cmd: str = "init_cmd=";
+                unsafe {
+                    if (serial.memcmp(cmdline + i, (&k_init[0]) as ptr const u8, 5) == 0) {
+                        var j: usize = 0;
+                        while (j < 126 && *(cmdline + i + 5 + j) != 0 && *(cmdline + i + 5 + j) != 32) {
+                            init_buf[j] = *(cmdline + i + 5 + j);
+                            j = j + 1;
+                        }
+                        init_buf[j] = 0;
+                    } else if (serial.memcmp(cmdline + i, (&k_cmd[0]) as ptr const u8, 9) == 0) {
+                        var j: usize = 0;
+                        while (j < 254 && *(cmdline + i + 9 + j) != 0) {
+                            cmd_buf[j] = *(cmdline + i + 9 + j);
+                            j = j + 1;
+                        }
+                        cmd_buf[j] = 0;
+                        has_init_cmd = (j > 0);
+                    }
+                }
+            }
+            i = i + 1;
+        }
+    }
+
+    serial.serial_puts("[boot] launching ");
+    unsafe { serial.serial_puts_cstr(&init_buf[0] as ptr const u8); }
+    serial.serial_puts(" in Ring 3...\n");
+
+    var argv_arr: [3](ptr const u8);
+    var argc: usize = 1;
+    unsafe {
+        argv_arr[0] = &init_buf[0] as ptr const u8;
+        if (has_init_cmd) {
+            argv_arr[1] = (&arg_c_flag[0]) as ptr const u8;
+            argv_arr[2] = &cmd_buf[0] as ptr const u8;
+            argc = 3;
+        }
+        proc.proc_spawn_init_argv(&init_buf[0] as ptr const u8, &argv_arr[0] as ptr const (ptr const u8), argc);
+    }
+}

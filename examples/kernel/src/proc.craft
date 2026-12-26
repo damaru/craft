@@ -1,0 +1,559 @@
+// Multi-process management, round-robin scheduler, context switch (inline asm),
+// fork/clone, execve, wait4, and per-process FD table / address space.
+
+use boot = include("boot.craft");
+use serial = include("serial.craft");
+use cpu = include("cpu.craft");
+use mem = include("mem.craft");
+use ext2 = include("ext2.craft");
+use vfs = include("vfs.craft");
+use elf = include("elf.craft");
+
+pub const MAX_PROCS: usize = 32;
+pub const MAX_FDS: usize   = 32;
+const KSTACK_PAGES: usize  = 4; // 16 KiB kernel stack per process
+const KSTACK_SIZE: u64     = 16384;
+
+pub const PROC_UNUSED: u8   = 0;
+pub const PROC_RUNNABLE: u8 = 1;
+pub const PROC_RUNNING: u8  = 2;
+pub const PROC_ZOMBIE: u8   = 3;
+
+pragma(packed)
+pub struct SyscallFrame {
+    pub r15: u64,
+    pub r14: u64,
+    pub r13: u64,
+    pub r12: u64,
+    pub rbp: u64,
+    pub rbx: u64,
+    pub r10: u64,
+    pub r9: u64,
+    pub r8: u64,
+    pub rdx: u64,
+    pub rsi: u64,
+    pub rdi: u64,
+    pub rax: u64,
+    pub rcx: u64,      // user RIP
+    pub r11: u64,      // user RFLAGS
+    pub user_rsp: u64, // user RSP
+}
+
+pub struct Process {
+    pub state: u8,
+    pub pid: i32,
+    pub ppid: i32,
+    pub pgid: i32,
+    pub sid: i32,
+    pub exit_code: i32,
+    pub pml4_phys: u64,
+    pub kstack_phys: u64,
+    pub kstack_top: u64,
+    pub kcontext_rsp: u64,
+    pub brk_start: u64,
+    pub brk_cur: u64,
+    pub mmap_next: u64,
+    pub fs_base: u64,
+    pub clear_child_tid: u64,
+    pub cwd_ino: u32,
+    pub cwd_path: [256]u8,
+    pub fds: [32]i32,        // index into vfs OpenFile table, or -1
+    pub fd_cloexec: [32]bool,
+}
+
+var g_procs: [32]Process;
+var g_cur_idx: i32 = -1;
+var g_next_pid: i32 = 1;
+
+// Low-level context switch & syscall_return_stub in pure inline asm
+pragma(used)
+pub fn __proc_asm_blob() -> void {
+    unsafe {
+        asm(r#"
+.pushsection .text, "ax"
+
+/* void proc_ctx_switch(uint64_t *old_rsp, uint64_t new_rsp) */
+.globl proc_ctx_switch
+proc_ctx_switch:
+  pushq %rbp
+  pushq %rbx
+  pushq %r12
+  pushq %r13
+  pushq %r14
+  pushq %r15
+  mov %rsp, (%rdi)
+  mov %rsi, %rsp
+  popq %r15
+  popq %r14
+  popq %r13
+  popq %r12
+  popq %rbx
+  popq %rbp
+  ret
+
+/* Enter Ring 3 by popping a SyscallFrame at %rsp and executing sysretq */
+.globl syscall_return_stub
+syscall_return_stub:
+  popq %r15
+  popq %r14
+  popq %r13
+  popq %r12
+  popq %rbp
+  popq %rbx
+  popq %r10
+  popq %r9
+  popq %r8
+  popq %rdx
+  popq %rsi
+  popq %rdi
+  popq %rax
+  popq %rcx          /* user RIP */
+  popq %r11          /* user RFLAGS */
+  popq %rsp          /* user RSP */
+  swapgs
+  sysretq
+
+/* Jump to Ring 3 on a given SyscallFrame pointer in %rdi */
+.globl proc_jump_user
+proc_jump_user:
+  mov %rdi, %rsp
+  jmp syscall_return_stub
+
+.popsection
+"#);
+    }
+}
+
+pub fn proc_init() -> void {
+    var i: usize = 0;
+    while (i < MAX_PROCS) {
+        unsafe {
+            g_procs[i].state = PROC_UNUSED;
+            var f: usize = 0;
+            while (f < MAX_FDS) {
+                g_procs[i].fds[f] = -1;
+                g_procs[i].fd_cloexec[f] = false;
+                f = f + 1;
+            }
+        }
+        i = i + 1;
+    }
+}
+
+pub fn proc_current() -> ptr Process {
+    unsafe {
+        if (g_cur_idx < 0 || (g_cur_idx as usize) >= MAX_PROCS) { return null; }
+        return &g_procs[g_cur_idx as usize] as ptr Process;
+    }
+}
+
+pub fn proc_alloc_fd_from(p: ptr Process, ofi: i32, min_fd: i32, cloexec: bool) -> i32 {
+    var fd: usize = if (min_fd > 0) { min_fd as usize } else { 0 };
+    while (fd < MAX_FDS) {
+        unsafe {
+            if ((*p).fds[fd] < 0) {
+                (*p).fds[fd] = ofi;
+                (*p).fd_cloexec[fd] = cloexec;
+                return fd as i32;
+            }
+        }
+        fd = fd + 1;
+    }
+    return -24; // -EMFILE
+}
+
+pub fn proc_alloc_fd(p: ptr Process, ofi: i32, cloexec: bool) -> i32 {
+    return proc_alloc_fd_from(p, ofi, 0, cloexec);
+}
+
+fn proc_alloc_slot() -> i32 {
+    var i: usize = 0;
+    while (i < MAX_PROCS) {
+        unsafe {
+            if (g_procs[i].state == PROC_UNUSED) {
+                var p: ptr Process = &g_procs[i] as ptr Process;
+                serial.memset(p as ptr u8, 0, 512);
+                var f: usize = 0;
+                while (f < MAX_FDS) {
+                    (*p).fds[f] = -1;
+                    (*p).fd_cloexec[f] = false;
+                    f = f + 1;
+                }
+                (*p).pid = g_next_pid;
+                (*p).pgid = (*p).pid;
+                (*p).sid = (*p).pid;
+                g_next_pid = g_next_pid + 1;
+                (*p).cwd_ino = ext2.EXT2_ROOT_INO;
+                (*p).cwd_path[0] = 47; // "/"
+                (*p).cwd_path[1] = 0;
+                (*p).mmap_next = 0x0000700000000000;
+                return i as i32;
+            }
+        }
+        i = i + 1;
+    }
+    return -11; // -EAGAIN
+}
+
+fn switch_hw_state(p: ptr Process) -> void {
+    unsafe {
+        cpu.tss_set_rsp0((*p).kstack_top);
+        cpu.write_cr3((*p).pml4_phys);
+        cpu.wrmsr(0xC0000100, (*p).fs_base); // IA32_FS_BASE
+    }
+}
+
+pub fn proc_yield() -> void {
+    var cur_i: i32 = 0;
+    unsafe { cur_i = g_cur_idx; }
+    if (cur_i < 0) { return; }
+
+    var next_i: i32 = -1;
+    var step: usize = 1;
+    while (step <= MAX_PROCS) {
+        var idx: usize = ((cur_i as usize) + step) % MAX_PROCS;
+        unsafe {
+            if (g_procs[idx].state == PROC_RUNNABLE) {
+                next_i = idx as i32;
+                break;
+            }
+        }
+        step = step + 1;
+    }
+
+    if (next_i < 0 || next_i == cur_i) { return; }
+
+    var old_p: ptr Process = null;
+    var new_p: ptr Process = null;
+    unsafe {
+        old_p = &g_procs[cur_i as usize] as ptr Process;
+        new_p = &g_procs[next_i as usize] as ptr Process;
+        if ((*old_p).state == PROC_RUNNING) {
+            (*old_p).state = PROC_RUNNABLE;
+        }
+        (*new_p).state = PROC_RUNNING;
+        g_cur_idx = next_i;
+    }
+
+    switch_hw_state(new_p);
+    unsafe {
+        var old_rsp_ptr: u64 = (&((*old_p).kcontext_rsp) as ptr u64) as u64;
+        var new_rsp: u64 = (*new_p).kcontext_rsp;
+        asm("call proc_ctx_switch", in("rdi") old_rsp_ptr, in("rsi") new_rsp,
+            clobber("rax"), clobber("rcx"), clobber("rdx"),
+            clobber("r8"), clobber("r9"), clobber("r10"), clobber("r11"), clobber("memory"));
+    }
+}
+
+pub fn proc_fork(parent_frame: ptr const SyscallFrame) -> i64 {
+    var parent: ptr Process = proc_current();
+    if (parent == null) { return -11; }
+
+    var cidx: i32 = proc_alloc_slot();
+    if (cidx < 0) { return -11; }
+
+    var child: ptr Process = null;
+    unsafe { child = &g_procs[cidx as usize] as ptr Process; }
+
+    var cpml4: u64 = mem.vmm_clone_user(unsafe { (*parent).pml4_phys });
+    if (cpml4 == 0) {
+        unsafe { (*child).state = PROC_UNUSED; }
+        return -12; // -ENOMEM
+    }
+    var kstack_phys: u64 = mem.pmm_alloc_pages(KSTACK_PAGES);
+    if (kstack_phys == 0) {
+        mem.vmm_free_user(cpml4);
+        unsafe { (*child).state = PROC_UNUSED; }
+        return -12;
+    }
+
+    var kstack_top: u64 = boot.phys_to_virt(kstack_phys) + KSTACK_SIZE;
+
+    unsafe {
+        (*child).ppid = (*parent).pid;
+        (*child).pgid = (*parent).pgid;
+        (*child).sid = (*parent).sid;
+        (*child).pml4_phys = cpml4;
+        (*child).kstack_phys = kstack_phys;
+        (*child).kstack_top = kstack_top;
+        (*child).brk_start = (*parent).brk_start;
+        (*child).brk_cur = (*parent).brk_cur;
+        (*child).mmap_next = (*parent).mmap_next;
+        (*child).fs_base = (*parent).fs_base;
+        (*child).cwd_ino = (*parent).cwd_ino;
+        serial.memcpy(&(*child).cwd_path[0] as ptr u8, &(*parent).cwd_path[0] as ptr const u8, 256);
+
+        // Clone FD table and bump refcounts
+        var f: usize = 0;
+        while (f < MAX_FDS) {
+            var ofi: i32 = (*parent).fds[f];
+            (*child).fds[f] = ofi;
+            (*child).fd_cloexec[f] = (*parent).fd_cloexec[f];
+            if (ofi >= 0) {
+                vfs.ofile_inc(ofi);
+            }
+            f = f + 1;
+        }
+
+        // Copy SyscallFrame onto top of child's kernel stack with rax = 0
+        var cframe_addr: u64 = kstack_top - 128;
+        var cframe: ptr SyscallFrame = cframe_addr as ptr SyscallFrame;
+        serial.memcpy(cframe as ptr u8, parent_frame as ptr const u8, 128);
+        (*cframe).rax = 0; // fork returns 0 in child!
+
+        // Build initial proc_ctx_switch frame below cframe:
+        // [ret_addr = syscall_return_stub], rbp, rbx, r12, r13, r14, r15
+        var ret_stub: u64 = 0;
+        asm("leaq syscall_return_stub(%rip), {0}", out(reg) ret_stub, options(nomem, nostack));
+        var ctx_sp: u64 = cframe_addr - 56; // 7 qwords
+        var ctx: ptr u64 = ctx_sp as ptr u64;
+        *(ctx + 0) = 0;        // r15
+        *(ctx + 1) = 0;        // r14
+        *(ctx + 2) = 0;        // r13
+        *(ctx + 3) = 0;        // r12
+        *(ctx + 4) = 0;        // rbx
+        *(ctx + 5) = 0;        // rbp
+        *(ctx + 6) = ret_stub; // ret -> syscall_return_stub
+
+        (*child).kcontext_rsp = ctx_sp;
+        (*child).state = PROC_RUNNABLE;
+        return (*child).pid as i64;
+    }
+}
+
+pub fn proc_execve(frame: ptr SyscallFrame, path: ptr const u8,
+                   argv: ptr const (ptr const u8), argc: usize,
+                   envp: ptr const (ptr const u8), envc: usize) -> i64 {
+    var p: ptr Process = proc_current();
+    if (p == null) { return -2; }
+
+    var elf_sz: usize = 0;
+    var elf_buf: ptr u8 = null;
+    unsafe { elf_buf = vfs.vfs_read_whole_file((*p).cwd_ino, path, &elf_sz as ptr usize); }
+    if (elf_buf == null) { return -2; } // -ENOENT
+
+    var new_pml4: u64 = mem.vmm_new_user_pml4();
+    if (new_pml4 == 0) {
+        mem.kfree(elf_buf);
+        return -12;
+    }
+
+    var info: elf.ElfLoadInfo;
+    var ok: bool = false;
+    unsafe {
+        ok = elf.elf_load(new_pml4, elf_buf as ptr const u8, elf_sz,
+                          argv, argc, envp, envc, &info as ptr elf.ElfLoadInfo);
+    }
+    mem.kfree(elf_buf);
+    if (!ok) {
+        mem.vmm_free_user(new_pml4);
+        return -8; // -ENOEXEC
+    }
+
+    var old_pml4: u64 = 0;
+    unsafe {
+        old_pml4 = (*p).pml4_phys;
+        (*p).pml4_phys = new_pml4;
+        (*p).brk_start = info.brk;
+        (*p).brk_cur = info.brk;
+        (*p).mmap_next = 0x0000700000000000;
+        (*p).fs_base = 0;
+
+        // Close CLOEXEC descriptors
+        var f: usize = 0;
+        while (f < MAX_FDS) {
+            if ((*p).fds[f] >= 0 && (*p).fd_cloexec[f]) {
+                vfs.ofile_dec((*p).fds[f]);
+                (*p).fds[f] = -1;
+                (*p).fd_cloexec[f] = false;
+            }
+            f = f + 1;
+        }
+
+        switch_hw_state(p);
+        mem.vmm_free_user(old_pml4);
+
+        // Reset SyscallFrame to jump straight to the new binary's entry point
+        serial.memset(frame as ptr u8, 0, 128);
+        (*frame).rcx = info.entry;
+        (*frame).r11 = 0x202; // IF=1
+        (*frame).user_rsp = info.user_rsp;
+        (*frame).rax = 0;
+    }
+    return 0;
+}
+
+pub fn proc_exit(status: i32) -> void {
+    var p: ptr Process = proc_current();
+    if (p == null) { cpu.vm_shutdown(); }
+
+    var pid: i32 = 0;
+    unsafe {
+        pid = (*p).pid;
+        (*p).exit_code = status;
+        // Close all open FDs (signals EOF on pipes!)
+        var f: usize = 0;
+        while (f < MAX_FDS) {
+            if ((*p).fds[f] >= 0) {
+                vfs.ofile_dec((*p).fds[f]);
+                (*p).fds[f] = -1;
+            }
+            f = f + 1;
+        }
+        // Reparent any orphaned children to PID 1
+        var i: usize = 0;
+        while (i < MAX_PROCS) {
+            if (g_procs[i].state != PROC_UNUSED && g_procs[i].ppid == pid) {
+                g_procs[i].ppid = 1;
+            }
+            i = i + 1;
+        }
+    }
+
+    if (pid == 1) {
+        serial.serial_puts("\n[craft-kernel] init (pid 1) exited with code ");
+        serial.serial_put_i64(status as i64);
+        serial.serial_puts(". Shutting down.\n");
+        cpu.vm_shutdown();
+    }
+
+    unsafe {
+        (*p).state = PROC_ZOMBIE;
+    }
+
+    // Switch away to another runnable process (never returns to this zombie)
+    while (true) {
+        proc_yield();
+        // If nothing else is runnable, shut down cleanly
+        var any: bool = false;
+        var i: usize = 0;
+        while (i < MAX_PROCS) {
+            unsafe {
+                if (g_procs[i].state == PROC_RUNNABLE || g_procs[i].state == PROC_RUNNING) {
+                    any = true;
+                }
+            }
+            i = i + 1;
+        }
+        if (!any) {
+            cpu.vm_shutdown();
+        }
+    }
+}
+
+pub fn proc_wait4(target_pid: i32, wstatus_ptr: ptr i32, options: i32) -> i64 {
+    var parent: ptr Process = proc_current();
+    if (parent == null) { return -10; }
+    var my_pid: i32 = 0;
+    unsafe { my_pid = (*parent).pid; }
+
+    while (true) {
+        var has_child: bool = false;
+        var i: usize = 0;
+        while (i < MAX_PROCS) {
+            unsafe {
+                var st: u8 = g_procs[i].state;
+                if (st != PROC_UNUSED && g_procs[i].ppid == my_pid) {
+                    var cpid: i32 = g_procs[i].pid;
+                    var matches: bool = (target_pid == -1 || target_pid == 0 || target_pid == cpid);
+                    if (matches) {
+                        has_child = true;
+                        if (st == PROC_ZOMBIE) {
+                            var code: i32 = g_procs[i].exit_code;
+                            if (wstatus_ptr != null) {
+                                *wstatus_ptr = (code & 0xFF) << 8; // WIFEXITED encoding
+                            }
+                            var old_pml4: u64 = g_procs[i].pml4_phys;
+                            var old_ks: u64 = g_procs[i].kstack_phys;
+                            g_procs[i].state = PROC_UNUSED;
+                            mem.vmm_free_user(old_pml4);
+                            mem.pmm_free_pages(old_ks, KSTACK_PAGES);
+                            return cpid as i64;
+                        }
+                    }
+                }
+            }
+            i = i + 1;
+        }
+        if (!has_child) { return -10; } // -ECHILD
+        if ((options & 1) != 0) { return 0; } // WNOHANG
+        proc_yield();
+    }
+}
+
+// Spawn PID 1 from path with optional extra arguments and jump into Ring 3 (never returns)
+pub fn proc_spawn_init_argv(path: ptr const u8, argv: ptr const (ptr const u8), argc: usize) -> void {
+    var idx: i32 = proc_alloc_slot();
+    if (idx < 0) { serial.kpanic("cannot allocate init process"); }
+
+    var p: ptr Process = null;
+    unsafe { p = &g_procs[idx as usize] as ptr Process; }
+
+    var elf_sz: usize = 0;
+    var elf_buf: ptr u8 = null;
+    unsafe { elf_buf = vfs.vfs_read_whole_file(ext2.EXT2_ROOT_INO, path, &elf_sz as ptr usize); }
+    if (elf_buf == null) {
+        serial.serial_puts("[craft-kernel] failed to read init binary: ");
+        serial.serial_puts_cstr(path);
+        serial.serial_puts("\n");
+        serial.kpanic("missing /init");
+    }
+
+    var pml4: u64 = mem.vmm_new_user_pml4();
+    var kstack_phys: u64 = mem.pmm_alloc_pages(KSTACK_PAGES);
+    if (pml4 == 0 || kstack_phys == 0) { serial.kpanic("OOM spawning init"); }
+
+    var env0_s: str = "PATH=/usr/bin:/bin:/\0";
+    var env1_s: str = "TERM=vt100\0";
+    var env2_s: str = "HOME=/\0";
+    var envp_arr: [3](ptr const u8);
+    unsafe {
+        envp_arr[0] = (&env0_s[0]) as ptr const u8;
+        envp_arr[1] = (&env1_s[0]) as ptr const u8;
+        envp_arr[2] = (&env2_s[0]) as ptr const u8;
+    }
+    var info: elf.ElfLoadInfo;
+    var ok: bool = false;
+    unsafe {
+        ok = elf.elf_load(pml4, elf_buf as ptr const u8, elf_sz,
+                          argv, argc,
+                          &envp_arr[0] as ptr const (ptr const u8), 3,
+                          &info as ptr elf.ElfLoadInfo);
+    }
+    mem.kfree(elf_buf);
+    if (!ok) { serial.kpanic("invalid ELF64 init binary"); }
+
+    var kstack_top: u64 = boot.phys_to_virt(kstack_phys) + KSTACK_SIZE;
+    unsafe {
+        (*p).ppid = 0;
+        (*p).pml4_phys = pml4;
+        (*p).kstack_phys = kstack_phys;
+        (*p).kstack_top = kstack_top;
+        (*p).brk_start = info.brk;
+        (*p).brk_cur = info.brk;
+        (*p).state = PROC_RUNNING;
+        g_cur_idx = idx;
+
+        // Open stdin(0), stdout(1), stderr(2) on serial console
+        var c0: i32 = vfs.ofile_alloc(vfs.FT_CONSOLE, vfs.O_RDWR, 0, false);
+        (*p).fds[0] = c0;
+        vfs.ofile_inc(c0);
+        (*p).fds[1] = c0;
+        vfs.ofile_inc(c0);
+        (*p).fds[2] = c0;
+    }
+
+    switch_hw_state(p);
+
+    // Build initial Ring-3 SyscallFrame at top of init's kernel stack
+    var frame_addr: u64 = kstack_top - 128;
+    unsafe {
+        var frame: ptr SyscallFrame = frame_addr as ptr SyscallFrame;
+        serial.memset(frame as ptr u8, 0, 128);
+        (*frame).rcx = info.entry;
+        (*frame).r11 = 0x202; // IF=1
+        (*frame).user_rsp = info.user_rsp;
+        // Jump to Ring 3 via swapgs + sysretq!
+        asm("swapgs; jmp proc_jump_user", in("rdi") frame_addr, options(nostack));
+    }
+}

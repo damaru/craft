@@ -1,0 +1,439 @@
+// x86_64 CPU primitives: Port I/O, MSR, CRs, GDT, TSS, IDT, exception/IRQ stubs, VM exit.
+
+use serial = include("serial.craft");
+
+// ---- Port I/O ----
+
+pub unsafe fn outb(port: u16, val: u8) -> void {
+    unsafe { asm("outb {0}, {1}", in("al") val, in("dx") port, options(nomem, nostack)); }
+}
+
+pub unsafe fn inb(port: u16) -> u8 {
+    var r: u8 = 0;
+    unsafe { asm("inb {1}, {0}", out("al") r, in("dx") port, options(nomem, nostack)); }
+    return r;
+}
+
+pub unsafe fn outw(port: u16, val: u16) -> void {
+    unsafe { asm("outw {0}, {1}", in("ax") val, in("dx") port, options(nomem, nostack)); }
+}
+
+pub unsafe fn outl(port: u16, val: u32) -> void {
+    unsafe { asm("outl {0}, {1}", in("eax") val, in("dx") port, options(nomem, nostack)); }
+}
+
+pub unsafe fn inl(port: u16) -> u32 {
+    var r: u32 = 0;
+    unsafe { asm("inl {1}, {0}", out("eax") r, in("dx") port, options(nomem, nostack)); }
+    return r;
+}
+
+// ---- MSRs & Control Registers ----
+
+pub unsafe fn rdmsr(msr: u32) -> u64 {
+    var lo: u32 = 0;
+    var hi: u32 = 0;
+    unsafe { asm("rdmsr", in("ecx") msr, out("eax") lo, out("edx") hi, options(nomem, nostack)); }
+    return ((hi as u64) << 32) | (lo as u64);
+}
+
+pub unsafe fn wrmsr(msr: u32, val: u64) -> void {
+    var lo: u32 = (val & 0xFFFFFFFF) as u32;
+    var hi: u32 = (val >> 32) as u32;
+    unsafe { asm("wrmsr", in("ecx") msr, in("eax") lo, in("edx") hi, options(nomem, nostack)); }
+}
+
+pub unsafe fn read_cr2() -> u64 {
+    var v: u64 = 0;
+    unsafe { asm("mov %cr2, {0}", out(reg) v, options(nomem, nostack)); }
+    return v;
+}
+
+pub unsafe fn read_cr3() -> u64 {
+    var v: u64 = 0;
+    unsafe { asm("mov %cr3, {0}", out(reg) v, options(nomem, nostack)); }
+    return v;
+}
+
+pub unsafe fn write_cr3(val: u64) -> void {
+    unsafe { asm("mov {0}, %cr3", in(reg) val, options(nostack)); }
+}
+
+pub unsafe fn invlpg(addr: u64) -> void {
+    unsafe { asm("invlpg ({0})", in(reg) addr, options(nostack)); }
+}
+
+pub unsafe fn rdtsc() -> u64 {
+    var lo: u32 = 0;
+    var hi: u32 = 0;
+    unsafe { asm("rdtsc", out("eax") lo, out("edx") hi, options(nomem, nostack)); }
+    return ((hi as u64) << 32) | (lo as u64);
+}
+
+pub unsafe fn cli() -> void { unsafe { asm("cli", options(nomem, nostack)); } }
+pub unsafe fn sti() -> void { unsafe { asm("sti", options(nomem, nostack)); } }
+
+// Clean VM exit for Firecracker (i8042 keyboard controller reset) & QEMU microvm (-no-reboot)
+pub fn vm_shutdown() -> void {
+    unsafe {
+        cli();
+        // i8042 reset pulse — Firecracker's canonical VM exit mechanism
+        outb(0x64, 0xFE);
+        // QEMU ACPI/microvm shutdown ports
+        outw(0x604, 0x2000);
+        outw(0xB004, 0x2000);
+        // QEMU microvm with -no-reboot exits immediately on CPU reset (triple fault)
+        var null_idtr: DescPtr = DescPtr { limit: 0, base: 0 };
+        var p: u64 = (&null_idtr as ptr const DescPtr) as u64;
+        asm("lidt ({0}); int3", in(reg) p, options(nostack));
+        while (true) {
+            asm("cli; hlt");
+        }
+    }
+}
+
+// ---- GDT & TSS (Ring 0 + Ring 3 + SYSRET layout) ----
+// 0x00: null
+// 0x08: kernel code 64
+// 0x10: kernel data
+// 0x18: user data   (selector 0x1B)
+// 0x20: user code 64 (selector 0x23)
+// 0x28: TSS low  (16-byte system descriptor)
+// 0x30: TSS high
+
+pragma(packed)
+struct Tss64 {
+    reserved0: u32,
+    rsp0: u64,
+    rsp1: u64,
+    rsp2: u64,
+    reserved1: u64,
+    ist1: u64,
+    ist2: u64,
+    ist3: u64,
+    ist4: u64,
+    ist5: u64,
+    ist6: u64,
+    ist7: u64,
+    reserved2: u64,
+    reserved3: u16,
+    iomap_base: u16,
+}
+
+pragma(packed)
+struct DescPtr {
+    limit: u16,
+    base: u64,
+}
+
+var g_gdt: [7]u64 = [
+    0x0000000000000000, // 0x00 null
+    0x00AF9A000000FFFF, // 0x08 kernel CS64
+    0x00CF92000000FFFF, // 0x10 kernel DS
+    0x00CFF2000000FFFF, // 0x18 user DS (DPL=3)
+    0x00AFFA000000FFFF, // 0x20 user CS64 (DPL=3)
+    0,                  // 0x28 TSS low
+    0,                  // 0x30 TSS high
+];
+
+var g_tss: Tss64;
+
+// Per-CPU kernel scratch area pointed to by GS base (used by syscall_entry)
+pragma(packed)
+pub struct PerCpu {
+    pub kernel_rsp: u64, // offset 0
+    pub user_rsp: u64,   // offset 8
+}
+
+var g_percpu: PerCpu;
+
+pub fn tss_set_rsp0(rsp0: u64) -> void {
+    unsafe {
+        g_tss.rsp0 = rsp0;
+        g_percpu.kernel_rsp = rsp0;
+    }
+}
+
+pub fn gdt_init(init_rsp0: u64) -> void {
+    unsafe {
+        g_tss.rsp0 = init_rsp0;
+        g_tss.iomap_base = 104;
+        g_percpu.kernel_rsp = init_rsp0;
+
+        var base: u64 = (&g_tss as ptr const Tss64) as u64;
+        var limit: u64 = 103; // sizeof(Tss64) - 1
+
+        var lo: u64 = (limit & 0xFFFF)
+            | ((base & 0xFFFFFF) << 16)
+            | ((0x89 as u64) << 40)              // Present | 64-bit available TSS
+            | (((limit >> 16) & 0xF) << 48)
+            | (((base >> 24) & 0xFF) << 56);
+        var hi: u64 = base >> 32;
+
+        g_gdt[5] = lo;
+        g_gdt[6] = hi;
+
+        var gdtr: DescPtr = DescPtr { limit: 55, base: (&g_gdt[0] as ptr const u64) as u64 };
+        var p: u64 = (&gdtr as ptr const DescPtr) as u64;
+        asm(r#"
+lgdt ({0})
+pushq $0x08
+leaq 1f(%rip), %rax
+pushq %rax
+lretq
+1:
+mov $0x10, %ax
+mov %ax, %ds
+mov %ax, %es
+mov %ax, %ss
+xor %ax, %ax
+mov %ax, %fs
+mov %ax, %gs
+mov $0x28, %ax
+ltr %ax
+"#,
+            in(reg) p,
+            clobber("rax"),
+            options(nostack)
+        );
+        // Set KERNEL_GS_BASE (0xC0000102) and GS_BASE (0xC0000101) to &g_percpu
+        var pc_addr: u64 = (&g_percpu as ptr const PerCpu) as u64;
+        wrmsr(0xC0000101, pc_addr); // IA32_GS_BASE
+        wrmsr(0xC0000102, pc_addr); // IA32_KERNEL_GS_BASE
+    }
+}
+
+// ---- IDT & Trap Frame ----
+
+pragma(packed)
+struct IdtEntry {
+    off_lo: u16,
+    selector: u16,
+    ist: u8,
+    type_attr: u8,
+    off_mid: u16,
+    off_hi: u32,
+    zero: u32,
+}
+
+pragma(packed)
+pub struct TrapFrame {
+    pub r15: u64,
+    pub r14: u64,
+    pub r13: u64,
+    pub r12: u64,
+    pub r11: u64,
+    pub r10: u64,
+    pub r9: u64,
+    pub r8: u64,
+    pub rbp: u64,
+    pub rdi: u64,
+    pub rsi: u64,
+    pub rdx: u64,
+    pub rcx: u64,
+    pub rbx: u64,
+    pub rax: u64,
+    pub vec: u64,
+    pub err: u64,
+    pub rip: u64,
+    pub cs: u64,
+    pub rflags: u64,
+    pub rsp: u64,
+    pub ss: u64,
+}
+
+var g_idt: [256]IdtEntry;
+
+fn idt_set_gate(vec: usize, handler: u64, type_attr: u8) -> void {
+    unsafe {
+        g_idt[vec].off_lo = (handler & 0xFFFF) as u16;
+        g_idt[vec].selector = 0x08;
+        g_idt[vec].ist = 0;
+        g_idt[vec].type_attr = type_attr;
+        g_idt[vec].off_mid = ((handler >> 16) & 0xFFFF) as u16;
+        g_idt[vec].off_hi = ((handler >> 32) & 0xFFFFFFFF) as u32;
+        g_idt[vec].zero = 0;
+    }
+}
+
+var g_ticks: u64 = 0;
+
+pub fn cpu_ticks() -> u64 {
+    unsafe { return g_ticks; }
+}
+
+pub extern "C" fn isr_dispatch(tf: ptr TrapFrame) -> void {
+    var vec: u64 = 0;
+    var err: u64 = 0;
+    var rip: u64 = 0;
+    var cs: u64 = 0;
+    var rsp: u64 = 0;
+    unsafe {
+        vec = (*tf).vec;
+        err = (*tf).err;
+        rip = (*tf).rip;
+        cs = (*tf).cs;
+        rsp = (*tf).rsp;
+    }
+
+    if (vec == 32) {
+        unsafe {
+            g_ticks = g_ticks + 1;
+            outb(0x20, 0x20); // PIC EOI
+        }
+        return;
+    }
+    if (vec >= 32) {
+        if (vec >= 40 && vec < 48) {
+            unsafe { outb(0xA0, 0x20); }
+        }
+        if (vec < 48) {
+            unsafe { outb(0x20, 0x20); }
+        }
+        return;
+    }
+
+    serial.serial_puts("\n[EXCEPTION] vec=");
+    serial.serial_put_dec(vec);
+    serial.serial_puts(" err=");
+    serial.serial_put_hex(err);
+    serial.serial_puts(" rip=");
+    serial.serial_put_hex(rip);
+    serial.serial_puts(" cs=");
+    serial.serial_put_hex(cs);
+    serial.serial_puts(" rsp=");
+    serial.serial_put_hex(rsp);
+    if (vec == 14) {
+        var cr2: u64 = 0;
+        unsafe { cr2 = read_cr2(); }
+        serial.serial_puts(" cr2=");
+        serial.serial_put_hex(cr2);
+    }
+    serial.serial_puts("\n");
+    serial.kpanic("unhandled CPU exception");
+}
+
+pragma(used)
+pub fn __isr_stubs_asm() -> void {
+    unsafe {
+        asm(r#"
+.pushsection .text, "ax"
+.macro ISR_NOERR n
+.globl isr_stub_\n
+isr_stub_\n:
+  pushq $0
+  pushq $\n
+  jmp isr_common
+.endm
+.macro ISR_ERR n
+.globl isr_stub_\n
+isr_stub_\n:
+  pushq $\n
+  jmp isr_common
+.endm
+
+ISR_NOERR 0
+ISR_NOERR 1
+ISR_NOERR 2
+ISR_NOERR 3
+ISR_NOERR 4
+ISR_NOERR 5
+ISR_NOERR 6
+ISR_NOERR 7
+ISR_ERR   8
+ISR_NOERR 9
+ISR_ERR   10
+ISR_ERR   11
+ISR_ERR   12
+ISR_ERR   13
+ISR_ERR   14
+ISR_NOERR 15
+ISR_NOERR 16
+ISR_ERR   17
+ISR_NOERR 18
+ISR_NOERR 19
+ISR_NOERR 20
+ISR_NOERR 21
+ISR_NOERR 32
+ISR_NOERR 33
+ISR_NOERR 255
+
+isr_common:
+  pushq %rax
+  pushq %rbx
+  pushq %rcx
+  pushq %rdx
+  pushq %rsi
+  pushq %rdi
+  pushq %rbp
+  pushq %r8
+  pushq %r9
+  pushq %r10
+  pushq %r11
+  pushq %r12
+  pushq %r13
+  pushq %r14
+  pushq %r15
+  mov %rsp, %rdi
+  call isr_dispatch
+  popq %r15
+  popq %r14
+  popq %r13
+  popq %r12
+  popq %r11
+  popq %r10
+  popq %r9
+  popq %r8
+  popq %rbp
+  popq %rdi
+  popq %rsi
+  popq %rdx
+  popq %rcx
+  popq %rbx
+  popq %rax
+  add $16, %rsp
+  iretq
+
+.globl isr_stub_table
+isr_stub_table:
+  .quad isr_stub_0,  isr_stub_1,  isr_stub_2,  isr_stub_3
+  .quad isr_stub_4,  isr_stub_5,  isr_stub_6,  isr_stub_7
+  .quad isr_stub_8,  isr_stub_9,  isr_stub_10, isr_stub_11
+  .quad isr_stub_12, isr_stub_13, isr_stub_14, isr_stub_15
+  .quad isr_stub_16, isr_stub_17, isr_stub_18, isr_stub_19
+  .quad isr_stub_20, isr_stub_21, isr_stub_32, isr_stub_33
+  .quad isr_stub_255
+.popsection
+"#);
+    }
+}
+
+pub fn idt_init() -> void {
+    var tbl: ptr const u64 = null;
+    unsafe {
+        asm("leaq isr_stub_table(%rip), {0}", out(reg) tbl, options(nomem, nostack));
+    }
+    var i: usize = 0;
+    while (i < 22) {
+        var addr: u64 = 0;
+        unsafe { addr = *(tbl + i); }
+        idt_set_gate(i, addr, 0x8E);
+        i = i + 1;
+    }
+    unsafe {
+        idt_set_gate(32, *(tbl + 22), 0x8E);
+        idt_set_gate(33, *(tbl + 23), 0x8E);
+        idt_set_gate(255, *(tbl + 24), 0x8E);
+    }
+
+    var idtr: DescPtr = DescPtr { limit: 4095, base: 0 };
+    unsafe {
+        idtr.base = (&g_idt[0] as ptr const IdtEntry) as u64;
+        var p: u64 = (&idtr as ptr const DescPtr) as u64;
+        asm("lidt ({0})", in(reg) p, options(nostack));
+
+        // Mask legacy 8259 PIC IRQs so unremapped IRQ0 cannot collide with vector 0
+        outb(0x21, 0xFF);
+        outb(0xA1, 0xFF);
+    }
+}

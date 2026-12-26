@@ -299,7 +299,7 @@ int cmd_compile(Session *s) {
         rc = diags_count(sema->diags, SEV_ERROR) > 0 ? 1 : 0;
     }
     if (rc == 0) {
-        UnitOut uout;
+        UnitOut uout = { 0 };
 
         rc = unit_pipe_lower(s, sema, u, &uout);
     }

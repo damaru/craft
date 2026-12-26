@@ -1,0 +1,387 @@
+// Static & Dynamic (PT_INTERP) ELF64 Loader for Linux x86_64 binaries.
+// Maps PT_LOAD segments with W^X flags, loads PT_INTERP dynamic linker (e.g. ld-linux-x86-64.so.2)
+// at INTERP_BASE, and builds standard Linux initial stack (argc, argv[], NULL, envp[], NULL, auxv[]).
+
+use boot = include("boot.craft");
+use serial = include("serial.craft");
+use mem = include("mem.craft");
+use ext2 = include("ext2.craft");
+use vfs = include("vfs.craft");
+
+const PT_LOAD: u32   = 1;
+const PT_INTERP: u32 = 3;
+const PF_X: u32 = 1;
+const PF_W: u32 = 2;
+
+const AT_NULL: u64   = 0;
+const AT_PHDR: u64   = 3;
+const AT_PHENT: u64  = 4;
+const AT_PHNUM: u64  = 5;
+const AT_PAGESZ: u64 = 6;
+const AT_BASE: u64   = 7;
+const AT_FLAGS: u64  = 8;
+const AT_ENTRY: u64  = 9;
+const AT_UID: u64    = 11;
+const AT_EUID: u64   = 12;
+const AT_GID: u64    = 13;
+const AT_EGID: u64   = 14;
+const AT_SECURE: u64 = 23;
+const AT_RANDOM: u64 = 25;
+const AT_EXECFN: u64 = 31;
+
+pub const USER_STACK_TOP: u64     = 0x00007FFFFFFFE000;
+pub const USER_STACK_PAGES: usize = 32; // 128 KiB user stack (for bash/glibc)
+pub const INTERP_BASE: u64        = 0x00007F0000000000;
+
+pragma(packed)
+struct Elf64Ehdr {
+    e_ident: [16]u8,
+    e_type: u16,
+    e_machine: u16,
+    e_version: u32,
+    e_entry: u64,
+    e_phoff: u64,
+    e_shoff: u64,
+    e_flags: u32,
+    e_ehsize: u16,
+    e_phentsize: u16,
+    e_phnum: u16,
+    e_shentsize: u16,
+    e_shnum: u16,
+    e_shstrndx: u16,
+}
+
+pragma(packed)
+struct Elf64Phdr {
+    p_type: u32,
+    p_flags: u32,
+    p_offset: u64,
+    p_vaddr: u64,
+    p_paddr: u64,
+    p_filesz: u64,
+    p_memsz: u64,
+    p_align: u64,
+}
+
+pub struct ElfLoadInfo {
+    pub entry: u64,
+    pub brk: u64,
+    pub user_rsp: u64,
+    pub phdr_vaddr: u64,
+    pub phent: u64,
+    pub phnum: u64,
+}
+
+fn write_user_bytes(pml4: u64, uaddr: u64, src: ptr const u8, len: usize) -> bool {
+    if (!mem.uaccess_valid(uaddr, len)) { return false; }
+    var done: usize = 0;
+    while (done < len) {
+        var va: u64 = uaddr + (done as u64);
+        var pa: u64 = mem.vmm_lookup(pml4, va);
+        if (pa == 0) { return false; }
+        var page_rem: usize = (4096 - (va & 0xFFF)) as usize;
+        var chunk: usize = len - done;
+        if (chunk > page_rem) { chunk = page_rem; }
+        unsafe {
+            serial.memcpy(boot.phys_to_virt(pa) as ptr u8, src + done, chunk);
+        }
+        done = done + chunk;
+    }
+    return true;
+}
+
+fn write_user_u64(pml4: u64, uaddr: u64, val: u64) -> bool {
+    var v: u64 = val;
+    unsafe { return write_user_bytes(pml4, uaddr, (&v as ptr const u64) as ptr const u8, 8); }
+}
+
+// Map all PT_LOAD segments of an ELF64 image at `load_base`.
+fn map_elf_segments(pml4: u64, data: ptr const u8, size: usize, load_base: u64,
+                    out_max_end: ptr u64, out_phdr_vaddr: ptr u64,
+                    out_interp_off: ptr u64, out_interp_sz: ptr u64) -> bool {
+    var eh: ptr const Elf64Ehdr = null;
+    var e_phoff: u64 = 0;
+    var e_phentsize: u16 = 0;
+    var e_phnum: u16 = 0;
+    unsafe {
+        eh = data as ptr const Elf64Ehdr;
+        if ((*eh).e_ident[0] != 0x7F || (*eh).e_ident[1] != 69 ||
+            (*eh).e_ident[2] != 76 || (*eh).e_ident[3] != 70) {
+            return false;
+        }
+        if ((*eh).e_ident[4] != 2 || (*eh).e_machine != 62) {
+            return false;
+        }
+        e_phoff = (*eh).e_phoff;
+        e_phentsize = (*eh).e_phentsize;
+        e_phnum = (*eh).e_phnum;
+    }
+
+    var max_end: u64 = load_base;
+    var phdr_vaddr: u64 = 0;
+    var interp_off: u64 = 0;
+    var interp_sz: u64 = 0;
+
+    var i: u16 = 0;
+    while (i < e_phnum) {
+        var ph_off: usize = (e_phoff as usize) + ((i as usize) * (e_phentsize as usize));
+        if (ph_off + 56 > size) { return false; }
+        var p_type: u32 = 0;
+        var p_flags: u32 = 0;
+        var p_offset: u64 = 0;
+        var p_vaddr: u64 = 0;
+        var p_filesz: u64 = 0;
+        var p_memsz: u64 = 0;
+        unsafe {
+            var ph: ptr const Elf64Phdr = (data + ph_off) as ptr const Elf64Phdr;
+            p_type = (*ph).p_type;
+            p_flags = (*ph).p_flags;
+            p_offset = (*ph).p_offset;
+            p_vaddr = (*ph).p_vaddr;
+            p_filesz = (*ph).p_filesz;
+            p_memsz = (*ph).p_memsz;
+        }
+
+        if (p_type == PT_INTERP && p_filesz > 0 && p_filesz < 256) {
+            interp_off = p_offset;
+            interp_sz = p_filesz;
+        } else if (p_type == PT_LOAD && p_memsz > 0) {
+            var seg_start: u64 = load_base + p_vaddr;
+            var seg_end: u64 = seg_start + p_memsz;
+            if (phdr_vaddr == 0 && e_phoff >= p_offset && e_phoff < p_offset + p_filesz) {
+                phdr_vaddr = seg_start + (e_phoff - p_offset);
+            }
+            if (seg_end > max_end) { max_end = seg_end; }
+
+            var pte_flags: u64 = mem.PTE_P | mem.PTE_U;
+            if ((p_flags & PF_W) != 0) { pte_flags = pte_flags | mem.PTE_W; }
+            if ((p_flags & PF_X) == 0) { pte_flags = pte_flags | mem.PTE_NX; }
+
+            var pg_start: u64 = seg_start & ~0xFFF;
+            var pg_end: u64 = (seg_end + 4095) & ~0xFFF;
+            var va: u64 = pg_start;
+            while (va < pg_end) {
+                var existing: u64 = mem.vmm_lookup(pml4, va);
+                if (existing == 0) {
+                    var phys: u64 = mem.pmm_alloc_page();
+                    if (phys == 0) { return false; }
+                    if (!mem.vmm_map_page(pml4, va, phys, pte_flags)) {
+                        mem.pmm_free_page(phys);
+                        return false;
+                    }
+                } else if ((p_flags & PF_W) != 0) {
+                    mem.vmm_map_page(pml4, va, existing & ~0xFFF, pte_flags | mem.PTE_W);
+                }
+                va = va + 4096;
+            }
+
+            if (p_filesz > 0) {
+                if ((p_offset + p_filesz) > (size as u64)) { return false; }
+                unsafe {
+                    if (!write_user_bytes(pml4, seg_start, data + (p_offset as usize), p_filesz as usize)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        i = i + 1;
+    }
+
+    unsafe {
+        if (out_max_end != null) { *out_max_end = max_end; }
+        if (out_phdr_vaddr != null) { *out_phdr_vaddr = phdr_vaddr; }
+        if (out_interp_off != null) { *out_interp_off = interp_off; }
+        if (out_interp_sz != null) { *out_interp_sz = interp_sz; }
+    }
+    return true;
+}
+
+pub fn elf_load(pml4: u64, data: ptr const u8, size: usize,
+                argv: ptr const (ptr const u8), argc: usize,
+                envp: ptr const (ptr const u8), envc: usize,
+                out: ptr ElfLoadInfo) -> bool {
+    if (data == null || size < 64) { return false; }
+
+    var etype: u16 = 0;
+    var e_entry: u64 = 0;
+    var e_phentsize: u16 = 0;
+    var e_phnum: u16 = 0;
+    unsafe {
+        var eh: ptr const Elf64Ehdr = data as ptr const Elf64Ehdr;
+        etype = (*eh).e_type;
+        e_entry = (*eh).e_entry;
+        e_phentsize = (*eh).e_phentsize;
+        e_phnum = (*eh).e_phnum;
+    }
+    var load_base: u64 = if (etype == 3) { 0x0000000000400000 } else { 0 };
+
+    var max_end: u64 = 0x0000000000400000;
+    var phdr_vaddr: u64 = 0;
+    var interp_off: u64 = 0;
+    var interp_sz: u64 = 0;
+    unsafe {
+        if (!map_elf_segments(pml4, data, size, load_base,
+                              &max_end as ptr u64, &phdr_vaddr as ptr u64,
+                              &interp_off as ptr u64, &interp_sz as ptr u64)) {
+            return false;
+        }
+    }
+
+    var prog_entry: u64 = load_base + e_entry;
+    var start_entry: u64 = prog_entry;
+    var at_base: u64 = 0;
+
+    // Handle PT_INTERP dynamic linker (e.g. /lib64/ld-linux-x86-64.so.2)
+    if (interp_sz > 0 && interp_off + interp_sz <= (size as u64)) {
+        var ipath: [256]u8;
+        var ilen: usize = interp_sz as usize;
+        if (ilen > 255) { ilen = 255; }
+        unsafe {
+            serial.memcpy(&ipath[0] as ptr u8, data + (interp_off as usize), ilen);
+            ipath[ilen] = 0;
+        }
+        var ld_sz: usize = 0;
+        var ld_buf: ptr u8 = null;
+        unsafe { ld_buf = vfs.vfs_read_whole_file(ext2.EXT2_ROOT_INO, &ipath[0] as ptr const u8, &ld_sz as ptr usize); }
+        if (ld_buf == null || ld_sz < 64) {
+            serial.serial_puts("[elf] missing dynamic interpreter: ");
+            unsafe { serial.serial_puts_cstr(&ipath[0] as ptr const u8); }
+            serial.serial_puts("\n");
+            if (ld_buf != null) { mem.kfree(ld_buf); }
+            return false;
+        }
+        var ld_entry: u64 = 0;
+        unsafe {
+            var ldeh: ptr const Elf64Ehdr = ld_buf as ptr const Elf64Ehdr;
+            ld_entry = (*ldeh).e_entry;
+        }
+        var ok_ld: bool = map_elf_segments(pml4, ld_buf as ptr const u8, ld_sz, INTERP_BASE,
+                                           null, null, null, null);
+        mem.kfree(ld_buf);
+        if (!ok_ld) { return false; }
+        at_base = INTERP_BASE;
+        start_entry = INTERP_BASE + ld_entry;
+    }
+
+    // Map user stack (USER_STACK_PAGES * 4 KiB)
+    var stack_bottom: u64 = USER_STACK_TOP - ((USER_STACK_PAGES as u64) * 4096);
+    var spg: usize = 0;
+    while (spg < USER_STACK_PAGES) {
+        var phys: u64 = mem.pmm_alloc_page();
+        if (phys == 0) { return false; }
+        if (!mem.vmm_map_page(pml4, stack_bottom + ((spg as u64) * 4096), phys,
+                              mem.PTE_P | mem.PTE_W | mem.PTE_U | mem.PTE_NX)) {
+            return false;
+        }
+        spg = spg + 1;
+    }
+
+    // Populate initial Linux x86_64 user stack
+    var sp: u64 = USER_STACK_TOP;
+
+    // 16 random bytes for AT_RANDOM
+    sp = sp - 16;
+    var rand_addr: u64 = sp;
+    var rbytes: [16]u8 = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
+                          0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x42];
+    unsafe { write_user_bytes(pml4, rand_addr, &rbytes[0] as ptr const u8, 16); }
+
+    // Push envp strings and argv strings
+    var env_addrs: [16]u64;
+    var arg_addrs: [16]u64;
+    var ec: usize = envc;
+    if (ec > 16) { ec = 16; }
+    var ac: usize = argc;
+    if (ac > 16) { ac = 16; }
+
+    var k: usize = ec;
+    while (k > 0) {
+        k = k - 1;
+        var s: ptr const u8 = null;
+        unsafe { s = *(envp + k); }
+        var slen: usize = 0;
+        unsafe { while (*(s + slen) != 0) { slen = slen + 1; } }
+        sp = sp - ((slen + 1) as u64);
+        write_user_bytes(pml4, sp, s, slen + 1);
+        env_addrs[k] = sp;
+    }
+
+    k = ac;
+    while (k > 0) {
+        k = k - 1;
+        var s: ptr const u8 = null;
+        unsafe { s = *(argv + k); }
+        var slen: usize = 0;
+        unsafe { while (*(s + slen) != 0) { slen = slen + 1; } }
+        sp = sp - ((slen + 1) as u64);
+        write_user_bytes(pml4, sp, s, slen + 1);
+        arg_addrs[k] = sp;
+    }
+
+    var execfn_addr: u64 = if (ac > 0) { arg_addrs[0] } else { 0 };
+
+    // Align sp down to 16 bytes, then adjust so final sp is 16-byte aligned
+    sp = sp & ~15;
+    var n_aux_pairs: usize = 14;
+    var total_qwords: usize = 1 + ac + 1 + ec + 1 + (n_aux_pairs * 2);
+    if ((total_qwords % 2) != 0) {
+        sp = sp - 8;
+    }
+
+    var aux_k: [13]u64 = [AT_PHDR, AT_PHENT, AT_PHNUM, AT_PAGESZ, AT_BASE, AT_FLAGS,
+                          AT_ENTRY, AT_UID, AT_EUID, AT_GID, AT_EGID, AT_SECURE, AT_RANDOM];
+    var aux_v: [13]u64 = [phdr_vaddr, e_phentsize as u64, e_phnum as u64, 4096, at_base, 0,
+                          prog_entry, 0, 0, 0, 0, 0, rand_addr];
+
+    // AT_NULL
+    sp = sp - 16;
+    write_user_u64(pml4, sp, AT_NULL);
+    write_user_u64(pml4, sp + 8, 0);
+
+    // AT_EXECFN
+    sp = sp - 16;
+    write_user_u64(pml4, sp, AT_EXECFN);
+    write_user_u64(pml4, sp + 8, execfn_addr);
+
+    var aidx: usize = 13;
+    while (aidx > 0) {
+        aidx = aidx - 1;
+        sp = sp - 16;
+        write_user_u64(pml4, sp, aux_k[aidx]);
+        write_user_u64(pml4, sp + 8, aux_v[aidx]);
+    }
+
+    // envp NULL terminator + pointers
+    sp = sp - 8;
+    write_user_u64(pml4, sp, 0);
+    k = ec;
+    while (k > 0) {
+        k = k - 1;
+        sp = sp - 8;
+        write_user_u64(pml4, sp, env_addrs[k]);
+    }
+
+    // argv NULL terminator + pointers
+    sp = sp - 8;
+    write_user_u64(pml4, sp, 0);
+    k = ac;
+    while (k > 0) {
+        k = k - 1;
+        sp = sp - 8;
+        write_user_u64(pml4, sp, arg_addrs[k]);
+    }
+
+    // argc
+    sp = sp - 8;
+    write_user_u64(pml4, sp, ac as u64);
+
+    unsafe {
+        (*out).entry = start_entry;
+        (*out).brk = (max_end + 4095) & ~0xFFF;
+        (*out).user_rsp = sp;
+        (*out).phdr_vaddr = phdr_vaddr;
+        (*out).phent = e_phentsize as u64;
+        (*out).phnum = e_phnum as u64;
+    }
+    return true;
+}

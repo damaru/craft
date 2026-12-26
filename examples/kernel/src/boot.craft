@@ -1,0 +1,241 @@
+// x86_64 Boot Trampoline for Firecracker (64-bit direct ELF) & QEMU microvm (PVH 32-bit).
+// Written in Craft + inline asm — zero external .S files.
+
+pub const KERNEL_VIRT_BASE: u64 = 0xFFFFFFFF80000000;
+pub const PHYSMAP_BASE: u64     = 0xFFFF888000000000;
+
+pub fn phys_to_virt(p: u64) -> u64 {
+    return p + PHYSMAP_BASE;
+}
+
+pub fn virt_to_phys(v: u64) -> u64 {
+    if (v >= KERNEL_VIRT_BASE) {
+        return v - KERNEL_VIRT_BASE;
+    }
+    if (v >= PHYSMAP_BASE) {
+        return v - PHYSMAP_BASE;
+    }
+    return v;
+}
+
+pub fn kernel_phys_end() -> u64 {
+    var r: u64 = 0;
+    unsafe {
+        asm("movabs $_kernel_phys_end, {0}", out(reg) r, options(nomem, nostack));
+    }
+    return r;
+}
+
+// Emits .note.Xen (PVH entry), .text.boot (_start64 & _start32), .data.boot, and .bss.boot.
+pragma(used)
+pub fn __boot_asm_blob() -> void {
+    unsafe {
+        asm(r#"
+.pushsection .note.Xen, "a", @note
+.balign 4
+.long 4
+.long 4
+.long 18
+.asciz "Xen"
+.balign 4
+.long _start32
+.balign 4
+.popsection
+
+.pushsection .bss.boot, "aw", @nobits
+.balign 4096
+boot_pml4:      .space 4096
+boot_pdpt_low:  .space 4096
+boot_pdpt_phys: .space 4096
+boot_pdpt_high: .space 4096
+boot_pd0:       .space 4096
+boot_pd1:       .space 4096
+boot_pd2:       .space 4096
+boot_pd3:       .space 4096
+.balign 16
+boot_stack:     .space 32768
+boot_stack_top:
+.popsection
+
+.pushsection .rodata.boot, "a"
+.balign 16
+boot_gdt:
+  .quad 0x0000000000000000
+  .quad 0x00AF9A000000FFFF
+  .quad 0x00CF92000000FFFF
+boot_gdtr:
+  .word 23
+  .quad boot_gdt
+.popsection
+
+.pushsection .text.boot, "ax"
+
+.code64
+.globl _start64
+_start64:
+  cli
+  cld
+  mov %rsi, %r12
+  xor %r13, %r13
+  mov $boot_stack_top, %rsp
+  call setup_boot_pt64
+  mov $boot_pml4, %rax
+  mov %rax, %cr3
+  jmp enter_high_half
+
+setup_boot_pt64:
+  mov $boot_pml4, %rdi
+  xor %eax, %eax
+  mov $4096, %rcx
+  rep stosq
+
+  mov $boot_pml4, %rdi
+  mov $boot_pdpt_low, %rax
+  or $0x3, %rax
+  mov %rax, 0(%rdi)
+  mov $boot_pdpt_phys, %rax
+  or $0x3, %rax
+  mov %rax, 273*8(%rdi)
+  mov $boot_pdpt_high, %rax
+  or $0x3, %rax
+  mov %rax, 511*8(%rdi)
+
+  mov $boot_pdpt_low, %rdi
+  mov $boot_pd0, %rax
+  or $0x3, %rax
+  mov %rax, 0(%rdi)
+
+  mov $boot_pdpt_high, %rdi
+  mov $boot_pd0, %rax
+  or $0x3, %rax
+  mov %rax, 510*8(%rdi)
+
+  mov $boot_pdpt_phys, %rdi
+  mov $boot_pd0, %rax
+  or $0x3, %rax
+  mov %rax, 0(%rdi)
+  mov $boot_pd1, %rax
+  or $0x3, %rax
+  mov %rax, 8(%rdi)
+  mov $boot_pd2, %rax
+  or $0x3, %rax
+  mov %rax, 16(%rdi)
+  mov $boot_pd3, %rax
+  or $0x3, %rax
+  mov %rax, 24(%rdi)
+
+  mov $boot_pd0, %rdi
+  mov $0x83, %rax
+  mov $2048, %rcx
+1:
+  mov %rax, (%rdi)
+  add $0x200000, %rax
+  add $8, %rdi
+  dec %rcx
+  jnz 1b
+  ret
+
+.code32
+.globl _start32
+_start32:
+  cli
+  cld
+  mov %ebx, %ebp
+
+  mov $boot_pml4, %edi
+  xor %eax, %eax
+  mov $8192, %ecx
+  rep stosl
+
+  mov $boot_pml4, %edi
+  movl $(boot_pdpt_low + 3), 0(%edi)
+  movl $(boot_pdpt_phys + 3), 273*8(%edi)
+  movl $(boot_pdpt_high + 3), 511*8(%edi)
+
+  mov $boot_pdpt_low, %edi
+  movl $(boot_pd0 + 3), 0(%edi)
+  mov $boot_pdpt_high, %edi
+  movl $(boot_pd0 + 3), 510*8(%edi)
+  mov $boot_pdpt_phys, %edi
+  movl $(boot_pd0 + 3), 0(%edi)
+  movl $(boot_pd1 + 3), 8(%edi)
+  movl $(boot_pd2 + 3), 16(%edi)
+  movl $(boot_pd3 + 3), 24(%edi)
+
+  mov $boot_pd0, %edi
+  mov $0x83, %eax
+  xor %edx, %edx
+  mov $2048, %ecx
+2:
+  mov %eax, 0(%edi)
+  mov %edx, 4(%edi)
+  add $0x200000, %eax
+  adc $0, %edx
+  add $8, %edi
+  dec %ecx
+  jnz 2b
+
+  mov %cr4, %eax
+  or $0x20, %eax
+  mov %eax, %cr4
+
+  mov $boot_pml4, %eax
+  mov %eax, %cr3
+
+  mov $0xC0000080, %ecx
+  rdmsr
+  or $0x900, %eax
+  wrmsr
+
+  mov %cr0, %eax
+  or $0x80000001, %eax
+  mov %eax, %cr0
+
+  lgdt boot_gdtr
+  ljmp $0x08, $_start64_from_pvh
+
+.code64
+_start64_from_pvh:
+  mov $0x10, %ax
+  mov %ax, %ds
+  mov %ax, %es
+  mov %ax, %ss
+  xor %ax, %ax
+  mov %ax, %fs
+  mov %ax, %gs
+  mov %ebp, %r12d
+  mov $1, %r13
+
+enter_high_half:
+  /* Enable SSE/FXSR for Ring-3 Linux userland binaries (CR0.MP=1, CR0.EM=0, CR4.OSFXSR|OSXMMEXCPT) */
+  mov %cr0, %rax
+  and $-5, %rax
+  or $2, %rax
+  mov %rax, %cr0
+  mov %cr4, %rax
+  or $0x600, %rax
+  mov %rax, %cr4
+  mov $0xC0000080, %ecx
+  rdmsr
+  or $0x901, %eax
+  wrmsr
+  movabs $0xFFFFFFFF80000000, %rax
+  add $boot_stack_top, %rax
+  mov %rax, %rsp
+  movabs $_bss_start, %rdi
+  movabs $_bss_end, %rcx
+  sub %rdi, %rcx
+  xor %eax, %eax
+  rep stosb
+  mov %r12, %rdi
+  mov %r13, %rsi
+  movabs $kmain, %rax
+  call *%rax
+3:
+  cli
+  hlt
+  jmp 3b
+.popsection
+"#);
+    }
+}

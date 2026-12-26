@@ -1,0 +1,447 @@
+// Unified VFS, refcounted OpenFile table, anonymous pipes, /dev/{console,null,zero},
+// ext2 rootfs, and initramfs fallback.
+
+use serial = include("serial.craft");
+use mem = include("mem.craft");
+use ext2 = include("ext2.craft");
+use initrd = include("initramfs.craft");
+
+pub const FT_NONE: u8    = 0;
+pub const FT_CONSOLE: u8 = 1;
+pub const FT_NULL: u8    = 2;
+pub const FT_ZERO: u8    = 3;
+pub const FT_EXT2: u8    = 4;
+pub const FT_INITRD: u8  = 5;
+pub const FT_PIPE_R: u8  = 6;
+pub const FT_PIPE_W: u8  = 7;
+pub const FT_URANDOM: u8 = 8;
+
+// Linux open flags
+pub const O_ACCMODE: u32 = 3;
+pub const O_RDONLY: u32  = 0;
+pub const O_WRONLY: u32  = 1;
+pub const O_RDWR: u32    = 2;
+pub const O_CREAT: u32   = 0x40;
+pub const O_TRUNC: u32   = 0x200;
+pub const O_APPEND: u32  = 0x400;
+pub const O_DIRECTORY: u32 = 0x10000;
+pub const O_CLOEXEC: u32 = 0x80000;
+
+pub const AT_FDCWD: i32 = -100;
+
+// ---- Anonymous Pipe Pool ----
+
+const MAX_PIPES: usize = 32;
+const PIPE_BUF_SZ: usize = 4096;
+
+pub struct Pipe {
+    pub used: bool,
+    pub readers: u32,
+    pub writers: u32,
+    pub head: usize,
+    pub tail: usize,
+    pub count: usize,
+    pub buf: ptr u8,
+}
+
+var g_pipes: [32]Pipe;
+
+pub fn pipe_alloc() -> i32 {
+    var i: usize = 0;
+    while (i < MAX_PIPES) {
+        unsafe {
+            if (!g_pipes[i].used) {
+                var b: ptr u8 = mem.kzalloc(PIPE_BUF_SZ);
+                if (b == null) { return -12; } // -ENOMEM
+                g_pipes[i].used = true;
+                g_pipes[i].readers = 1;
+                g_pipes[i].writers = 1;
+                g_pipes[i].head = 0;
+                g_pipes[i].tail = 0;
+                g_pipes[i].count = 0;
+                g_pipes[i].buf = b;
+                return i as i32;
+            }
+        }
+        i = i + 1;
+    }
+    return -24; // -EMFILE
+}
+
+fn pipe_maybe_free(idx: usize) -> void {
+    unsafe {
+        if (idx < MAX_PIPES && g_pipes[idx].used && g_pipes[idx].readers == 0 && g_pipes[idx].writers == 0) {
+            if (g_pipes[idx].buf != null) {
+                mem.kfree(g_pipes[idx].buf);
+                g_pipes[idx].buf = null;
+            }
+            g_pipes[idx].used = false;
+        }
+    }
+}
+
+pub fn pipe_read_nonblock(idx: usize, dst: ptr u8, len: usize) -> i64 {
+    if (idx >= MAX_PIPES) { return -9; }
+    unsafe {
+        if (!g_pipes[idx].used) { return -9; }
+        if (g_pipes[idx].count == 0) {
+            if (g_pipes[idx].writers == 0) { return 0; } // EOF
+            return -11; // -EAGAIN (caller should yield and retry)
+        }
+        var n: usize = len;
+        if (n > g_pipes[idx].count) { n = g_pipes[idx].count; }
+        var i: usize = 0;
+        while (i < n) {
+            *(dst + i) = *(g_pipes[idx].buf + g_pipes[idx].head);
+            g_pipes[idx].head = (g_pipes[idx].head + 1) % PIPE_BUF_SZ;
+            i = i + 1;
+        }
+        g_pipes[idx].count = g_pipes[idx].count - n;
+        return n as i64;
+    }
+}
+
+pub fn pipe_write_nonblock(idx: usize, src: ptr const u8, len: usize) -> i64 {
+    if (idx >= MAX_PIPES) { return -9; }
+    unsafe {
+        if (!g_pipes[idx].used) { return -9; }
+        if (g_pipes[idx].readers == 0) { return -32; } // -EPIPE
+        var avail: usize = PIPE_BUF_SZ - g_pipes[idx].count;
+        if (avail == 0) { return -11; } // -EAGAIN
+        var n: usize = len;
+        if (n > avail) { n = avail; }
+        var i: usize = 0;
+        while (i < n) {
+            *(g_pipes[idx].buf + g_pipes[idx].tail) = *(src + i);
+            g_pipes[idx].tail = (g_pipes[idx].tail + 1) % PIPE_BUF_SZ;
+            i = i + 1;
+        }
+        g_pipes[idx].count = g_pipes[idx].count + n;
+        return n as i64;
+    }
+}
+
+// ---- Global OpenFile Table (shared across fork / dup) ----
+
+pub const MAX_OFILES: usize = 128;
+
+pub struct OpenFile {
+    pub kind: u8,
+    pub refcnt: u32,
+    pub flags: u32,
+    pub offset: u64,
+    pub ino: u32,        // ext2 inode or initrd index or pipe index
+    pub is_dir: bool,
+}
+
+var g_ofiles: [128]OpenFile;
+
+pub fn ofile_alloc(kind: u8, flags: u32, ino: u32, is_dir: bool) -> i32 {
+    var i: usize = 0;
+    while (i < MAX_OFILES) {
+        unsafe {
+            if (g_ofiles[i].kind == FT_NONE) {
+                g_ofiles[i].kind = kind;
+                g_ofiles[i].refcnt = 1;
+                g_ofiles[i].flags = flags;
+                g_ofiles[i].offset = 0;
+                g_ofiles[i].ino = ino;
+                g_ofiles[i].is_dir = is_dir;
+                return i as i32;
+            }
+        }
+        i = i + 1;
+    }
+    return -23; // -ENFILE
+}
+
+pub fn ofile_get(idx: i32) -> ptr OpenFile {
+    if (idx < 0 || (idx as usize) >= MAX_OFILES) { return null; }
+    unsafe {
+        if (g_ofiles[idx as usize].kind == FT_NONE) { return null; }
+        return &g_ofiles[idx as usize] as ptr OpenFile;
+    }
+}
+
+pub fn ofile_inc(idx: i32) -> void {
+    var f: ptr OpenFile = ofile_get(idx);
+    if (f == null) { return; }
+    unsafe {
+        (*f).refcnt = (*f).refcnt + 1;
+        if ((*f).kind == FT_PIPE_R) {
+            g_pipes[(*f).ino as usize].readers = g_pipes[(*f).ino as usize].readers + 1;
+        } else if ((*f).kind == FT_PIPE_W) {
+            g_pipes[(*f).ino as usize].writers = g_pipes[(*f).ino as usize].writers + 1;
+        }
+    }
+}
+
+pub fn ofile_dec(idx: i32) -> void {
+    var f: ptr OpenFile = ofile_get(idx);
+    if (f == null) { return; }
+    unsafe {
+        if ((*f).kind == FT_PIPE_R) {
+            var pi: usize = (*f).ino as usize;
+            if (g_pipes[pi].readers > 0) { g_pipes[pi].readers = g_pipes[pi].readers - 1; }
+            pipe_maybe_free(pi);
+        } else if ((*f).kind == FT_PIPE_W) {
+            var pi: usize = (*f).ino as usize;
+            if (g_pipes[pi].writers > 0) { g_pipes[pi].writers = g_pipes[pi].writers - 1; }
+            pipe_maybe_free(pi);
+        }
+        if ((*f).refcnt > 1) {
+            (*f).refcnt = (*f).refcnt - 1;
+        } else {
+            (*f).refcnt = 0;
+            (*f).kind = FT_NONE;
+        }
+    }
+}
+
+// ---- Path helpers ----
+
+fn cstr_eq(a: ptr const u8, b: str) -> bool {
+    var i: usize = 0;
+    while (i < b.len) {
+        var ca: u8 = 0;
+        unsafe { ca = *(a + i); }
+        if (ca != b[i]) { return false; }
+        i = i + 1;
+    }
+    var end: u8 = 0;
+    unsafe { end = *(a + b.len); }
+    return end == 0;
+}
+
+fn cstr_len(s: ptr const u8) -> usize {
+    var n: usize = 0;
+    unsafe { while (*(s + n) != 0) { n = n + 1; } }
+    return n;
+}
+
+// Split path into parent directory inode (ext2) and basename pointer/len
+pub fn vfs_resolve_parent_ext2(cwd_ino: u32, path: ptr const u8, out_base: ptr (ptr const u8), out_blen: ptr usize) -> u32 {
+    var plen: usize = cstr_len(path);
+    while (plen > 1) {
+        var last: u8 = 0;
+        unsafe { last = *(path + plen - 1); }
+        if (last == 47) { plen = plen - 1; } else { break; }
+    }
+    var slash: i64 = -1;
+    var i: usize = 0;
+    while (i < plen) {
+        var c: u8 = 0;
+        unsafe { c = *(path + i); }
+        if (c == 47) { slash = i as i64; }
+        i = i + 1;
+    }
+    if (slash < 0) {
+        unsafe {
+            *out_base = path;
+            *out_blen = plen;
+        }
+        return cwd_ino;
+    }
+    unsafe {
+        *out_base = path + ((slash + 1) as usize);
+        *out_blen = plen - ((slash + 1) as usize);
+    }
+    if (slash == 0) {
+        return ext2.EXT2_ROOT_INO;
+    }
+    var tmp: [256]u8;
+    var dlen: usize = slash as usize;
+    if (dlen >= 255) { return 0; }
+    unsafe {
+        serial.memcpy(&tmp[0] as ptr u8, path, dlen);
+        tmp[dlen] = 0;
+        return ext2.ext2_lookup_path(cwd_ino, &tmp[0] as ptr const u8);
+    }
+}
+
+pub fn vfs_open(cwd_ino: u32, path: ptr const u8, flags: u32, mode: u32) -> i32 {
+    if (path == null) { return -14; } // -EFAULT
+    if (cstr_eq(path, "/dev/null")) {
+        return ofile_alloc(FT_NULL, flags, 0, false);
+    }
+    if (cstr_eq(path, "/dev/zero")) {
+        return ofile_alloc(FT_ZERO, flags, 0, false);
+    }
+    if (cstr_eq(path, "/dev/urandom") || cstr_eq(path, "/dev/random")) {
+        return ofile_alloc(FT_URANDOM, flags, 0, false);
+    }
+    if (cstr_eq(path, "/dev/console") || cstr_eq(path, "/dev/tty") || cstr_eq(path, "/dev/ttyS0")) {
+        return ofile_alloc(FT_CONSOLE, flags, 0, false);
+    }
+
+    if (ext2.ext2_mounted()) {
+        var ino: u32 = ext2.ext2_lookup_path(cwd_ino, path);
+        if (ino == 0 && (flags & O_CREAT) != 0) {
+            var base: ptr const u8 = null;
+            var blen: usize = 0;
+            var p_ino: u32 = 0;
+            unsafe { p_ino = vfs_resolve_parent_ext2(cwd_ino, path, &base as ptr (ptr const u8), &blen as ptr usize); }
+            if (p_ino == 0 || blen == 0) { return -2; } // -ENOENT
+            var fmode: u16 = if (mode != 0) { (mode & 0xFFF) as u16 } else { 0o644 };
+            ino = ext2.ext2_create_file(p_ino, base, blen, fmode);
+            if (ino == 0) { return -28; } // -ENOSPC
+        }
+        if (ino != 0) {
+            var inode: ext2.Ext2Inode;
+            unsafe {
+                if (!ext2.ext2_read_inode(ino, &inode as ptr ext2.Ext2Inode)) { return -5; }
+            }
+            var is_dir: bool = (inode.mode & ext2.EXT2_S_IFMT) == ext2.EXT2_S_IFDIR;
+            if ((flags & O_DIRECTORY) != 0 && !is_dir) { return -20; } // -ENOTDIR
+            if (!is_dir && (flags & O_TRUNC) != 0) {
+                ext2.ext2_truncate(ino, 0);
+            }
+            var ofi: i32 = ofile_alloc(FT_EXT2, flags, ino, is_dir);
+            if (ofi >= 0 && (flags & O_APPEND) != 0 && !is_dir) {
+                var f: ptr OpenFile = ofile_get(ofi);
+                unsafe { (*f).offset = inode.size as u64; }
+            }
+            return ofi;
+        }
+    }
+
+    // Fallback to initramfs
+    var ridx: i32 = initrd.initramfs_find(path);
+    if (ridx >= 0) {
+        var ent: ptr const initrd.InitrdEntry = initrd.initramfs_get(ridx as usize);
+        var is_dir: bool = false;
+        unsafe { is_dir = (*ent).is_dir; }
+        return ofile_alloc(FT_INITRD, flags, ridx as u32, is_dir);
+    }
+
+    return -2; // -ENOENT
+}
+
+// Read entire file into newly allocated kernel buffer (for ELF execve)
+pub fn vfs_read_whole_file(cwd_ino: u32, path: ptr const u8, out_size: ptr usize) -> ptr u8 {
+    if (ext2.ext2_mounted()) {
+        var ino: u32 = ext2.ext2_lookup_path(cwd_ino, path);
+        if (ino != 0) {
+            var inode: ext2.Ext2Inode;
+            unsafe {
+                if (!ext2.ext2_read_inode(ino, &inode as ptr ext2.Ext2Inode)) { return null; }
+            }
+            var sz: usize = inode.size as usize;
+            if (sz == 0) { return null; }
+            var buf: ptr u8 = mem.kmalloc(sz);
+            if (buf == null) { return null; }
+            var rd: i64 = ext2.ext2_read_data(ino, 0, buf, sz);
+            if (rd < 0) {
+                mem.kfree(buf);
+                return null;
+            }
+            unsafe { *out_size = rd as usize; }
+            return buf;
+        }
+    }
+    var ridx: i32 = initrd.initramfs_find(path);
+    if (ridx >= 0) {
+        var ent: ptr const initrd.InitrdEntry = initrd.initramfs_get(ridx as usize);
+        var sz: usize = 0;
+        var src: ptr const u8 = null;
+        unsafe {
+            sz = (*ent).size;
+            src = (*ent).data;
+        }
+        if (sz == 0) { return null; }
+        var buf: ptr u8 = mem.kmalloc(sz);
+        if (buf == null) { return null; }
+        serial.memcpy(buf, src, sz);
+        unsafe { *out_size = sz; }
+        return buf;
+    }
+    return null;
+}
+
+// Linux x86_64 `struct stat` (144 bytes)
+pragma(packed)
+pub struct LinuxStat {
+    pub st_dev: u64,
+    pub st_ino: u64,
+    pub st_nlink: u64,
+    pub st_mode: u32,
+    pub st_uid: u32,
+    pub st_gid: u32,
+    pub pad0: u32,
+    pub st_rdev: u64,
+    pub st_size: i64,
+    pub st_blksize: i64,
+    pub st_blocks: i64,
+    pub st_atime: i64,
+    pub st_atime_nsec: i64,
+    pub st_mtime: i64,
+    pub st_mtime_nsec: i64,
+    pub st_ctime: i64,
+    pub st_ctime_nsec: i64,
+    pub unused: [3]i64,
+}
+
+pub fn vfs_stat_ofile(f: ptr const OpenFile, st: ptr LinuxStat) -> i64 {
+    if (f == null || st == null) { return -9; }
+    unsafe { serial.memset(st as ptr u8, 0, 144); }
+    var kind: u8 = 0;
+    var ino: u32 = 0;
+    unsafe {
+        kind = (*f).kind;
+        ino = (*f).ino;
+    }
+    if (kind == FT_CONSOLE || kind == FT_NULL || kind == FT_ZERO || kind == FT_URANDOM) {
+        unsafe {
+            (*st).st_mode = 0o20666; // S_IFCHR | 0666
+            (*st).st_nlink = 1;
+            (*st).st_blksize = 4096;
+        }
+        return 0;
+    }
+    if (kind == FT_PIPE_R || kind == FT_PIPE_W) {
+        unsafe {
+            (*st).st_mode = 0o10600; // S_IFIFO | 0600
+            (*st).st_nlink = 1;
+            (*st).st_blksize = 4096;
+        }
+        return 0;
+    }
+    if (kind == FT_EXT2) {
+        var inode: ext2.Ext2Inode;
+        unsafe {
+            if (!ext2.ext2_read_inode(ino, &inode as ptr ext2.Ext2Inode)) { return -5; }
+            (*st).st_dev = 1;
+            (*st).st_ino = ino as u64;
+            (*st).st_mode = inode.mode as u32;
+            (*st).st_nlink = inode.links_count as u64;
+            (*st).st_uid = inode.uid as u32;
+            (*st).st_gid = inode.gid as u32;
+            (*st).st_size = inode.size as i64;
+            (*st).st_blksize = 4096;
+            (*st).st_blocks = inode.blocks as i64;
+        }
+        return 0;
+    }
+    if (kind == FT_INITRD) {
+        var ent: ptr const initrd.InitrdEntry = initrd.initramfs_get(ino as usize);
+        if (ent == null) { return -2; }
+        unsafe {
+            (*st).st_dev = 2;
+            (*st).st_ino = (ino as u64) + 1000;
+            (*st).st_mode = (*ent).mode;
+            (*st).st_nlink = 1;
+            (*st).st_size = (*ent).size as i64;
+            (*st).st_blksize = 4096;
+        }
+        return 0;
+    }
+    return -9;
+}
+
+pub fn vfs_stat_path(cwd_ino: u32, path: ptr const u8, st: ptr LinuxStat) -> i64 {
+    var ofi: i32 = vfs_open(cwd_ino, path, O_RDONLY, 0);
+    if (ofi < 0) { return ofi as i64; }
+    var rc: i64 = vfs_stat_ofile(ofile_get(ofi) as ptr const OpenFile, st);
+    ofile_dec(ofi);
+    return rc;
+}

@@ -1,0 +1,790 @@
+// Read/Write ext2 filesystem over VirtIO-MMIO block device.
+// Supports 1024/2048/4096-byte blocks, direct + single/double indirect blocks,
+// file read/write, create, mkdir, unlink, truncate, and directory listing.
+
+use serial = include("serial.craft");
+use mem = include("mem.craft");
+use blk = include("virtio_blk.craft");
+
+const EXT2_MAGIC: u16 = 0xEF53;
+pub const EXT2_ROOT_INO: u32 = 2;
+
+pub const EXT2_S_IFMT: u16  = 0xF000;
+pub const EXT2_S_IFREG: u16 = 0x8000;
+pub const EXT2_S_IFDIR: u16 = 0x4000;
+pub const EXT2_S_IFLNK: u16 = 0xA000;
+
+pub const EXT2_FT_REG_FILE: u8 = 1;
+pub const EXT2_FT_DIR: u8      = 2;
+
+pragma(packed)
+struct Ext2Super {
+    inodes_count: u32,
+    blocks_count: u32,
+    r_blocks_count: u32,
+    free_blocks_count: u32,
+    free_inodes_count: u32,
+    first_data_block: u32,
+    log_block_size: u32,
+    log_frag_size: u32,
+    blocks_per_group: u32,
+    frags_per_group: u32,
+    inodes_per_group: u32,
+    mtime: u32,
+    wtime: u32,
+    mnt_count: u16,
+    max_mnt_count: u16,
+    magic: u16,
+    state: u16,
+    errors: u16,
+    minor_rev_level: u16,
+    lastcheck: u32,
+    checkinterval: u32,
+    creator_os: u32,
+    rev_level: u32,
+    def_resuid: u16,
+    def_resgid: u16,
+    first_ino: u32,
+    inode_size: u16,
+}
+
+pragma(packed)
+struct Ext2GroupDesc {
+    block_bitmap: u32,
+    inode_bitmap: u32,
+    inode_table: u32,
+    free_blocks_count: u16,
+    free_inodes_count: u16,
+    used_dirs_count: u16,
+    pad: u16,
+    reserved: [3]u32,
+}
+
+pragma(packed)
+pub struct Ext2Inode {
+    pub mode: u16,
+    pub uid: u16,
+    pub size: u32,
+    pub atime: u32,
+    pub ctime: u32,
+    pub mtime: u32,
+    pub dtime: u32,
+    pub gid: u16,
+    pub links_count: u16,
+    pub blocks: u32,
+    pub flags: u32,
+    pub osd1: u32,
+    pub block: [15]u32,
+    pub generation: u32,
+    pub file_acl: u32,
+    pub dir_acl: u32,
+    pub faddr: u32,
+    pub osd2: [3]u32,
+}
+
+pragma(packed)
+struct Ext2DirEntHdr {
+    inode: u32,
+    rec_len: u16,
+    name_len: u8,
+    file_type: u8,
+}
+
+var g_ext2_mounted: bool = false;
+var g_block_size: u32 = 1024;
+var g_inodes_per_group: u32 = 0;
+var g_blocks_per_group: u32 = 0;
+var g_inode_size: u32 = 128;
+var g_first_data_block: u32 = 1;
+var g_bgdt_block: u32 = 2;
+var g_groups_count: u32 = 0;
+
+var g_sb_buf: [1024]u8;
+var g_blk_buf: [4096]u8;
+var g_ind_buf: [4096]u8;
+var g_dind_buf: [4096]u8;
+var g_bm_buf: [4096]u8;
+
+fn read_block(block_no: u32, dst: ptr u8) -> bool {
+    var bsz: u32 = 0;
+    unsafe { bsz = g_block_size; }
+    var secs: u32 = bsz / 512;
+    return blk.virtio_blk_read((block_no as u64) * (secs as u64), secs, dst);
+}
+
+fn write_block(block_no: u32, src: ptr const u8) -> bool {
+    var bsz: u32 = 0;
+    unsafe { bsz = g_block_size; }
+    var secs: u32 = bsz / 512;
+    return blk.virtio_blk_write((block_no as u64) * (secs as u64), secs, src);
+}
+
+pub fn ext2_mounted() -> bool {
+    unsafe { return g_ext2_mounted; }
+}
+
+pub fn ext2_mount() -> bool {
+    if (!blk.virtio_blk_present()) { return false; }
+    // Superblock is always at byte offset 1024 (sectors 2..3)
+    unsafe {
+        if (!blk.virtio_blk_read(2, 2, &g_sb_buf[0] as ptr u8)) {
+            return false;
+        }
+        var sb: ptr const Ext2Super = &g_sb_buf[0] as ptr const Ext2Super;
+        if ((*sb).magic != EXT2_MAGIC) {
+            return false;
+        }
+        var bsz: u32 = 1024 << (*sb).log_block_size;
+        if (bsz > 4096) { return false; }
+        g_block_size = bsz;
+        g_inodes_per_group = (*sb).inodes_per_group;
+        g_blocks_per_group = (*sb).blocks_per_group;
+        g_first_data_block = (*sb).first_data_block;
+        g_inode_size = if ((*sb).rev_level >= 1 && (*sb).inode_size >= 128) {
+            (*sb).inode_size as u32
+        } else {
+            128
+        };
+        g_bgdt_block = if (bsz == 1024) { 2 } else { 1 };
+        g_groups_count = ((*sb).blocks_count + g_blocks_per_group - 1) / g_blocks_per_group;
+        g_ext2_mounted = true;
+
+        serial.serial_puts("[ext2] mounted! block_size=");
+        serial.serial_put_dec(bsz as u64);
+        serial.serial_puts(" blocks=");
+        serial.serial_put_dec((*sb).blocks_count as u64);
+        serial.serial_puts(" inodes=");
+        serial.serial_put_dec((*sb).inodes_count as u64);
+        serial.serial_puts("\n");
+    }
+    return true;
+}
+
+fn read_group_desc(group: u32, out: ptr Ext2GroupDesc) -> bool {
+    var bsz: u32 = 0;
+    var bgdt: u32 = 0;
+    unsafe {
+        bsz = g_block_size;
+        bgdt = g_bgdt_block;
+    }
+    var off: u32 = group * 32;
+    var blk_no: u32 = bgdt + (off / bsz);
+    var in_blk: u32 = off % bsz;
+    unsafe {
+        if (!read_block(blk_no, &g_blk_buf[0] as ptr u8)) { return false; }
+        serial.memcpy(out as ptr u8, (&g_blk_buf[0] as ptr const u8) + (in_blk as usize), 32);
+    }
+    return true;
+}
+
+fn write_group_desc(group: u32, gd: ptr const Ext2GroupDesc) -> bool {
+    var bsz: u32 = 0;
+    var bgdt: u32 = 0;
+    unsafe {
+        bsz = g_block_size;
+        bgdt = g_bgdt_block;
+    }
+    var off: u32 = group * 32;
+    var blk_no: u32 = bgdt + (off / bsz);
+    var in_blk: u32 = off % bsz;
+    unsafe {
+        if (!read_block(blk_no, &g_blk_buf[0] as ptr u8)) { return false; }
+        serial.memcpy((&g_blk_buf[0] as ptr u8) + (in_blk as usize), gd as ptr const u8, 32);
+        return write_block(blk_no, &g_blk_buf[0] as ptr const u8);
+    }
+}
+
+pub fn ext2_read_inode(ino: u32, out: ptr Ext2Inode) -> bool {
+    if (ino == 0) { return false; }
+    var ipg: u32 = 0;
+    var isz: u32 = 0;
+    var bsz: u32 = 0;
+    unsafe {
+        ipg = g_inodes_per_group;
+        isz = g_inode_size;
+        bsz = g_block_size;
+    }
+    var group: u32 = (ino - 1) / ipg;
+    var idx: u32 = (ino - 1) % ipg;
+    var gd: Ext2GroupDesc;
+    unsafe {
+        if (!read_group_desc(group, &gd as ptr Ext2GroupDesc)) { return false; }
+    }
+    var byte_off: u32 = idx * isz;
+    var blk_no: u32 = gd.inode_table + (byte_off / bsz);
+    var in_blk: u32 = byte_off % bsz;
+    unsafe {
+        if (!read_block(blk_no, &g_blk_buf[0] as ptr u8)) { return false; }
+        serial.memcpy(out as ptr u8, (&g_blk_buf[0] as ptr const u8) + (in_blk as usize), 128);
+    }
+    return true;
+}
+
+pub fn ext2_write_inode(ino: u32, inp: ptr const Ext2Inode) -> bool {
+    if (ino == 0) { return false; }
+    var ipg: u32 = 0;
+    var isz: u32 = 0;
+    var bsz: u32 = 0;
+    unsafe {
+        ipg = g_inodes_per_group;
+        isz = g_inode_size;
+        bsz = g_block_size;
+    }
+    var group: u32 = (ino - 1) / ipg;
+    var idx: u32 = (ino - 1) % ipg;
+    var gd: Ext2GroupDesc;
+    unsafe {
+        if (!read_group_desc(group, &gd as ptr Ext2GroupDesc)) { return false; }
+    }
+    var byte_off: u32 = idx * isz;
+    var blk_no: u32 = gd.inode_table + (byte_off / bsz);
+    var in_blk: u32 = byte_off % bsz;
+    unsafe {
+        if (!read_block(blk_no, &g_blk_buf[0] as ptr u8)) { return false; }
+        serial.memcpy((&g_blk_buf[0] as ptr u8) + (in_blk as usize), inp as ptr const u8, 128);
+        return write_block(blk_no, &g_blk_buf[0] as ptr const u8);
+    }
+}
+
+fn ext2_alloc_block() -> u32 {
+    var ng: u32 = 0;
+    var bpg: u32 = 0;
+    var bsz: u32 = 0;
+    var first_db: u32 = 0;
+    unsafe {
+        ng = g_groups_count;
+        bpg = g_blocks_per_group;
+        bsz = g_block_size;
+        first_db = g_first_data_block;
+    }
+    var g: u32 = 0;
+    while (g < ng) {
+        var gd: Ext2GroupDesc;
+        unsafe {
+            if (!read_group_desc(g, &gd as ptr Ext2GroupDesc)) { return 0; }
+        }
+        if (gd.free_blocks_count == 0) {
+            g = g + 1;
+            continue;
+        }
+        unsafe {
+            if (!read_block(gd.block_bitmap, &g_bm_buf[0] as ptr u8)) { return 0; }
+            var bit: u32 = 0;
+            while (bit < bpg && (bit / 8) < bsz) {
+                var byte_idx: usize = (bit / 8) as usize;
+                var mask: u8 = (1 as u8) << ((bit % 8) as u8);
+                if ((g_bm_buf[byte_idx] & mask) == 0) {
+                    g_bm_buf[byte_idx] = g_bm_buf[byte_idx] | mask;
+                    if (!write_block(gd.block_bitmap, &g_bm_buf[0] as ptr const u8)) { return 0; }
+                    gd.free_blocks_count = gd.free_blocks_count - 1;
+                    write_group_desc(g, &gd as ptr const Ext2GroupDesc);
+                    var bno: u32 = first_db + g * bpg + bit;
+                    // Zero the newly allocated block
+                    serial.memset(&g_bm_buf[0] as ptr u8, 0, bsz as usize);
+                    write_block(bno, &g_bm_buf[0] as ptr const u8);
+                    return bno;
+                }
+                bit = bit + 1;
+            }
+        }
+        g = g + 1;
+    }
+    return 0;
+}
+
+fn ext2_alloc_inode() -> u32 {
+    var ng: u32 = 0;
+    var ipg: u32 = 0;
+    var bsz: u32 = 0;
+    unsafe {
+        ng = g_groups_count;
+        ipg = g_inodes_per_group;
+        bsz = g_block_size;
+    }
+    var g: u32 = 0;
+    while (g < ng) {
+        var gd: Ext2GroupDesc;
+        unsafe {
+            if (!read_group_desc(g, &gd as ptr Ext2GroupDesc)) { return 0; }
+        }
+        if (gd.free_inodes_count == 0) {
+            g = g + 1;
+            continue;
+        }
+        unsafe {
+            if (!read_block(gd.inode_bitmap, &g_bm_buf[0] as ptr u8)) { return 0; }
+            var bit: u32 = 0;
+            while (bit < ipg && (bit / 8) < bsz) {
+                var byte_idx: usize = (bit / 8) as usize;
+                var mask: u8 = (1 as u8) << ((bit % 8) as u8);
+                if ((g_bm_buf[byte_idx] & mask) == 0) {
+                    g_bm_buf[byte_idx] = g_bm_buf[byte_idx] | mask;
+                    if (!write_block(gd.inode_bitmap, &g_bm_buf[0] as ptr const u8)) { return 0; }
+                    gd.free_inodes_count = gd.free_inodes_count - 1;
+                    write_group_desc(g, &gd as ptr const Ext2GroupDesc);
+                    return g * ipg + bit + 1;
+                }
+                bit = bit + 1;
+            }
+        }
+        g = g + 1;
+    }
+    return 0;
+}
+
+fn ext2_get_block(ino_num: u32, inode: ptr Ext2Inode, logical: u32, alloc: bool) -> u32 {
+    var bsz: u32 = 0;
+    unsafe { bsz = g_block_size; }
+    var ptrs_per_blk: u32 = bsz / 4;
+
+    if (logical < 12) {
+        var b: u32 = 0;
+        unsafe { b = (*inode).block[logical as usize]; }
+        if (b == 0 && alloc) {
+            b = ext2_alloc_block();
+            if (b == 0) { return 0; }
+            unsafe {
+                (*inode).block[logical as usize] = b;
+                (*inode).blocks = (*inode).blocks + (bsz / 512);
+            }
+            ext2_write_inode(ino_num, inode as ptr const Ext2Inode);
+        }
+        return b;
+    }
+
+    var idx1: u32 = logical - 12;
+    if (idx1 < ptrs_per_blk) {
+        var ind_blk: u32 = 0;
+        unsafe { ind_blk = (*inode).block[12]; }
+        if (ind_blk == 0) {
+            if (!alloc) { return 0; }
+            ind_blk = ext2_alloc_block();
+            if (ind_blk == 0) { return 0; }
+            unsafe {
+                (*inode).block[12] = ind_blk;
+                (*inode).blocks = (*inode).blocks + (bsz / 512);
+            }
+            ext2_write_inode(ino_num, inode as ptr const Ext2Inode);
+        }
+        unsafe {
+            if (!read_block(ind_blk, &g_ind_buf[0] as ptr u8)) { return 0; }
+            var entries: ptr u32 = &g_ind_buf[0] as ptr u32;
+            var b: u32 = *(entries + (idx1 as usize));
+            if (b == 0 && alloc) {
+                b = ext2_alloc_block();
+                if (b == 0) { return 0; }
+                *(entries + (idx1 as usize)) = b;
+                write_block(ind_blk, &g_ind_buf[0] as ptr const u8);
+                (*inode).blocks = (*inode).blocks + (bsz / 512);
+                ext2_write_inode(ino_num, inode as ptr const Ext2Inode);
+            }
+            return b;
+        }
+    }
+
+    // Double indirect
+    var idx2: u32 = idx1 - ptrs_per_blk;
+    if (idx2 < ptrs_per_blk * ptrs_per_blk) {
+        var dind_blk: u32 = 0;
+        unsafe { dind_blk = (*inode).block[13]; }
+        if (dind_blk == 0) {
+            if (!alloc) { return 0; }
+            dind_blk = ext2_alloc_block();
+            if (dind_blk == 0) { return 0; }
+            unsafe {
+                (*inode).block[13] = dind_blk;
+                (*inode).blocks = (*inode).blocks + (bsz / 512);
+            }
+            ext2_write_inode(ino_num, inode as ptr const Ext2Inode);
+        }
+        var outer: u32 = idx2 / ptrs_per_blk;
+        var inner: u32 = idx2 % ptrs_per_blk;
+        unsafe {
+            if (!read_block(dind_blk, &g_dind_buf[0] as ptr u8)) { return 0; }
+            var d_entries: ptr u32 = &g_dind_buf[0] as ptr u32;
+            var ind_blk: u32 = *(d_entries + (outer as usize));
+            if (ind_blk == 0) {
+                if (!alloc) { return 0; }
+                ind_blk = ext2_alloc_block();
+                if (ind_blk == 0) { return 0; }
+                *(d_entries + (outer as usize)) = ind_blk;
+                write_block(dind_blk, &g_dind_buf[0] as ptr const u8);
+                (*inode).blocks = (*inode).blocks + (bsz / 512);
+                ext2_write_inode(ino_num, inode as ptr const Ext2Inode);
+            }
+            if (!read_block(ind_blk, &g_ind_buf[0] as ptr u8)) { return 0; }
+            var entries: ptr u32 = &g_ind_buf[0] as ptr u32;
+            var b: u32 = *(entries + (inner as usize));
+            if (b == 0 && alloc) {
+                b = ext2_alloc_block();
+                if (b == 0) { return 0; }
+                *(entries + (inner as usize)) = b;
+                write_block(ind_blk, &g_ind_buf[0] as ptr const u8);
+                (*inode).blocks = (*inode).blocks + (bsz / 512);
+                ext2_write_inode(ino_num, inode as ptr const Ext2Inode);
+            }
+            return b;
+        }
+    }
+    return 0;
+}
+
+pub fn ext2_read_data(ino: u32, off: u64, dst: ptr u8, len: usize) -> i64 {
+    var inode: Ext2Inode;
+    unsafe {
+        if (!ext2_read_inode(ino, &inode as ptr Ext2Inode)) { return -5; } // -EIO
+    }
+    var fsize: u64 = inode.size as u64;
+    if (off >= fsize) { return 0; }
+    var to_read: usize = len;
+    if (off + (to_read as u64) > fsize) {
+        to_read = (fsize - off) as usize;
+    }
+    var bsz: u64 = 0;
+    unsafe { bsz = g_block_size as u64; }
+    var done: usize = 0;
+    while (done < to_read) {
+        var cur: u64 = off + (done as u64);
+        var lblk: u32 = (cur / bsz) as u32;
+        var boff: usize = (cur % bsz) as usize;
+        var chunk: usize = (bsz as usize) - boff;
+        if (chunk > to_read - done) { chunk = to_read - done; }
+        var pblk: u32 = 0;
+        unsafe { pblk = ext2_get_block(ino, &inode as ptr Ext2Inode, lblk, false); }
+        if (pblk == 0) {
+            unsafe { serial.memset(dst + done, 0, chunk); }
+        } else {
+            unsafe {
+                if (!read_block(pblk, &g_blk_buf[0] as ptr u8)) { return -5; }
+                serial.memcpy(dst + done, (&g_blk_buf[0] as ptr const u8) + boff, chunk);
+            }
+        }
+        done = done + chunk;
+    }
+    return done as i64;
+}
+
+pub fn ext2_write_data(ino: u32, off: u64, src: ptr const u8, len: usize) -> i64 {
+    var inode: Ext2Inode;
+    unsafe {
+        if (!ext2_read_inode(ino, &inode as ptr Ext2Inode)) { return -5; }
+    }
+    var bsz: u64 = 0;
+    unsafe { bsz = g_block_size as u64; }
+    var done: usize = 0;
+    while (done < len) {
+        var cur: u64 = off + (done as u64);
+        var lblk: u32 = (cur / bsz) as u32;
+        var boff: usize = (cur % bsz) as usize;
+        var chunk: usize = (bsz as usize) - boff;
+        if (chunk > len - done) { chunk = len - done; }
+        var pblk: u32 = 0;
+        unsafe { pblk = ext2_get_block(ino, &inode as ptr Ext2Inode, lblk, true); }
+        if (pblk == 0) { return -28; } // -ENOSPC
+        unsafe {
+            if (boff != 0 || chunk < (bsz as usize)) {
+                if (!read_block(pblk, &g_blk_buf[0] as ptr u8)) { return -5; }
+            }
+            serial.memcpy((&g_blk_buf[0] as ptr u8) + boff, src + done, chunk);
+            if (!write_block(pblk, &g_blk_buf[0] as ptr const u8)) { return -5; }
+        }
+        done = done + chunk;
+    }
+    if (off + (done as u64) > (inode.size as u64)) {
+        inode.size = (off + (done as u64)) as u32;
+        unsafe { ext2_write_inode(ino, &inode as ptr const Ext2Inode); }
+    }
+    return done as i64;
+}
+
+pub fn ext2_truncate(ino: u32, new_size: u64) -> i64 {
+    var inode: Ext2Inode;
+    unsafe {
+        if (!ext2_read_inode(ino, &inode as ptr Ext2Inode)) { return -5; }
+    }
+    inode.size = new_size as u32;
+    unsafe {
+        if (!ext2_write_inode(ino, &inode as ptr const Ext2Inode)) { return -5; }
+    }
+    return 0;
+}
+
+fn dir_lookup_one(dir_ino: u32, name: ptr const u8, name_len: usize) -> u32 {
+    var inode: Ext2Inode;
+    unsafe {
+        if (!ext2_read_inode(dir_ino, &inode as ptr Ext2Inode)) { return 0; }
+    }
+    if ((inode.mode & EXT2_S_IFMT) != EXT2_S_IFDIR) { return 0; }
+    var bsz: u32 = 0;
+    unsafe { bsz = g_block_size; }
+    var total_blks: u32 = (inode.size + bsz - 1) / bsz;
+    var lb: u32 = 0;
+    while (lb < total_blks) {
+        var pb: u32 = 0;
+        unsafe { pb = ext2_get_block(dir_ino, &inode as ptr Ext2Inode, lb, false); }
+        if (pb != 0) {
+            unsafe {
+                if (!read_block(pb, &g_blk_buf[0] as ptr u8)) { return 0; }
+                var pos: u32 = 0;
+                while (pos + 8 <= bsz) {
+                    var de: ptr const Ext2DirEntHdr = ((&g_blk_buf[0] as ptr const u8) + (pos as usize)) as ptr const Ext2DirEntHdr;
+                    var rlen: u16 = (*de).rec_len;
+                    if (rlen < 8) { break; }
+                    if ((*de).inode != 0 && ((*de).name_len as usize) == name_len) {
+                        var ename: ptr const u8 = (&g_blk_buf[0] as ptr const u8) + (pos as usize) + 8;
+                        if (serial.memcmp(ename, name, name_len) == 0) {
+                            return (*de).inode;
+                        }
+                    }
+                    pos = pos + (rlen as u32);
+                }
+            }
+        }
+        lb = lb + 1;
+    }
+    return 0;
+}
+
+pub fn ext2_lookup_path(start_ino: u32, path: ptr const u8) -> u32 {
+    if (!ext2_mounted() || path == null) { return 0; }
+    var cur: u32 = start_ino;
+    var i: usize = 0;
+    unsafe {
+        if (*(path + 0) == 47) { // '/'
+            cur = EXT2_ROOT_INO;
+            i = 1;
+        }
+    }
+    while (true) {
+        unsafe {
+            while (*(path + i) == 47) { i = i + 1; }
+            if (*(path + i) == 0) { return cur; }
+        }
+        var seg_start: usize = i;
+        while (true) {
+            var c: u8 = 0;
+            unsafe { c = *(path + i); }
+            if (c == 0 || c == 47) { break; }
+            i = i + 1;
+        }
+        var seg_len: usize = i - seg_start;
+        if (seg_len == 1) {
+            var c0: u8 = 0;
+            unsafe { c0 = *(path + seg_start); }
+            if (c0 == 46) { continue; } // "."
+        }
+        unsafe {
+            cur = dir_lookup_one(cur, path + seg_start, seg_len);
+        }
+        if (cur == 0) { return 0; }
+    }
+}
+
+fn dir_add_entry(dir_ino: u32, child_ino: u32, name: ptr const u8, name_len: usize, ftype: u8) -> bool {
+    var inode: Ext2Inode;
+    unsafe {
+        if (!ext2_read_inode(dir_ino, &inode as ptr Ext2Inode)) { return false; }
+    }
+    var bsz: u32 = 0;
+    unsafe { bsz = g_block_size; }
+    var needed: u32 = ((8 + (name_len as u32) + 3) & ~3);
+    var total_blks: u32 = (inode.size + bsz - 1) / bsz;
+    var lb: u32 = 0;
+    while (lb < total_blks) {
+        var pb: u32 = 0;
+        unsafe { pb = ext2_get_block(dir_ino, &inode as ptr Ext2Inode, lb, false); }
+        if (pb != 0) {
+            unsafe {
+                if (!read_block(pb, &g_blk_buf[0] as ptr u8)) { return false; }
+                var pos: u32 = 0;
+                while (pos + 8 <= bsz) {
+                    var de: ptr Ext2DirEntHdr = ((&g_blk_buf[0] as ptr u8) + (pos as usize)) as ptr Ext2DirEntHdr;
+                    var rlen: u32 = (*de).rec_len as u32;
+                    if (rlen < 8) { break; }
+                    if ((*de).inode == 0 && rlen >= needed) {
+                        (*de).inode = child_ino;
+                        (*de).name_len = name_len as u8;
+                        (*de).file_type = ftype;
+                        serial.memcpy((&g_blk_buf[0] as ptr u8) + (pos as usize) + 8, name, name_len);
+                        return write_block(pb, &g_blk_buf[0] as ptr const u8);
+                    }
+                    var actual: u32 = ((8 + ((*de).name_len as u32) + 3) & ~3);
+                    if (rlen >= actual + needed) {
+                        (*de).rec_len = actual as u16;
+                        var npos: u32 = pos + actual;
+                        var nde: ptr Ext2DirEntHdr = ((&g_blk_buf[0] as ptr u8) + (npos as usize)) as ptr Ext2DirEntHdr;
+                        (*nde).inode = child_ino;
+                        (*nde).rec_len = (rlen - actual) as u16;
+                        (*nde).name_len = name_len as u8;
+                        (*nde).file_type = ftype;
+                        serial.memcpy((&g_blk_buf[0] as ptr u8) + (npos as usize) + 8, name, name_len);
+                        return write_block(pb, &g_blk_buf[0] as ptr const u8);
+                    }
+                    pos = pos + rlen;
+                }
+            }
+        }
+        lb = lb + 1;
+    }
+
+    // Allocate a new directory block
+    var new_pb: u32 = 0;
+    unsafe { new_pb = ext2_get_block(dir_ino, &inode as ptr Ext2Inode, total_blks, true); }
+    if (new_pb == 0) { return false; }
+    unsafe {
+        serial.memset(&g_blk_buf[0] as ptr u8, 0, bsz as usize);
+        var de: ptr Ext2DirEntHdr = &g_blk_buf[0] as ptr Ext2DirEntHdr;
+        (*de).inode = child_ino;
+        (*de).rec_len = bsz as u16;
+        (*de).name_len = name_len as u8;
+        (*de).file_type = ftype;
+        serial.memcpy((&g_blk_buf[0] as ptr u8) + 8, name, name_len);
+        if (!write_block(new_pb, &g_blk_buf[0] as ptr const u8)) { return false; }
+        inode.size = inode.size + bsz;
+        return ext2_write_inode(dir_ino, &inode as ptr const Ext2Inode);
+    }
+}
+
+pub fn ext2_create_file(dir_ino: u32, name: ptr const u8, name_len: usize, mode: u16) -> u32 {
+    var existing: u32 = dir_lookup_one(dir_ino, name, name_len);
+    if (existing != 0) { return existing; }
+    var ino: u32 = ext2_alloc_inode();
+    if (ino == 0) { return 0; }
+    var inode: Ext2Inode;
+    inode.mode = EXT2_S_IFREG | (mode & 0x0FFF);
+    inode.links_count = 1;
+    unsafe {
+        if (!ext2_write_inode(ino, &inode as ptr const Ext2Inode)) { return 0; }
+    }
+    if (!dir_add_entry(dir_ino, ino, name, name_len, EXT2_FT_REG_FILE)) { return 0; }
+    return ino;
+}
+
+pub fn ext2_mkdir(dir_ino: u32, name: ptr const u8, name_len: usize, mode: u16) -> u32 {
+    if (dir_lookup_one(dir_ino, name, name_len) != 0) { return 0; }
+    var ino: u32 = ext2_alloc_inode();
+    if (ino == 0) { return 0; }
+    var blk_no: u32 = ext2_alloc_block();
+    if (blk_no == 0) { return 0; }
+    var bsz: u32 = 0;
+    unsafe { bsz = g_block_size; }
+
+    var inode: Ext2Inode;
+    inode.mode = EXT2_S_IFDIR | (mode & 0x0FFF);
+    inode.size = bsz;
+    inode.links_count = 2;
+    inode.blocks = bsz / 512;
+    inode.block[0] = blk_no;
+
+    unsafe {
+        // Write "." and ".." entries
+        serial.memset(&g_blk_buf[0] as ptr u8, 0, bsz as usize);
+        var d1: ptr Ext2DirEntHdr = &g_blk_buf[0] as ptr Ext2DirEntHdr;
+        (*d1).inode = ino;
+        (*d1).rec_len = 12;
+        (*d1).name_len = 1;
+        (*d1).file_type = EXT2_FT_DIR;
+        g_blk_buf[8] = 46; // '.'
+        var d2: ptr Ext2DirEntHdr = ((&g_blk_buf[0] as ptr u8) + 12) as ptr Ext2DirEntHdr;
+        (*d2).inode = dir_ino;
+        (*d2).rec_len = (bsz - 12) as u16;
+        (*d2).name_len = 2;
+        (*d2).file_type = EXT2_FT_DIR;
+        g_blk_buf[20] = 46;
+        g_blk_buf[21] = 46;
+        if (!write_block(blk_no, &g_blk_buf[0] as ptr const u8)) { return 0; }
+        if (!ext2_write_inode(ino, &inode as ptr const Ext2Inode)) { return 0; }
+    }
+    if (!dir_add_entry(dir_ino, ino, name, name_len, EXT2_FT_DIR)) { return 0; }
+    return ino;
+}
+
+pub fn ext2_unlink(dir_ino: u32, name: ptr const u8, name_len: usize) -> i64 {
+    var inode: Ext2Inode;
+    unsafe {
+        if (!ext2_read_inode(dir_ino, &inode as ptr Ext2Inode)) { return -5; }
+    }
+    var bsz: u32 = 0;
+    unsafe { bsz = g_block_size; }
+    var total_blks: u32 = (inode.size + bsz - 1) / bsz;
+    var lb: u32 = 0;
+    while (lb < total_blks) {
+        var pb: u32 = 0;
+        unsafe { pb = ext2_get_block(dir_ino, &inode as ptr Ext2Inode, lb, false); }
+        if (pb != 0) {
+            unsafe {
+                if (!read_block(pb, &g_blk_buf[0] as ptr u8)) { return -5; }
+                var pos: u32 = 0;
+                while (pos + 8 <= bsz) {
+                    var de: ptr Ext2DirEntHdr = ((&g_blk_buf[0] as ptr u8) + (pos as usize)) as ptr Ext2DirEntHdr;
+                    var rlen: u16 = (*de).rec_len;
+                    if (rlen < 8) { break; }
+                    if ((*de).inode != 0 && ((*de).name_len as usize) == name_len) {
+                        var ename: ptr const u8 = (&g_blk_buf[0] as ptr const u8) + (pos as usize) + 8;
+                        if (serial.memcmp(ename, name, name_len) == 0) {
+                            (*de).inode = 0;
+                            write_block(pb, &g_blk_buf[0] as ptr const u8);
+                            return 0;
+                        }
+                    }
+                    pos = pos + (rlen as u32);
+                }
+            }
+        }
+        lb = lb + 1;
+    }
+    return -2; // -ENOENT
+}
+
+// Read directory entries in Linux `struct linux_dirent64` format starting at byte offset `*dir_off`
+pub fn ext2_getdents64(dir_ino: u32, dir_off: ptr u64, out_buf: ptr u8, max_bytes: usize) -> i64 {
+    var inode: Ext2Inode;
+    unsafe {
+        if (!ext2_read_inode(dir_ino, &inode as ptr Ext2Inode)) { return -5; }
+    }
+    if ((inode.mode & EXT2_S_IFMT) != EXT2_S_IFDIR) { return -20; } // -ENOTDIR
+    var bsz: u32 = 0;
+    unsafe { bsz = g_block_size; }
+    var cur_off: u64 = 0;
+    unsafe { cur_off = *dir_off; }
+    var written: usize = 0;
+
+    while (cur_off < (inode.size as u64)) {
+        var lb: u32 = (cur_off / (bsz as u64)) as u32;
+        var pos: u32 = (cur_off % (bsz as u64)) as u32;
+        var pb: u32 = 0;
+        unsafe { pb = ext2_get_block(dir_ino, &inode as ptr Ext2Inode, lb, false); }
+        if (pb == 0) { break; }
+        unsafe {
+            if (!read_block(pb, &g_blk_buf[0] as ptr u8)) { return -5; }
+            while (pos + 8 <= bsz) {
+                var de: ptr const Ext2DirEntHdr = ((&g_blk_buf[0] as ptr const u8) + (pos as usize)) as ptr const Ext2DirEntHdr;
+                var rlen: u32 = (*de).rec_len as u32;
+                if (rlen < 8) { pos = bsz; break; }
+                var next_off: u64 = ((lb as u64) * (bsz as u64)) + ((pos + rlen) as u64);
+                if ((*de).inode != 0 && (*de).name_len > 0) {
+                    var nlen: usize = (*de).name_len as usize;
+                    // linux_dirent64: d_ino(8) + d_off(8) + d_reclen(2) + d_type(1) + d_name(nlen+1), 8-byte aligned
+                    var rec_sz: usize = (19 + nlen + 1 + 7) & ~7;
+                    if (written + rec_sz > max_bytes) {
+                        *dir_off = cur_off;
+                        return written as i64;
+                    }
+                    var p: ptr u8 = out_buf + written;
+                    serial.memset(p, 0, rec_sz);
+                    *(p as ptr u64) = (*de).inode as u64;
+                    *((p + 8) as ptr u64) = next_off;
+                    *((p + 16) as ptr u16) = rec_sz as u16;
+                    var dtype: u8 = if ((*de).file_type == EXT2_FT_DIR) { 4 } else { 8 }; // DT_DIR=4, DT_REG=8
+                    *(p + 18) = dtype;
+                    serial.memcpy(p + 19, (&g_blk_buf[0] as ptr const u8) + (pos as usize) + 8, nlen);
+                    written = written + rec_sz;
+                }
+                pos = pos + rlen;
+                cur_off = next_off;
+            }
+        }
+    }
+    unsafe { *dir_off = cur_off; }
+    return written as i64;
+}

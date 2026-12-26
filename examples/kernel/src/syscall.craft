@@ -1,0 +1,1216 @@
+// Linux x86_64 SYSCALL/SYSRET MSR setup, inline-asm entry trampoline,
+// and Linux x86_64 syscall dispatcher (~45 syscalls).
+
+use boot = include("boot.craft");
+use serial = include("serial.craft");
+use cpu = include("cpu.craft");
+use mem = include("mem.craft");
+use ext2 = include("ext2.craft");
+use initrd = include("initramfs.craft");
+use vfs = include("vfs.craft");
+use proc = include("proc.craft");
+
+// MSR numbers
+const MSR_EFER: u32   = 0xC0000080;
+const MSR_STAR: u32   = 0xC0000081;
+const MSR_LSTAR: u32  = 0xC0000082;
+const MSR_SFMASK: u32 = 0xC0000084;
+const MSR_FSBASE: u32 = 0xC0000100;
+
+// Linux x86_64 syscall numbers
+const SYS_READ: u64           = 0;
+const SYS_WRITE: u64          = 1;
+const SYS_OPEN: u64           = 2;
+const SYS_CLOSE: u64          = 3;
+const SYS_STAT: u64           = 4;
+const SYS_FSTAT: u64          = 5;
+const SYS_LSTAT: u64          = 6;
+const SYS_POLL: u64           = 7;
+const SYS_LSEEK: u64          = 8;
+const SYS_MMAP: u64           = 9;
+const SYS_MPROTECT: u64       = 10;
+const SYS_MUNMAP: u64         = 11;
+const SYS_BRK: u64            = 12;
+const SYS_RT_SIGACTION: u64   = 13;
+const SYS_RT_SIGPROCMASK: u64 = 14;
+const SYS_RT_SIGRETURN: u64   = 15;
+const SYS_IOCTL: u64          = 16;
+const SYS_PREAD64: u64        = 17;
+const SYS_PWRITE64: u64       = 18;
+const SYS_READV: u64          = 19;
+const SYS_WRITEV: u64         = 20;
+const SYS_ACCESS: u64         = 21;
+const SYS_PIPE: u64           = 22;
+const SYS_SELECT: u64         = 23;
+const SYS_SCHED_YIELD: u64    = 24;
+const SYS_MADVISE: u64        = 28;
+const SYS_DUP: u64            = 32;
+const SYS_DUP2: u64           = 33;
+const SYS_NANOSLEEP: u64      = 35;
+const SYS_GETPID: u64         = 39;
+const SYS_GETPEERNAME: u64    = 52;
+const SYS_CLONE: u64          = 56;
+const SYS_FORK: u64           = 57;
+const SYS_VFORK: u64          = 58;
+const SYS_EXECVE: u64         = 59;
+const SYS_EXIT: u64           = 60;
+const SYS_WAIT4: u64          = 61;
+const SYS_KILL: u64           = 62;
+const SYS_UNAME: u64          = 63;
+const SYS_FCNTL: u64          = 72;
+const SYS_FTRUNCATE: u64      = 77;
+const SYS_GETCWD: u64         = 79;
+const SYS_CHDIR: u64          = 80;
+const SYS_RENAME: u64         = 82;
+const SYS_MKDIR: u64          = 83;
+const SYS_RMDIR: u64          = 84;
+const SYS_UNLINK: u64         = 87;
+const SYS_READLINK: u64       = 89;
+const SYS_CHMOD: u64          = 90;
+const SYS_FCHMOD: u64         = 91;
+const SYS_CHOWN: u64          = 92;
+const SYS_FCHOWN: u64         = 93;
+const SYS_UMASK: u64          = 95;
+const SYS_GETTIMEOFDAY: u64   = 96;
+const SYS_GETRLIMIT: u64      = 97;
+const SYS_GETRUSAGE: u64      = 98;
+const SYS_SYSINFO: u64        = 99;
+const SYS_TIMES: u64          = 100;
+const SYS_GETUID: u64         = 102;
+const SYS_GETGID: u64         = 104;
+const SYS_SETUID: u64         = 105;
+const SYS_SETGID: u64         = 106;
+const SYS_GETEUID: u64        = 107;
+const SYS_GETEGID: u64        = 108;
+const SYS_SETPGID: u64        = 109;
+const SYS_GETPPID: u64        = 110;
+const SYS_GETPGRP: u64        = 111;
+const SYS_SETSID: u64         = 112;
+const SYS_GETGROUPS: u64      = 115;
+const SYS_GETRESUID: u64      = 118;
+const SYS_GETRESGID: u64      = 120;
+const SYS_GETPGID: u64        = 121;
+const SYS_GETSID: u64         = 124;
+const SYS_SIGALTSTACK: u64    = 131;
+const SYS_PRCTL: u64          = 157;
+const SYS_ARCH_PRCTL: u64     = 158;
+const SYS_SETRLIMIT: u64      = 160;
+const SYS_GETTID: u64         = 186;
+const SYS_TKILL: u64          = 200;
+const SYS_TIME: u64           = 201;
+const SYS_FUTEX: u64          = 202;
+const SYS_SCHED_GETAFF: u64   = 204;
+const SYS_GETDENTS64: u64     = 217;
+const SYS_SET_TID_ADDR: u64   = 218;
+const SYS_FADVISE64: u64      = 221;
+const SYS_CLOCK_GETTIME: u64  = 228;
+const SYS_CLOCK_GETRES: u64   = 229;
+const SYS_CLOCK_NANOSLEEP: u64 = 230;
+const SYS_EXIT_GROUP: u64     = 231;
+const SYS_EPOLL_WAIT: u64     = 232;
+const SYS_EPOLL_CTL: u64      = 233;
+const SYS_TGKILL: u64         = 234;
+const SYS_OPENAT: u64         = 257;
+const SYS_MKDIRAT: u64        = 258;
+const SYS_NEWFSTATAT: u64     = 262;
+const SYS_UNLINKAT: u64       = 263;
+const SYS_RENAMEAT: u64       = 264;
+const SYS_READLINKAT: u64     = 267;
+const SYS_FCHMODAT: u64       = 268;
+const SYS_FACCESSAT: u64      = 269;
+const SYS_PSELECT6: u64       = 270;
+const SYS_PPOLL: u64          = 271;
+const SYS_SET_ROBUST: u64     = 273;
+const SYS_EPOLL_PWAIT: u64    = 281;
+const SYS_EPOLL_CREATE1: u64  = 291;
+const SYS_DUP3: u64           = 292;
+const SYS_PIPE2: u64          = 293;
+const SYS_PRLIMIT64: u64      = 302;
+const SYS_RENAMEAT2: u64      = 316;
+const SYS_GETRANDOM: u64      = 318;
+const SYS_STATX: u64          = 332;
+const SYS_RSEQ: u64           = 334;
+const SYS_FACCESSAT2: u64     = 439;
+
+// ---- Serial TTY termios state ----
+
+// Linux kernel `struct termios2` (44 bytes: first 36 bytes are identical to `struct termios`)
+pragma(packed)
+struct Termios2 {
+    c_iflag: u32,
+    c_oflag: u32,
+    c_cflag: u32,
+    c_lflag: u32,
+    c_line: u8,
+    c_cc: [19]u8,
+    c_ispeed: u32,
+    c_ospeed: u32,
+}
+
+var g_termios_init: bool = false;
+var g_termios: Termios2;
+var g_tty_fg_pgrp: i32 = 1;
+var g_umask: u32 = 0o022;
+
+fn tty_ensure_init() -> void {
+    unsafe {
+        if (g_termios_init) { return; }
+        g_termios_init = true;
+        g_termios.c_iflag = 0x0500; // ICRNL | IXON
+        g_termios.c_oflag = 0x0005; // OPOST | ONLCR
+        g_termios.c_cflag = 0x00BF; // CS8 | CREAD | B38400
+        g_termios.c_lflag = 0x8A3B; // ISIG | ICANON | ECHO | ECHOE | ECHOK | IEXTEN
+        g_termios.c_cc[0] = 3;      // VINTR = ^C
+        g_termios.c_cc[1] = 28;     // VQUIT = ^\
+        g_termios.c_cc[2] = 127;    // VERASE = DEL
+        g_termios.c_cc[3] = 21;     // VKILL = ^U
+        g_termios.c_cc[4] = 4;      // VEOF = ^D
+        g_termios.c_cc[5] = 0;      // VTIME = 0
+        g_termios.c_cc[6] = 1;      // VMIN = 1
+        g_termios.c_cc[8] = 17;     // VSTART = ^Q
+        g_termios.c_cc[9] = 19;     // VSTOP = ^S
+        g_termios.c_cc[10] = 26;    // VSUSP = ^Z
+        g_termios.c_cc[12] = 18;    // VREPRINT = ^R
+        g_termios.c_cc[13] = 15;    // VDISCARD = ^O
+        g_termios.c_cc[14] = 23;    // VWERASE = ^W
+        g_termios.c_cc[15] = 22;    // VLNEXT = ^V
+        g_termios.c_ispeed = 38400;
+        g_termios.c_ospeed = 38400;
+    }
+}
+
+fn fill_random(dst: ptr u8, len: usize) -> void {
+    var state: u64 = 0;
+    unsafe { state = cpu.rdtsc() ^ 0x9E3779B97F4A7C15; }
+    var i: usize = 0;
+    while (i < len) {
+        state = state ^ (state << 13);
+        state = state ^ (state >> 7);
+        state = state ^ (state << 17);
+        unsafe { *(dst + i) = (state & 0xFF) as u8; }
+        i = i + 1;
+    }
+}
+
+fn tty_read_blocking(buf: ptr u8, count: usize) -> i64 {
+    tty_ensure_init();
+    var iflag: u32 = 0;
+    var lflag: u32 = 0;
+    unsafe {
+        iflag = g_termios.c_iflag;
+        lflag = g_termios.c_lflag;
+    }
+    var icanon: bool = (lflag & 0x0002) != 0;
+    var echo: bool   = (lflag & 0x0008) != 0;
+    var icrnl: bool  = (iflag & 0x0100) != 0;
+
+    if (!icanon) {
+        // Raw / non-canonical mode (used by bash/readline): block for 1 byte
+        while (true) {
+            var c: i32 = serial.serial_getc_nonblock();
+            if (c >= 0) {
+                var ch: u8 = c as u8;
+                if (icrnl && ch == 13) { ch = 10; }
+                unsafe { *buf = ch; }
+                if (echo) {
+                    if (ch == 10) { serial.serial_putc(13); }
+                    serial.serial_putc(ch);
+                }
+                return 1;
+            }
+            proc.proc_yield();
+        }
+    }
+
+    // Canonical line-buffered mode (echo, \r -> \n, backspace, Ctrl-D EOF)
+    var n: usize = 0;
+    while (n < count) {
+        var c: i32 = serial.serial_getc_nonblock();
+        if (c < 0) {
+            proc.proc_yield();
+            continue;
+        }
+        var ch: u8 = c as u8;
+        if (ch == 4) { // Ctrl-D EOF
+            break;
+        }
+        if (ch == 127 || ch == 8) { // DEL or BS
+            if (n > 0) {
+                n = n - 1;
+                if (echo) {
+                    serial.serial_putc(8);
+                    serial.serial_putc(32);
+                    serial.serial_putc(8);
+                }
+            }
+            continue;
+        }
+        if (ch == 13) { ch = 10; } // \r -> \n
+        unsafe { *(buf + n) = ch; }
+        n = n + 1;
+        if (echo) {
+            if (ch == 10) { serial.serial_putc(13); }
+            serial.serial_putc(ch);
+        }
+        if (ch == 10) { break; }
+    }
+    return n as i64;
+}
+
+pragma(used)
+pub fn __syscall_entry_asm() -> void {
+    unsafe {
+        asm(r#"
+.pushsection .text, "ax"
+.globl syscall_entry
+syscall_entry:
+  swapgs
+  mov %rsp, %gs:8        /* save user_rsp in PerCpu.user_rsp */
+  mov %gs:0, %rsp        /* switch to current process kernel stack */
+
+  pushq %gs:8            /* SyscallFrame.user_rsp */
+  pushq %r11             /* SyscallFrame.r11 (user RFLAGS) */
+  pushq %rcx             /* SyscallFrame.rcx (user RIP) */
+  pushq %rax             /* SyscallFrame.rax (syscall nr) */
+  pushq %rdi
+  pushq %rsi
+  pushq %rdx
+  pushq %r8
+  pushq %r9
+  pushq %r10
+  pushq %rbx
+  pushq %rbp
+  pushq %r12
+  pushq %r13
+  pushq %r14
+  pushq %r15
+
+  mov %rsp, %rdi         /* arg0 = ptr SyscallFrame */
+  call syscall_dispatch
+
+  jmp syscall_return_stub
+.popsection
+"#);
+    }
+}
+
+pub fn syscall_init() -> void {
+    unsafe {
+        // Enable SCE (bit 0) + NXE (bit 11) in EFER
+        var efer: u64 = cpu.rdmsr(MSR_EFER);
+        cpu.wrmsr(MSR_EFER, efer | 0x801);
+
+        // STAR: [47:32] = 0x08 (kernel CS=0x08, SS=0x10), [63:48] = 0x10 (user SS=0x1B, CS=0x23)
+        var star: u64 = ((0x0010 as u64) << 48) | ((0x0008 as u64) << 32);
+        cpu.wrmsr(MSR_STAR, star);
+
+        // LSTAR = &syscall_entry
+        var entry: u64 = 0;
+        asm("leaq syscall_entry(%rip), {0}", out(reg) entry, options(nomem, nostack));
+        cpu.wrmsr(MSR_LSTAR, entry);
+
+        // SFMASK: clear IF (bit 9) and DF (bit 10) on syscall entry
+        cpu.wrmsr(MSR_SFMASK, 0x600);
+    }
+}
+
+// ---- Helper implementations ----
+
+fn get_ofile(p: ptr proc.Process, fd: i32) -> ptr vfs.OpenFile {
+    if (fd < 0 || (fd as usize) >= proc.MAX_FDS) { return null; }
+    var ofi: i32 = 0;
+    unsafe { ofi = (*p).fds[fd as usize]; }
+    return vfs.ofile_get(ofi);
+}
+
+fn do_read_fd(p: ptr proc.Process, fd: i32, buf: ptr u8, count: usize, use_off: bool, explicit_off: u64) -> i64 {
+    var f: ptr vfs.OpenFile = get_ofile(p, fd);
+    if (f == null) { return -9; } // -EBADF
+    if (count == 0) { return 0; }
+    var kind: u8 = 0;
+    var ino: u32 = 0;
+    var off: u64 = 0;
+    unsafe {
+        kind = (*f).kind;
+        ino = (*f).ino;
+        off = if (use_off) { explicit_off } else { (*f).offset };
+    }
+    if (kind == vfs.FT_NULL) { return 0; }
+    if (kind == vfs.FT_ZERO) {
+        serial.memset(buf, 0, count);
+        return count as i64;
+    }
+    if (kind == vfs.FT_URANDOM) {
+        fill_random(buf, count);
+        return count as i64;
+    }
+    if (kind == vfs.FT_CONSOLE) {
+        return tty_read_blocking(buf, count);
+    }
+    if (kind == vfs.FT_PIPE_R) {
+        while (true) {
+            var n: i64 = vfs.pipe_read_nonblock(ino as usize, buf, count);
+            if (n != -11) { return n; } // data, EOF(0), or error
+            proc.proc_yield();
+        }
+    }
+    if (kind == vfs.FT_EXT2) {
+        var n: i64 = ext2.ext2_read_data(ino, off, buf, count);
+        if (n > 0 && !use_off) {
+            unsafe { (*f).offset = off + (n as u64); }
+        }
+        return n;
+    }
+    if (kind == vfs.FT_INITRD) {
+        var ent: ptr const initrd.InitrdEntry = initrd.initramfs_get(ino as usize);
+        if (ent == null) { return -5; }
+        var sz: u64 = 0;
+        var src: ptr const u8 = null;
+        unsafe {
+            sz = (*ent).size as u64;
+            src = (*ent).data;
+        }
+        if (off >= sz) { return 0; }
+        var n: usize = count;
+        if (off + (n as u64) > sz) { n = (sz - off) as usize; }
+        unsafe { serial.memcpy(buf, src + (off as usize), n); }
+        if (!use_off) { unsafe { (*f).offset = off + (n as u64); } }
+        return n as i64;
+    }
+    return -9;
+}
+
+fn do_write_fd(p: ptr proc.Process, fd: i32, buf: ptr const u8, count: usize, use_off: bool, explicit_off: u64) -> i64 {
+    var f: ptr vfs.OpenFile = get_ofile(p, fd);
+    if (f == null) { return -9; }
+    if (count == 0) { return 0; }
+    var kind: u8 = 0;
+    var ino: u32 = 0;
+    var off: u64 = 0;
+    unsafe {
+        kind = (*f).kind;
+        ino = (*f).ino;
+        off = if (use_off) { explicit_off } else { (*f).offset };
+    }
+    if (kind == vfs.FT_NULL || kind == vfs.FT_ZERO) { return count as i64; }
+    if (kind == vfs.FT_CONSOLE) {
+        serial.serial_write(buf, count);
+        return count as i64;
+    }
+    if (kind == vfs.FT_PIPE_W) {
+        var written: usize = 0;
+        while (written < count) {
+            var n: i64 = 0;
+            unsafe { n = vfs.pipe_write_nonblock(ino as usize, buf + written, count - written); }
+            if (n == -11) {
+                proc.proc_yield();
+                continue;
+            }
+            if (n < 0) { return if (written > 0) { written as i64 } else { n }; }
+            written = written + (n as usize);
+            break;
+        }
+        return written as i64;
+    }
+    if (kind == vfs.FT_EXT2) {
+        var n: i64 = ext2.ext2_write_data(ino, off, buf, count);
+        if (n > 0 && !use_off) {
+            unsafe { (*f).offset = off + (n as u64); }
+        }
+        return n;
+    }
+    return -9;
+}
+
+fn resolve_dirfd_ino(p: ptr proc.Process, dirfd: i32) -> u32 {
+    if (dirfd == vfs.AT_FDCWD) {
+        unsafe { return (*p).cwd_ino; }
+    }
+    var f: ptr vfs.OpenFile = get_ofile(p, dirfd);
+    if (f == null) { return 0; }
+    unsafe { return (*f).ino; }
+}
+
+fn do_openat(p: ptr proc.Process, dirfd: i32, path: ptr const u8, flags: u32, mode: u32) -> i64 {
+    var base_ino: u32 = resolve_dirfd_ino(p, dirfd);
+    var ofi: i32 = vfs.vfs_open(base_ino, path, flags, mode);
+    if (ofi < 0) { return ofi as i64; }
+    var fd: i32 = proc.proc_alloc_fd(p, ofi, (flags & vfs.O_CLOEXEC) != 0);
+    if (fd < 0) {
+        vfs.ofile_dec(ofi);
+        return fd as i64;
+    }
+    return fd as i64;
+}
+
+fn do_pipe2(p: ptr proc.Process, fds_out: ptr i32, flags: u32) -> i64 {
+    var pidx: i32 = vfs.pipe_alloc();
+    if (pidx < 0) { return pidx as i64; }
+    var of_r: i32 = vfs.ofile_alloc(vfs.FT_PIPE_R, vfs.O_RDONLY, pidx as u32, false);
+    var of_w: i32 = vfs.ofile_alloc(vfs.FT_PIPE_W, vfs.O_WRONLY, pidx as u32, false);
+    if (of_r < 0 || of_w < 0) { return -23; }
+    var clo: bool = (flags & vfs.O_CLOEXEC) != 0;
+    var rfd: i32 = proc.proc_alloc_fd(p, of_r, clo);
+    var wfd: i32 = proc.proc_alloc_fd(p, of_w, clo);
+    if (rfd < 0 || wfd < 0) { return -24; }
+    unsafe {
+        *(fds_out + 0) = rfd;
+        *(fds_out + 1) = wfd;
+    }
+    return 0;
+}
+
+fn do_brk(p: ptr proc.Process, req: u64) -> i64 {
+    var cur: u64 = 0;
+    var brk_min: u64 = 0;
+    var pml4: u64 = 0;
+    unsafe {
+        cur = (*p).brk_cur;
+        brk_min = (*p).brk_start;
+        pml4 = (*p).pml4_phys;
+    }
+    if (req == 0 || req < brk_min) { return cur as i64; }
+    var old_pg: u64 = (cur + 4095) & ~0xFFF;
+    var new_pg: u64 = (req + 4095) & ~0xFFF;
+    if (new_pg > old_pg) {
+        var va: u64 = old_pg;
+        while (va < new_pg) {
+            if (mem.vmm_lookup(pml4, va) == 0) {
+                var phys: u64 = mem.pmm_alloc_page();
+                if (phys == 0) { return cur as i64; }
+                mem.vmm_map_page(pml4, va, phys, mem.PTE_P | mem.PTE_W | mem.PTE_U | mem.PTE_NX);
+            }
+            va = va + 4096;
+        }
+    }
+    unsafe { (*p).brk_cur = req; }
+    return req as i64;
+}
+
+fn do_mmap(p: ptr proc.Process, addr: u64, length: u64, prot: u64, flags: u64, fd: i32, offset: u64) -> i64 {
+    if (length == 0) { return -22; } // -EINVAL
+    var pages: u64 = (length + 4095) / 4096;
+    var pml4: u64 = 0;
+    var base: u64 = 0;
+    unsafe {
+        pml4 = (*p).pml4_phys;
+        if ((flags & 0x10) != 0 && addr != 0) { // MAP_FIXED
+            base = addr & ~0xFFF;
+        } else {
+            (*p).mmap_next = (*p).mmap_next - (pages * 4096);
+            base = (*p).mmap_next;
+        }
+    }
+    var pte_flags: u64 = mem.PTE_P | mem.PTE_U;
+    if ((prot & 2) != 0) { pte_flags = pte_flags | mem.PTE_W; } // PROT_WRITE
+    if ((prot & 4) == 0) { pte_flags = pte_flags | mem.PTE_NX; } // !PROT_EXEC
+
+    var i: u64 = 0;
+    while (i < pages) {
+        var va: u64 = base + i * 4096;
+        var existing: u64 = mem.vmm_lookup(pml4, va);
+        if (existing != 0) {
+            // MAP_FIXED over existing mapping: zero and re-protect in place
+            var old_phys: u64 = existing & ~0xFFF;
+            mem.pmm_zero_phys(old_phys, 1);
+            mem.vmm_map_page(pml4, va, old_phys, pte_flags | mem.PTE_W);
+        } else {
+            var phys: u64 = mem.pmm_alloc_page();
+            if (phys == 0) { return -12; }
+            mem.vmm_map_page(pml4, va, phys, pte_flags | mem.PTE_W);
+        }
+        i = i + 1;
+    }
+
+    // If file-backed (not MAP_ANONYMOUS = 0x20), populate from file (while writable)
+    if ((flags & 0x20) == 0 && fd >= 0) {
+        unsafe { do_read_fd(p, fd, base as ptr u8, length as usize, true, offset); }
+    }
+
+    // Apply final requested protection if read-only
+    if ((prot & 2) == 0) {
+        i = 0;
+        while (i < pages) {
+            mem.vmm_protect_page(pml4, base + i * 4096, pte_flags);
+            i = i + 1;
+        }
+    }
+    return base as i64;
+}
+
+fn do_mprotect(p: ptr proc.Process, addr: u64, length: u64, prot: u64) -> i64 {
+    var pages: u64 = (length + 4095) / 4096;
+    var pml4: u64 = 0;
+    unsafe { pml4 = (*p).pml4_phys; }
+    var pte_flags: u64 = mem.PTE_P | mem.PTE_U;
+    if ((prot & 2) != 0) { pte_flags = pte_flags | mem.PTE_W; }
+    if ((prot & 4) == 0) { pte_flags = pte_flags | mem.PTE_NX; }
+    var i: u64 = 0;
+    while (i < pages) {
+        mem.vmm_protect_page(pml4, (addr & ~0xFFF) + i * 4096, pte_flags);
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn do_munmap(p: ptr proc.Process, addr: u64, length: u64) -> i64 {
+    var pages: u64 = (length + 4095) / 4096;
+    var pml4: u64 = 0;
+    unsafe { pml4 = (*p).pml4_phys; }
+    var i: u64 = 0;
+    while (i < pages) {
+        var phys: u64 = mem.vmm_unmap_page(pml4, (addr & ~0xFFF) + i * 4096);
+        if (phys != 0) { mem.pmm_free_page(phys); }
+        i = i + 1;
+    }
+    return 0;
+}
+
+fn do_execve_syscall(frame: ptr proc.SyscallFrame, path_u: ptr const u8,
+                     argv_u: ptr const (ptr const u8), envp_u: ptr const (ptr const u8)) -> i64 {
+    // Copy path, argv, envp into kernel memory BEFORE replacing the user address space!
+    var kpath: [256]u8;
+    var plen: usize = 0;
+    unsafe {
+        while (plen < 255 && *(path_u + plen) != 0) {
+            kpath[plen] = *(path_u + plen);
+            plen = plen + 1;
+        }
+        kpath[plen] = 0;
+    }
+
+    var kargs_buf: [2048]u8;
+    var kargs_ptrs: [16](ptr const u8);
+    var argc: usize = 0;
+    var off: usize = 0;
+    if (argv_u != null) {
+        while (argc < 16) {
+            var s: ptr const u8 = null;
+            unsafe { s = *(argv_u + argc); }
+            if (s == null) { break; }
+            var slen: usize = 0;
+            unsafe { while (*(s + slen) != 0 && off + slen < 2046) { slen = slen + 1; } }
+            unsafe {
+                serial.memcpy((&kargs_buf[0] as ptr u8) + off, s, slen);
+                kargs_buf[off + slen] = 0;
+                kargs_ptrs[argc] = (&kargs_buf[0] as ptr const u8) + off;
+            }
+            off = off + slen + 1;
+            argc = argc + 1;
+        }
+    }
+
+    var kenv_buf: [1024]u8;
+    var kenv_ptrs: [16](ptr const u8);
+    var envc: usize = 0;
+    off = 0;
+    if (envp_u != null) {
+        while (envc < 16) {
+            var s: ptr const u8 = null;
+            unsafe { s = *(envp_u + envc); }
+            if (s == null) { break; }
+            var slen: usize = 0;
+            unsafe { while (*(s + slen) != 0 && off + slen < 1022) { slen = slen + 1; } }
+            unsafe {
+                serial.memcpy((&kenv_buf[0] as ptr u8) + off, s, slen);
+                kenv_buf[off + slen] = 0;
+                kenv_ptrs[envc] = (&kenv_buf[0] as ptr const u8) + off;
+            }
+            off = off + slen + 1;
+            envc = envc + 1;
+        }
+    }
+
+    unsafe {
+        return proc.proc_execve(frame, &kpath[0] as ptr const u8,
+                                &kargs_ptrs[0] as ptr const (ptr const u8), argc,
+                                &kenv_ptrs[0] as ptr const (ptr const u8), envc);
+    }
+}
+
+pragma(packed)
+struct IoVec {
+    base: ptr u8,
+    len: usize,
+}
+
+fn write_str_field(dst: ptr u8, s: str) -> void {
+    var i: usize = 0;
+    while (i < s.len) {
+        unsafe { *(dst + i) = s[i]; }
+        i = i + 1;
+    }
+    unsafe { *(dst + s.len) = 0; }
+}
+
+pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
+    var p: ptr proc.Process = proc.proc_current();
+    unsafe {
+    var nr: u64 = (*frame).rax;
+    var a1: u64 = (*frame).rdi;
+    var a2: u64 = (*frame).rsi;
+    var a3: u64 = (*frame).rdx;
+    var a4: u64 = (*frame).r10;
+    var a5: u64 = (*frame).r8;
+    var a6: u64 = (*frame).r9;
+
+    var ret: i64 = -38; // -ENOSYS
+
+    if (nr == SYS_READ) {
+        ret = do_read_fd(p, a1 as i32, a2 as ptr u8, a3 as usize, false, 0);
+    } else if (nr == SYS_WRITE) {
+        ret = do_write_fd(p, a1 as i32, a2 as ptr const u8, a3 as usize, false, 0);
+    } else if (nr == SYS_PREAD64) {
+        ret = do_read_fd(p, a1 as i32, a2 as ptr u8, a3 as usize, true, a4);
+    } else if (nr == SYS_PWRITE64) {
+        ret = do_write_fd(p, a1 as i32, a2 as ptr const u8, a3 as usize, true, a4);
+    } else if (nr == SYS_READV) {
+        var iov: ptr const IoVec = a2 as ptr const IoVec;
+        var cnt: usize = a3 as usize;
+        var total: i64 = 0;
+        var i: usize = 0;
+        while (i < cnt) {
+            var b: ptr u8 = null;
+            var l: usize = 0;
+            unsafe { b = (*(iov + i)).base; l = (*(iov + i)).len; }
+            var n: i64 = do_read_fd(p, a1 as i32, b, l, false, 0);
+            if (n < 0) { total = if (total > 0) { total } else { n }; break; }
+            total = total + n;
+            if ((n as usize) < l) { break; }
+            i = i + 1;
+        }
+        ret = total;
+    } else if (nr == SYS_WRITEV) {
+        var iov: ptr const IoVec = a2 as ptr const IoVec;
+        var cnt: usize = a3 as usize;
+        var total: i64 = 0;
+        var i: usize = 0;
+        while (i < cnt) {
+            var b: ptr const u8 = null;
+            var l: usize = 0;
+            unsafe { b = (*(iov + i)).base as ptr const u8; l = (*(iov + i)).len; }
+            var n: i64 = do_write_fd(p, a1 as i32, b, l, false, 0);
+            if (n < 0) { total = if (total > 0) { total } else { n }; break; }
+            total = total + n;
+            i = i + 1;
+        }
+        ret = total;
+    } else if (nr == SYS_OPEN) {
+        ret = do_openat(p, vfs.AT_FDCWD, a1 as ptr const u8, a2 as u32, a3 as u32);
+    } else if (nr == SYS_OPENAT) {
+        ret = do_openat(p, a1 as i32, a2 as ptr const u8, a3 as u32, a4 as u32);
+    } else if (nr == SYS_CLOSE) {
+        var fd: i32 = a1 as i32;
+        if (fd < 0 || (fd as usize) >= proc.MAX_FDS) {
+            ret = -9;
+        } else {
+            unsafe {
+                var ofi: i32 = (*p).fds[fd as usize];
+                if (ofi < 0) {
+                    ret = -9;
+                } else {
+                    vfs.ofile_dec(ofi);
+                    (*p).fds[fd as usize] = -1;
+                    (*p).fd_cloexec[fd as usize] = false;
+                    ret = 0;
+                }
+            }
+        }
+    } else if (nr == SYS_STAT || nr == SYS_LSTAT) {
+        unsafe { ret = vfs.vfs_stat_path((*p).cwd_ino, a1 as ptr const u8, a2 as ptr vfs.LinuxStat); }
+    } else if (nr == SYS_FSTAT) {
+        ret = vfs.vfs_stat_ofile(get_ofile(p, a1 as i32) as ptr const vfs.OpenFile, a2 as ptr vfs.LinuxStat);
+    } else if (nr == SYS_NEWFSTATAT) {
+        var base_ino: u32 = resolve_dirfd_ino(p, a1 as i32);
+        ret = vfs.vfs_stat_path(base_ino, a2 as ptr const u8, a3 as ptr vfs.LinuxStat);
+    } else if (nr == SYS_LSEEK) {
+        var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+        if (f == null) {
+            ret = -9;
+        } else {
+            var off_arg: i64 = a2 as i64;
+            var whence: u64 = a3;
+            var base_off: i64 = 0;
+            if (whence == 0) { // SEEK_SET
+                base_off = 0;
+            } else if (whence == 1) { // SEEK_CUR
+                unsafe { base_off = (*f).offset as i64; }
+            } else if (whence == 2) { // SEEK_END
+                var st: vfs.LinuxStat;
+                unsafe {
+                    if (vfs.vfs_stat_ofile(f as ptr const vfs.OpenFile, &st as ptr vfs.LinuxStat) == 0) {
+                        base_off = st.st_size;
+                    }
+                }
+            }
+            var new_off: i64 = base_off + off_arg;
+            if (new_off < 0) {
+                ret = -22;
+            } else {
+                unsafe { (*f).offset = new_off as u64; }
+                ret = new_off;
+            }
+        }
+    } else if (nr == SYS_FTRUNCATE) {
+        var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+        if (f == null) { ret = -9; }
+        else {
+            unsafe {
+                if ((*f).kind == vfs.FT_EXT2) { ret = ext2.ext2_truncate((*f).ino, a2); }
+                else { ret = 0; }
+            }
+        }
+    } else if (nr == SYS_MMAP) {
+        ret = do_mmap(p, a1, a2, a3, a4, a5 as i32, a6);
+    } else if (nr == SYS_MPROTECT) {
+        ret = do_mprotect(p, a1, a2, a3);
+    } else if (nr == SYS_MADVISE) {
+        ret = 0;
+    } else if (nr == SYS_MUNMAP) {
+        ret = do_munmap(p, a1, a2);
+    } else if (nr == SYS_BRK) {
+        ret = do_brk(p, a1);
+    } else if (nr == SYS_PIPE) {
+        ret = do_pipe2(p, a1 as ptr i32, 0);
+    } else if (nr == SYS_PIPE2) {
+        ret = do_pipe2(p, a1 as ptr i32, a2 as u32);
+    } else if (nr == SYS_DUP) {
+        var oldfd: i32 = a1 as i32;
+        if (oldfd < 0 || (oldfd as usize) >= proc.MAX_FDS) { ret = -9; }
+        else {
+            unsafe {
+                var ofi: i32 = (*p).fds[oldfd as usize];
+                if (ofi < 0) { ret = -9; }
+                else {
+                    vfs.ofile_inc(ofi);
+                    ret = proc.proc_alloc_fd(p, ofi, false) as i64;
+                }
+            }
+        }
+    } else if (nr == SYS_DUP2 || nr == SYS_DUP3) {
+        var oldfd: i32 = a1 as i32;
+        var newfd: i32 = a2 as i32;
+        var clo: bool = (nr == SYS_DUP3) && ((a3 & (vfs.O_CLOEXEC as u64)) != 0);
+        if (oldfd < 0 || (oldfd as usize) >= proc.MAX_FDS || newfd < 0 || (newfd as usize) >= proc.MAX_FDS) {
+            ret = -9;
+        } else {
+            unsafe {
+                var ofi: i32 = (*p).fds[oldfd as usize];
+                if (ofi < 0) {
+                    ret = -9;
+                } else if (oldfd == newfd) {
+                    ret = newfd as i64;
+                } else {
+                    if ((*p).fds[newfd as usize] >= 0) {
+                        vfs.ofile_dec((*p).fds[newfd as usize]);
+                    }
+                    vfs.ofile_inc(ofi);
+                    (*p).fds[newfd as usize] = ofi;
+                    (*p).fd_cloexec[newfd as usize] = clo;
+                    ret = newfd as i64;
+                }
+            }
+        }
+    } else if (nr == SYS_FCNTL) {
+        var fd: i32 = a1 as i32;
+        var cmd: u64 = a2;
+        if (fd < 0 || (fd as usize) >= proc.MAX_FDS) { ret = -9; }
+        else if (cmd == 0 || cmd == 1030) { // F_DUPFD / F_DUPFD_CLOEXEC
+            var ofi: i32 = (*p).fds[fd as usize];
+            if (ofi < 0) { ret = -9; }
+            else {
+                vfs.ofile_inc(ofi);
+                ret = proc.proc_alloc_fd_from(p, ofi, a3 as i32, cmd == 1030) as i64;
+            }
+        } else if (cmd == 1) { // F_GETFD
+            ret = if ((*p).fd_cloexec[fd as usize]) { 1 } else { 0 };
+        } else if (cmd == 2) { // F_SETFD
+            (*p).fd_cloexec[fd as usize] = (a3 & 1) != 0;
+            ret = 0;
+        } else if (cmd == 3) { // F_GETFL
+            var f: ptr vfs.OpenFile = get_ofile(p, fd);
+            ret = if (f != null) { (*f).flags as i64 } else { -9 };
+        } else if (cmd == 4) { // F_SETFL
+            var f: ptr vfs.OpenFile = get_ofile(p, fd);
+            if (f != null) { (*f).flags = a3 as u32; ret = 0; } else { ret = -9; }
+        } else {
+            ret = 0;
+        }
+    } else if (nr == SYS_GETDENTS64) {
+        var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+        if (f == null) { ret = -9; }
+        else {
+            unsafe {
+                if ((*f).kind == vfs.FT_EXT2) {
+                    ret = ext2.ext2_getdents64((*f).ino, &((*f).offset) as ptr u64, a2 as ptr u8, a3 as usize);
+                } else {
+                    ret = 0;
+                }
+            }
+        }
+    } else if (nr == SYS_GETCWD) {
+        var dst: ptr u8 = a1 as ptr u8;
+        var sz: usize = a2 as usize;
+        unsafe {
+            var len: usize = 0;
+            while ((*p).cwd_path[len] != 0) { len = len + 1; }
+            if (len + 1 > sz) { ret = -34; } // -ERANGE
+            else {
+                serial.memcpy(dst, &(*p).cwd_path[0] as ptr const u8, len + 1);
+                ret = (len + 1) as i64;
+            }
+        }
+    } else if (nr == SYS_CHDIR) {
+        var path: ptr const u8 = a1 as ptr const u8;
+        unsafe {
+            var ino: u32 = ext2.ext2_lookup_path((*p).cwd_ino, path);
+            if (ino == 0) { ret = -2; }
+            else {
+                (*p).cwd_ino = ino;
+                var plen: usize = 0;
+                while (plen < 254 && *(path + plen) != 0) {
+                    (*p).cwd_path[plen] = *(path + plen);
+                    plen = plen + 1;
+                }
+                (*p).cwd_path[plen] = 0;
+                ret = 0;
+            }
+        }
+    } else if (nr == SYS_MKDIR || nr == SYS_MKDIRAT) {
+        var base_ino: u32 = if (nr == SYS_MKDIRAT) { resolve_dirfd_ino(p, a1 as i32) } else { (*p).cwd_ino };
+        var path: ptr const u8 = if (nr == SYS_MKDIRAT) { a2 as ptr const u8 } else { a1 as ptr const u8 };
+        var mode: u16 = if (nr == SYS_MKDIRAT) { (a3 & 0xFFF) as u16 } else { (a2 & 0xFFF) as u16 };
+        var base: ptr const u8 = null;
+        var blen: usize = 0;
+        var p_ino: u32 = 0;
+        unsafe { p_ino = vfs.vfs_resolve_parent_ext2(base_ino, path, &base as ptr (ptr const u8), &blen as ptr usize); }
+        if (p_ino == 0 || blen == 0) { ret = -2; }
+        else {
+            var ino: u32 = ext2.ext2_mkdir(p_ino, base, blen, if (mode != 0) { mode } else { 0o755 });
+            ret = if (ino != 0) { 0 } else { -17 }; // -EEXIST
+        }
+    } else if (nr == SYS_UNLINK || nr == SYS_RMDIR || nr == SYS_UNLINKAT) {
+        var base_ino: u32 = if (nr == SYS_UNLINKAT) { resolve_dirfd_ino(p, a1 as i32) } else { (*p).cwd_ino };
+        var path: ptr const u8 = if (nr == SYS_UNLINKAT) { a2 as ptr const u8 } else { a1 as ptr const u8 };
+        var base: ptr const u8 = null;
+        var blen: usize = 0;
+        var p_ino: u32 = 0;
+        unsafe { p_ino = vfs.vfs_resolve_parent_ext2(base_ino, path, &base as ptr (ptr const u8), &blen as ptr usize); }
+        if (p_ino == 0 || blen == 0) { ret = -2; }
+        else { ret = ext2.ext2_unlink(p_ino, base, blen); }
+    } else if (nr == SYS_ACCESS || nr == SYS_FACCESSAT || nr == SYS_FACCESSAT2) {
+        var base_ino: u32 = if (nr == SYS_ACCESS) { (*p).cwd_ino } else { resolve_dirfd_ino(p, a1 as i32) };
+        var path: ptr const u8 = if (nr == SYS_ACCESS) { a1 as ptr const u8 } else { a2 as ptr const u8 };
+        var st: vfs.LinuxStat;
+        ret = vfs.vfs_stat_path(base_ino, path, &st as ptr vfs.LinuxStat);
+    } else if (nr == SYS_STATX) {
+        // statx(dirfd, pathname, flags, mask, statxbuf)
+        var base_ino: u32 = resolve_dirfd_ino(p, a1 as i32);
+        var path: ptr const u8 = a2 as ptr const u8;
+        var flags: u32 = a3 as u32;
+        var st: vfs.LinuxStat;
+        var rc: i64 = 0;
+        if ((flags & 0x1000) != 0 && (path == null || *path == 0)) { // AT_EMPTY_PATH
+            rc = vfs.vfs_stat_ofile(get_ofile(p, a1 as i32) as ptr const vfs.OpenFile, &st as ptr vfs.LinuxStat);
+        } else {
+            rc = vfs.vfs_stat_path(base_ino, path, &st as ptr vfs.LinuxStat);
+        }
+        if (rc == 0) {
+            var sx: ptr u8 = a5 as ptr u8;
+            serial.memset(sx, 0, 256);
+            *(sx as ptr u32) = 0x7FF;                    // stx_mask
+            *((sx + 4) as ptr u32) = 4096;               // stx_blksize
+            *((sx + 16) as ptr u32) = st.st_nlink as u32;
+            *((sx + 20) as ptr u32) = st.st_uid;
+            *((sx + 24) as ptr u32) = st.st_gid;
+            *((sx + 28) as ptr u16) = st.st_mode as u16;
+            *((sx + 32) as ptr u64) = st.st_ino;
+            *((sx + 40) as ptr u64) = st.st_size as u64;
+            *((sx + 48) as ptr u64) = st.st_blocks as u64;
+        }
+        ret = rc;
+    } else if (nr == SYS_READLINK || nr == SYS_READLINKAT) {
+        ret = -22; // -EINVAL (not a symlink)
+    } else if (nr == SYS_CHMOD || nr == SYS_FCHMOD || nr == SYS_FCHMODAT || nr == SYS_CHOWN || nr == SYS_FCHOWN) {
+        ret = 0;
+    } else if (nr == SYS_UMASK) {
+        var old_u: u32 = g_umask;
+        g_umask = (a1 as u32) & 0o777;
+        ret = old_u as i64;
+    } else if (nr == SYS_GETRLIMIT || nr == SYS_SETRLIMIT || nr == SYS_PRLIMIT64) {
+        var old_lim: ptr u64 = if (nr == SYS_PRLIMIT64) { a4 as ptr u64 } else if (nr == SYS_GETRLIMIT) { a2 as ptr u64 } else { null };
+        if (old_lim != null) {
+            *(old_lim + 0) = 65536;
+            *(old_lim + 1) = 65536;
+        }
+        ret = 0;
+    } else if (nr == SYS_GETRUSAGE || nr == SYS_TIMES) {
+        if (a2 != 0 && nr == SYS_GETRUSAGE) { serial.memset(a2 as ptr u8, 0, 144); }
+        if (a1 != 0 && nr == SYS_TIMES) { serial.memset(a1 as ptr u8, 0, 32); }
+        ret = 0;
+    } else if (nr == SYS_SYSINFO) {
+        if (a1 != 0) {
+            serial.memset(a1 as ptr u8, 0, 112);
+            *(((a1 as ptr u8) + 32) as ptr u64) = 128 * 1024 * 1024;
+            *(((a1 as ptr u8) + 40) as ptr u64) = (mem.pmm_free_count() as u64) * 4096;
+        }
+        ret = 0;
+    } else if (nr == SYS_GETPGID) {
+        ret = (*p).pgid as i64;
+    } else if (nr == SYS_GETPGRP) {
+        ret = (*p).pgid as i64;
+    } else if (nr == SYS_SETPGID) {
+        var npg: i32 = if (a2 == 0) { (*p).pid } else { a2 as i32 };
+        (*p).pgid = npg;
+        ret = 0;
+    } else if (nr == SYS_SETSID) {
+        (*p).sid = (*p).pid;
+        (*p).pgid = (*p).pid;
+        ret = (*p).sid as i64;
+    } else if (nr == SYS_GETSID) {
+        ret = (*p).sid as i64;
+    } else if (nr == SYS_GETRESUID || nr == SYS_GETRESGID) {
+        if (a1 != 0) { *(a1 as ptr u32) = 0; }
+        if (a2 != 0) { *(a2 as ptr u32) = 0; }
+        if (a3 != 0) { *(a3 as ptr u32) = 0; }
+        ret = 0;
+    } else if (nr == SYS_GETGROUPS || nr == SYS_SETUID || nr == SYS_SETGID || nr == SYS_PRCTL || nr == SYS_SIGALTSTACK || nr == SYS_KILL || nr == SYS_TKILL || nr == SYS_TGKILL) {
+        ret = 0;
+    } else if (nr == SYS_SCHED_GETAFF) {
+        if (a3 != 0 && a2 >= 8) {
+            serial.memset(a3 as ptr u8, 0, a2 as usize);
+            *(a3 as ptr u64) = 1; // CPU 0
+            ret = 8;
+        } else {
+            ret = -22;
+        }
+    } else if (nr == SYS_TIME) {
+        var secs: i64 = (cpu.rdtsc() / 2000000000) as i64;
+        if (a1 != 0) { *(a1 as ptr i64) = secs; }
+        ret = secs;
+    } else if (nr == SYS_FUTEX) {
+        ret = 0;
+    } else if (nr == SYS_POLL || nr == SYS_PPOLL) {
+        // Basic poll: mark console/files/pipes ready if readable/writable
+        var fds_p: ptr u8 = a1 as ptr u8;
+        var nfds: usize = a2 as usize;
+        var ready: i64 = 0;
+        var i: usize = 0;
+        while (i < nfds) {
+            var ent: ptr u8 = fds_p + i * 8;
+            var fd: i32 = *(ent as ptr i32);
+            var ev: i16 = *((ent + 4) as ptr i16);
+            var rev: i16 = 0;
+            var of: ptr vfs.OpenFile = get_ofile(p, fd);
+            if (of != null) {
+                if ((*of).kind == vfs.FT_CONSOLE) {
+                    if ((ev & 0x0001) != 0 && (cpu.inb(0x3F8 + 5) & 0x01) != 0) {
+                        rev = rev | 0x0001; // POLLIN only if UART RX ready
+                    }
+                    if ((ev & 0x0004) != 0) {
+                        rev = rev | 0x0004; // POLLOUT always ready
+                    }
+                } else {
+                    rev = ev & 0x0005; // POLLIN | POLLOUT
+                }
+            }
+            *((ent + 6) as ptr i16) = rev;
+            if (rev != 0) { ready = ready + 1; }
+            i = i + 1;
+        }
+        ret = ready;
+    } else if (nr == SYS_SELECT || nr == SYS_PSELECT6) {
+        // Check readfds (a2) for actual UART RX availability:
+        // - timeout == NULL: block until input arrives (used by readline's rl_getc)
+        // - timeout == 0: return 0 immediately if idle (used by readline's rl_input_available)
+        var nfds: usize = a1 as usize;
+        var rfds: ptr u64 = a2 as ptr u64;
+        var wfds: ptr u64 = a3 as ptr u64;
+        var efds: ptr u64 = a4 as ptr u64;
+        var tmo: ptr const i64 = a5 as ptr const i64;
+        var wait_forever: bool = (tmo == null);
+        if (!wait_forever) {
+            // If non-zero timeout, wait only briefly; if zero timeout, don't block
+            var tv_s: i64 = *(tmo + 0);
+            var tv_ns: i64 = *(tmo + 1);
+            if (tv_s == 0 && tv_ns == 0) { wait_forever = false; }
+        }
+        var in_rmask: u64 = if (rfds != null && nfds > 0) { *rfds } else { 0 };
+        var ready: i64 = 0;
+        while (true) {
+            ready = 0;
+            if (rfds != null && nfds > 0) {
+                var out_mask: u64 = 0;
+                var fd: usize = 0;
+                while (fd < nfds && fd < 32) {
+                    if ((in_rmask & ((1 as u64) << (fd as u64))) != 0) {
+                        var of: ptr vfs.OpenFile = get_ofile(p, fd as i32);
+                        if (of != null) {
+                            if ((*of).kind == vfs.FT_CONSOLE) {
+                                if ((cpu.inb(0x3F8 + 5) & 0x01) != 0) {
+                                    out_mask = out_mask | ((1 as u64) << (fd as u64));
+                                    ready = ready + 1;
+                                }
+                            } else {
+                                out_mask = out_mask | ((1 as u64) << (fd as u64));
+                                ready = ready + 1;
+                            }
+                        }
+                    }
+                    fd = fd + 1;
+                }
+                *rfds = out_mask;
+            }
+            if (wfds != null && nfds > 0) {
+                var wmask: u64 = *wfds;
+                if (wmask != 0) { ready = ready + 1; }
+            }
+            if (efds != null && nfds > 0) {
+                *efds = 0;
+            }
+            if (ready > 0 || !wait_forever) { break; }
+            proc.proc_yield();
+        }
+        ret = ready;
+    } else if (nr == SYS_EPOLL_CREATE1) {
+        ret = 0;
+    } else if (nr == SYS_EPOLL_CTL || nr == SYS_EPOLL_WAIT || nr == SYS_EPOLL_PWAIT) {
+        ret = 0;
+    } else if (nr == SYS_NANOSLEEP || nr == SYS_CLOCK_NANOSLEEP) {
+        proc.proc_yield();
+        ret = 0;
+    } else if (nr == SYS_GETTIMEOFDAY) {
+        if (a1 != 0) {
+            var tsc: u64 = cpu.rdtsc();
+            var us: u64 = tsc / 2000;
+            *((a1 as ptr i64) + 0) = (us / 1000000) as i64;
+            *((a1 as ptr i64) + 1) = (us % 1000000) as i64;
+        }
+        ret = 0;
+    } else if (nr == SYS_CLOCK_GETRES) {
+        if (a2 != 0) {
+            *((a2 as ptr i64) + 0) = 0;
+            *((a2 as ptr i64) + 1) = 1;
+        }
+        ret = 0;
+    } else if (nr == SYS_GETPEERNAME) {
+        ret = -88; // -ENOTSOCK
+    } else if (nr == SYS_FADVISE64) {
+        ret = 0;
+    } else if (nr == SYS_RSEQ) {
+        ret = -38; // -ENOSYS (glibc cleanly disables rseq)
+    } else if (nr == SYS_FORK || nr == SYS_VFORK || nr == SYS_CLONE) {
+        ret = proc.proc_fork(frame as ptr const proc.SyscallFrame);
+    } else if (nr == SYS_EXECVE) {
+        ret = do_execve_syscall(frame, a1 as ptr const u8,
+                                a2 as ptr const (ptr const u8),
+                                a3 as ptr const (ptr const u8));
+        if (ret == 0) { return; } // frame already populated for new binary!
+    } else if (nr == SYS_WAIT4) {
+        ret = proc.proc_wait4(a1 as i32, a2 as ptr i32, a3 as i32);
+    } else if (nr == SYS_EXIT || nr == SYS_EXIT_GROUP) {
+        proc.proc_exit(a1 as i32);
+        return;
+    } else if (nr == SYS_SCHED_YIELD) {
+        proc.proc_yield();
+        ret = 0;
+    } else if (nr == SYS_GETPID || nr == SYS_GETTID) {
+        unsafe { ret = (*p).pid as i64; }
+    } else if (nr == SYS_GETPPID) {
+        unsafe { ret = (*p).ppid as i64; }
+    } else if (nr == SYS_GETUID || nr == SYS_GETGID || nr == SYS_GETEUID || nr == SYS_GETEGID) {
+        ret = 0;
+    } else if (nr == SYS_ARCH_PRCTL) {
+        if (a1 == 0x1002) { // ARCH_SET_FS
+            unsafe {
+                (*p).fs_base = a2;
+                cpu.wrmsr(MSR_FSBASE, a2);
+            }
+            ret = 0;
+        } else if (a1 == 0x1003) { // ARCH_GET_FS
+            unsafe { *(a2 as ptr u64) = (*p).fs_base; }
+            ret = 0;
+        } else {
+            ret = -22;
+        }
+    } else if (nr == SYS_SET_TID_ADDR) {
+        unsafe {
+            (*p).clear_child_tid = a1;
+            ret = (*p).pid as i64;
+        }
+    } else if (nr == SYS_SET_ROBUST || nr == SYS_RT_SIGACTION || nr == SYS_RT_SIGPROCMASK || nr == SYS_PRLIMIT64) {
+        ret = 0;
+    } else if (nr == SYS_IOCTL) {
+        var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+        var req: u64 = a2;
+        if (f == null || (*f).kind != vfs.FT_CONSOLE) {
+            ret = -25; // -ENOTTY
+        } else {
+            tty_ensure_init();
+            if (req == 0x5401) { // TCGETS (36 bytes)
+                serial.memcpy(a3 as ptr u8, (&g_termios as ptr const Termios2) as ptr const u8, 36);
+                ret = 0;
+            } else if (req == 0x5402 || req == 0x5403 || req == 0x5404) { // TCSETS / TCSETSW / TCSETSF (36 bytes)
+                serial.memcpy((&g_termios as ptr Termios2) as ptr u8, a3 as ptr const u8, 36);
+                ret = 0;
+            } else if (req == 0x802C542A) { // TCGETS2 (44 bytes)
+                serial.memcpy(a3 as ptr u8, (&g_termios as ptr const Termios2) as ptr const u8, 44);
+                ret = 0;
+            } else if (req == 0x402C542B || req == 0x402C542C || req == 0x402C542D) { // TCSETS2 / TCSETSW2 / TCSETSF2 (44 bytes)
+                serial.memcpy((&g_termios as ptr Termios2) as ptr u8, a3 as ptr const u8, 44);
+                ret = 0;
+            } else if (req == 0x541B) { // FIONREAD
+                *(a3 as ptr i32) = if ((cpu.inb(0x3F8 + 5) & 0x01) != 0) { 1 } else { 0 };
+                ret = 0;
+            } else if (req == 0x5413) { // TIOCGWINSZ
+                var ws: ptr u16 = a3 as ptr u16;
+                *(ws + 0) = 24; // ws_row
+                *(ws + 1) = 80; // ws_col
+                *(ws + 2) = 0;
+                *(ws + 3) = 0;
+                ret = 0;
+            } else if (req == 0x540F) { // TIOCGPGRP
+                *(a3 as ptr i32) = g_tty_fg_pgrp;
+                ret = 0;
+            } else if (req == 0x5410) { // TIOCSPGRP
+                g_tty_fg_pgrp = *(a3 as ptr i32);
+                ret = 0;
+            } else {
+                ret = -25; // -ENOTTY
+            }
+        }
+    } else if (nr == SYS_UNAME) {
+        // struct utsname: 6 fields of 65 bytes each (390 bytes)
+        var u: ptr u8 = a1 as ptr u8;
+        serial.memset(u, 0, 390);
+        unsafe {
+            write_str_field(u + 0,   "Linux");
+            write_str_field(u + 65,  "craft-microvm");
+            write_str_field(u + 130, "6.6.0-craft");
+            write_str_field(u + 195, "#1 Craft SMP");
+            write_str_field(u + 260, "x86_64");
+        }
+        ret = 0;
+    } else if (nr == SYS_CLOCK_GETTIME) {
+        var ts: ptr i64 = a2 as ptr i64;
+        var tsc: u64 = 0;
+        unsafe { tsc = cpu.rdtsc(); }
+        var ns: u64 = tsc / 2; // approx ~2 GHz
+        unsafe {
+            *(ts + 0) = (ns / 1000000000) as i64;
+            *(ts + 1) = (ns % 1000000000) as i64;
+        }
+        ret = 0;
+    } else if (nr == SYS_GETRANDOM) {
+        fill_random(a1 as ptr u8, a2 as usize);
+        ret = a2 as i64;
+    } else {
+        serial.serial_puts("[syscall] unimplemented nr=");
+        serial.serial_put_dec(nr);
+        serial.serial_puts("\n");
+        ret = -38;
+    }
+
+    (*frame).rax = ret as u64;
+    }
+}

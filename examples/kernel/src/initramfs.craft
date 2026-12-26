@@ -1,0 +1,135 @@
+// cpio "newc" (070701) initramfs parser for Firecracker / QEMU initrd images.
+
+use boot = include("boot.craft");
+use serial = include("serial.craft");
+
+const MAX_INITRD_FILES: usize = 64;
+
+pub struct InitrdEntry {
+    pub used: bool,
+    pub is_dir: bool,
+    pub mode: u32,
+    pub size: usize,
+    pub data: ptr const u8,
+    pub name: [128]u8,
+    pub name_len: usize,
+}
+
+var g_entries: [64]InitrdEntry;
+var g_count: usize = 0;
+
+fn hex8(p: ptr const u8) -> u64 {
+    var v: u64 = 0;
+    var i: usize = 0;
+    while (i < 8) {
+        var c: u8 = 0;
+        unsafe { c = *(p + i); }
+        var d: u64 = 0;
+        if (c >= 48 && c <= 57) { d = (c - 48) as u64; }
+        else if (c >= 97 && c <= 102) { d = (c - 87) as u64; }
+        else if (c >= 65 && c <= 70) { d = (c - 55) as u64; }
+        v = (v << 4) | d;
+        i = i + 1;
+    }
+    return v;
+}
+
+pub fn initramfs_load(phys_addr: u64, size: u64) -> usize {
+    if (phys_addr == 0 || size < 110) { return 0; }
+    var base: ptr const u8 = null;
+    unsafe { base = boot.phys_to_virt(phys_addr) as ptr const u8; }
+    var off: usize = 0;
+    var total: usize = size as usize;
+    var loaded: usize = 0;
+
+    while (off + 110 <= total && loaded < MAX_INITRD_FILES) {
+        unsafe {
+            // Check magic "070701"
+            if (*(base + off + 0) != 48 || *(base + off + 1) != 55 ||
+                *(base + off + 2) != 48 || *(base + off + 3) != 55 ||
+                *(base + off + 4) != 48 || *(base + off + 5) != 49) {
+                break;
+            }
+            var mode: u32 = hex8(base + off + 14) as u32;
+            var fsize: usize = hex8(base + off + 54) as usize;
+            var nsize: usize = hex8(base + off + 94) as usize;
+            var name_ptr: ptr const u8 = base + off + 110;
+
+            var trailer: str = "TRAILER!!!";
+            if (nsize >= 11 && serial.memcmp(name_ptr, (&trailer[0]) as ptr const u8, 10) == 0) {
+                break;
+            }
+            var data_off: usize = (off + 110 + nsize + 3) & ~3;
+            if (data_off + fsize > total) { break; }
+
+            // Strip leading "./" or "/"
+            var nstart: usize = 0;
+            var nlen: usize = if (nsize > 0) { nsize - 1 } else { 0 };
+            if (nlen >= 2 && *(name_ptr + 0) == 46 && *(name_ptr + 1) == 47) {
+                nstart = 2;
+                nlen = nlen - 2;
+            } else if (nlen >= 1 && *(name_ptr + 0) == 47) {
+                nstart = 1;
+                nlen = nlen - 1;
+            }
+            if (nlen > 0 && nlen < 127) {
+                g_entries[loaded].used = true;
+                g_entries[loaded].is_dir = ((mode & 0xF000) == 0x4000);
+                g_entries[loaded].mode = mode;
+                g_entries[loaded].size = fsize;
+                g_entries[loaded].data = base + data_off;
+                serial.memcpy(&g_entries[loaded].name[0] as ptr u8, name_ptr + nstart, nlen);
+                g_entries[loaded].name[nlen] = 0;
+                g_entries[loaded].name_len = nlen;
+                loaded = loaded + 1;
+            }
+
+            off = (data_off + fsize + 3) & ~3;
+        }
+    }
+
+    unsafe { g_count = loaded; }
+    if (loaded > 0) {
+        serial.serial_puts("[initramfs] loaded ");
+        serial.serial_put_dec(loaded as u64);
+        serial.serial_puts(" entries\n");
+    }
+    return loaded;
+}
+
+pub fn initramfs_count() -> usize {
+    unsafe { return g_count; }
+}
+
+pub fn initramfs_find(path: ptr const u8) -> i32 {
+    if (path == null) { return -1; }
+    var off: usize = 0;
+    unsafe {
+        while (*(path + off) == 47) { off = off + 1; }
+    }
+    var plen: usize = 0;
+    unsafe {
+        while (*(path + off + plen) != 0) { plen = plen + 1; }
+    }
+    var n: usize = 0;
+    unsafe { n = g_count; }
+    var i: usize = 0;
+    while (i < n) {
+        unsafe {
+            if (g_entries[i].used && g_entries[i].name_len == plen) {
+                if (serial.memcmp(&g_entries[i].name[0] as ptr const u8, path + off, plen) == 0) {
+                    return i as i32;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    return -1;
+}
+
+pub fn initramfs_get(idx: usize) -> ptr const InitrdEntry {
+    unsafe {
+        if (idx >= g_count) { return null; }
+        return &g_entries[idx] as ptr const InitrdEntry;
+    }
+}

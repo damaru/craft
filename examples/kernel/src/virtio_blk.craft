@@ -1,0 +1,418 @@
+// VirtIO-MMIO (v1 legacy & v2 modern) Block Device Driver (virtio-blk).
+// Discovers devices from Firecracker cmdline (`virtio_mmio.device=...`) and standard
+// QEMU microvm / Firecracker MMIO ranges. Uses volatile MMIO + synchronous polling.
+
+use boot = include("boot.craft");
+use serial = include("serial.craft");
+use mem = include("mem.craft");
+
+const VIRTIO_MAGIC: u32 = 0x74726976; // "virt"
+const VIRTIO_DEV_BLK: u32 = 2;
+
+// VirtIO-MMIO register offsets
+const REG_MAGIC: u64         = 0x000;
+const REG_VERSION: u64       = 0x004;
+const REG_DEVICE_ID: u64     = 0x008;
+const REG_VENDOR_ID: u64     = 0x00C;
+const REG_DEV_FEATURES: u64     = 0x010;
+const REG_DEV_FEATURES_SEL: u64 = 0x014;
+const REG_DRV_FEATURES: u64     = 0x020;
+const REG_DRV_FEATURES_SEL: u64 = 0x024;
+const REG_GUEST_PAGE_SZ: u64 = 0x028; // v1 only
+const REG_QUEUE_SEL: u64     = 0x030;
+const REG_QUEUE_NUM_MAX: u64 = 0x034;
+const REG_QUEUE_NUM: u64     = 0x038;
+const REG_QUEUE_ALIGN: u64   = 0x03C; // v1 only
+const REG_QUEUE_PFN: u64     = 0x040; // v1 only
+const REG_QUEUE_READY: u64   = 0x044; // v2 only
+const REG_QUEUE_NOTIFY: u64  = 0x050;
+const REG_INT_STATUS: u64    = 0x060;
+const REG_INT_ACK: u64       = 0x064;
+const REG_STATUS: u64        = 0x070;
+const REG_QUEUE_DESC_LO: u64 = 0x080;
+const REG_QUEUE_DESC_HI: u64 = 0x084;
+const REG_QUEUE_AVAIL_LO: u64 = 0x090;
+const REG_QUEUE_AVAIL_HI: u64 = 0x094;
+const REG_QUEUE_USED_LO: u64 = 0x0A0;
+const REG_QUEUE_USED_HI: u64 = 0x0A4;
+const REG_CONFIG: u64        = 0x100;
+
+const STATUS_ACK: u32        = 1;
+const STATUS_DRIVER: u32     = 2;
+const STATUS_DRIVER_OK: u32  = 4;
+const STATUS_FEAT_OK: u32    = 8;
+
+const VRING_DESC_F_NEXT: u16  = 1;
+const VRING_DESC_F_WRITE: u16 = 2;
+
+const VIRTIO_BLK_T_IN: u32  = 0;
+const VIRTIO_BLK_T_OUT: u32 = 1;
+
+const Q_SIZE: usize = 16;
+
+pragma(packed)
+struct VirtqDesc {
+    addr: u64,
+    len: u32,
+    flags: u16,
+    next: u16,
+}
+
+pragma(packed)
+struct VirtqAvail {
+    flags: u16,
+    idx: u16,
+    ring: [16]u16,
+    used_event: u16,
+}
+
+pragma(packed)
+struct VirtqUsedElem {
+    id: u32,
+    len: u32,
+}
+
+pragma(packed)
+struct VirtqUsed {
+    flags: u16,
+    idx: u16,
+    ring: [16]VirtqUsedElem,
+    avail_event: u16,
+}
+
+pragma(packed)
+struct VirtioBlkReq {
+    req_type: u32,
+    reserved: u32,
+    sector: u64,
+}
+
+var g_blk_present: bool = false;
+var g_blk_mmio: u64 = 0;       // virtual address via physmap
+var g_blk_version: u32 = 0;
+var g_blk_capacity: u64 = 0;   // in 512-byte sectors
+
+// DMA memory (allocated via pmm_alloc_pages)
+var g_ring_phys: u64 = 0;
+var g_desc: ptr VirtqDesc;
+var g_avail: ptr VirtqAvail;
+var g_used: ptr VirtqUsed;
+var g_req_phys: u64 = 0;
+var g_data_phys: u64 = 0;      // 16 KiB bounce buffer (32 sectors)
+var g_last_used_idx: u16 = 0;
+
+fn mmio_r32(base: u64, off: u64) -> u32 {
+    unsafe { return volatile_read((base + off) as ptr const u32); }
+}
+
+fn mmio_w32(base: u64, off: u64, v: u32) -> void {
+    unsafe { volatile_write((base + off) as ptr u32, v); }
+}
+
+fn mb() -> void {
+    unsafe { asm("mfence", options(nostack)); }
+}
+
+fn try_probe_mmio(phys_base: u64) -> bool {
+    var base: u64 = boot.phys_to_virt(phys_base);
+    var magic: u32 = mmio_r32(base, REG_MAGIC);
+    if (magic != VIRTIO_MAGIC) { return false; }
+    var ver: u32 = mmio_r32(base, REG_VERSION);
+    if (ver != 1 && ver != 2) { return false; }
+    var dev_id: u32 = mmio_r32(base, REG_DEVICE_ID);
+    if (dev_id != VIRTIO_DEV_BLK) { return false; }
+
+    // Reset device
+    mmio_w32(base, REG_STATUS, 0);
+    mb();
+    // VirtIO 1.0 §3.1.1 strict state transitions: 0 -> ACK -> ACK|DRIVER
+    mmio_w32(base, REG_STATUS, STATUS_ACK);
+    mb();
+    mmio_w32(base, REG_STATUS, STATUS_ACK | STATUS_DRIVER);
+    mb();
+
+    // Negotiate features: for v2 (modern, e.g. Firecracker), acknowledge VIRTIO_F_VERSION_1 (bit 32)
+    mmio_w32(base, REG_DEV_FEATURES_SEL, 0);
+    var _feats0: u32 = mmio_r32(base, REG_DEV_FEATURES);
+    mmio_w32(base, REG_DRV_FEATURES_SEL, 0);
+    mmio_w32(base, REG_DRV_FEATURES, 0);
+
+    if (ver == 2) {
+        mmio_w32(base, REG_DEV_FEATURES_SEL, 1);
+        var feats1: u32 = mmio_r32(base, REG_DEV_FEATURES);
+        mmio_w32(base, REG_DRV_FEATURES_SEL, 1);
+        mmio_w32(base, REG_DRV_FEATURES, feats1 & 1); // VIRTIO_F_VERSION_1 (bit 32)
+
+        mmio_w32(base, REG_STATUS, STATUS_ACK | STATUS_DRIVER | STATUS_FEAT_OK);
+        mb();
+        if ((mmio_r32(base, REG_STATUS) & STATUS_FEAT_OK) == 0) {
+            return false;
+        }
+    }
+
+    // Read capacity (u64 at REG_CONFIG + 0)
+    var cap_lo: u64 = mmio_r32(base, REG_CONFIG) as u64;
+    var cap_hi: u64 = mmio_r32(base, REG_CONFIG + 4) as u64;
+    var cap: u64 = cap_lo | (cap_hi << 32);
+
+    // Setup Queue 0
+    mmio_w32(base, REG_QUEUE_SEL, 0);
+    var qmax: u32 = mmio_r32(base, REG_QUEUE_NUM_MAX);
+    if (qmax < (Q_SIZE as u32)) { return false; }
+    mmio_w32(base, REG_QUEUE_NUM, Q_SIZE as u32);
+
+    // Allocate 2 contiguous zeroed pages for virtqueue:
+    // Page 0: desc (0..255), avail (256..319)
+    // Page 1: used (4096..4230) — satisfies legacy 4096-byte alignment too!
+    var ring_phys: u64 = mem.pmm_alloc_pages(2);
+    var req_phys: u64 = mem.pmm_alloc_page();
+    var data_phys: u64 = mem.pmm_alloc_pages(4); // 16 KiB bounce buffer
+    if (ring_phys == 0 || req_phys == 0 || data_phys == 0) { return false; }
+
+    var desc_phys: u64 = ring_phys;
+    var avail_phys: u64 = ring_phys + 256;
+    var used_phys: u64 = ring_phys + 4096;
+
+    if (ver == 1) {
+        mmio_w32(base, REG_GUEST_PAGE_SZ, 4096);
+        mmio_w32(base, REG_QUEUE_ALIGN, 4096);
+        mmio_w32(base, REG_QUEUE_PFN, (ring_phys / 4096) as u32);
+    } else {
+        mmio_w32(base, REG_QUEUE_DESC_LO, (desc_phys & 0xFFFFFFFF) as u32);
+        mmio_w32(base, REG_QUEUE_DESC_HI, (desc_phys >> 32) as u32);
+        mmio_w32(base, REG_QUEUE_AVAIL_LO, (avail_phys & 0xFFFFFFFF) as u32);
+        mmio_w32(base, REG_QUEUE_AVAIL_HI, (avail_phys >> 32) as u32);
+        mmio_w32(base, REG_QUEUE_USED_LO, (used_phys & 0xFFFFFFFF) as u32);
+        mmio_w32(base, REG_QUEUE_USED_HI, (used_phys >> 32) as u32);
+        mmio_w32(base, REG_QUEUE_READY, 1);
+    }
+
+    mb();
+    var ok_status: u32 = STATUS_ACK | STATUS_DRIVER | STATUS_DRIVER_OK;
+    if (ver == 2) { ok_status = ok_status | STATUS_FEAT_OK; }
+    mmio_w32(base, REG_STATUS, ok_status);
+
+    unsafe {
+        g_blk_present = true;
+        g_blk_mmio = base;
+        g_blk_version = ver;
+        g_blk_capacity = cap;
+        g_ring_phys = ring_phys;
+        g_desc = boot.phys_to_virt(desc_phys) as ptr VirtqDesc;
+        g_avail = boot.phys_to_virt(avail_phys) as ptr VirtqAvail;
+        g_used = boot.phys_to_virt(used_phys) as ptr VirtqUsed;
+        g_req_phys = req_phys;
+        g_data_phys = data_phys;
+        g_last_used_idx = 0;
+    }
+
+    serial.serial_puts("[virtio-blk] found v");
+    serial.serial_put_dec(ver as u64);
+    serial.serial_puts(" at phys=");
+    serial.serial_put_hex(phys_base);
+    serial.serial_puts(" sectors=");
+    serial.serial_put_dec(cap);
+    serial.serial_puts(" (");
+    serial.serial_put_dec((cap * 512) / 1024);
+    serial.serial_puts(" KiB)\n");
+    return true;
+}
+
+fn parse_hex_u64(p: ptr const u8, out_end: ptr usize) -> u64 {
+    var i: usize = 0;
+    unsafe {
+        if (*(p + 0) == 48 && (*(p + 1) == 120 || *(p + 1) == 88)) {
+            i = 2;
+        }
+    }
+    var val: u64 = 0;
+    while (true) {
+        var c: u8 = 0;
+        unsafe { c = *(p + i); }
+        if (c >= 48 && c <= 57) {
+            val = (val << 4) | ((c - 48) as u64);
+        } else if (c >= 97 && c <= 102) {
+            val = (val << 4) | ((c - 87) as u64);
+        } else if (c >= 65 && c <= 70) {
+            val = (val << 4) | ((c - 55) as u64);
+        } else {
+            break;
+        }
+        i = i + 1;
+    }
+    unsafe { if (out_end != null) { *out_end = i; } }
+    return val;
+}
+
+// Probe Firecracker cmdline `virtio_mmio.device=<size>@<base>:<irq>` plus standard MMIO slots
+pub fn virtio_blk_init(cmdline: ptr const u8) -> bool {
+    if (cmdline != null) {
+        var i: usize = 0;
+        while (true) {
+            var c: u8 = 0;
+            unsafe { c = *(cmdline + i); }
+            if (c == 0) { break; }
+            // Look for "@0x"
+            var c1: u8 = 0;
+            var c2: u8 = 0;
+            unsafe {
+                c1 = *(cmdline + i + 1);
+                c2 = *(cmdline + i + 2);
+            }
+            if (c == 64 && c1 == 48 && (c2 == 120 || c2 == 88)) { // "@0x"
+                var end: usize = 0;
+                var addr: u64 = 0;
+                unsafe { addr = parse_hex_u64(cmdline + i + 1, &end as ptr usize); }
+                if (addr >= 0x100000 && try_probe_mmio(addr)) {
+                    return true;
+                }
+            }
+            i = i + 1;
+        }
+    }
+
+    // Probe QEMU microvm default VirtIO-MMIO slots: 0xFEB00000 + k*0x200 (24 slots, allocated top-down)
+    var k: u64 = 0;
+    while (k < 32) {
+        if (try_probe_mmio(0xFEB00000 + k * 0x200)) { return true; }
+        k = k + 1;
+    }
+    // Probe Firecracker default VirtIO-MMIO slots: 0xD0000000 + k*0x1000
+    k = 0;
+    while (k < 16) {
+        if (try_probe_mmio(0xD0000000 + k * 0x1000)) { return true; }
+        k = k + 1;
+    }
+    return false;
+}
+
+pub fn virtio_blk_present() -> bool {
+    unsafe { return g_blk_present; }
+}
+
+pub fn virtio_blk_sectors() -> u64 {
+    unsafe { return g_blk_capacity; }
+}
+
+fn virtio_blk_io(is_write: bool, sector: u64, count: u32, buf: ptr u8) -> bool {
+    var present: bool = false;
+    var base: u64 = 0;
+    var desc: ptr VirtqDesc = null;
+    var avail: ptr VirtqAvail = null;
+    var used: ptr VirtqUsed = null;
+    var req_phys: u64 = 0;
+    var data_phys: u64 = 0;
+    unsafe {
+        present = g_blk_present;
+        base = g_blk_mmio;
+        desc = g_desc;
+        avail = g_avail;
+        used = g_used;
+        req_phys = g_req_phys;
+        data_phys = g_data_phys;
+    }
+    if (!present || count == 0 || count > 32) { return false; }
+
+    var bytes: u32 = count * 512;
+    var status_phys: u64 = req_phys + 64;
+    var req_virt: ptr VirtioBlkReq = null;
+    var status_virt: ptr u8 = null;
+    var data_virt: ptr u8 = null;
+
+    unsafe {
+        req_virt = boot.phys_to_virt(req_phys) as ptr VirtioBlkReq;
+        status_virt = boot.phys_to_virt(status_phys) as ptr u8;
+        data_virt = boot.phys_to_virt(data_phys) as ptr u8;
+        (*req_virt).req_type = if (is_write) { VIRTIO_BLK_T_OUT } else { VIRTIO_BLK_T_IN };
+        (*req_virt).reserved = 0;
+        (*req_virt).sector = sector;
+        *status_virt = 0xFF;
+    }
+    if (is_write) {
+        serial.memcpy(data_virt, buf as ptr const u8, bytes as usize);
+    }
+
+    unsafe {
+        // Desc 0: header (device-readable)
+        (*(desc + 0)).addr = req_phys;
+        (*(desc + 0)).len = 16;
+        (*(desc + 0)).flags = VRING_DESC_F_NEXT;
+        (*(desc + 0)).next = 1;
+
+        // Desc 1: data buffer
+        (*(desc + 1)).addr = data_phys;
+        (*(desc + 1)).len = bytes;
+        (*(desc + 1)).flags = if (is_write) { VRING_DESC_F_NEXT } else { VRING_DESC_F_NEXT | VRING_DESC_F_WRITE };
+        (*(desc + 1)).next = 2;
+
+        // Desc 2: status byte (device-writable)
+        (*(desc + 2)).addr = status_phys;
+        (*(desc + 2)).len = 1;
+        (*(desc + 2)).flags = VRING_DESC_F_WRITE;
+        (*(desc + 2)).next = 0;
+
+        var aidx: u16 = (*avail).idx;
+        (*avail).ring[(aidx as usize) % Q_SIZE] = 0;
+        mb();
+        (*avail).idx = aidx + 1;
+        mb();
+    }
+
+    mmio_w32(base, REG_QUEUE_NOTIFY, 0);
+
+    // Poll until device advances used->idx
+    var spin: u64 = 0;
+    while (spin < 50000000) {
+        mb();
+        var uidx: u16 = 0;
+        var last: u16 = 0;
+        unsafe {
+            uidx = volatile_read(&((*used).idx) as ptr const u16);
+            last = g_last_used_idx;
+        }
+        if (uidx != last) {
+            unsafe { g_last_used_idx = uidx; }
+            var ist: u32 = mmio_r32(base, REG_INT_STATUS);
+            if (ist != 0) { mmio_w32(base, REG_INT_ACK, ist); }
+            var st: u8 = 0;
+            unsafe { st = volatile_read(status_virt as ptr const u8); }
+            if (st != 0) { return false; }
+            if (!is_write) {
+                serial.memcpy(buf, data_virt as ptr const u8, bytes as usize);
+            }
+            return true;
+        }
+        spin = spin + 1;
+    }
+    return false;
+}
+
+pub fn virtio_blk_read(sector: u64, count: u32, buf: ptr u8) -> bool {
+    var done: u32 = 0;
+    while (done < count) {
+        var chunk: u32 = count - done;
+        if (chunk > 32) { chunk = 32; }
+        unsafe {
+            if (!virtio_blk_io(false, sector + (done as u64), chunk, buf + ((done as usize) * 512))) {
+                return false;
+            }
+        }
+        done = done + chunk;
+    }
+    return true;
+}
+
+pub fn virtio_blk_write(sector: u64, count: u32, buf: ptr const u8) -> bool {
+    var done: u32 = 0;
+    while (done < count) {
+        var chunk: u32 = count - done;
+        if (chunk > 32) { chunk = 32; }
+        unsafe {
+            if (!virtio_blk_io(true, sector + (done as u64), chunk, (buf + ((done as usize) * 512)) as ptr u8)) {
+                return false;
+            }
+        }
+        done = done + chunk;
+    }
+    return true;
+}

@@ -1,0 +1,480 @@
+// Physical Frame Allocator (PMM), 4-level x86_64 Virtual Memory Manager (VMM),
+// and Kernel Heap (kmalloc / kzalloc / kfree).
+
+use boot = include("boot.craft");
+use serial = include("serial.craft");
+use cpu = include("cpu.craft");
+
+pub const PAGE_SIZE: u64 = 4096;
+pub const PTE_P: u64  = 0x001;
+pub const PTE_W: u64  = 0x002;
+pub const PTE_U: u64  = 0x004;
+pub const PTE_PS: u64 = 0x080;
+pub const PTE_NX: u64 = (1 as u64) << 63;
+const PTE_ADDR_MASK: u64 = 0x000FFFFFFFFFF000;
+
+// ---- Physical Memory Manager (bitmap up to 512 MiB = 131072 frames) ----
+
+const MAX_FRAMES: usize = 131072;
+const BITMAP_WORDS: usize = 2048; // 131072 / 64
+
+var g_pmm_bitmap: [2048]u64;
+var g_pmm_total_frames: usize = 0;
+var g_pmm_free_frames: usize = 0;
+var g_pmm_hint: usize = 0;
+var g_kernel_pml4: u64 = 0;
+
+fn pmm_set_used(frame: usize) -> void {
+    if (frame >= MAX_FRAMES) { return; }
+    unsafe { g_pmm_bitmap[frame / 64] = g_pmm_bitmap[frame / 64] | ((1 as u64) << ((frame % 64) as u64)); }
+}
+
+fn pmm_set_free(frame: usize) -> void {
+    if (frame >= MAX_FRAMES) { return; }
+    unsafe { g_pmm_bitmap[frame / 64] = g_pmm_bitmap[frame / 64] & ~((1 as u64) << ((frame % 64) as u64)); }
+}
+
+fn pmm_is_used(frame: usize) -> bool {
+    if (frame >= MAX_FRAMES) { return true; }
+    unsafe { return (g_pmm_bitmap[frame / 64] & ((1 as u64) << ((frame % 64) as u64))) != 0; }
+}
+
+pub fn pmm_init(total_mem_bytes: u64, reserve_end_phys: u64) -> void {
+    var total_frames: usize = (total_mem_bytes / PAGE_SIZE) as usize;
+    if (total_frames > MAX_FRAMES) { total_frames = MAX_FRAMES; }
+    if (total_frames < 4096) { total_frames = 32768; } // fallback 128 MiB
+
+    // Mark everything used first
+    var w: usize = 0;
+    while (w < BITMAP_WORDS) {
+        unsafe { g_pmm_bitmap[w] = 0xFFFFFFFFFFFFFFFF; }
+        w = w + 1;
+    }
+
+    var res_frames: usize = ((reserve_end_phys + PAGE_SIZE - 1) / PAGE_SIZE) as usize;
+    if (res_frames < 512) { res_frames = 512; } // always reserve first 2 MiB
+
+    var free_cnt: usize = 0;
+    var f: usize = res_frames;
+    while (f < total_frames) {
+        pmm_set_free(f);
+        free_cnt = free_cnt + 1;
+        f = f + 1;
+    }
+
+    unsafe {
+        g_pmm_total_frames = total_frames;
+        g_pmm_free_frames = free_cnt;
+        g_pmm_hint = res_frames;
+        g_kernel_pml4 = cpu.read_cr3() & PTE_ADDR_MASK;
+    }
+}
+
+pub fn pmm_free_count() -> usize {
+    unsafe { return g_pmm_free_frames; }
+}
+
+pub fn pmm_zero_phys(paddr: u64, pages: usize) -> void {
+    var n: usize = pages * 512;
+    var i: usize = 0;
+    unsafe {
+        var p: ptr u64 = boot.phys_to_virt(paddr) as ptr u64;
+        while (i < n) {
+            *(p + i) = 0;
+            i = i + 1;
+        }
+    }
+}
+
+pub fn pmm_alloc_page() -> u64 {
+    var total: usize = 0;
+    var hint: usize = 0;
+    unsafe {
+        total = g_pmm_total_frames;
+        hint = g_pmm_hint;
+    }
+    var pass: u32 = 0;
+    while (pass < 2) {
+        var f: usize = 0;
+        var end: usize = 0;
+        if (pass == 0) { f = hint; end = total; } else { f = 512; end = hint; }
+        while (f < end) {
+            if (!pmm_is_used(f)) {
+                pmm_set_used(f);
+                unsafe {
+                    g_pmm_hint = f + 1;
+                    if (g_pmm_free_frames > 0) { g_pmm_free_frames = g_pmm_free_frames - 1; }
+                }
+                var paddr: u64 = (f as u64) * PAGE_SIZE;
+                pmm_zero_phys(paddr, 1);
+                return paddr;
+            }
+            f = f + 1;
+        }
+        pass = pass + 1;
+    }
+    return 0;
+}
+
+pub fn pmm_alloc_pages(count: usize) -> u64 {
+    if (count == 0) { return 0; }
+    if (count == 1) { return pmm_alloc_page(); }
+    var total: usize = 0;
+    unsafe { total = g_pmm_total_frames; }
+    var run: usize = 0;
+    var run_start: usize = 512;
+    var f: usize = 512;
+    while (f < total) {
+        if (!pmm_is_used(f)) {
+            if (run == 0) { run_start = f; }
+            run = run + 1;
+            if (run == count) {
+                var k: usize = 0;
+                while (k < count) {
+                    pmm_set_used(run_start + k);
+                    k = k + 1;
+                }
+                unsafe {
+                    if (g_pmm_free_frames >= count) { g_pmm_free_frames = g_pmm_free_frames - count; }
+                }
+                var paddr: u64 = (run_start as u64) * PAGE_SIZE;
+                pmm_zero_phys(paddr, count);
+                return paddr;
+            }
+        } else {
+            run = 0;
+        }
+        f = f + 1;
+    }
+    return 0;
+}
+
+pub fn pmm_free_page(paddr: u64) -> void {
+    if (paddr == 0) { return; }
+    var f: usize = (paddr / PAGE_SIZE) as usize;
+    if (f < 512 || f >= MAX_FRAMES) { return; }
+    if (pmm_is_used(f)) {
+        pmm_set_free(f);
+        unsafe {
+            g_pmm_free_frames = g_pmm_free_frames + 1;
+            if (f < g_pmm_hint) { g_pmm_hint = f; }
+        }
+    }
+}
+
+pub fn pmm_free_pages(paddr: u64, count: usize) -> void {
+    var i: usize = 0;
+    while (i < count) {
+        pmm_free_page(paddr + (i as u64) * PAGE_SIZE);
+        i = i + 1;
+    }
+}
+
+// ---- 4-Level x86_64 Virtual Memory Manager ----
+
+pub fn vmm_kernel_pml4() -> u64 {
+    unsafe { return g_kernel_pml4; }
+}
+
+pub fn vmm_new_user_pml4() -> u64 {
+    var pml4: u64 = pmm_alloc_page();
+    if (pml4 == 0) { return 0; }
+    // Share kernel upper half (entries 256..511); keep lower half (0..255) empty for Ring 3
+    var i: usize = 256;
+    unsafe {
+        var dst: ptr u64 = boot.phys_to_virt(pml4) as ptr u64;
+        var src: ptr const u64 = boot.phys_to_virt(vmm_kernel_pml4()) as ptr const u64;
+        while (i < 512) {
+            *(dst + i) = *(src + i);
+            i = i + 1;
+        }
+    }
+    return pml4;
+}
+
+fn vmm_get_or_alloc_table(parent: ptr u64, idx: usize, user: bool) -> ptr u64 {
+    var entry: u64 = 0;
+    unsafe { entry = *(parent + idx); }
+    if ((entry & PTE_P) != 0) {
+        if (user && (entry & PTE_U) == 0) {
+            unsafe { *(parent + idx) = entry | PTE_U | PTE_W; }
+        }
+        unsafe { return boot.phys_to_virt(entry & PTE_ADDR_MASK) as ptr u64; }
+    }
+    var next_phys: u64 = pmm_alloc_page();
+    if (next_phys == 0) { return null; }
+    var flags: u64 = PTE_P | PTE_W;
+    if (user) { flags = flags | PTE_U; }
+    unsafe {
+        *(parent + idx) = next_phys | flags;
+        return boot.phys_to_virt(next_phys) as ptr u64;
+    }
+}
+
+pub fn vmm_map_page(pml4_phys: u64, vaddr: u64, paddr: u64, flags: u64) -> bool {
+    var i4: usize = ((vaddr >> 39) & 0x1FF) as usize;
+    var i3: usize = ((vaddr >> 30) & 0x1FF) as usize;
+    var i2: usize = ((vaddr >> 21) & 0x1FF) as usize;
+    var i1: usize = ((vaddr >> 12) & 0x1FF) as usize;
+    var user: bool = (flags & PTE_U) != 0;
+
+    var pml4: ptr u64 = null;
+    unsafe { pml4 = boot.phys_to_virt(pml4_phys) as ptr u64; }
+    var pdpt: ptr u64 = vmm_get_or_alloc_table(pml4, i4, user);
+    if (pdpt == null) { return false; }
+    var pd: ptr u64 = vmm_get_or_alloc_table(pdpt, i3, user);
+    if (pd == null) { return false; }
+    var pt: ptr u64 = vmm_get_or_alloc_table(pd, i2, user);
+    if (pt == null) { return false; }
+
+    unsafe {
+        *(pt + i1) = (paddr & PTE_ADDR_MASK) | flags | PTE_P;
+        if ((cpu.read_cr3() & PTE_ADDR_MASK) == pml4_phys) {
+            cpu.invlpg(vaddr);
+        }
+    }
+    return true;
+}
+
+// Update protection flags on an already-mapped 4 KiB user page (for mprotect / RELRO)
+pub fn vmm_protect_page(pml4_phys: u64, vaddr: u64, flags: u64) -> bool {
+    var i4: usize = ((vaddr >> 39) & 0x1FF) as usize;
+    var i3: usize = ((vaddr >> 30) & 0x1FF) as usize;
+    var i2: usize = ((vaddr >> 21) & 0x1FF) as usize;
+    var i1: usize = ((vaddr >> 12) & 0x1FF) as usize;
+
+    unsafe {
+        var pml4: ptr u64 = boot.phys_to_virt(pml4_phys) as ptr u64;
+        var e4: u64 = *(pml4 + i4);
+        if ((e4 & PTE_P) == 0) { return false; }
+        var pdpt: ptr u64 = boot.phys_to_virt(e4 & PTE_ADDR_MASK) as ptr u64;
+        var e3: u64 = *(pdpt + i3);
+        if ((e3 & PTE_P) == 0 || (e3 & PTE_PS) != 0) { return false; }
+        var pd: ptr u64 = boot.phys_to_virt(e3 & PTE_ADDR_MASK) as ptr u64;
+        var e2: u64 = *(pd + i2);
+        if ((e2 & PTE_P) == 0 || (e2 & PTE_PS) != 0) { return false; }
+        var pt: ptr u64 = boot.phys_to_virt(e2 & PTE_ADDR_MASK) as ptr u64;
+        var e1: u64 = *(pt + i1);
+        if ((e1 & PTE_P) == 0) { return false; }
+        *(pt + i1) = (e1 & PTE_ADDR_MASK) | flags | PTE_P;
+        if ((cpu.read_cr3() & PTE_ADDR_MASK) == pml4_phys) {
+            cpu.invlpg(vaddr);
+        }
+        return true;
+    }
+}
+
+// Safe user-space virtual address range check (enforces lower-half isolation)
+pub const USER_ADDR_MAX: u64 = 0x0000800000000000;
+
+pub fn uaccess_valid(addr: u64, len: usize) -> bool {
+    if (addr == 0) { return false; }
+    var end: u64 = addr + (len as u64);
+    if (end < addr) { return false; } // overflow
+    return end <= USER_ADDR_MAX;
+}
+
+pub fn vmm_unmap_page(pml4_phys: u64, vaddr: u64) -> u64 {
+    var i4: usize = ((vaddr >> 39) & 0x1FF) as usize;
+    var i3: usize = ((vaddr >> 30) & 0x1FF) as usize;
+    var i2: usize = ((vaddr >> 21) & 0x1FF) as usize;
+    var i1: usize = ((vaddr >> 12) & 0x1FF) as usize;
+
+    unsafe {
+        var pml4: ptr u64 = boot.phys_to_virt(pml4_phys) as ptr u64;
+        var e4: u64 = *(pml4 + i4);
+        if ((e4 & PTE_P) == 0) { return 0; }
+        var pdpt: ptr u64 = boot.phys_to_virt(e4 & PTE_ADDR_MASK) as ptr u64;
+        var e3: u64 = *(pdpt + i3);
+        if ((e3 & PTE_P) == 0 || (e3 & PTE_PS) != 0) { return 0; }
+        var pd: ptr u64 = boot.phys_to_virt(e3 & PTE_ADDR_MASK) as ptr u64;
+        var e2: u64 = *(pd + i2);
+        if ((e2 & PTE_P) == 0 || (e2 & PTE_PS) != 0) { return 0; }
+        var pt: ptr u64 = boot.phys_to_virt(e2 & PTE_ADDR_MASK) as ptr u64;
+        var e1: u64 = *(pt + i1);
+        if ((e1 & PTE_P) == 0) { return 0; }
+        *(pt + i1) = 0;
+        if ((cpu.read_cr3() & PTE_ADDR_MASK) == pml4_phys) {
+            cpu.invlpg(vaddr);
+        }
+        return e1 & PTE_ADDR_MASK;
+    }
+}
+
+pub fn vmm_lookup(pml4_phys: u64, vaddr: u64) -> u64 {
+    var i4: usize = ((vaddr >> 39) & 0x1FF) as usize;
+    var i3: usize = ((vaddr >> 30) & 0x1FF) as usize;
+    var i2: usize = ((vaddr >> 21) & 0x1FF) as usize;
+    var i1: usize = ((vaddr >> 12) & 0x1FF) as usize;
+
+    unsafe {
+        var pml4: ptr const u64 = boot.phys_to_virt(pml4_phys) as ptr const u64;
+        var e4: u64 = *(pml4 + i4);
+        if ((e4 & PTE_P) == 0) { return 0; }
+        var pdpt: ptr const u64 = boot.phys_to_virt(e4 & PTE_ADDR_MASK) as ptr const u64;
+        var e3: u64 = *(pdpt + i3);
+        if ((e3 & PTE_P) == 0) { return 0; }
+        if ((e3 & PTE_PS) != 0) { return (e3 & 0x000FFFFFC0000000) | (vaddr & 0x3FFFFFFF); }
+        var pd: ptr const u64 = boot.phys_to_virt(e3 & PTE_ADDR_MASK) as ptr const u64;
+        var e2: u64 = *(pd + i2);
+        if ((e2 & PTE_P) == 0) { return 0; }
+        if ((e2 & PTE_PS) != 0) { return (e2 & 0x000FFFFFFFE00000) | (vaddr & 0x1FFFFF); }
+        var pt: ptr const u64 = boot.phys_to_virt(e2 & PTE_ADDR_MASK) as ptr const u64;
+        var e1: u64 = *(pt + i1);
+        if ((e1 & PTE_P) == 0) { return 0; }
+        return (e1 & PTE_ADDR_MASK) | (vaddr & 0xFFF);
+    }
+}
+
+// Deep-copy all user-half (PML4[0..255]) mappings into a fresh address space (for fork)
+pub fn vmm_clone_user(src_pml4_phys: u64) -> u64 {
+    var dst_pml4_phys: u64 = vmm_new_user_pml4();
+    if (dst_pml4_phys == 0) { return 0; }
+
+    unsafe {
+        var src_pml4: ptr const u64 = boot.phys_to_virt(src_pml4_phys) as ptr const u64;
+        var i4: usize = 0;
+        while (i4 < 256) {
+            var e4: u64 = *(src_pml4 + i4);
+            if ((e4 & PTE_P) != 0) {
+                var pdpt: ptr const u64 = boot.phys_to_virt(e4 & PTE_ADDR_MASK) as ptr const u64;
+                var i3: usize = 0;
+                while (i3 < 512) {
+                    var e3: u64 = *(pdpt + i3);
+                    if ((e3 & PTE_P) != 0 && (e3 & PTE_PS) == 0) {
+                        var pd: ptr const u64 = boot.phys_to_virt(e3 & PTE_ADDR_MASK) as ptr const u64;
+                        var i2: usize = 0;
+                        while (i2 < 512) {
+                            var e2: u64 = *(pd + i2);
+                            if ((e2 & PTE_P) != 0 && (e2 & PTE_PS) == 0) {
+                                var pt: ptr const u64 = boot.phys_to_virt(e2 & PTE_ADDR_MASK) as ptr const u64;
+                                var i1: usize = 0;
+                                while (i1 < 512) {
+                                    var e1: u64 = *(pt + i1);
+                                    if ((e1 & PTE_P) != 0) {
+                                        var vaddr: u64 = ((i4 as u64) << 39)
+                                            | ((i3 as u64) << 30)
+                                            | ((i2 as u64) << 21)
+                                            | ((i1 as u64) << 12);
+                                        var flags: u64 = e1 & ~PTE_ADDR_MASK;
+                                        var new_phys: u64 = pmm_alloc_page();
+                                        if (new_phys == 0) {
+                                            vmm_free_user(dst_pml4_phys);
+                                            return 0;
+                                        }
+                                        var src_p: ptr const u8 = boot.phys_to_virt(e1 & PTE_ADDR_MASK) as ptr const u8;
+                                        var dst_p: ptr u8 = boot.phys_to_virt(new_phys) as ptr u8;
+                                        serial.memcpy(dst_p, src_p, 4096);
+                                        if (!vmm_map_page(dst_pml4_phys, vaddr, new_phys, flags)) {
+                                            pmm_free_page(new_phys);
+                                            vmm_free_user(dst_pml4_phys);
+                                            return 0;
+                                        }
+                                    }
+                                    i1 = i1 + 1;
+                                }
+                            }
+                            i2 = i2 + 1;
+                        }
+                    }
+                    i3 = i3 + 1;
+                }
+            }
+            i4 = i4 + 1;
+        }
+    }
+    return dst_pml4_phys;
+}
+
+// Free all user-half (PML4[0..255]) pages and page-table structures, plus PML4 itself
+pub fn vmm_free_user(pml4_phys: u64) -> void {
+    if (pml4_phys == 0 || pml4_phys == vmm_kernel_pml4()) { return; }
+    unsafe {
+        var pml4: ptr u64 = boot.phys_to_virt(pml4_phys) as ptr u64;
+        var i4: usize = 0;
+        while (i4 < 256) {
+            var e4: u64 = *(pml4 + i4);
+            if ((e4 & PTE_P) != 0) {
+                var pdpt_phys: u64 = e4 & PTE_ADDR_MASK;
+                var pdpt: ptr u64 = boot.phys_to_virt(pdpt_phys) as ptr u64;
+                var i3: usize = 0;
+                while (i3 < 512) {
+                    var e3: u64 = *(pdpt + i3);
+                    if ((e3 & PTE_P) != 0 && (e3 & PTE_PS) == 0) {
+                        var pd_phys: u64 = e3 & PTE_ADDR_MASK;
+                        var pd: ptr u64 = boot.phys_to_virt(pd_phys) as ptr u64;
+                        var i2: usize = 0;
+                        while (i2 < 512) {
+                            var e2: u64 = *(pd + i2);
+                            if ((e2 & PTE_P) != 0 && (e2 & PTE_PS) == 0) {
+                                var pt_phys: u64 = e2 & PTE_ADDR_MASK;
+                                var pt: ptr u64 = boot.phys_to_virt(pt_phys) as ptr u64;
+                                var i1: usize = 0;
+                                while (i1 < 512) {
+                                    var e1: u64 = *(pt + i1);
+                                    if ((e1 & PTE_P) != 0) {
+                                        pmm_free_page(e1 & PTE_ADDR_MASK);
+                                    }
+                                    i1 = i1 + 1;
+                                }
+                                pmm_free_page(pt_phys);
+                            }
+                            i2 = i2 + 1;
+                        }
+                        pmm_free_page(pd_phys);
+                    }
+                    i3 = i3 + 1;
+                }
+                pmm_free_page(pdpt_phys);
+            }
+            i4 = i4 + 1;
+        }
+    }
+    pmm_free_page(pml4_phys);
+}
+
+// ---- Kernel Heap (kmalloc / kzalloc / kfree) ----
+
+const HEAP_MAGIC: u64 = 0x4352414654484550; // "CRAFTHEP"
+
+struct HeapHdr {
+    magic: u64,
+    pages: usize,
+}
+
+pub fn kmalloc(size: usize) -> ptr u8 {
+    if (size == 0) { return null; }
+    var total: usize = size + 16;
+    var pages: usize = (total + 4095) / 4096;
+    var phys: u64 = pmm_alloc_pages(pages);
+    if (phys == 0) { return null; }
+    unsafe {
+        var hdr: ptr HeapHdr = boot.phys_to_virt(phys) as ptr HeapHdr;
+        (*hdr).magic = HEAP_MAGIC;
+        (*hdr).pages = pages;
+        return (boot.phys_to_virt(phys) + 16) as ptr u8;
+    }
+}
+
+pub fn kzalloc(size: usize) -> ptr u8 {
+    // pmm_alloc_pages already zeroes all pages
+    return kmalloc(size);
+}
+
+pub fn kfree(p: ptr u8) -> void {
+    if (p == null) { return; }
+    var base_virt: u64 = 0;
+    var magic: u64 = 0;
+    var pages: usize = 0;
+    unsafe {
+        base_virt = (p as u64) - 16;
+        var hdr: ptr HeapHdr = base_virt as ptr HeapHdr;
+        magic = (*hdr).magic;
+        pages = (*hdr).pages;
+        (*hdr).magic = 0;
+    }
+    if (magic != HEAP_MAGIC) {
+        serial.kpanic("kfree: corrupt heap header");
+    }
+    pmm_free_pages(boot.virt_to_phys(base_virt), pages);
+}
