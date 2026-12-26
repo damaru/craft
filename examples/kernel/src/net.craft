@@ -2,6 +2,7 @@
 // and BSD / Unix Domain Sockets (AF_INET + AF_UNIX).
 
 use serial = include("serial.craft");
+use cpu = include("cpu.craft");
 use mem = include("mem.craft");
 use vnet = include("virtio_net.craft");
 
@@ -44,6 +45,7 @@ struct Socket {
     is_ext_tcp: bool,
     tcp_seq: u32,
     tcp_ack: u32,
+    tcp_peer_ack: u32,
     tcp_syn_acked: bool,
     // Named AF_UNIX path (sockaddr_un.sun_path)
     unix_path: [108]u8,
@@ -318,8 +320,12 @@ fn handle_ipv4(frame: ptr const u8, flen: usize) -> void {
                 if (g_socks[i].state != SOCK_FREE && g_socks[i].is_ext_tcp &&
                     g_socks[i].local_port == dport && g_socks[i].peer_port == sport &&
                     g_socks[i].peer_ip == src_ip) {
+                    if ((tflags & 0x10) != 0) {
+                        g_socks[i].tcp_peer_ack = rd_be32(tcp, 8);
+                    }
                     if ((tflags & 0x12) == 0x12) { // SYN+ACK
                         g_socks[i].tcp_ack = seq + 1;
+                        g_socks[i].tcp_seq = g_socks[i].tcp_peer_ack;
                         g_socks[i].tcp_syn_acked = true;
                         g_socks[i].state = SOCK_CONNECTED;
                         send_tcp_segment(i, 0x10, null, 0); // ACK
@@ -666,15 +672,21 @@ pub fn net_connect(sidx: usize, addr: ptr const u8, addrlen: usize) -> i64 {
             }
             (*s).is_ext_tcp = true;
             (*s).tcp_seq = g_tcp_isn;
+            (*s).tcp_peer_ack = g_tcp_isn;
             g_tcp_isn = g_tcp_isn + 65536;
             (*s).tcp_ack = 0;
             (*s).tcp_syn_acked = false;
             send_tcp_segment(sidx, 0x02, null, 0); // SYN
-            (*s).tcp_seq = (*s).tcp_seq + 1;
-            var tries: usize = 0;
-            while (!(*s).tcp_syn_acked && !(*s).peer_closed && tries < 200000) {
+            var t0: u64 = cpu.rdtsc();
+            var last_tx: u64 = t0;
+            while (!(*s).tcp_syn_acked && !(*s).peer_closed) {
                 net_poll();
-                tries = tries + 1;
+                var now: u64 = cpu.rdtsc();
+                if (now - t0 > 6000000000) { break; } // ~2.5-3s timeout
+                if (now - last_tx > 1000000000) {     // retransmit SYN every ~400ms
+                    send_tcp_segment(sidx, 0x02, null, 0);
+                    last_tx = now;
+                }
             }
             if ((*s).tcp_syn_acked) { return 0; }
             (*s).is_ext_tcp = false;
@@ -695,10 +707,22 @@ pub fn net_sendto(sidx: usize, buf: ptr const u8, len: usize, dest_addr: ptr con
                 while (off < len) {
                     var chunk: usize = len - off;
                     if (chunk > 1400) { chunk = 1400; }
+                    var expect_ack: u32 = (*s).tcp_seq + (chunk as u32);
                     send_tcp_segment(sidx, 0x18, buf + off, chunk); // PSH+ACK
-                    (*s).tcp_seq = (*s).tcp_seq + (chunk as u32);
+                    var t0: u64 = cpu.rdtsc();
+                    var last_tx: u64 = t0;
+                    while ((*s).tcp_peer_ack != expect_ack && !(*s).peer_closed) {
+                        net_poll();
+                        var now: u64 = cpu.rdtsc();
+                        if (now - t0 > 6000000000) { break; }
+                        if (now - last_tx > 200000000) { // retransmit after ~80ms
+                            send_tcp_segment(sidx, 0x18, buf + off, chunk);
+                            last_tx = now;
+                        }
+                    }
+                    if ((*s).peer_closed) { return if (off > 0) { off as i64 } else { -32 }; }
+                    (*s).tcp_seq = expect_ack;
                     off = off + chunk;
-                    net_poll();
                 }
                 return len as i64;
             }
