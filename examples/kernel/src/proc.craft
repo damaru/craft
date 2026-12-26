@@ -329,7 +329,7 @@ pub fn proc_execve(frame: ptr SyscallFrame, path: ptr const u8,
 
     var elf_sz: usize = 0;
     var elf_buf: ptr u8 = null;
-    unsafe { elf_buf = vfs.vfs_read_whole_file((*p).cwd_ino, path, &elf_sz as ptr usize); }
+    unsafe { elf_buf = vfs.vfs_read_whole_file_at(&(*p).cwd_path[0] as ptr const u8, path, &elf_sz as ptr usize); }
     if (elf_buf == null) { return -2; } // -ENOENT
 
     var new_pml4: u64 = mem.vmm_new_user_pml4();

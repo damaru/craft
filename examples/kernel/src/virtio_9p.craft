@@ -1,0 +1,698 @@
+// VirtIO-MMIO 9P2000.L (virtio-9p) Host Filesystem Driver in Craft.
+// Supports multiple simultaneous host-directory mounts (e.g. root + arbitrary --mount bind mounts)
+// over QEMU microvm VirtIO-MMIO slots (v1 legacy & v2 modern).
+
+use boot = include("boot.craft");
+use serial = include("serial.craft");
+use mem = include("mem.craft");
+
+const VIRTIO_MAGIC: u32   = 0x74726976; // "virt"
+const VIRTIO_DEV_9P: u32  = 9;
+
+const REG_MAGIC: u64            = 0x000;
+const REG_VERSION: u64          = 0x004;
+const REG_DEVICE_ID: u64        = 0x008;
+const REG_DEV_FEATURES: u64     = 0x010;
+const REG_DEV_FEATURES_SEL: u64 = 0x014;
+const REG_DRV_FEATURES: u64     = 0x020;
+const REG_DRV_FEATURES_SEL: u64 = 0x024;
+const REG_GUEST_PAGE_SZ: u64    = 0x028;
+const REG_QUEUE_SEL: u64        = 0x030;
+const REG_QUEUE_NUM_MAX: u64    = 0x034;
+const REG_QUEUE_NUM: u64        = 0x038;
+const REG_QUEUE_ALIGN: u64      = 0x03C;
+const REG_QUEUE_PFN: u64        = 0x040;
+const REG_QUEUE_READY: u64      = 0x044;
+const REG_QUEUE_NOTIFY: u64     = 0x050;
+const REG_INT_STATUS: u64       = 0x060;
+const REG_INT_ACK: u64          = 0x064;
+const REG_STATUS: u64           = 0x070;
+const REG_QUEUE_DESC_LO: u64    = 0x080;
+const REG_QUEUE_DESC_HI: u64    = 0x084;
+const REG_QUEUE_AVAIL_LO: u64   = 0x090;
+const REG_QUEUE_AVAIL_HI: u64   = 0x094;
+const REG_QUEUE_USED_LO: u64    = 0x0A0;
+const REG_QUEUE_USED_HI: u64    = 0x0A4;
+const REG_CONFIG: u64           = 0x100;
+
+const STATUS_ACK: u32       = 1;
+const STATUS_DRIVER: u32    = 2;
+const STATUS_DRIVER_OK: u32 = 4;
+const STATUS_FEAT_OK: u32   = 8;
+
+const VRING_DESC_F_NEXT: u16  = 1;
+const VRING_DESC_F_WRITE: u16 = 2;
+
+const Q_SIZE: usize = 16;
+const BUF_PAGES: usize = 8; // 32 KiB TX + 32 KiB RX DMA buffers (msize = 32768)
+const MSIZE: u32 = 32768;
+
+// 9P2000.L message types
+const P9_RLERROR: u8   = 7;
+const P9_TLOPEN: u8    = 12;
+const P9_RLOPEN: u8    = 13;
+const P9_TLCREATE: u8  = 14;
+const P9_RLCREATE: u8  = 15;
+const P9_TREADLINK: u8 = 22;
+const P9_RREADLINK: u8 = 23;
+const P9_TGETATTR: u8  = 24;
+const P9_RGETATTR: u8  = 25;
+const P9_TSETATTR: u8  = 26;
+const P9_RSETATTR: u8  = 27;
+const P9_TREADDIR: u8  = 40;
+const P9_RREADDIR: u8  = 41;
+const P9_TMKDIR: u8    = 72;
+const P9_RMKDIR: u8    = 73;
+const P9_TUNLINKAT: u8 = 76;
+const P9_RUNLINKAT: u8 = 77;
+const P9_TVERSION: u8  = 100;
+const P9_RVERSION: u8  = 101;
+const P9_TATTACH: u8   = 104;
+const P9_RATTACH: u8   = 105;
+const P9_TWALK: u8     = 110;
+const P9_RWALK: u8     = 111;
+const P9_TREAD: u8     = 116;
+const P9_RREAD: u8     = 117;
+const P9_TWRITE: u8    = 118;
+const P9_RWRITE: u8    = 119;
+const P9_TCLUNK: u8    = 120;
+const P9_RCLUNK: u8    = 121;
+
+const ROOT_FID: u32 = 1;
+
+pragma(packed)
+struct VirtqDesc {
+    addr: u64,
+    len: u32,
+    flags: u16,
+    next: u16,
+}
+
+pragma(packed)
+struct VirtqAvail {
+    flags: u16,
+    idx: u16,
+    ring: [16]u16,
+    used_event: u16,
+}
+
+pragma(packed)
+struct VirtqUsedElem {
+    id: u32,
+    len: u32,
+}
+
+pragma(packed)
+struct VirtqUsed {
+    flags: u16,
+    idx: u16,
+    ring: [16]VirtqUsedElem,
+    avail_event: u16,
+}
+
+pub const MAX_9P_DEVS: usize = 8;
+
+pub struct P9Stat {
+    pub mode: u32,
+    pub uid: u32,
+    pub gid: u32,
+    pub nlink: u64,
+    pub size: u64,
+    pub blksize: u64,
+    pub blocks: u64,
+    pub ino: u64,
+}
+
+struct P9Dev {
+    present: bool,
+    mmio: u64,
+    ver: u32,
+    tag: [32]u8,
+    tag_len: usize,
+    ring_phys: u64,
+    desc: ptr VirtqDesc,
+    avail: ptr VirtqAvail,
+    used: ptr VirtqUsed,
+    tx_phys: u64,
+    rx_phys: u64,
+    last_used_idx: u16,
+    next_fid: u32,
+    next_tag: u16,
+}
+
+var g_devs: [8]P9Dev;
+var g_ndevs: usize = 0;
+
+fn mmio_r32(base: u64, off: u64) -> u32 {
+    unsafe { return volatile_read((base + off) as ptr const u32); }
+}
+
+fn mmio_r8(base: u64, off: u64) -> u8 {
+    unsafe { return volatile_read((base + off) as ptr const u8); }
+}
+
+fn mmio_w32(base: u64, off: u64, v: u32) -> void {
+    unsafe { volatile_write((base + off) as ptr u32, v); }
+}
+
+fn mb() -> void {
+    unsafe { asm("mfence", options(nostack)); }
+}
+
+// ---- Little-endian wire encoding helpers ----
+
+fn put_u8(b: ptr u8, off: usize, v: u8) -> usize {
+    unsafe { *(b + off) = v; }
+    return off + 1;
+}
+
+fn put_u16(b: ptr u8, off: usize, v: u16) -> usize {
+    unsafe { *((b + off) as ptr u16) = v; }
+    return off + 2;
+}
+
+fn put_u32(b: ptr u8, off: usize, v: u32) -> usize {
+    unsafe { *((b + off) as ptr u32) = v; }
+    return off + 4;
+}
+
+fn put_u64(b: ptr u8, off: usize, v: u64) -> usize {
+    unsafe { *((b + off) as ptr u64) = v; }
+    return off + 8;
+}
+
+fn put_str_raw(b: ptr u8, off: usize, s: ptr const u8, slen: usize) -> usize {
+    var p: usize = put_u16(b, off, slen as u16);
+    if (slen > 0) {
+        unsafe { serial.memcpy(b + p, s, slen); }
+    }
+    return p + slen;
+}
+
+fn put_str(b: ptr u8, off: usize, s: str) -> usize {
+    var p: usize = put_u16(b, off, s.len as u16);
+    var i: usize = 0;
+    while (i < s.len) {
+        unsafe { *(b + p + i) = s[i]; }
+        i = i + 1;
+    }
+    return p + s.len;
+}
+
+fn get_u16(b: ptr const u8, off: usize) -> u16 {
+    unsafe { return *((b + off) as ptr const u16); }
+}
+
+fn get_u32(b: ptr const u8, off: usize) -> u32 {
+    unsafe { return *((b + off) as ptr const u32); }
+}
+
+fn get_u64(b: ptr const u8, off: usize) -> u64 {
+    unsafe { return *((b + off) as ptr const u64); }
+}
+
+// Send one synchronous 9P RPC on device `dev_idx`; returns reply msg type or 0 on transport error.
+// On P9_RLERROR, stores negative Linux errno in `*out_err`.
+fn p9_rpc(dev_idx: usize, mtype: u8, tx_len: usize, out_rx: ptr (ptr const u8), out_rx_len: ptr usize, out_err: ptr i64) -> u8 {
+    if (dev_idx >= MAX_9P_DEVS) { return 0; }
+    unsafe {
+        var d: ptr P9Dev = &g_devs[dev_idx] as ptr P9Dev;
+        if (!(*d).present) { return 0; }
+        var tx: ptr u8 = boot.phys_to_virt((*d).tx_phys) as ptr u8;
+        var rx: ptr u8 = boot.phys_to_virt((*d).rx_phys) as ptr u8;
+
+        var tag: u16 = if (mtype == P9_TVERSION) { 0xFFFF } else { (*d).next_tag };
+        if (mtype != P9_TVERSION) {
+            (*d).next_tag = (*d).next_tag + 1;
+            if ((*d).next_tag == 0xFFFF) { (*d).next_tag = 1; }
+        }
+        put_u32(tx, 0, tx_len as u32);
+        put_u8(tx, 4, mtype);
+        put_u16(tx, 5, tag);
+
+        var desc: ptr VirtqDesc = (*d).desc;
+        var avail: ptr VirtqAvail = (*d).avail;
+        var used: ptr VirtqUsed = (*d).used;
+
+        (*(desc + 0)).addr = (*d).tx_phys;
+        (*(desc + 0)).len = tx_len as u32;
+        (*(desc + 0)).flags = VRING_DESC_F_NEXT;
+        (*(desc + 0)).next = 1;
+
+        (*(desc + 1)).addr = (*d).rx_phys;
+        (*(desc + 1)).len = MSIZE;
+        (*(desc + 1)).flags = VRING_DESC_F_WRITE;
+        (*(desc + 1)).next = 0;
+
+        var aidx: u16 = (*avail).idx;
+        (*avail).ring[(aidx as usize) % Q_SIZE] = 0;
+        mb();
+        (*avail).idx = aidx + 1;
+        mb();
+
+        mmio_w32((*d).mmio, REG_QUEUE_NOTIFY, 0);
+
+        var spin: u64 = 0;
+        while (spin < 50000000) {
+            mb();
+            var uidx: u16 = volatile_read(&((*used).idx) as ptr const u16);
+            if (uidx != (*d).last_used_idx) {
+                (*d).last_used_idx = uidx;
+                var ist: u32 = mmio_r32((*d).mmio, REG_INT_STATUS);
+                if (ist != 0) { mmio_w32((*d).mmio, REG_INT_ACK, ist); }
+                var rlen: usize = get_u32(rx as ptr const u8, 0) as usize;
+                var rtype: u8 = *(rx + 4);
+                if (out_rx != null) { *out_rx = rx as ptr const u8; }
+                if (out_rx_len != null) { *out_rx_len = rlen; }
+                if (rtype == P9_RLERROR && rlen >= 11) {
+                    var ecode: u32 = get_u32(rx as ptr const u8, 7);
+                    if (out_err != null) { *out_err = 0 - (ecode as i64); }
+                } else {
+                    if (out_err != null) { *out_err = 0; }
+                }
+                return rtype;
+            }
+            spin = spin + 1;
+        }
+    }
+    return 0;
+}
+
+fn alloc_fid(dev_idx: usize) -> u32 {
+    unsafe {
+        var f: u32 = g_devs[dev_idx].next_fid;
+        g_devs[dev_idx].next_fid = f + 1;
+        if (g_devs[dev_idx].next_fid < 2) { g_devs[dev_idx].next_fid = 2; }
+        return f;
+    }
+}
+
+pub fn p9_clunk(dev_idx: usize, fid: u32) -> void {
+    if (fid <= ROOT_FID) { return; }
+    unsafe {
+        var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
+        var off: usize = put_u32(tx, 7, fid);
+        p9_rpc(dev_idx, P9_TCLUNK, off, null, null, null);
+    }
+}
+
+fn p9_handshake(dev_idx: usize) -> bool {
+    unsafe {
+        var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
+        var off: usize = put_u32(tx, 7, MSIZE);
+        off = put_str(tx, off, "9P2000.L");
+        var rx: ptr const u8 = null;
+        var rlen: usize = 0;
+        var err: i64 = 0;
+        var rt: u8 = p9_rpc(dev_idx, P9_TVERSION, off, &rx as ptr (ptr const u8), &rlen as ptr usize, &err as ptr i64);
+        if (rt != P9_RVERSION) { return false; }
+
+        // Tattach: fid(4), afid(4 = NOFID 0xFFFFFFFF), uname(str), aname(str), n_uname(4 = 0)
+        off = put_u32(tx, 7, ROOT_FID);
+        off = put_u32(tx, off, 0xFFFFFFFF);
+        off = put_str(tx, off, "root");
+        off = put_str(tx, off, "");
+        off = put_u32(tx, off, 0);
+        rt = p9_rpc(dev_idx, P9_TATTACH, off, &rx as ptr (ptr const u8), &rlen as ptr usize, &err as ptr i64);
+        return rt == P9_RATTACH;
+    }
+}
+
+fn try_probe_9p(phys_base: u64) -> bool {
+    unsafe {
+        if (g_ndevs >= MAX_9P_DEVS) { return false; }
+    }
+    var base: u64 = boot.phys_to_virt(phys_base);
+    if (mmio_r32(base, REG_MAGIC) != VIRTIO_MAGIC) { return false; }
+    var ver: u32 = mmio_r32(base, REG_VERSION);
+    if (ver != 1 && ver != 2) { return false; }
+    if (mmio_r32(base, REG_DEVICE_ID) != VIRTIO_DEV_9P) { return false; }
+
+    mmio_w32(base, REG_STATUS, 0);
+    mb();
+    mmio_w32(base, REG_STATUS, STATUS_ACK);
+    mb();
+    mmio_w32(base, REG_STATUS, STATUS_ACK | STATUS_DRIVER);
+    mb();
+
+    mmio_w32(base, REG_DEV_FEATURES_SEL, 0);
+    var f0: u32 = mmio_r32(base, REG_DEV_FEATURES);
+    mmio_w32(base, REG_DRV_FEATURES_SEL, 0);
+    mmio_w32(base, REG_DRV_FEATURES, f0 & 1); // VIRTIO_9P_MOUNT_TAG (bit 0)
+
+    if (ver == 2) {
+        mmio_w32(base, REG_DEV_FEATURES_SEL, 1);
+        var f1: u32 = mmio_r32(base, REG_DEV_FEATURES);
+        mmio_w32(base, REG_DRV_FEATURES_SEL, 1);
+        mmio_w32(base, REG_DRV_FEATURES, f1 & 1); // VIRTIO_F_VERSION_1
+        mmio_w32(base, REG_STATUS, STATUS_ACK | STATUS_DRIVER | STATUS_FEAT_OK);
+        mb();
+        if ((mmio_r32(base, REG_STATUS) & STATUS_FEAT_OK) == 0) { return false; }
+    }
+
+    mmio_w32(base, REG_QUEUE_SEL, 0);
+    if (mmio_r32(base, REG_QUEUE_NUM_MAX) < (Q_SIZE as u32)) { return false; }
+    mmio_w32(base, REG_QUEUE_NUM, Q_SIZE as u32);
+
+    var ring_phys: u64 = mem.pmm_alloc_pages(2);
+    var tx_phys: u64 = mem.pmm_alloc_pages(BUF_PAGES);
+    var rx_phys: u64 = mem.pmm_alloc_pages(BUF_PAGES);
+    if (ring_phys == 0 || tx_phys == 0 || rx_phys == 0) { return false; }
+
+    var desc_phys: u64 = ring_phys;
+    var avail_phys: u64 = ring_phys + 256;
+    var used_phys: u64 = ring_phys + 4096;
+
+    if (ver == 1) {
+        mmio_w32(base, REG_GUEST_PAGE_SZ, 4096);
+        mmio_w32(base, REG_QUEUE_ALIGN, 4096);
+        mmio_w32(base, REG_QUEUE_PFN, (ring_phys / 4096) as u32);
+    } else {
+        mmio_w32(base, REG_QUEUE_DESC_LO, (desc_phys & 0xFFFFFFFF) as u32);
+        mmio_w32(base, REG_QUEUE_DESC_HI, (desc_phys >> 32) as u32);
+        mmio_w32(base, REG_QUEUE_AVAIL_LO, (avail_phys & 0xFFFFFFFF) as u32);
+        mmio_w32(base, REG_QUEUE_AVAIL_HI, (avail_phys >> 32) as u32);
+        mmio_w32(base, REG_QUEUE_USED_LO, (used_phys & 0xFFFFFFFF) as u32);
+        mmio_w32(base, REG_QUEUE_USED_HI, (used_phys >> 32) as u32);
+        mmio_w32(base, REG_QUEUE_READY, 1);
+    }
+
+    mb();
+    var ok_st: u32 = STATUS_ACK | STATUS_DRIVER | STATUS_DRIVER_OK;
+    if (ver == 2) { ok_st = ok_st | STATUS_FEAT_OK; }
+    mmio_w32(base, REG_STATUS, ok_st);
+
+    // Read mount tag from config space: u16 tag_len at REG_CONFIG, followed by bytes
+    var tlen: usize = (mmio_r32(base, REG_CONFIG) & 0xFFFF) as usize;
+    if (tlen > 31) { tlen = 31; }
+
+    var idx: usize = 0;
+    unsafe {
+        idx = g_ndevs;
+        var d: ptr P9Dev = &g_devs[idx] as ptr P9Dev;
+        (*d).present = true;
+        (*d).mmio = base;
+        (*d).ver = ver;
+        (*d).ring_phys = ring_phys;
+        (*d).desc = boot.phys_to_virt(desc_phys) as ptr VirtqDesc;
+        (*d).avail = boot.phys_to_virt(avail_phys) as ptr VirtqAvail;
+        (*d).used = boot.phys_to_virt(used_phys) as ptr VirtqUsed;
+        (*d).tx_phys = tx_phys;
+        (*d).rx_phys = rx_phys;
+        (*d).last_used_idx = 0;
+        (*d).next_fid = 2;
+        (*d).next_tag = 1;
+        (*d).tag_len = tlen;
+        var ti: usize = 0;
+        while (ti < tlen) {
+            (*d).tag[ti] = mmio_r8(base, REG_CONFIG + 2 + (ti as u64));
+            ti = ti + 1;
+        }
+        (*d).tag[tlen] = 0;
+        g_ndevs = g_ndevs + 1;
+    }
+
+    if (!p9_handshake(idx)) {
+        unsafe { g_devs[idx].present = false; }
+        return false;
+    }
+
+    serial.serial_puts("[virtio-9p] found v");
+    serial.serial_put_dec(ver as u64);
+    serial.serial_puts(" tag='");
+    unsafe { serial.serial_puts_cstr(&g_devs[idx].tag[0] as ptr const u8); }
+    serial.serial_puts("' at phys=");
+    serial.serial_put_hex(phys_base);
+    serial.serial_puts("\n");
+    return true;
+}
+
+pub fn virtio_9p_init_all() -> usize {
+    var k: u64 = 0;
+    while (k < 32) {
+        try_probe_9p(0xFEB00000 + k * 0x200);
+        k = k + 1;
+    }
+    unsafe { return g_ndevs; }
+}
+
+pub fn p9_find_by_tag(tag: ptr const u8, tlen: usize) -> i32 {
+    var n: usize = 0;
+    unsafe { n = g_ndevs; }
+    var i: usize = 0;
+    while (i < n) {
+        unsafe {
+            if (g_devs[i].present && g_devs[i].tag_len == tlen) {
+                if (serial.memcmp(&g_devs[i].tag[0] as ptr const u8, tag, tlen) == 0) {
+                    return i as i32;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    return -1;
+}
+
+// Walk relative path from ROOT_FID; returns new fid (> 1) or 0 on error (sets *out_err).
+pub fn p9_walk(dev_idx: usize, rel_path: ptr const u8, out_err: ptr i64) -> u32 {
+    if (dev_idx >= MAX_9P_DEVS) { return 0; }
+    var newfid: u32 = alloc_fid(dev_idx);
+    unsafe {
+        var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
+        // Count path segments
+        var nwname: u16 = 0;
+        var p: usize = 0;
+        while (true) {
+            while (*(rel_path + p) == 47) { p = p + 1; }
+            if (*(rel_path + p) == 0) { break; }
+            var s0: usize = p;
+            while (*(rel_path + p) != 0 && *(rel_path + p) != 47) { p = p + 1; }
+            if (p > s0) { nwname = nwname + 1; }
+        }
+
+        var off: usize = put_u32(tx, 7, ROOT_FID);
+        off = put_u32(tx, off, newfid);
+        off = put_u16(tx, off, nwname);
+
+        p = 0;
+        while (true) {
+            while (*(rel_path + p) == 47) { p = p + 1; }
+            if (*(rel_path + p) == 0) { break; }
+            var s0: usize = p;
+            while (*(rel_path + p) != 0 && *(rel_path + p) != 47) { p = p + 1; }
+            if (p > s0) {
+                off = put_str_raw(tx, off, rel_path + s0, p - s0);
+            }
+        }
+
+        var rx: ptr const u8 = null;
+        var rlen: usize = 0;
+        var err: i64 = 0;
+        var rt: u8 = p9_rpc(dev_idx, P9_TWALK, off, &rx as ptr (ptr const u8), &rlen as ptr usize, &err as ptr i64);
+        if (rt != P9_RWALK) {
+            if (out_err != null) { *out_err = if (err != 0) { err } else { -2 }; }
+            return 0;
+        }
+        var nwqid: u16 = get_u16(rx, 7);
+        if (nwqid != nwname) {
+            if (out_err != null) { *out_err = -2; } // -ENOENT
+            return 0;
+        }
+        return newfid;
+    }
+}
+
+pub fn p9_open(dev_idx: usize, fid: u32, flags: u32) -> i64 {
+    unsafe {
+        var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
+        var off: usize = put_u32(tx, 7, fid);
+        off = put_u32(tx, off, flags & 0x3); // O_RDONLY/O_WRONLY/O_RDWR
+        var err: i64 = 0;
+        var rt: u8 = p9_rpc(dev_idx, P9_TLOPEN, off, null, null, &err as ptr i64);
+        if (rt != P9_RLOPEN) { return if (err != 0) { err } else { -5 }; }
+        return 0;
+    }
+}
+
+pub fn p9_create(dev_idx: usize, dir_fid: u32, name: ptr const u8, nlen: usize, flags: u32, mode: u32) -> i64 {
+    unsafe {
+        var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
+        var off: usize = put_u32(tx, 7, dir_fid);
+        off = put_str_raw(tx, off, name, nlen);
+        off = put_u32(tx, off, flags & 0x3);
+        off = put_u32(tx, off, 0o100000 | (mode & 0xFFF)); // S_IFREG | mode
+        off = put_u32(tx, off, 0); // gid
+        var err: i64 = 0;
+        var rt: u8 = p9_rpc(dev_idx, P9_TLCREATE, off, null, null, &err as ptr i64);
+        if (rt != P9_RLCREATE) { return if (err != 0) { err } else { -5 }; }
+        return 0;
+    }
+}
+
+pub fn p9_getattr(dev_idx: usize, fid: u32, out: ptr P9Stat) -> i64 {
+    unsafe {
+        var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
+        var off: usize = put_u32(tx, 7, fid);
+        off = put_u64(tx, off, 0x07FF); // P9_GETATTR_BASIC
+        var rx: ptr const u8 = null;
+        var rlen: usize = 0;
+        var err: i64 = 0;
+        var rt: u8 = p9_rpc(dev_idx, P9_TGETATTR, off, &rx as ptr (ptr const u8), &rlen as ptr usize, &err as ptr i64);
+        if (rt != P9_RGETATTR || rlen < 80) { return if (err != 0) { err } else { -5 }; }
+        // Rgetattr layout from offset 7:
+        // valid(8) + qid(13: type(1), ver(4), path(8)) + mode(4) + uid(4) + gid(4) + nlink(8) + rdev(8) + size(8) + blksize(8) + blocks(8)
+        (*out).ino     = get_u64(rx, 7 + 8 + 5);
+        (*out).mode    = get_u32(rx, 7 + 21);
+        (*out).uid     = get_u32(rx, 7 + 25);
+        (*out).gid     = get_u32(rx, 7 + 29);
+        (*out).nlink   = get_u64(rx, 7 + 33);
+        (*out).size    = get_u64(rx, 7 + 49);
+        (*out).blksize = get_u64(rx, 7 + 57);
+        (*out).blocks  = get_u64(rx, 7 + 65);
+        return 0;
+    }
+}
+
+pub fn p9_read(dev_idx: usize, fid: u32, offset: u64, dst: ptr u8, len: usize) -> i64 {
+    var done: usize = 0;
+    var max_chunk: usize = (MSIZE as usize) - 64;
+    while (done < len) {
+        var chunk: usize = len - done;
+        if (chunk > max_chunk) { chunk = max_chunk; }
+        unsafe {
+            var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
+            var off: usize = put_u32(tx, 7, fid);
+            off = put_u64(tx, off, offset + (done as u64));
+            off = put_u32(tx, off, chunk as u32);
+            var rx: ptr const u8 = null;
+            var rlen: usize = 0;
+            var err: i64 = 0;
+            var rt: u8 = p9_rpc(dev_idx, P9_TREAD, off, &rx as ptr (ptr const u8), &rlen as ptr usize, &err as ptr i64);
+            if (rt != P9_RREAD) { return if (done > 0) { done as i64 } else if (err != 0) { err } else { -5 }; }
+            var cnt: usize = get_u32(rx, 7) as usize;
+            if (cnt == 0) { break; }
+            if (cnt > chunk) { cnt = chunk; }
+            serial.memcpy(dst + done, rx + 11, cnt);
+            done = done + cnt;
+            if (cnt < chunk) { break; }
+        }
+    }
+    return done as i64;
+}
+
+pub fn p9_write(dev_idx: usize, fid: u32, offset: u64, src: ptr const u8, len: usize) -> i64 {
+    var done: usize = 0;
+    var max_chunk: usize = (MSIZE as usize) - 64;
+    while (done < len) {
+        var chunk: usize = len - done;
+        if (chunk > max_chunk) { chunk = max_chunk; }
+        unsafe {
+            var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
+            var off: usize = put_u32(tx, 7, fid);
+            off = put_u64(tx, off, offset + (done as u64));
+            off = put_u32(tx, off, chunk as u32);
+            serial.memcpy(tx + off, src + done, chunk);
+            off = off + chunk;
+            var rx: ptr const u8 = null;
+            var rlen: usize = 0;
+            var err: i64 = 0;
+            var rt: u8 = p9_rpc(dev_idx, P9_TWRITE, off, &rx as ptr (ptr const u8), &rlen as ptr usize, &err as ptr i64);
+            if (rt != P9_RWRITE) { return if (done > 0) { done as i64 } else if (err != 0) { err } else { -5 }; }
+            var cnt: usize = get_u32(rx, 7) as usize;
+            if (cnt == 0) { break; }
+            done = done + cnt;
+        }
+    }
+    return done as i64;
+}
+
+pub fn p9_truncate(dev_idx: usize, fid: u32, new_size: u64) -> i64 {
+    unsafe {
+        var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
+        // Tsetattr: fid(4), valid(4: P9_SETATTR_SIZE = 0x8), mode(4), uid(4), gid(4), size(8), atime_s(8), atime_ns(8), mtime_s(8), mtime_ns(8)
+        serial.memset(tx + 7, 0, 56);
+        put_u32(tx, 7, fid);
+        put_u32(tx, 11, 0x8); // P9_SETATTR_SIZE
+        put_u64(tx, 27, new_size);
+        var err: i64 = 0;
+        var rt: u8 = p9_rpc(dev_idx, P9_TSETATTR, 7 + 56, null, null, &err as ptr i64);
+        if (rt != P9_RSETATTR) { return if (err != 0) { err } else { -5 }; }
+        return 0;
+    }
+}
+
+pub fn p9_mkdir(dev_idx: usize, dir_fid: u32, name: ptr const u8, nlen: usize, mode: u32) -> i64 {
+    unsafe {
+        var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
+        var off: usize = put_u32(tx, 7, dir_fid);
+        off = put_str_raw(tx, off, name, nlen);
+        off = put_u32(tx, off, mode & 0xFFF);
+        off = put_u32(tx, off, 0); // gid
+        var err: i64 = 0;
+        var rt: u8 = p9_rpc(dev_idx, P9_TMKDIR, off, null, null, &err as ptr i64);
+        if (rt != P9_RMKDIR) { return if (err != 0) { err } else { -5 }; }
+        return 0;
+    }
+}
+
+pub fn p9_unlinkat(dev_idx: usize, dir_fid: u32, name: ptr const u8, nlen: usize, flags: u32) -> i64 {
+    unsafe {
+        var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
+        var off: usize = put_u32(tx, 7, dir_fid);
+        off = put_str_raw(tx, off, name, nlen);
+        off = put_u32(tx, off, flags);
+        var err: i64 = 0;
+        var rt: u8 = p9_rpc(dev_idx, P9_TUNLINKAT, off, null, null, &err as ptr i64);
+        if (rt != P9_RUNLINKAT) { return if (err != 0) { err } else { -5 }; }
+        return 0;
+    }
+}
+
+// Read directory entries in Linux `struct linux_dirent64` format via 9P2000.L Treaddir
+pub fn p9_getdents64(dev_idx: usize, fid: u32, dir_off: ptr u64, out_buf: ptr u8, max_bytes: usize) -> i64 {
+    unsafe {
+        var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
+        var cur_off: u64 = *dir_off;
+        var off: usize = put_u32(tx, 7, fid);
+        off = put_u64(tx, off, cur_off);
+        var req_cnt: u32 = if (max_bytes > 16384) { 16384 } else { max_bytes as u32 };
+        off = put_u32(tx, off, req_cnt);
+
+        var rx: ptr const u8 = null;
+        var rlen: usize = 0;
+        var err: i64 = 0;
+        var rt: u8 = p9_rpc(dev_idx, P9_TREADDIR, off, &rx as ptr (ptr const u8), &rlen as ptr usize, &err as ptr i64);
+        if (rt != P9_RREADDIR) { return if (err != 0) { err } else { -5 }; }
+
+        var data_len: usize = get_u32(rx, 7) as usize;
+        var pos: usize = 0;
+        var written: usize = 0;
+        var base: ptr const u8 = rx + 11;
+
+        while (pos + 24 <= data_len) {
+            // 9P2000.L dirent: qid(13: type(1)+ver(4)+path(8)) + offset(8) + type(1) + name(2 + len)
+            var d_ino: u64 = get_u64(base, pos + 5);
+            var d_off: u64 = get_u64(base, pos + 13);
+            var d_type: u8 = *(base + pos + 21);
+            var nlen: usize = get_u16(base, pos + 22) as usize;
+            if (pos + 24 + nlen > data_len) { break; }
+
+            var rec_sz: usize = (19 + nlen + 1 + 7) & ~7;
+            if (written + rec_sz > max_bytes) {
+                break;
+            }
+            var dst: ptr u8 = out_buf + written;
+            serial.memset(dst, 0, rec_sz);
+            *(dst as ptr u64) = d_ino;
+            *((dst + 8) as ptr u64) = d_off;
+            *((dst + 16) as ptr u16) = rec_sz as u16;
+            *(dst + 18) = d_type;
+            serial.memcpy(dst + 19, base + pos + 24, nlen);
+            written = written + rec_sz;
+            cur_off = d_off;
+            pos = pos + 24 + nlen;
+        }
+        *dir_off = cur_off;
+        return written as i64;
+    }
+}

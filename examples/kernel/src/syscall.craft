@@ -6,6 +6,7 @@ use serial = include("serial.craft");
 use cpu = include("cpu.craft");
 use mem = include("mem.craft");
 use ext2 = include("ext2.craft");
+use p9 = include("virtio_9p.craft");
 use initrd = include("initramfs.craft");
 use vfs = include("vfs.craft");
 use proc = include("proc.craft");
@@ -48,6 +49,7 @@ const SYS_DUP: u64            = 32;
 const SYS_DUP2: u64           = 33;
 const SYS_NANOSLEEP: u64      = 35;
 const SYS_GETPID: u64         = 39;
+const SYS_SENDFILE: u64       = 40;
 const SYS_GETPEERNAME: u64    = 52;
 const SYS_CLONE: u64          = 56;
 const SYS_FORK: u64           = 57;
@@ -95,6 +97,8 @@ const SYS_SIGALTSTACK: u64    = 131;
 const SYS_PRCTL: u64          = 157;
 const SYS_ARCH_PRCTL: u64     = 158;
 const SYS_SETRLIMIT: u64      = 160;
+const SYS_MOUNT: u64          = 165;
+const SYS_UMOUNT2: u64        = 166;
 const SYS_GETTID: u64         = 186;
 const SYS_TKILL: u64          = 200;
 const SYS_TIME: u64           = 201;
@@ -121,6 +125,7 @@ const SYS_FACCESSAT: u64      = 269;
 const SYS_PSELECT6: u64       = 270;
 const SYS_PPOLL: u64          = 271;
 const SYS_SET_ROBUST: u64     = 273;
+const SYS_SPLICE: u64         = 275;
 const SYS_EPOLL_PWAIT: u64    = 281;
 const SYS_EPOLL_CREATE1: u64  = 291;
 const SYS_DUP3: u64           = 292;
@@ -128,6 +133,7 @@ const SYS_PIPE2: u64          = 293;
 const SYS_PRLIMIT64: u64      = 302;
 const SYS_RENAMEAT2: u64      = 316;
 const SYS_GETRANDOM: u64      = 318;
+const SYS_COPY_FILE_RANGE: u64 = 326;
 const SYS_STATX: u64          = 332;
 const SYS_RSEQ: u64           = 334;
 const SYS_FACCESSAT2: u64     = 439;
@@ -354,6 +360,15 @@ fn do_read_fd(p: ptr proc.Process, fd: i32, buf: ptr u8, count: usize, use_off: 
             proc.proc_yield();
         }
     }
+    if (kind == vfs.FT_9P) {
+        var dev_idx: usize = 0;
+        unsafe { dev_idx = (*f).dev_idx; }
+        var n: i64 = p9.p9_read(dev_idx, ino, off, buf, count);
+        if (n > 0 && !use_off) {
+            unsafe { (*f).offset = off + (n as u64); }
+        }
+        return n;
+    }
     if (kind == vfs.FT_EXT2) {
         var n: i64 = ext2.ext2_read_data(ino, off, buf, count);
         if (n > 0 && !use_off) {
@@ -412,7 +427,21 @@ fn do_write_fd(p: ptr proc.Process, fd: i32, buf: ptr const u8, count: usize, us
         }
         return written as i64;
     }
+    if (kind == vfs.FT_9P) {
+        var dev_idx: usize = 0;
+        var ro: bool = false;
+        unsafe { dev_idx = (*f).dev_idx; ro = (*f).readonly; }
+        if (ro) { return -30; } // -EROFS
+        var n: i64 = p9.p9_write(dev_idx, ino, off, buf, count);
+        if (n > 0 && !use_off) {
+            unsafe { (*f).offset = off + (n as u64); }
+        }
+        return n;
+    }
     if (kind == vfs.FT_EXT2) {
+        var ro: bool = false;
+        unsafe { ro = (*f).readonly; }
+        if (ro) { return -30; } // -EROFS
         var n: i64 = ext2.ext2_write_data(ino, off, buf, count);
         if (n > 0 && !use_off) {
             unsafe { (*f).offset = off + (n as u64); }
@@ -431,9 +460,9 @@ fn resolve_dirfd_ino(p: ptr proc.Process, dirfd: i32) -> u32 {
     unsafe { return (*f).ino; }
 }
 
-fn do_openat(p: ptr proc.Process, dirfd: i32, path: ptr const u8, flags: u32, mode: u32) -> i64 {
-    var base_ino: u32 = resolve_dirfd_ino(p, dirfd);
-    var ofi: i32 = vfs.vfs_open(base_ino, path, flags, mode);
+fn do_openat(p: ptr proc.Process, _dirfd: i32, path: ptr const u8, flags: u32, mode: u32) -> i64 {
+    var ofi: i32 = 0;
+    unsafe { ofi = vfs.vfs_open_at_path(&(*p).cwd_path[0] as ptr const u8, path, flags, mode); }
     if (ofi < 0) { return ofi as i64; }
     var fd: i32 = proc.proc_alloc_fd(p, ofi, (flags & vfs.O_CLOEXEC) != 0);
     if (fd < 0) {
@@ -717,12 +746,11 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
             }
         }
     } else if (nr == SYS_STAT || nr == SYS_LSTAT) {
-        unsafe { ret = vfs.vfs_stat_path((*p).cwd_ino, a1 as ptr const u8, a2 as ptr vfs.LinuxStat); }
+        ret = vfs.vfs_stat_at_path(&(*p).cwd_path[0] as ptr const u8, a1 as ptr const u8, a2 as ptr vfs.LinuxStat);
     } else if (nr == SYS_FSTAT) {
         ret = vfs.vfs_stat_ofile(get_ofile(p, a1 as i32) as ptr const vfs.OpenFile, a2 as ptr vfs.LinuxStat);
     } else if (nr == SYS_NEWFSTATAT) {
-        var base_ino: u32 = resolve_dirfd_ino(p, a1 as i32);
-        ret = vfs.vfs_stat_path(base_ino, a2 as ptr const u8, a3 as ptr vfs.LinuxStat);
+        ret = vfs.vfs_stat_at_path(&(*p).cwd_path[0] as ptr const u8, a2 as ptr const u8, a3 as ptr vfs.LinuxStat);
     } else if (nr == SYS_LSEEK) {
         var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
         if (f == null) {
@@ -754,12 +782,10 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
     } else if (nr == SYS_FTRUNCATE) {
         var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
         if (f == null) { ret = -9; }
-        else {
-            unsafe {
-                if ((*f).kind == vfs.FT_EXT2) { ret = ext2.ext2_truncate((*f).ino, a2); }
-                else { ret = 0; }
-            }
-        }
+        else if ((*f).readonly) { ret = -30; }
+        else if ((*f).kind == vfs.FT_9P) { ret = p9.p9_truncate((*f).dev_idx, (*f).ino, a2); }
+        else if ((*f).kind == vfs.FT_EXT2) { ret = ext2.ext2_truncate((*f).ino, a2); }
+        else { ret = 0; }
     } else if (nr == SYS_MMAP) {
         ret = do_mmap(p, a1, a2, a3, a4, a5 as i32, a6);
     } else if (nr == SYS_MPROTECT) {
@@ -839,81 +865,72 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
     } else if (nr == SYS_GETDENTS64) {
         var f: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
         if (f == null) { ret = -9; }
-        else {
-            unsafe {
-                if ((*f).kind == vfs.FT_EXT2) {
-                    ret = ext2.ext2_getdents64((*f).ino, &((*f).offset) as ptr u64, a2 as ptr u8, a3 as usize);
-                } else {
-                    ret = 0;
-                }
-            }
+        else if ((*f).kind == vfs.FT_9P) {
+            ret = p9.p9_getdents64((*f).dev_idx, (*f).ino, &((*f).offset) as ptr u64, a2 as ptr u8, a3 as usize);
+        } else if ((*f).kind == vfs.FT_EXT2) {
+            ret = ext2.ext2_getdents64((*f).ino, &((*f).offset) as ptr u64, a2 as ptr u8, a3 as usize);
+        } else {
+            ret = 0;
         }
     } else if (nr == SYS_GETCWD) {
         var dst: ptr u8 = a1 as ptr u8;
         var sz: usize = a2 as usize;
-        unsafe {
-            var len: usize = 0;
-            while ((*p).cwd_path[len] != 0) { len = len + 1; }
-            if (len + 1 > sz) { ret = -34; } // -ERANGE
-            else {
-                serial.memcpy(dst, &(*p).cwd_path[0] as ptr const u8, len + 1);
-                ret = (len + 1) as i64;
-            }
+        var len: usize = 0;
+        while ((*p).cwd_path[len] != 0) { len = len + 1; }
+        if (len + 1 > sz) { ret = -34; }
+        else {
+            serial.memcpy(dst, &(*p).cwd_path[0] as ptr const u8, len + 1);
+            ret = (len + 1) as i64;
         }
     } else if (nr == SYS_CHDIR) {
         var path: ptr const u8 = a1 as ptr const u8;
-        unsafe {
-            var ino: u32 = ext2.ext2_lookup_path((*p).cwd_ino, path);
-            if (ino == 0) { ret = -2; }
-            else {
-                (*p).cwd_ino = ino;
-                var plen: usize = 0;
-                while (plen < 254 && *(path + plen) != 0) {
-                    (*p).cwd_path[plen] = *(path + plen);
-                    plen = plen + 1;
-                }
-                (*p).cwd_path[plen] = 0;
-                ret = 0;
-            }
+        var abs: [256]u8;
+        vfs.vfs_normalize_path(&(*p).cwd_path[0] as ptr const u8, path, &abs[0] as ptr u8);
+        var st: vfs.LinuxStat;
+        var rc: i64 = vfs.vfs_stat_at_path(&(*p).cwd_path[0] as ptr const u8, &abs[0] as ptr const u8, &st as ptr vfs.LinuxStat);
+        if (rc < 0) { ret = rc; }
+        else if ((st.st_mode & 0xF000) != 0x4000) { ret = -20; } // -ENOTDIR
+        else {
+            serial.memcpy(&(*p).cwd_path[0] as ptr u8, &abs[0] as ptr const u8, 256);
+            ret = 0;
         }
     } else if (nr == SYS_MKDIR || nr == SYS_MKDIRAT) {
-        var base_ino: u32 = if (nr == SYS_MKDIRAT) { resolve_dirfd_ino(p, a1 as i32) } else { (*p).cwd_ino };
         var path: ptr const u8 = if (nr == SYS_MKDIRAT) { a2 as ptr const u8 } else { a1 as ptr const u8 };
-        var mode: u16 = if (nr == SYS_MKDIRAT) { (a3 & 0xFFF) as u16 } else { (a2 & 0xFFF) as u16 };
-        var base: ptr const u8 = null;
-        var blen: usize = 0;
-        var p_ino: u32 = 0;
-        unsafe { p_ino = vfs.vfs_resolve_parent_ext2(base_ino, path, &base as ptr (ptr const u8), &blen as ptr usize); }
-        if (p_ino == 0 || blen == 0) { ret = -2; }
-        else {
-            var ino: u32 = ext2.ext2_mkdir(p_ino, base, blen, if (mode != 0) { mode } else { 0o755 });
-            ret = if (ino != 0) { 0 } else { -17 }; // -EEXIST
-        }
+        var mode: u32 = if (nr == SYS_MKDIRAT) { a3 as u32 } else { a2 as u32 };
+        ret = vfs.vfs_mkdir_at(&(*p).cwd_path[0] as ptr const u8, path, mode);
     } else if (nr == SYS_UNLINK || nr == SYS_RMDIR || nr == SYS_UNLINKAT) {
-        var base_ino: u32 = if (nr == SYS_UNLINKAT) { resolve_dirfd_ino(p, a1 as i32) } else { (*p).cwd_ino };
         var path: ptr const u8 = if (nr == SYS_UNLINKAT) { a2 as ptr const u8 } else { a1 as ptr const u8 };
-        var base: ptr const u8 = null;
-        var blen: usize = 0;
-        var p_ino: u32 = 0;
-        unsafe { p_ino = vfs.vfs_resolve_parent_ext2(base_ino, path, &base as ptr (ptr const u8), &blen as ptr usize); }
-        if (p_ino == 0 || blen == 0) { ret = -2; }
-        else { ret = ext2.ext2_unlink(p_ino, base, blen); }
+        var uflags: u32 = if (nr == SYS_UNLINKAT) { a3 as u32 } else if (nr == SYS_RMDIR) { 0x200 } else { 0 };
+        ret = vfs.vfs_unlink_at(&(*p).cwd_path[0] as ptr const u8, path, uflags);
+    } else if (nr == SYS_MOUNT) {
+        // mount(source_tag, target, fstype, mountflags, data)
+        var src_tag: ptr const u8 = a1 as ptr const u8;
+        var target: ptr const u8 = a2 as ptr const u8;
+        var mflags: u64 = a4;
+        var ro: bool = (mflags & 1) != 0; // MS_RDONLY
+        var tlen: usize = 0;
+        if (src_tag != null) { while (*(src_tag + tlen) != 0) { tlen = tlen + 1; } }
+        var dev: i32 = p9.p9_find_by_tag(src_tag, tlen);
+        if (dev >= 0 && target != null) {
+            ret = if (vfs.vfs_mount_add(target, vfs.MNT_9P, dev as usize, ro)) { 0 } else { -12 };
+        } else {
+            ret = -19; // -ENODEV
+        }
+    } else if (nr == SYS_UMOUNT2) {
+        ret = vfs.vfs_umount(a1 as ptr const u8);
     } else if (nr == SYS_ACCESS || nr == SYS_FACCESSAT || nr == SYS_FACCESSAT2) {
-        var base_ino: u32 = if (nr == SYS_ACCESS) { (*p).cwd_ino } else { resolve_dirfd_ino(p, a1 as i32) };
         var path: ptr const u8 = if (nr == SYS_ACCESS) { a1 as ptr const u8 } else { a2 as ptr const u8 };
         var st: vfs.LinuxStat;
-        ret = vfs.vfs_stat_path(base_ino, path, &st as ptr vfs.LinuxStat);
+        ret = vfs.vfs_stat_at_path(&(*p).cwd_path[0] as ptr const u8, path, &st as ptr vfs.LinuxStat);
     } else if (nr == SYS_STATX) {
-        // statx(dirfd, pathname, flags, mask, statxbuf)
-        var base_ino: u32 = resolve_dirfd_ino(p, a1 as i32);
         var path: ptr const u8 = a2 as ptr const u8;
         var flags: u32 = a3 as u32;
         var st: vfs.LinuxStat;
         var rc: i64 = 0;
-        if ((flags & 0x1000) != 0 && (path == null || *path == 0)) { // AT_EMPTY_PATH
+        if ((flags & 0x1000) != 0 && (path == null || *path == 0)) {
             rc = vfs.vfs_stat_ofile(get_ofile(p, a1 as i32) as ptr const vfs.OpenFile, &st as ptr vfs.LinuxStat);
         } else {
-            rc = vfs.vfs_stat_path(base_ino, path, &st as ptr vfs.LinuxStat);
+            rc = vfs.vfs_stat_at_path(&(*p).cwd_path[0] as ptr const u8, path, &st as ptr vfs.LinuxStat);
         }
         if (rc == 0) {
             var sx: ptr u8 = a5 as ptr u8;
@@ -1093,6 +1110,34 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
             *((a2 as ptr i64) + 1) = 1;
         }
         ret = 0;
+    } else if (nr == SYS_SENDFILE || nr == SYS_COPY_FILE_RANGE) {
+        var in_fd: i32 = if (nr == SYS_SENDFILE) { a2 as i32 } else { a1 as i32 };
+        var out_fd: i32 = if (nr == SYS_SENDFILE) { a1 as i32 } else { a3 as i32 };
+        var count: usize = if (nr == SYS_SENDFILE) { a4 as usize } else { a5 as usize };
+        if (count > 4096) { count = 4096; }
+        var kbuf: [4096]u8;
+        var rn: i64 = do_read_fd(p, in_fd, &kbuf[0] as ptr u8, count, false, 0);
+        if (rn <= 0) {
+            ret = rn;
+        } else {
+            ret = do_write_fd(p, out_fd, &kbuf[0] as ptr const u8, rn as usize, false, 0);
+        }
+    } else if (nr == SYS_SPLICE) {
+        // Linux splice requires at least one fd to be a pipe; otherwise -EINVAL (cat falls back to read/write)
+        var f_in: ptr vfs.OpenFile = get_ofile(p, a1 as i32);
+        var f_out: ptr vfs.OpenFile = get_ofile(p, a3 as i32);
+        if (f_in == null || f_out == null) {
+            ret = -9; // -EBADF
+        } else if ((*f_in).kind != vfs.FT_PIPE_R && (*f_out).kind != vfs.FT_PIPE_W) {
+            ret = -22; // -EINVAL
+        } else {
+            var count: usize = a5 as usize;
+            if (count > 4096) { count = 4096; }
+            var kbuf: [4096]u8;
+            var rn: i64 = do_read_fd(p, a1 as i32, &kbuf[0] as ptr u8, count, false, 0);
+            if (rn <= 0) { ret = rn; }
+            else { ret = do_write_fd(p, a3 as i32, &kbuf[0] as ptr const u8, rn as usize, false, 0); }
+        }
     } else if (nr == SYS_GETPEERNAME) {
         ret = -88; // -ENOTSOCK
     } else if (nr == SYS_FADVISE64) {

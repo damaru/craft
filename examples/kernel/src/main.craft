@@ -7,8 +7,10 @@ use serial = include("serial.craft");
 use cpu = include("cpu.craft");
 use mem = include("mem.craft");
 use blk = include("virtio_blk.craft");
+use p9 = include("virtio_9p.craft");
 use ext2 = include("ext2.craft");
 use initrd = include("initramfs.craft");
+use vfs = include("vfs.craft");
 use proc = include("proc.craft");
 use sys = include("syscall.craft");
 
@@ -155,13 +157,86 @@ pub extern "C" fn kmain(boot_info_phys: u64, boot_mode: u64) -> void {
         initrd.initramfs_load(initrd_phys, initrd_size);
     }
 
-    // Probe VirtIO-MMIO block device & mount ext2
-    if (blk.virtio_blk_init(cmdline)) {
-        if (!ext2.ext2_mount()) {
+    // Parse root_ro=1 flag from cmdline
+    var root_ro: bool = false;
+    if (cmdline != null) {
+        var ci: usize = 0;
+        var k_ro: str = "root_ro=1";
+        unsafe {
+            while (*(cmdline + ci) != 0) {
+                if ((ci == 0 || *(cmdline + ci - 1) == 32) &&
+                    serial.memcmp(cmdline + ci, (&k_ro[0]) as ptr const u8, 9) == 0) {
+                    root_ro = true;
+                }
+                ci = ci + 1;
+            }
+        }
+    }
+
+    // Probe VirtIO-MMIO 9P host-folder devices and VirtIO-MMIO block device
+    p9.virtio_9p_init_all();
+
+    var root_mounted: bool = false;
+    var root_tag: str = "root";
+    var root_slash: str = "/\0";
+    var p9_root: i32 = -1;
+    unsafe { p9_root = p9.p9_find_by_tag((&root_tag[0]) as ptr const u8, 4); }
+    if (p9_root >= 0) {
+        unsafe { vfs.vfs_mount_add((&root_slash[0]) as ptr const u8, vfs.MNT_9P, p9_root as usize, root_ro); }
+        root_mounted = true;
+    } else if (blk.virtio_blk_init(cmdline)) {
+        if (ext2.ext2_mount()) {
+            unsafe { vfs.vfs_mount_add((&root_slash[0]) as ptr const u8, vfs.MNT_EXT2, 0, root_ro); }
+            root_mounted = true;
+        } else {
             serial.serial_puts("[ext2] virtio-blk found, but no valid ext2 superblock\n");
         }
-    } else {
-        serial.serial_puts("[virtio-blk] no block device found (using initramfs if present)\n");
+    }
+    if (!root_mounted && initrd.initramfs_count() > 0) {
+        unsafe { vfs.vfs_mount_add((&root_slash[0]) as ptr const u8, vfs.MNT_INITRD, 0, true); }
+    }
+
+    // Parse repeatable `mount=9p:<tag>:<dst>:<ro|rw>` entries from kernel cmdline
+    if (cmdline != null) {
+        var ci: usize = 0;
+        var k_mnt: str = "mount=9p:";
+        unsafe {
+            while (*(cmdline + ci) != 0) {
+                if ((ci == 0 || *(cmdline + ci - 1) == 32) &&
+                    serial.memcmp(cmdline + ci, (&k_mnt[0]) as ptr const u8, 9) == 0) {
+                    var p: usize = ci + 9;
+                    var tag_buf: [32]u8;
+                    var tlen: usize = 0;
+                    while (tlen < 31 && *(cmdline + p) != 0 && *(cmdline + p) != 58 && *(cmdline + p) != 32) {
+                        tag_buf[tlen] = *(cmdline + p);
+                        tlen = tlen + 1;
+                        p = p + 1;
+                    }
+                    tag_buf[tlen] = 0;
+                    if (*(cmdline + p) == 58) { p = p + 1; } // ':'
+                    var dst_buf: [128]u8;
+                    var dlen: usize = 0;
+                    while (dlen < 126 && *(cmdline + p) != 0 && *(cmdline + p) != 58 && *(cmdline + p) != 32) {
+                        dst_buf[dlen] = *(cmdline + p);
+                        dlen = dlen + 1;
+                        p = p + 1;
+                    }
+                    dst_buf[dlen] = 0;
+                    var mro: bool = false;
+                    if (*(cmdline + p) == 58) {
+                        p = p + 1;
+                        if (*(cmdline + p) == 114 && *(cmdline + p + 1) == 111) { // "ro"
+                            mro = true;
+                        }
+                    }
+                    var dev: i32 = p9.p9_find_by_tag(&tag_buf[0] as ptr const u8, tlen);
+                    if (dev >= 0 && dlen > 0) {
+                        vfs.vfs_mount_add(&dst_buf[0] as ptr const u8, vfs.MNT_9P, dev as usize, mro);
+                    }
+                }
+                ci = ci + 1;
+            }
+        }
     }
 
     proc.proc_init();
@@ -172,7 +247,7 @@ pub extern "C" fn kmain(boot_info_phys: u64, boot_mode: u64) -> void {
     unsafe { serial.memcpy(&init_buf[0] as ptr u8, (&init_default[0]) as ptr const u8, 6); }
 
     var arg_c_flag: str = "-c\0";
-    var cmd_buf: [256]u8;
+    var cmd_buf: [1024]u8;
     var has_init_cmd: bool = false;
 
     if (cmdline != null) {
@@ -200,7 +275,7 @@ pub extern "C" fn kmain(boot_info_phys: u64, boot_mode: u64) -> void {
                         init_buf[j] = 0;
                     } else if (serial.memcmp(cmdline + i, (&k_cmd[0]) as ptr const u8, 9) == 0) {
                         var j: usize = 0;
-                        while (j < 254 && *(cmdline + i + 9 + j) != 0) {
+                        while (j < 1022 && *(cmdline + i + 9 + j) != 0) {
                             cmd_buf[j] = *(cmdline + i + 9 + j);
                             j = j + 1;
                         }

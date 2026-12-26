@@ -24,7 +24,7 @@ BUILD="$ROOT/build"
 SCI="$BUILD/sci"
 mkdir -p "$BUILD/c" "$BUILD/obj" "$SCI"
 
-UNITS="boot serial cpu mem virtio_blk ext2 initramfs vfs elf proc syscall main"
+UNITS="boot serial cpu mem virtio_blk virtio_9p ext2 initramfs vfs elf proc syscall main"
 
 # Freestanding kernel C99 flags (no libc, no red zone, no SSE/FPU in kernel, high-half mcmodel)
 KCFLAGS="-std=c99 -ffreestanding -fno-pic -fno-pie -fno-stack-protector \
