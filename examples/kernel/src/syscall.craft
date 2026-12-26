@@ -45,6 +45,7 @@ const SYS_ACCESS: u64         = 21;
 const SYS_PIPE: u64           = 22;
 const SYS_SELECT: u64         = 23;
 const SYS_SCHED_YIELD: u64    = 24;
+const SYS_MREMAP: u64         = 25;
 const SYS_MADVISE: u64        = 28;
 const SYS_DUP: u64            = 32;
 const SYS_DUP2: u64           = 33;
@@ -705,8 +706,8 @@ fn do_mmap(p: ptr proc.Process, addr: u64, length: u64, prot: u64, flags: u64, f
         var va: u64 = base + i * 4096;
         var existing: u64 = mem.vmm_lookup(pml4, va);
         if (existing != 0) {
-            // MAP_FIXED over existing mapping: zero and re-protect in place
-            var old_phys: u64 = existing & ~0xFFF;
+            // MAP_FIXED over existing mapping: zero and re-protect in place (mask off PTE_NX bit 63!)
+            var old_phys: u64 = existing & 0x000FFFFFFFFFF000;
             mem.pmm_zero_phys(old_phys, 1);
             mem.vmm_map_page(pml4, va, old_phys, pte_flags | mem.PTE_W);
         } else {
@@ -1446,6 +1447,24 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
         else { ret = 0; }
     } else if (nr == SYS_MMAP) {
         ret = do_mmap(p, a1, a2, a3, a4, a5 as i32, a6);
+    } else if (nr == SYS_MREMAP) {
+        // Basic mremap(old_addr, old_size, new_size, flags): allocate new anonymous mapping and copy
+        var old_addr: u64 = a1;
+        var old_sz: u64 = a2;
+        var new_sz: u64 = a3;
+        var mflags: u64 = a4;
+        if (new_sz <= old_sz) {
+            ret = old_addr as i64;
+        } else if ((mflags & 1) == 0) { // !MREMAP_MAYMOVE
+            ret = -12;
+        } else {
+            var new_base: i64 = do_mmap(p, 0, new_sz, 3, 0x22, -1, 0);
+            if (new_base > 0 && old_sz > 0) {
+                serial.memcpy(new_base as ptr u8, old_addr as ptr const u8, old_sz as usize);
+                do_munmap(p, old_addr, old_sz);
+            }
+            ret = new_base;
+        }
     } else if (nr == SYS_MPROTECT) {
         ret = do_mprotect(p, a1, a2, a3);
     } else if (nr == SYS_MADVISE) {
