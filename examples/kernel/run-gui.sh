@@ -12,8 +12,8 @@
 set -eu
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
-PORT="${CRAFT_WAYPIPE_PORT:-9999}"
-HOST_SOCK="/tmp/craft-wp-host.sock"
+PORT="${CRAFT_WAYPIPE_PORT:-$((18000 + ($$ % 1000)))}"
+HOST_SOCK="/tmp/craft-wp-host-${PORT}.sock"
 GUEST_TMP="/tmp/craft-guest-tmp"
 MEM_MB="${CRAFT_MEM_MB:-1024}"
 
