@@ -220,7 +220,33 @@ int iface_write_atomic(Sema *s, const HirUnit *u, const char *path) {
     return 0;
 }
 
+static int write_iface_mem(Sema *s, Module *m) {
+    char *buf = NULL;
+    size_t len = 0;
+    FILE *f;
+    int rc;
+
+    f = open_memstream(&buf, &len);
+    if (!f)
+        return 2;
+    rc = sci_write(s, m->unit, f);
+    if (fclose(f) != 0)
+        rc = 1;
+    if (rc != 0) {
+        free(buf);
+        return 2;
+    }
+    m->mem_iface = buf ? arena_strndup(s->arena, buf, len) : "";
+    m->mem_iface_len = len;
+    free(buf);
+    m->rebuilt = true;
+    m->current = true;
+    return 0;
+}
+
 static int write_iface(Sema *s, Module *m, const char *path) {
+    if (s->opts.no_write_iface)
+        return write_iface_mem(s, m);
     if (s->opts.trace_io)
         fprintf(stderr, "craft: trace-io: write interface %s\n", path);
     if (iface_write_atomic(s, m->unit, path) != 0) {
@@ -232,6 +258,7 @@ static int write_iface(Sema *s, Module *m, const char *path) {
        must still rebuild their outputs instead of seeing a freshly current
        .sci and treating the unit as already built. */
     m->rebuilt = true;
+    m->current = true;
     return 0;
 }
 
@@ -323,22 +350,32 @@ static int build_one(Sema *s, Module *m, Pos at, BFrame *up) {
             }
     }
 
-    ip = iface_path_for(s, m);
-    {
-        Arena *saved_arena = s->arena;
-        Arena *tmp = arena_new();
-        bool is_stale;
+    if (m->current)
+        return 0;
 
-        s->arena = tmp;
-        sci = iface_load_header(s, ip);
-        is_stale = sci_stale(s, m, sci, &why);
-        s->arena = saved_arena;
-        if (is_stale && why.what)
-            why.what = arena_strndup(saved_arena, why.what, strlen(why.what));
-        arena_free(tmp);
-        if (!is_stale) {
-            free(ip);
-            return 0;
+    if (s->opts.no_write_iface) {
+        ip = NULL;
+        why.reason = SW_MISSING;
+        why.what = NULL;
+    } else {
+        ip = iface_path_for(s, m);
+        {
+            Arena *saved_arena = s->arena;
+            Arena *tmp = arena_new();
+            bool is_stale;
+
+            s->arena = tmp;
+            sci = iface_load_header(s, ip);
+            is_stale = sci_stale(s, m, sci, &why);
+            s->arena = saved_arena;
+            if (is_stale && why.what)
+                why.what = arena_strndup(saved_arena, why.what, strlen(why.what));
+            arena_free(tmp);
+            if (!is_stale) {
+                m->current = true;
+                free(ip);
+                return 0;
+            }
         }
     }
 

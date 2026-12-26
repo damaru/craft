@@ -172,6 +172,7 @@ M6_BOOL(emit_only, emit_only)
 M6_BOOL(run, run)
 M6_BOOL(verbose, verbose)
 M6_BOOL(no_cache, no_cache)
+M6_BOOL(batch, batch)
 M6_BOOL(in_tree_sci, in_tree_sci)
 static bool opt_jobs(Options *o, const char *arg, FILE *err) {
     char *end = NULL;
@@ -549,6 +550,7 @@ static const OptRow opt_table[] = {
     { "--embed-allow", true, opt_embed_allow, "permit an embed search root (repeatable)" },
     { "--dump-layout-checks", false, opt_dump_layout_checks, "print the compile-time layout checks" },
     { "--check", false, opt_check, "same as the `check` command" },
+    { "--batch", false, opt_batch, "check multiple input files in one process" },
     { "--no-rebuild", false, opt_no_rebuild, "do not rebuild a stale interface" },
     { "--force", false, opt_force, "rebuild all units regardless of staleness" },
     { "--test-mode", false, opt_test_mode, "compile tests" },

@@ -14,6 +14,7 @@ typedef struct StaleWhy { int reason; const char *what; } StaleWhy;
 
 int      sci_write(Sema *, const HirUnit *, FILE *);
 Sci     *sci_read(Sema *, const char *path, const char *text, size_t len);
+Sci     *sci_read_into(Sema *, const char *path, const char *text, size_t len, Arena *doc_arena);
 Exports *exports_from_sci(Sema *, Module *, const Sci *);
 bool     sci_stale(Sema *, const Module *, const Sci *, StaleWhy *why);
 int      ensure_current(Sema *, Module *, Pos at);

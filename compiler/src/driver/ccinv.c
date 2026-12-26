@@ -228,7 +228,13 @@ bool cc_inv_compile(const Options *o, const TargetCfg *cfg, const CcInfo *cc,
     add_common_flags(&a, o, cfg, cc, paths, fp_mode, true, d, &ok);
     if (ok) {
         vec_push(&a, "-c");
-        vec_push(&a, c_file);
+        if (strcmp(c_file, "-") == 0) {
+            vec_push(&a, "-x");
+            vec_push(&a, "c");
+            vec_push(&a, "-");
+        } else {
+            vec_push(&a, c_file);
+        }
         vec_push(&a, "-o");
         vec_push(&a, obj_file);
     }

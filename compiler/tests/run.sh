@@ -50,6 +50,13 @@ done
 export VERBOSE UPDATE TIMEOUT
 export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:quarantine_size_mb=16}"
 
+# Prefer RAM-backed tmpfs (/dev/shm) when TMPDIR is unset so test temp dirs
+# and the shared interface cache avoid physical disk I/O during CI runs.
+if [ -z "${TMPDIR:-}" ] && [ -d /dev/shm ] && [ -w /dev/shm ]; then
+    TMPDIR=/dev/shm
+    export TMPDIR
+fi
+
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/craft-conf.XXXXXX") || exit 2
 if [ -z "${CRAFT_CACHE_DIR:-}" ]; then
     CRAFT_CACHE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/craft-cache-conf.XXXXXX") || exit 2

@@ -203,7 +203,11 @@ struct Module {
     struct Exports *exp;
     struct CincXlate *cinx;                     /* the cinclude translation a qualifier names */
     bool is_c, provided, in_std, loading, loaded;
+    bool current;               /* verified current or rebuilt in this Sema session */
+    bool exp_from_sci;          /* exp was populated from .crafti (with @inline/@sats) */
     bool rebuilt;               /* interface rewritten by ensure_current in this session */
+    const char *mem_iface;      /* in-memory .crafti text when no_write_iface is active */
+    size_t mem_iface_len;
 };
 
 HirArm    *hir_arm_new(Sema *, HirPat *, HirExpr *guard, HirExpr *body, HirScope *, Pos);

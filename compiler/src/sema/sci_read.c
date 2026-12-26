@@ -327,6 +327,10 @@ Sci *sci_read(Sema *s, const char *path, const char *text, size_t len) {
     return sci_read_opts(s, path, text, len, NULL, false);
 }
 
+Sci *sci_read_into(Sema *s, const char *path, const char *text, size_t len, Arena *doc_arena) {
+    return sci_read_opts(s, path, text, len, doc_arena, false);
+}
+
 static Sci *iface_load_opts(Sema *s, const char *path, Arena *doc_arena, bool header_only) {
     size_t n = 0;
     char *buf;

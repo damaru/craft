@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include "unit_pipe.h"
 
 #include <stdio.h>
@@ -393,8 +395,12 @@ int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
     ProofResult *pr = NULL;
     int rc;
 
-    if (out)
+    if (out) {
+        bool skip_c_write = out->skip_c_write;
+
         memset(out, 0, sizeof *out);
+        out->skip_c_write = skip_c_write;
+    }
     if (!s || !sema || !u || !out || !o)
         return 2;
     if (have_errors(sema->diags))
@@ -525,6 +531,25 @@ int unit_pipe_lower_named(Session *s, Sema *sema, HirUnit *u,
         return 1;
     if (!want_c_output(o))
         return 0;
+    if (out && out->skip_c_write) {
+        FILE *mf;
+
+        mf = open_memstream(&out->c_buf, &out->c_len);
+        if (!mf)
+            return 2;
+        cw_write(lo_out.cw, mf);
+        if (fclose(mf) != 0)
+            return 2;
+        if (lo_out.strict_cw) {
+            mf = open_memstream(&out->strict_c_buf, &out->strict_c_len);
+            if (!mf)
+                return 2;
+            cw_write(lo_out.strict_cw, mf);
+            if (fclose(mf) != 0)
+                return 2;
+        }
+        return 0;
+    }
     {
         const char *dir = c_out_dir(o);
         char *stem = (unit_name && *unit_name)
@@ -639,7 +664,14 @@ static char *up_strdup(const char *s) {
 void unit_out_free(UnitOut *out) {
     size_t i;
     CExport *ex;
-    if (!out || !out->exports) return;
+    if (!out) return;
+    free(out->c_buf);
+    out->c_buf = NULL;
+    out->c_len = 0;
+    free(out->strict_c_buf);
+    out->strict_c_buf = NULL;
+    out->strict_c_len = 0;
+    if (!out->exports) return;
     ex = (CExport *)out->exports;
     for (i = 0; i < out->nexports; i++) {
         free((void *)ex[i].name);
@@ -676,8 +708,12 @@ int unit_compile_rel(Session *s, FileId root, const char *unit_name,
     int rc;
 
     (void)root;
-    if (out)
+    if (out) {
+        bool skip_c_write = out->skip_c_write;
+
         memset(out, 0, sizeof *out);
+        out->skip_c_write = skip_c_write;
+    }
     if (!s || !o || !o->nfiles)
         return 2;
     if (cmd_target_cfg(o, &tcfg) != 0)

@@ -13,6 +13,7 @@ typedef struct { int status; char *out, *err; size_t nerr; } CcRun;    /* status
 
 bool cc_probe(const char *cc, CcInfo *out, Diags *d);
 int cc_run(char *const argv[], CcRun *r);
+int cc_run_stdin(char *const argv[], const char *in_buf, size_t in_len, CcRun *r);
 const char *const *cc_fp_flags(const CcInfo *c, size_t *n);
 const char *cc_refused(size_t argc, const char *const *argv);
 bool cc_options(const TargetCfg *c, const Options *o, char ***argv, size_t *n, Diags *d);

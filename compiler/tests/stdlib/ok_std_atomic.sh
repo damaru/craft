@@ -21,7 +21,7 @@ fi
 tmp=$(sc_scratch "stdlib-ok_std_atomic_gen") || exit 2
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 sc_rc=0
-sc_cmd "$SC_TIMEOUT" "$CRAFT" build --sci-dir "$tmp/sci" \
+sc_cmd "$SC_TIMEOUT" "$CRAFT" build --keep-c --sci-dir "$tmp/sci" \
     --build-dir "$tmp/build" "$F/ok_std_atomic.craft" -o "$tmp/prog" \
     >"$tmp/build.out" 2>"$tmp/build.err" || sc_rc=$?
 if [ "$sc_rc" -ne 0 ]; then

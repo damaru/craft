@@ -185,6 +185,61 @@ static int source_fp_mode(const char *path) {
     return mode;
 }
 
+static int build_run_cc_mem(const BuildRunCtx *ctx, const char *c_buf, size_t c_len,
+                            const char *label, const char *obj_path, int fp_mode) {
+    Diags *d = ctx ? ctx->diags : NULL;
+    const Options *o = ctx ? ctx->opt : NULL;
+    SrcMap *own_map = NULL;
+    bool own_diags = false;
+    CcInv inv;
+    CcRun r;
+    int rc = 0, st;
+
+    memset(&inv, 0, sizeof inv);
+    memset(&r, 0, sizeof r);
+    if (!ctx || !c_buf || !obj_path)
+        return 2;
+    if (!d) {
+        own_map = srcmap_new();
+        (void)srcmap_add(own_map, "<command line>", "", 0);
+        d = diags_new(own_map);
+        own_diags = true;
+    }
+    if (!cc_inv_compile(o, ctx->cfg, ctx->cc, ctx->paths, "-", obj_path,
+                        fp_mode, &inv, d)) {
+        rc = 2;
+        goto done;
+    }
+    st = cc_run_stdin(inv.argv, c_buf, c_len, &r);
+    if (st == -1) {
+        diag_add(d, SEV_ERROR, E_405, (Pos){ 0, 0 },
+                 "cannot run C compiler '%s'",
+                 inv.argc && inv.argv && inv.argv[0] ? inv.argv[0] : "cc");
+        rc = 2;
+    } else if (st != 0) {
+        const char *text = (r.err && r.nerr) ? r.err
+                          : (r.out && *r.out ? r.out : "");
+
+        (void)ccerr_report(d, text,
+                           ctx->cfg && ctx->cfg->name && *ctx->cfg->name
+                               ? ctx->cfg->name : "target",
+                           NULL, 0, label ? label : "<stdin>");
+        rc = 2;
+    }
+    cc_inv_free(&inv);
+
+done:
+    free(r.out);
+    free(r.err);
+    if (own_diags) {
+        if (diags_count(d, SEV_ERROR) > 0)
+            diags_print(d, (o && o->json) ? stdout : stderr, o && o->json);
+        diags_free(d);
+        srcmap_free(own_map);
+    }
+    return rc;
+}
+
 int build_run_cc_file(const BuildRunCtx *ctx, const char *c_path,
                       const char *obj_path, int fp_mode) {
     Diags *d = ctx ? ctx->diags : NULL;
@@ -407,23 +462,60 @@ int build_run_unit_rel(const BuildRunCtx *ctx, const char *src_path,
         goto done;
     }
     uout = xcalloc(1, sizeof *uout);
-    fp_mode = source_fp_mode(src_path);
-    rc = unit_compile_rel(us, root, name, unit_rel,
-                          !(o->emit_c || o->emit_only), uout);
-    if (rc == 0) {
-        collect_summary(ctx, uout->summary);
-        if (summary_sidecar_write(ctx, name, uout->summary) != 0)
-            rc = 2;
+    {
+        bool pipe_c = !o->keep_c && !o->emit_c && !o->emit_only &&
+                      !(o->emit_lib && strcmp(o->emit_lib, "shared") == 0);
+
+        uout->skip_c_write = pipe_c;
+        fp_mode = source_fp_mode(src_path);
+        rc = unit_compile_rel(us, root, name, unit_rel,
+                              !(o->emit_c || o->emit_only), uout);
+        if (rc == 0) {
+            collect_summary(ctx, uout->summary);
+            if (!o->no_cache || o->jobs > 1) {
+                if (summary_sidecar_write(ctx, name, uout->summary) != 0)
+                    rc = 2;
+            }
+        }
+        if (us->diags)
+            diags_print(us->diags, o->json ? stdout : stderr, o->json);
+        if (rc != 0) {
+            unit_out_free(uout);
+            free(uout);
+            uout = NULL;
+            goto done;
+        }
+        if (o->emit_c || o->emit_only) {
+            unit_out_free(uout);
+            free(uout);
+            uout = NULL;
+            goto keep;
+        }
+        if (pipe_c) {
+            if (!uout->c_buf) {
+                if (ctx->diags)
+                    diag_add(ctx->diags, SEV_ERROR, E_405, (Pos){ 0, 0 },
+                             "unit_compile did not emit C for '%s'", name);
+                rc = 2;
+            } else {
+                rc = build_run_cc_mem(ctx, uout->c_buf, uout->c_len, c_path,
+                                      obj_path, fp_mode);
+                if (rc == 0 && fp_mode != FPM_STRICT && uout->strict_c_buf)
+                    rc = build_run_cc_mem(ctx, uout->strict_c_buf,
+                                          uout->strict_c_len, strict_c,
+                                          strict_obj, FPM_STRICT);
+            }
+            unit_out_free(uout);
+            free(uout);
+            uout = NULL;
+            if (rc != 0)
+                goto done;
+            goto keep;
+        }
     }
     if (uout) unit_out_free(uout);
     free(uout);
     uout = NULL;
-    if (us->diags)
-        diags_print(us->diags, o->json ? stdout : stderr, o->json);
-    if (rc != 0)
-        goto done;
-    if (o->emit_c || o->emit_only)
-        goto keep;
     if (!fs_is_regular(c_path)) {
         if (ctx->diags)
             diag_add(ctx->diags, SEV_ERROR, E_405, (Pos){ 0, 0 },

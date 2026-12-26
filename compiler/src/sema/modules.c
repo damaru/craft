@@ -226,6 +226,60 @@ int modules_find(Sema *s, FileId from, const char *name, int form, bool is_c, Po
     return 0;
 }
 
+/* Process-local read-only cache for compiler-provided (prelude/std) source
+   files so batch runs read prelude and std units from disk once. */
+typedef struct SysSrcEntry {
+    char *real;
+    char *text;
+    size_t len;
+} SysSrcEntry;
+
+static SysSrcEntry *g_sys_src;
+static size_t g_nsys_src, g_capsys_src;
+static bool g_sys_src_atexit;
+
+static void sys_src_free_all(void) {
+    for (size_t i = 0; i < g_nsys_src; i++) {
+        free(g_sys_src[i].real);
+        free(g_sys_src[i].text);
+    }
+    free(g_sys_src);
+    g_sys_src = NULL;
+    g_nsys_src = 0;
+    g_capsys_src = 0;
+}
+
+static const char *sys_src_read(const char *real, size_t *out_len) {
+    for (size_t i = 0; i < g_nsys_src; i++) {
+        if (strcmp(g_sys_src[i].real, real) == 0) {
+            *out_len = g_sys_src[i].len;
+            return g_sys_src[i].text;
+        }
+    }
+    {
+        size_t len = 0;
+        char *text = fs_read_all(real, &len);
+
+        if (!text)
+            return NULL;
+        if (!g_sys_src_atexit) {
+            atexit(sys_src_free_all);
+            g_sys_src_atexit = true;
+        }
+        if (g_nsys_src == g_capsys_src) {
+            g_capsys_src = g_capsys_src ? g_capsys_src * 2 : 16;
+            g_sys_src = xrealloc(g_sys_src, g_capsys_src * sizeof *g_sys_src);
+        }
+        g_sys_src[g_nsys_src].real = xmalloc(strlen(real) + 1);
+        strcpy(g_sys_src[g_nsys_src].real, real);
+        g_sys_src[g_nsys_src].text = text;
+        g_sys_src[g_nsys_src].len = len;
+        g_nsys_src++;
+        *out_len = len;
+        return text;
+    }
+}
+
 Module *modules_load(Sema *s, const ModFind *f, Pos at) {
     struct Module *m = module_by_real(s, f->real);
 
@@ -250,8 +304,14 @@ Module *modules_load(Sema *s, const ModFind *f, Pos at) {
     }
     {
         size_t len = 0;
-        char *text = fs_read_all(m->real, &len);
+        char *owned = NULL;
+        const char *text = NULL;
         ParseOpts po;
+
+        if (f->sys)
+            text = sys_src_read(m->real, &len);
+        else
+            text = owned = fs_read_all(m->real, &len);
 
         if (!text) {
             sema_diag(s, SEV_ERROR, 404, at, 0, "cannot read '%s'", m->path);
@@ -268,7 +328,7 @@ Module *modules_load(Sema *s, const ModFind *f, Pos at) {
         m->unit->ast = (Node *)parse_file(s->ast, m->unit->file, &po);
         m->unit->scope = scope_new(s, NULL, 1);
         m->unit->provided = m->provided;
-        free(text);
+        free(owned);
         m->loading = false;
         m->loaded = false;          /* parsed, not yet processed */
     }
@@ -294,6 +354,8 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
 
     if (cinc) {
         exp = m ? m->exp : NULL;                 /* a C header has no the language interface */
+    } else if (m && m->exp && m->exp_from_sci) {
+        exp = m->exp;
     } else {
         char *ip;
         Sci *sci;
@@ -314,12 +376,16 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
                 return rc;
             m->loaded = true;
         }
-        ip = iface_path_for(s, m);
         {
             Arena *doc_arena = arena_new();
 
-            sci = ip ? iface_load_into(s, ip, doc_arena) : NULL;
-            free(ip);
+            if (m && m->mem_iface) {
+                sci = sci_read_into(s, m->path, m->mem_iface, m->mem_iface_len, doc_arena);
+            } else {
+                ip = iface_path_for(s, m);
+                sci = ip ? iface_load_into(s, ip, doc_arena) : NULL;
+                free(ip);
+            }
             if (!sci) {
                 arena_free(doc_arena);
                 sema_diag(s, SEV_ERROR, 404, at, 0, "cannot read interface for '%s'",
@@ -352,6 +418,8 @@ int modules_import(Sema *s, HirUnit *u, Module *m, Sym alias, bool cinc, Pos at)
             /* the imported unit's implementations enter the table with
                `imported = true` before the importing unit's own coherence check. */
             (void)iface_sats_attach(s, m);
+            if (m)
+                m->exp_from_sci = true;
             arena_free(doc_arena);
         }
     }

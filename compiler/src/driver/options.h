@@ -34,6 +34,7 @@ typedef struct {
     bool in_tree_sci;
     bool dump_craft_c, dump_cinclude;
     bool check;   /* --check: the `check` command without naming it */
+    bool batch;   /* --batch: check multiple files in one process */
     /* generics */
     bool dump_reqs, dump_insts;             /* --dump-reqs, --dump-insts: the generics stage's golden dumps */
     /* borrowck */

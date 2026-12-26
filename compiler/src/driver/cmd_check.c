@@ -128,112 +128,43 @@ static void dump_layout_checks(Sema *sema, const HirUnit *u, const TargetCfg *tc
     arena_free(a);
 }
 
-int cmd_check(Session *s) {
-    SemaOpts so;
-    TargetCfg tcfg;
-    Paths paths;
+static void print_json_escaped(FILE *out, const char *p) {
+    fputc('"', out);
+    for (; p && *p; p++) {
+        if (*p == '"' || *p == '\\') {
+            fputc('\\', out);
+            fputc(*p, out);
+        } else if ((unsigned char)*p < 0x20) {
+            fprintf(out, "\\u%04x", (unsigned char)*p);
+        } else {
+            fputc(*p, out);
+        }
+    }
+    fputc('"', out);
+}
+
+static int check_one_file(Session *s, const SemaOpts *base_so, TargetCfg *tcfg,
+                          const char *file_path) {
+    SemaOpts so = *base_so;
     Sema *sema;
     HirUnit *u;
     int rc;
 
-    if (!s || !s->opt || !s->opt->nfiles) {
-        fputs("craft: error: check: no input file\n", stderr);
-        return 2;
-    }
-    /* `--json` makes stdout one NDJSON stream (D-generics). The plain-text dumps
-     * below write to stdout as well, so combining them with `--json` would
-     * interleave prose into that stream and break every reader of it --
-     * exactly what `--dump-layout-checks` did in an earlier batch. A dump
-     * flag therefore either produces JSON or is refused here; none of them
-     * has a JSON form yet, so all four are refused. `--dump-hir FILE` is
-     * fine: the text goes to the file, not to stdout. */
-    if (s->opt->json) {
-        const char *bad = NULL;
-
-        if (s->opt->dump_consts)
-            bad = "--dump-consts";
-        else if (s->opt->dump_expanded)
-            bad = "--dump-expanded";
-        else if (s->opt->dump_layout_checks)
-            bad = "--dump-layout-checks";
-        else if (s->opt->dump_cinclude)
-            bad = "--dump-cinclude";
-        else if (s->opt->dump_reqs)
-            bad = "--dump-reqs";
-        else if (s->opt->dump_insts)
-            bad = "--dump-insts";
-        else if (s->opt->dump_sir)
-            bad = "--dump-sir";
-        else if (s->opt->explain_drops)
-            bad = "--explain-drops";
-        else if (s->opt->dump_facts)
-            bad = "--dump-facts";
-        else if (s->opt->dump_hir && strcmp(s->opt->dump_hir, "-") == 0)
-            bad = "--dump-hir -";
-        if (bad) {
-            fprintf(stderr,
-                    "craft: error: %s writes plain text to stdout and cannot be used "
-                    "with --json\n", bad);
-            return 2;
-        }
-    }
-    (void)paths_find(s->opt->argv0, &paths);
-    so = (SemaOpts){ 0 };
-    so.json = s->opt->json;
-    so.incdirs = s->opt->incdirs;
-    so.nincdirs = (uint32_t)s->opt->nincdirs;
-    so.cc = s->opt->cc;
-    so.cflags = s->opt->cc_flags;
-    so.ncflags = (uint32_t)s->opt->ncc_flags;
-    so.defs = s->opt->defs;
-    so.ndefs = (uint32_t)s->opt->ndefs;
-    so.undefs = s->opt->undefs;
-    so.nundefs = (uint32_t)s->opt->nundefs;
-    so.std_dir = (s->opt->std_dir && s->opt->std_dir[0]) ? s->opt->std_dir
-                                                         : paths.std_dir;
-    so.out_dir = s->opt->sci_dir;
-    so.cache_root = s->opt->cache_dir;
-    so.no_cache = s->opt->no_cache;
-    so.build_dir = s->opt->build_dir;
-    so.fuel = s->opt->fuel;
-    so.ct_eval_depth = (uint32_t)s->opt->ct_eval_depth;
-    so.ct_nodes = s->opt->ct_nodes;
-    so.no_rebuild = s->opt->no_rebuild;
-    so.test_mode = s->opt->test_mode;
-    so.trace_io = s->opt->trace_io;
-    so.embed_allow = s->opt->embed_allow;
-    so.nembed_allow = (uint32_t)s->opt->nembed_allow;
-    so.embed_max = s->opt->embed_max;
-    /* `check` must see the same configuration as `compile`: the config is
-       hashed into every interface, and a field set in one command but not
-       the other judges the same source against a different hash (item 6). */
-    if (cmd_target_cfg(s->opt, &tcfg) != 0) {
-        paths_free(&paths);
-        return 2;
-    }
-    if (cmd_cc_flags_check(s, &tcfg) != 0) {
-        target_free(&tcfg);
-        paths_free(&paths);
-        return 2;
-    }
-    so.tcfg = &tcfg;
-    sci_m6_register();
+    so.tcfg = tcfg;
     sema = sema_new(&so);
     (void)prelude_load(sema);
     for (LintId id = 0; id < LINT_COUNT; id++)
         if (s->opt->lint_set[id])
             diags_set_lint(sema->diags, id, s->opt->lint[id]);
-    u = sema_load_main(sema, s->opt->files[0]);
+    u = sema_load_main(sema, file_path);
     if (!u) {
         /* With --json the diagnostic stream is stdout as NDJSON, on every
            path: writing it to stderr here split the stream across two
            handles (D-generics). The plain "cannot read" line stays on stderr,
            which carries no JSON. */
         diags_print(sema->diags, s->opt->json ? stdout : stderr, s->opt->json);
-        fprintf(stderr, "craft: error: cannot read %s\n", s->opt->files[0]);
+        fprintf(stderr, "craft: error: cannot read %s\n", file_path);
         sema_free(sema);
-        paths_free(&paths);
-        target_free(&tcfg);
         return 2;
     }
     if (s->opt->ninject) {
@@ -249,7 +180,6 @@ int cmd_check(Session *s) {
                     inject_free(&inj[k]);
                 free(inj);
                 sema_free(sema);
-                paths_free(&paths);
                 return 2;
             }
         }
@@ -259,12 +189,11 @@ int cmd_check(Session *s) {
             (void)srcmap_text(sema->map, u->file, &len);
             if (inj[i].off > len) {
                 fprintf(stderr, "craft: error: --inject-diag offset %u is past the end of %s\n",
-                        (unsigned)inj[i].off, s->opt->files[0]);
+                        (unsigned)inj[i].off, file_path);
                 for (size_t k = 0; k < s->opt->ninject; k++)
                     inject_free(&inj[k]);
                 free(inj);
                 sema_free(sema);
-                paths_free(&paths);
                 return 2;
             }
             inject_apply(sema->diags, u->file, &inj[i]);
@@ -370,7 +299,7 @@ int cmd_check(Session *s) {
         }
     }
     if (s->opt->dump_layout_checks && u)
-        dump_layout_checks(sema, u, &tcfg);
+        dump_layout_checks(sema, u, tcfg);
     if (rc == 0 && s->opt->dump_craft_c) {
         struct Tc *tc = tc_for_sema(sema);
         TyCtx *tctx = tc ? tc->tctx : NULL;
@@ -425,8 +354,6 @@ int cmd_check(Session *s) {
         if (!out) {
             fprintf(stderr, "craft: error: cannot write %s\n", s->opt->dump_hir);
             sema_free(sema);
-            paths_free(&paths);
-            target_free(&tcfg);
             return 2;
         }
         if (sema->hooks.dump_hir)
@@ -445,13 +372,143 @@ int cmd_check(Session *s) {
                 consts, (unsigned long long)steps);
     }
     if (rc == 0 && proof_hook_requested(s->opt)) {
-        int prc = proof_hook_run(s, sema, u, &tcfg);
+        int prc = proof_hook_run(s, sema, u, tcfg);
         if (prc != 0)
             rc = prc;
     }
     diags_print(sema->diags, s->opt->json ? stdout : stderr, s->opt->json);
     sema_free(sema);
+    return rc == 0 ? 0 : 1;
+}
+
+int cmd_check(Session *s) {
+    SemaOpts so;
+    TargetCfg tcfg;
+    Paths paths;
+    int rc = 0;
+
+    if (!s || !s->opt || (!s->opt->nfiles && !s->opt->batch)) {
+        fputs("craft: error: check: no input file\n", stderr);
+        return 2;
+    }
+    if (s->opt->json) {
+        const char *bad = NULL;
+
+        if (s->opt->dump_consts)
+            bad = "--dump-consts";
+        else if (s->opt->dump_expanded)
+            bad = "--dump-expanded";
+        else if (s->opt->dump_layout_checks)
+            bad = "--dump-layout-checks";
+        else if (s->opt->dump_cinclude)
+            bad = "--dump-cinclude";
+        else if (s->opt->dump_reqs)
+            bad = "--dump-reqs";
+        else if (s->opt->dump_insts)
+            bad = "--dump-insts";
+        else if (s->opt->dump_sir)
+            bad = "--dump-sir";
+        else if (s->opt->explain_drops)
+            bad = "--explain-drops";
+        else if (s->opt->dump_facts)
+            bad = "--dump-facts";
+        else if (s->opt->dump_hir && strcmp(s->opt->dump_hir, "-") == 0)
+            bad = "--dump-hir -";
+        if (bad) {
+            fprintf(stderr,
+                    "craft: error: %s writes plain text to stdout and cannot be used "
+                    "with --json\n", bad);
+            return 2;
+        }
+    }
+    (void)paths_find(s->opt->argv0, &paths);
+    so = (SemaOpts){ 0 };
+    so.json = s->opt->json;
+    so.incdirs = s->opt->incdirs;
+    so.nincdirs = (uint32_t)s->opt->nincdirs;
+    so.cc = s->opt->cc;
+    so.cflags = s->opt->cc_flags;
+    so.ncflags = (uint32_t)s->opt->ncc_flags;
+    so.defs = s->opt->defs;
+    so.ndefs = (uint32_t)s->opt->ndefs;
+    so.undefs = s->opt->undefs;
+    so.nundefs = (uint32_t)s->opt->nundefs;
+    so.std_dir = (s->opt->std_dir && s->opt->std_dir[0]) ? s->opt->std_dir
+                                                         : paths.std_dir;
+    so.out_dir = s->opt->sci_dir;
+    so.cache_root = s->opt->cache_dir;
+    so.no_cache = s->opt->no_cache;
+    so.no_write_iface = (!so.out_dir && so.no_cache);
+    so.build_dir = s->opt->build_dir;
+    so.fuel = s->opt->fuel;
+    so.ct_eval_depth = (uint32_t)s->opt->ct_eval_depth;
+    so.ct_nodes = s->opt->ct_nodes;
+    so.no_rebuild = s->opt->no_rebuild;
+    so.test_mode = s->opt->test_mode;
+    so.trace_io = s->opt->trace_io;
+    so.embed_allow = s->opt->embed_allow;
+    so.nembed_allow = (uint32_t)s->opt->nembed_allow;
+    so.embed_max = s->opt->embed_max;
+    if (cmd_target_cfg(s->opt, &tcfg) != 0) {
+        paths_free(&paths);
+        return 2;
+    }
+    if (cmd_cc_flags_check(s, &tcfg) != 0) {
+        target_free(&tcfg);
+        paths_free(&paths);
+        return 2;
+    }
+    sci_m6_register();
+
+    if (!s->opt->batch) {
+        rc = check_one_file(s, &so, &tcfg, s->opt->files[0]);
+    } else if (s->opt->nfiles > 0) {
+        for (size_t i = 0; i < s->opt->nfiles; i++) {
+            const char *fp = s->opt->files[i];
+            int frc;
+
+            if (s->opt->json) {
+                fputs("{\"batch_file\":", stdout);
+                print_json_escaped(stdout, fp);
+                fputs("}\n", stdout);
+            } else {
+                fprintf(stdout, "--- %s ---\n", fp);
+            }
+            frc = check_one_file(s, &so, &tcfg, fp);
+            if (s->opt->json)
+                fprintf(stdout, "{\"batch_rc\":%d}\n", frc);
+            fflush(stdout);
+            if (frc != 0)
+                rc = 1;
+        }
+    } else {
+        char line[4096];
+
+        while (fgets(line, sizeof line, stdin)) {
+            size_t n = strlen(line);
+            int frc;
+
+            while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r'))
+                line[--n] = '\0';
+            if (n == 0)
+                continue;
+            if (s->opt->json) {
+                fputs("{\"batch_file\":", stdout);
+                print_json_escaped(stdout, line);
+                fputs("}\n", stdout);
+            } else {
+                fprintf(stdout, "--- %s ---\n", line);
+            }
+            frc = check_one_file(s, &so, &tcfg, line);
+            if (s->opt->json)
+                fprintf(stdout, "{\"batch_rc\":%d}\n", frc);
+            fflush(stdout);
+            if (frc != 0)
+                rc = 1;
+        }
+    }
+
     paths_free(&paths);
     target_free(&tcfg);
-    return rc == 0 ? 0 : 1;
+    return rc;
 }

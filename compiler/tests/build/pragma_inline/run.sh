@@ -35,7 +35,7 @@ fn main() -> i32 { return mid.add1(41) - 42; }
 SC
 
 mkdir -p "$TMP/out" "$TMP/sci"
-(cd "$TMP" && run "$CRAFT" build --target linux-x86_64 \
+(cd "$TMP" && run "$CRAFT" build --target linux-x86_64 --keep-c \
     --out-dir "$TMP/out" --sci-dir "$TMP/sci" main.craft -o "$TMP/prog" \
     >"$TMP/build.err" 2>&1)
 run "$TMP/prog"

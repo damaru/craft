@@ -41,23 +41,26 @@ mode_exec() {
     me_craft=${CRAFT:-build/craft}
     me_cc=${CC:-cc}
     me_cflags=${CRAFT_CFLAGS:-}
-    # Every test writes its interfaces into its own directory.  By default
-    # craft writes an imported unit's `.crafti` beside that unit's source, so
-    # parallel tests share `compiler/std/meta.craft`, `compiler/std/target.craft`
-    # and `tests/lib/std/str.craft` through one truncating fopen: one test
-    # rebuilding while another reads corrupts the reader (or swaps the
-    # configuration `--ptr-bits` selects).  `--sci-dir` keeps each test's
-    # writes private.  The mirror is deep enough that the `../../std/...`
-    # includes used by the fixtures stay inside the test's temp directory.
-    me_sci=$me_tmp/sci/p/r/i/v/a/t/e
-    mkdir -p "$me_sci" || return 2
-    # An interface a fixture ships beside its source (tests/sci/
-    # err_malformed/dep.crafti) must still be visible to the compiler.
+    # Share CRAFT_CACHE_DIR (on tmpfs in run.sh) across tests so std/*
+    # interfaces are compiled once instead of per test. Fall back to a private
+    # --sci-dir when the fixture ships its own *.crafti files or when no
+    # CRAFT_CACHE_DIR is configured.
+    me_sci=
     me_tdir=$(dirname "$me_src")
+    me_has_crafti=0
     for me_f in "$me_tdir"/*.crafti; do
         [ -f "$me_f" ] || continue
-        cp "$me_f" "$me_sci/$(basename "$me_f")" || return 2
+        me_has_crafti=1
+        break
     done
+    if [ "$me_has_crafti" = 1 ] || [ -z "${CRAFT_CACHE_DIR:-}" ]; then
+        me_sci=$me_tmp/sci/p/r/i/v/a/t/e
+        mkdir -p "$me_sci" || return 2
+        for me_f in "$me_tdir"/*.crafti; do
+            [ -f "$me_f" ] || continue
+            cp "$me_f" "$me_sci/$(basename "$me_f")" || return 2
+        done
+    fi
     : > "$me_tmp/cmd"
     # Directory tests are passed to craft as -I so units may use each other.
     # The option and its directory are prepended to "$@" as two separate
@@ -67,6 +70,9 @@ mode_exec() {
     case $me_src in
     */main.craft) set -- -I "$(dirname "$me_src")" "$@" ;;
     esac
+    if [ -n "$me_sci" ]; then
+        set -- "--sci-dir=$me_sci" "$@"
+    fi
 
     # Record a command line for the -v failure block.  one.sh's temp dir is
     # the only place it goes; it never changes what runs.
@@ -150,15 +156,15 @@ mode_exec() {
         (
             cd "$(dirname "$me_src")" || exit 1
             if [ -n "$me_cmd" ]; then
-                me_log "$me_bin" $me_cmd --sci-dir="$me_sci" "$@" \
+                me_log "$me_bin" $me_cmd "$@" \
                     "$(basename "$me_src")"
                 # shellcheck disable=SC2086
-                "$me_bin" $me_cmd --sci-dir="$me_sci" "$@" "$(basename "$me_src")"
+                "$me_bin" $me_cmd "$@" "$(basename "$me_src")"
             else
-                me_log "$me_bin" --dump-"$me_dump" --sci-dir="$me_sci" "$@" \
+                me_log "$me_bin" --dump-"$me_dump" "$@" \
                     "$(basename "$me_src")"
                 # shellcheck disable=SC2086
-                "$me_bin" --dump-"$me_dump" --sci-dir="$me_sci" "$@" \
+                "$me_bin" --dump-"$me_dump" "$@" \
                     "$(basename "$me_src")"
             fi
         ) > "$me_tmp/c.out" 2> "$me_tmp/c.err"
@@ -172,8 +178,8 @@ mode_exec() {
 
     case $me_mode in
     parse)
-        me_log "$me_craft" --json --parse-only --sci-dir="$me_sci" "$@" "$me_src"
-        "$me_craft" --json --parse-only --sci-dir="$me_sci" "$@" "$me_src" \
+        me_log "$me_craft" --json --parse-only "$@" "$me_src"
+        "$me_craft" --json --parse-only "$@" "$me_src" \
             > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;
@@ -183,8 +189,8 @@ mode_exec() {
         # the same `craft --check` invocation, run through every Stage row
         # so M5's `borrowck` row (after M4's `generics`) executes.  Keeping
         # separate mode names lets a test say which stage it is about.
-        me_log "$me_craft" --json check --sci-dir="$me_sci" "$@" "$me_src"
-        "$me_craft" --json check --sci-dir="$me_sci" "$@" "$me_src" \
+        me_log "$me_craft" --json check "$@" "$me_src"
+        "$me_craft" --json check "$@" "$me_src" \
             > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;
@@ -195,9 +201,9 @@ mode_exec() {
         # set.  CRAFT_CFLAGS is read from the environment by the driver, so
         # sanitizer flags reach the C compiler unchanged.
         me_cdir=$me_tmp/c
-        me_log "$me_craft" --json compile --sci-dir="$me_sci" \
+        me_log "$me_craft" --json compile \
             --out-dir "$me_cdir" --strict-c "$@" "$me_src"
-        "$me_craft" --json compile --sci-dir="$me_sci" \
+        "$me_craft" --json compile \
             --out-dir "$me_cdir" --strict-c "$@" "$me_src" \
             > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
@@ -208,10 +214,10 @@ mode_exec() {
         # --out-dir names the generated-C/object directory, -o the binary, and
         # --strict-c checks the C output strictly; CRAFT_CFLAGS is read by the
         # driver's C compiler invocation (cc_options).
-        me_log "$me_craft" --json build --sci-dir="$me_sci" \
+        me_log "$me_craft" --json build \
             --out-dir "$me_tmp/build" -o "$me_tmp/prog" --strict-c \
             "$@" "$me_src"
-        "$me_craft" --json build --sci-dir="$me_sci" \
+        "$me_craft" --json build \
             --out-dir "$me_tmp/build" -o "$me_tmp/prog" --strict-c \
             "$@" "$me_src" > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         me_rc=$?
@@ -233,8 +239,8 @@ mode_exec() {
         fi
         ;;
     proof)
-        me_log "$me_craft" --json check --sci-dir="$me_sci" "$@" "$me_src"
-        "$me_craft" --json check --sci-dir="$me_sci" "$@" "$me_src" \
+        me_log "$me_craft" --json check "$@" "$me_src"
+        "$me_craft" --json check "$@" "$me_src" \
             > "$me_tmp/c.out" 2> "$me_tmp/c.err"
         printf '%d\n' "$?" > "$me_tmp/c.rc"
         ;;

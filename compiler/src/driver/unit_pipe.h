@@ -27,6 +27,10 @@ typedef int (*UnitPipeFn)(Session *s, const SirUnit *u, const LowerOut *lo);
 typedef struct UnitOut {
     char *c_path;
     char *strict_c_path;
+    char *c_buf;
+    size_t c_len;
+    char *strict_c_buf;
+    size_t strict_c_len;
     Cw *cw;
     Cw *strict_cw;
     struct Summary *summary;
@@ -34,6 +38,7 @@ typedef struct UnitOut {
     size_t nexports;
     int fp_mode;
     bool lowered;
+    bool skip_c_write; /* serialize C to c_buf/strict_c_buf instead of disk */
 } UnitOut;
 
 void unit_pipe_hook(UnitPipePoint at, UnitPipeFn fn);
