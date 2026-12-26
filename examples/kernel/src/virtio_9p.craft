@@ -453,38 +453,36 @@ pub fn p9_find_by_tag(tag: ptr const u8, tlen: usize) -> i32 {
     return -1;
 }
 
-// Walk relative path from ROOT_FID; returns new fid (> 1) or 0 on error (sets *out_err).
-pub fn p9_walk(dev_idx: usize, rel_path: ptr const u8, out_err: ptr i64) -> u32 {
-    if (dev_idx >= MAX_9P_DEVS) { return 0; }
+pub fn p9_readlink(dev_idx: usize, fid: u32, out_buf: ptr u8, max_len: usize) -> i64 {
+    unsafe {
+        var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
+        var off: usize = put_u32(tx, 7, fid);
+        var rx: ptr const u8 = null;
+        var rlen: usize = 0;
+        var err: i64 = 0;
+        var rt: u8 = p9_rpc(dev_idx, P9_TREADLINK, off, &rx as ptr (ptr const u8), &rlen as ptr usize, &err as ptr i64);
+        if (rt != P9_RREADLINK || rlen < 9) { return if (err != 0) { err } else { -22 }; }
+        var slen: usize = get_u16(rx, 7) as usize;
+        if (9 + slen > rlen) { slen = rlen - 9; }
+        if (slen > max_len) { slen = max_len; }
+        if (slen > 0) { serial.memcpy(out_buf, rx + 9, slen); }
+        return slen as i64;
+    }
+}
+
+// Single-step walk from `from_fid` by one segment (or 0 segments if seg_len == 0 to clone fid).
+fn p9_walk_one(dev_idx: usize, from_fid: u32, seg: ptr const u8, seg_len: usize, out_err: ptr i64) -> u32 {
     var newfid: u32 = alloc_fid(dev_idx);
     unsafe {
         var tx: ptr u8 = boot.phys_to_virt(g_devs[dev_idx].tx_phys) as ptr u8;
-        // Count path segments
-        var nwname: u16 = 0;
-        var p: usize = 0;
-        while (true) {
-            while (*(rel_path + p) == 47) { p = p + 1; }
-            if (*(rel_path + p) == 0) { break; }
-            var s0: usize = p;
-            while (*(rel_path + p) != 0 && *(rel_path + p) != 47) { p = p + 1; }
-            if (p > s0) { nwname = nwname + 1; }
-        }
-
-        var off: usize = put_u32(tx, 7, ROOT_FID);
+        var off: usize = put_u32(tx, 7, from_fid);
         off = put_u32(tx, off, newfid);
-        off = put_u16(tx, off, nwname);
-
-        p = 0;
-        while (true) {
-            while (*(rel_path + p) == 47) { p = p + 1; }
-            if (*(rel_path + p) == 0) { break; }
-            var s0: usize = p;
-            while (*(rel_path + p) != 0 && *(rel_path + p) != 47) { p = p + 1; }
-            if (p > s0) {
-                off = put_str_raw(tx, off, rel_path + s0, p - s0);
-            }
+        if (seg_len == 0) {
+            off = put_u16(tx, off, 0);
+        } else {
+            off = put_u16(tx, off, 1);
+            off = put_str_raw(tx, off, seg, seg_len);
         }
-
         var rx: ptr const u8 = null;
         var rlen: usize = 0;
         var err: i64 = 0;
@@ -494,12 +492,107 @@ pub fn p9_walk(dev_idx: usize, rel_path: ptr const u8, out_err: ptr i64) -> u32 
             return 0;
         }
         var nwqid: u16 = get_u16(rx, 7);
-        if (nwqid != nwname) {
-            if (out_err != null) { *out_err = -2; } // -ENOENT
+        var expect: u16 = if (seg_len == 0) { 0 } else { 1 };
+        if (nwqid != expect) {
+            if (out_err != null) { *out_err = -2; }
             return 0;
         }
         return newfid;
     }
+}
+
+// Walk relative path from ROOT_FID, transparently following 9P symlinks (e.g. /lib64 -> usr/lib)!
+pub fn p9_walk(dev_idx: usize, rel_path: ptr const u8, out_err: ptr i64) -> u32 {
+    if (dev_idx >= MAX_9P_DEVS) { return 0; }
+    var path_buf: [512]u8;
+    var plen: usize = 0;
+    unsafe {
+        while (plen < 510 && *(rel_path + plen) != 0) {
+            path_buf[plen] = *(rel_path + plen);
+            plen = plen + 1;
+        }
+        path_buf[plen] = 0;
+    }
+
+    var depth: u32 = 0;
+    while (depth < 8) {
+        var cur_fid: u32 = p9_walk_one(dev_idx, ROOT_FID, null, 0, out_err);
+        if (cur_fid == 0) { return 0; }
+
+        var p: usize = 0;
+        var restarted: bool = false;
+        while (true) {
+            unsafe {
+                while (path_buf[p] == 47) { p = p + 1; }
+                if (path_buf[p] == 0) { break; }
+                var s0: usize = p;
+                while (path_buf[p] != 0 && path_buf[p] != 47) { p = p + 1; }
+                var slen: usize = p - s0;
+
+                var next_fid: u32 = p9_walk_one(dev_idx, cur_fid, (&path_buf[0] as ptr const u8) + s0, slen, out_err);
+                p9_clunk(dev_idx, cur_fid);
+                if (next_fid == 0) { return 0; }
+                cur_fid = next_fid;
+
+                // Check if this component is a symlink (S_IFLNK = 0xA000)
+                var st: P9Stat;
+                if (p9_getattr(dev_idx, cur_fid, &st as ptr P9Stat) == 0 && (st.mode & 0xF000) == 0xA000) {
+                    var target: [256]u8;
+                    var tlen: i64 = p9_readlink(dev_idx, cur_fid, &target[0] as ptr u8, 254);
+                    p9_clunk(dev_idx, cur_fid);
+                    if (tlen <= 0) {
+                        if (out_err != null) { *out_err = -2; }
+                        return 0;
+                    }
+                    target[tlen as usize] = 0;
+
+                    // Rebuild path_buf: (target if absolute, else prefix_before_s0 + "/" + target) + remainder_after_p
+                    var next_buf: [512]u8;
+                    var nlen: usize = 0;
+                    if (target[0] != 47 && s0 > 0) {
+                        var copy_pre: usize = s0;
+                        if (copy_pre > 240) { copy_pre = 240; }
+                        serial.memcpy(&next_buf[0] as ptr u8, &path_buf[0] as ptr const u8, copy_pre);
+                        nlen = copy_pre;
+                        if (nlen > 0 && next_buf[nlen - 1] != 47) {
+                            next_buf[nlen] = 47;
+                            nlen = nlen + 1;
+                        }
+                    }
+                    var t_start: usize = 0;
+                    while (t_start < (tlen as usize) && target[t_start] == 47) { t_start = t_start + 1; }
+                    var t_rem: usize = (tlen as usize) - t_start;
+                    if (nlen + t_rem < 508) {
+                        serial.memcpy((&next_buf[0] as ptr u8) + nlen, (&target[0] as ptr const u8) + t_start, t_rem);
+                        nlen = nlen + t_rem;
+                    }
+                    if (path_buf[p] != 0) {
+                        if (nlen > 0 && next_buf[nlen - 1] != 47 && nlen < 509) {
+                            next_buf[nlen] = 47;
+                            nlen = nlen + 1;
+                        }
+                        var rem_i: usize = p;
+                        while (path_buf[rem_i] == 47) { rem_i = rem_i + 1; }
+                        while (path_buf[rem_i] != 0 && nlen < 510) {
+                            next_buf[nlen] = path_buf[rem_i];
+                            nlen = nlen + 1;
+                            rem_i = rem_i + 1;
+                        }
+                    }
+                    next_buf[nlen] = 0;
+                    serial.memcpy(&path_buf[0] as ptr u8, &next_buf[0] as ptr const u8, nlen + 1);
+                    depth = depth + 1;
+                    restarted = true;
+                    break;
+                }
+            }
+        }
+        if (!restarted) {
+            return cur_fid;
+        }
+    }
+    if (out_err != null) { unsafe { *out_err = -40; } } // -ELOOP
+    return 0;
 }
 
 pub fn p9_open(dev_idx: usize, fid: u32, flags: u32) -> i64 {

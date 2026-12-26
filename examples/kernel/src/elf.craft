@@ -286,13 +286,13 @@ pub fn elf_load(pml4: u64, data: ptr const u8, size: usize,
                           0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x42];
     unsafe { write_user_bytes(pml4, rand_addr, &rbytes[0] as ptr const u8, 16); }
 
-    // Push envp strings and argv strings
-    var env_addrs: [16]u64;
-    var arg_addrs: [16]u64;
+    // Push envp strings and argv strings (up to 64 each)
+    var env_addrs: [64]u64;
+    var arg_addrs: [64]u64;
     var ec: usize = envc;
-    if (ec > 16) { ec = 16; }
+    if (ec > 64) { ec = 64; }
     var ac: usize = argc;
-    if (ac > 16) { ac = 16; }
+    if (ac > 64) { ac = 64; }
 
     var k: usize = ec;
     while (k > 0) {

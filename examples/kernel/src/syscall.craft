@@ -105,6 +105,8 @@ const SYS_GETGROUPS: u64      = 115;
 const SYS_GETRESUID: u64      = 118;
 const SYS_GETRESGID: u64      = 120;
 const SYS_GETPGID: u64        = 121;
+const SYS_SETFSUID: u64       = 122;
+const SYS_SETFSGID: u64       = 123;
 const SYS_GETSID: u64         = 124;
 const SYS_SIGALTSTACK: u64    = 131;
 const SYS_STATFS: u64         = 137;
@@ -151,11 +153,13 @@ const SYS_PREADV: u64         = 295;
 const SYS_PWRITEV: u64        = 296;
 const SYS_PRLIMIT64: u64      = 302;
 const SYS_RENAMEAT2: u64      = 316;
+const SYS_SECCOMP: u64        = 317;
 const SYS_GETRANDOM: u64      = 318;
 const SYS_MEMFD_CREATE: u64   = 319;
 const SYS_COPY_FILE_RANGE: u64 = 326;
 const SYS_STATX: u64          = 332;
 const SYS_RSEQ: u64           = 334;
+const SYS_IO_URING_SETUP: u64 = 425;
 const SYS_CLONE3: u64         = 435;
 const SYS_FACCESSAT2: u64     = 439;
 
@@ -672,53 +676,63 @@ fn do_execve_syscall(frame: ptr proc.SyscallFrame, path_u: ptr const u8,
         kpath[plen] = 0;
     }
 
-    var kargs_buf: [2048]u8;
-    var kargs_ptrs: [16](ptr const u8);
+    var kargs_buf: ptr u8 = mem.kmalloc(8192);
+    var kenv_buf: ptr u8 = mem.kmalloc(4096);
+    if (kargs_buf == null || kenv_buf == null) {
+        if (kargs_buf != null) { mem.kfree(kargs_buf); }
+        if (kenv_buf != null) { mem.kfree(kenv_buf); }
+        return -12; // ENOMEM
+    }
+
+    var kargs_ptrs: [64](ptr const u8);
     var argc: usize = 0;
     var off: usize = 0;
     if (argv_u != null) {
-        while (argc < 16) {
+        while (argc < 64) {
             var s: ptr const u8 = null;
             unsafe { s = *(argv_u + argc); }
             if (s == null) { break; }
             var slen: usize = 0;
-            unsafe { while (*(s + slen) != 0 && off + slen < 2046) { slen = slen + 1; } }
+            unsafe { while (*(s + slen) != 0 && off + slen < 8190) { slen = slen + 1; } }
             unsafe {
-                serial.memcpy((&kargs_buf[0] as ptr u8) + off, s, slen);
-                kargs_buf[off + slen] = 0;
-                kargs_ptrs[argc] = (&kargs_buf[0] as ptr const u8) + off;
+                serial.memcpy(kargs_buf + off, s, slen);
+                *(kargs_buf + off + slen) = 0;
+                kargs_ptrs[argc] = (kargs_buf + off) as ptr const u8;
             }
             off = off + slen + 1;
             argc = argc + 1;
         }
     }
 
-    var kenv_buf: [1024]u8;
-    var kenv_ptrs: [16](ptr const u8);
+    var kenv_ptrs: [64](ptr const u8);
     var envc: usize = 0;
     off = 0;
     if (envp_u != null) {
-        while (envc < 16) {
+        while (envc < 64) {
             var s: ptr const u8 = null;
             unsafe { s = *(envp_u + envc); }
             if (s == null) { break; }
             var slen: usize = 0;
-            unsafe { while (*(s + slen) != 0 && off + slen < 1022) { slen = slen + 1; } }
+            unsafe { while (*(s + slen) != 0 && off + slen < 4094) { slen = slen + 1; } }
             unsafe {
-                serial.memcpy((&kenv_buf[0] as ptr u8) + off, s, slen);
-                kenv_buf[off + slen] = 0;
-                kenv_ptrs[envc] = (&kenv_buf[0] as ptr const u8) + off;
+                serial.memcpy(kenv_buf + off, s, slen);
+                *(kenv_buf + off + slen) = 0;
+                kenv_ptrs[envc] = (kenv_buf + off) as ptr const u8;
             }
             off = off + slen + 1;
             envc = envc + 1;
         }
     }
 
+    var rc: i64 = 0;
     unsafe {
-        return proc.proc_execve(frame, &kpath[0] as ptr const u8,
-                                &kargs_ptrs[0] as ptr const (ptr const u8), argc,
-                                &kenv_ptrs[0] as ptr const (ptr const u8), envc);
+        rc = proc.proc_execve(frame, &kpath[0] as ptr const u8,
+                              &kargs_ptrs[0] as ptr const (ptr const u8), argc,
+                              &kenv_ptrs[0] as ptr const (ptr const u8), envc);
     }
+    mem.kfree(kargs_buf);
+    mem.kfree(kenv_buf);
+    return rc;
 }
 
 pragma(packed)
@@ -1200,7 +1214,7 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
         if (a2 != 0) { *(a2 as ptr u32) = 0; }
         if (a3 != 0) { *(a3 as ptr u32) = 0; }
         ret = 0;
-    } else if (nr == SYS_GETGROUPS || nr == SYS_SETUID || nr == SYS_SETGID || nr == SYS_PRCTL || nr == SYS_SIGALTSTACK || nr == SYS_KILL || nr == SYS_TKILL || nr == SYS_TGKILL) {
+    } else if (nr == SYS_GETGROUPS || nr == SYS_SETUID || nr == SYS_SETGID || nr == SYS_SETFSUID || nr == SYS_SETFSGID || nr == SYS_PRCTL || nr == SYS_SIGALTSTACK || nr == SYS_KILL || nr == SYS_TKILL || nr == SYS_TGKILL) {
         ret = 0;
     } else if (nr == SYS_SCHED_GETAFF) {
         if (a3 != 0 && a2 >= 8) {
@@ -1359,8 +1373,8 @@ pub extern "C" fn syscall_dispatch(frame: ptr proc.SyscallFrame) -> void {
         ret = dispatch_socket(p, nr, a1, a2, a3, a4, a5, a6);
     } else if (nr == SYS_FADVISE64) {
         ret = 0;
-    } else if (nr == SYS_RSEQ || nr == SYS_CLONE3) {
-        ret = -38; // -ENOSYS (glibc cleanly falls back to clone / disables rseq)
+    } else if (nr == SYS_RSEQ || nr == SYS_CLONE3 || nr == SYS_SECCOMP || nr == SYS_IO_URING_SETUP) {
+        ret = -38; // -ENOSYS (clean fallback)
     } else if (nr == SYS_FORK || nr == SYS_VFORK) {
         ret = proc.proc_fork(frame as ptr const proc.SyscallFrame);
     } else if (nr == SYS_CLONE) {

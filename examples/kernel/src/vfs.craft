@@ -643,7 +643,13 @@ pub fn vfs_open_at_path(cwd_path: ptr const u8, path: ptr const u8, flags: u32, 
             }
             var st: p9.P9Stat;
             var grc: i64 = p9.p9_getattr(mdev, fid, &st as ptr p9.P9Stat);
-            var is_dir: bool = (grc == 0) && ((st.mode & 0xF000) == 0x4000);
+            var ftype: u32 = if (grc == 0) { st.mode & 0xF000 } else { 0x8000 };
+            if (ftype != 0x8000 && ftype != 0x4000) {
+                // Never call Tlopen on host device nodes/FIFOs/sockets (9p forbids it)
+                p9.p9_clunk(mdev, fid);
+                return -6; // -ENXIO
+            }
+            var is_dir: bool = (ftype == 0x4000);
             if ((flags & O_DIRECTORY) != 0 && !is_dir) {
                 p9.p9_clunk(mdev, fid);
                 return -20; // -ENOTDIR
