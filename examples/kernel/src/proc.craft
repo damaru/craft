@@ -18,6 +18,16 @@ pub const PROC_UNUSED: u8   = 0;
 pub const PROC_RUNNABLE: u8 = 1;
 pub const PROC_RUNNING: u8  = 2;
 pub const PROC_ZOMBIE: u8   = 3;
+pub const PROC_BLOCKED: u8  = 4;
+
+// Linux clone() flags
+pub const CLONE_VM: u64             = 0x00000100;
+pub const CLONE_FILES: u64          = 0x00000400;
+pub const CLONE_THREAD: u64         = 0x00010000;
+pub const CLONE_SETTLS: u64         = 0x00080000;
+pub const CLONE_PARENT_SETTID: u64  = 0x00100000;
+pub const CLONE_CHILD_CLEARTID: u64 = 0x00200000;
+pub const CLONE_CHILD_SETTID: u64   = 0x01000000;
 
 pragma(packed)
 pub struct SyscallFrame {
@@ -41,11 +51,14 @@ pub struct SyscallFrame {
 
 pub struct Process {
     pub state: u8,
-    pub pid: i32,
+    pub pid: i32,         // thread group ID (tgid), returned by getpid()
+    pub tid: i32,         // unique thread ID, returned by gettid()
     pub ppid: i32,
     pub pgid: i32,
     pub sid: i32,
     pub exit_code: i32,
+    pub is_thread: bool,  // true when sharing parent's address space (CLONE_VM)
+    pub futex_addr: u64,  // virtual address this thread is blocked on (when PROC_BLOCKED)
     pub pml4_phys: u64,
     pub kstack_phys: u64,
     pub kstack_top: u64,
@@ -57,6 +70,7 @@ pub struct Process {
     pub clear_child_tid: u64,
     pub cwd_ino: u32,
     pub cwd_path: [256]u8,
+    pub exe_path: [256]u8,
     pub fds: [32]i32,        // index into vfs OpenFile table, or -1
     pub fd_cloexec: [32]bool,
 }
@@ -172,7 +186,7 @@ fn proc_alloc_slot() -> i32 {
         unsafe {
             if (g_procs[i].state == PROC_UNUSED) {
                 var p: ptr Process = &g_procs[i] as ptr Process;
-                serial.memset(p as ptr u8, 0, 512);
+                serial.memset(p as ptr u8, 0, 800);
                 var f: usize = 0;
                 while (f < MAX_FDS) {
                     (*p).fds[f] = -1;
@@ -180,12 +194,15 @@ fn proc_alloc_slot() -> i32 {
                     f = f + 1;
                 }
                 (*p).pid = g_next_pid;
+                (*p).tid = g_next_pid;
                 (*p).pgid = (*p).pid;
                 (*p).sid = (*p).pid;
                 g_next_pid = g_next_pid + 1;
                 (*p).cwd_ino = ext2.EXT2_ROOT_INO;
                 (*p).cwd_path[0] = 47; // "/"
                 (*p).cwd_path[1] = 0;
+                (*p).exe_path[0] = 47;
+                (*p).exe_path[1] = 0;
                 (*p).mmap_next = 0x0000700000000000;
                 return i as i32;
             }
@@ -245,7 +262,50 @@ pub fn proc_yield() -> void {
     }
 }
 
-pub fn proc_fork(parent_frame: ptr const SyscallFrame) -> i64 {
+// ---- Futex (FUTEX_WAIT / FUTEX_WAKE) ----
+
+pub fn proc_futex_wait(uaddr: u64, expected: u32) -> i64 {
+    if (!mem.uaccess_valid(uaddr, 4)) { return -14; } // -EFAULT
+    var p: ptr Process = proc_current();
+    if (p == null) { return -22; }
+    unsafe {
+        var cur: u32 = volatile_read(uaddr as ptr const u32);
+        if (cur != expected) {
+            return -11; // -EAGAIN
+        }
+        (*p).futex_addr = uaddr;
+        (*p).state = PROC_BLOCKED;
+    }
+    proc_yield();
+    unsafe { (*p).futex_addr = 0; }
+    return 0;
+}
+
+pub fn proc_futex_wake(uaddr: u64, max_wake: i32) -> i64 {
+    if (max_wake <= 0) { return 0; }
+    var p: ptr Process = proc_current();
+    var pml4: u64 = 0;
+    if (p != null) { unsafe { pml4 = (*p).pml4_phys; } }
+    var woken: i64 = 0;
+    var i: usize = 0;
+    while (i < MAX_PROCS && woken < (max_wake as i64)) {
+        unsafe {
+            if (g_procs[i].state == PROC_BLOCKED &&
+                g_procs[i].pml4_phys == pml4 &&
+                g_procs[i].futex_addr == uaddr) {
+                g_procs[i].futex_addr = 0;
+                g_procs[i].state = PROC_RUNNABLE;
+                woken = woken + 1;
+            }
+        }
+        i = i + 1;
+    }
+    return woken;
+}
+
+// Unified fork / clone(flags, child_stack, parent_tidptr, child_tidptr, tls)
+pub fn proc_clone(parent_frame: ptr const SyscallFrame, flags: u64, child_stack: u64,
+                  ptid_ptr: u64, ctid_ptr: u64, tls: u64) -> i64 {
     var parent: ptr Process = proc_current();
     if (parent == null) { return -11; }
 
@@ -255,14 +315,21 @@ pub fn proc_fork(parent_frame: ptr const SyscallFrame) -> i64 {
     var child: ptr Process = null;
     unsafe { child = &g_procs[cidx as usize] as ptr Process; }
 
-    var cpml4: u64 = mem.vmm_clone_user(unsafe { (*parent).pml4_phys });
-    if (cpml4 == 0) {
-        unsafe { (*child).state = PROC_UNUSED; }
-        return -12; // -ENOMEM
+    var share_vm: bool = (flags & CLONE_VM) != 0;
+    var cpml4: u64 = 0;
+    if (share_vm) {
+        unsafe { cpml4 = (*parent).pml4_phys; }
+    } else {
+        cpml4 = mem.vmm_clone_user(unsafe { (*parent).pml4_phys });
+        if (cpml4 == 0) {
+            unsafe { (*child).state = PROC_UNUSED; }
+            return -12;
+        }
     }
+
     var kstack_phys: u64 = mem.pmm_alloc_pages(KSTACK_PAGES);
     if (kstack_phys == 0) {
-        mem.vmm_free_user(cpml4);
+        if (!share_vm) { mem.vmm_free_user(cpml4); }
         unsafe { (*child).state = PROC_UNUSED; }
         return -12;
     }
@@ -270,7 +337,13 @@ pub fn proc_fork(parent_frame: ptr const SyscallFrame) -> i64 {
     var kstack_top: u64 = boot.phys_to_virt(kstack_phys) + KSTACK_SIZE;
 
     unsafe {
-        (*child).ppid = (*parent).pid;
+        if ((flags & CLONE_THREAD) != 0) {
+            (*child).pid = (*parent).pid;     // same tgid!
+            (*child).ppid = (*parent).ppid;
+        } else {
+            (*child).ppid = (*parent).pid;
+        }
+        (*child).is_thread = share_vm;
         (*child).pgid = (*parent).pgid;
         (*child).sid = (*parent).sid;
         (*child).pml4_phys = cpml4;
@@ -279,9 +352,20 @@ pub fn proc_fork(parent_frame: ptr const SyscallFrame) -> i64 {
         (*child).brk_start = (*parent).brk_start;
         (*child).brk_cur = (*parent).brk_cur;
         (*child).mmap_next = (*parent).mmap_next;
-        (*child).fs_base = (*parent).fs_base;
+        (*child).fs_base = if ((flags & CLONE_SETTLS) != 0) { tls } else { (*parent).fs_base };
         (*child).cwd_ino = (*parent).cwd_ino;
         serial.memcpy(&(*child).cwd_path[0] as ptr u8, &(*parent).cwd_path[0] as ptr const u8, 256);
+        serial.memcpy(&(*child).exe_path[0] as ptr u8, &(*parent).exe_path[0] as ptr const u8, 256);
+
+        if ((flags & CLONE_CHILD_CLEARTID) != 0) {
+            (*child).clear_child_tid = ctid_ptr;
+        }
+        if ((flags & CLONE_PARENT_SETTID) != 0 && mem.uaccess_valid(ptid_ptr, 4)) {
+            *(ptid_ptr as ptr i32) = (*child).tid;
+        }
+        if ((flags & CLONE_CHILD_SETTID) != 0 && mem.uaccess_valid(ctid_ptr, 4)) {
+            *(ctid_ptr as ptr i32) = (*child).tid;
+        }
 
         // Clone FD table and bump refcounts
         var f: usize = 0;
@@ -299,26 +383,31 @@ pub fn proc_fork(parent_frame: ptr const SyscallFrame) -> i64 {
         var cframe_addr: u64 = kstack_top - 128;
         var cframe: ptr SyscallFrame = cframe_addr as ptr SyscallFrame;
         serial.memcpy(cframe as ptr u8, parent_frame as ptr const u8, 128);
-        (*cframe).rax = 0; // fork returns 0 in child!
+        (*cframe).rax = 0;
+        if (child_stack != 0) {
+            (*cframe).user_rsp = child_stack;
+        }
 
-        // Build initial proc_ctx_switch frame below cframe:
-        // [ret_addr = syscall_return_stub], rbp, rbx, r12, r13, r14, r15
         var ret_stub: u64 = 0;
         asm("leaq syscall_return_stub(%rip), {0}", out(reg) ret_stub, options(nomem, nostack));
-        var ctx_sp: u64 = cframe_addr - 56; // 7 qwords
+        var ctx_sp: u64 = cframe_addr - 56;
         var ctx: ptr u64 = ctx_sp as ptr u64;
-        *(ctx + 0) = 0;        // r15
-        *(ctx + 1) = 0;        // r14
-        *(ctx + 2) = 0;        // r13
-        *(ctx + 3) = 0;        // r12
-        *(ctx + 4) = 0;        // rbx
-        *(ctx + 5) = 0;        // rbp
-        *(ctx + 6) = ret_stub; // ret -> syscall_return_stub
+        *(ctx + 0) = 0;
+        *(ctx + 1) = 0;
+        *(ctx + 2) = 0;
+        *(ctx + 3) = 0;
+        *(ctx + 4) = 0;
+        *(ctx + 5) = 0;
+        *(ctx + 6) = ret_stub;
 
         (*child).kcontext_rsp = ctx_sp;
         (*child).state = PROC_RUNNABLE;
-        return (*child).pid as i64;
+        return (*child).tid as i64;
     }
+}
+
+pub fn proc_fork(parent_frame: ptr const SyscallFrame) -> i64 {
+    return proc_clone(parent_frame, 0, 0, 0, 0, 0);
 }
 
 pub fn proc_execve(frame: ptr SyscallFrame, path: ptr const u8,
@@ -354,10 +443,12 @@ pub fn proc_execve(frame: ptr SyscallFrame, path: ptr const u8,
     unsafe {
         old_pml4 = (*p).pml4_phys;
         (*p).pml4_phys = new_pml4;
+        (*p).is_thread = false;
         (*p).brk_start = info.brk;
         (*p).brk_cur = info.brk;
         (*p).mmap_next = 0x0000700000000000;
         (*p).fs_base = 0;
+        vfs.vfs_normalize_path(&(*p).cwd_path[0] as ptr const u8, path, &(*p).exe_path[0] as ptr u8);
 
         // Close CLOEXEC descriptors
         var f: usize = 0;
@@ -383,14 +474,24 @@ pub fn proc_execve(frame: ptr SyscallFrame, path: ptr const u8,
     return 0;
 }
 
-pub fn proc_exit(status: i32) -> void {
+pub fn proc_exit_ex(status: i32, exit_group: bool) -> void {
     var p: ptr Process = proc_current();
     if (p == null) { cpu.vm_shutdown(); }
 
     var pid: i32 = 0;
+    var is_thr: bool = false;
     unsafe {
         pid = (*p).pid;
+        is_thr = (*p).is_thread;
         (*p).exit_code = status;
+
+        // CLONE_CHILD_CLEARTID: clear *ctid = 0 and futex_wake(ctid, 1) (for pthread_join!)
+        var ctid: u64 = (*p).clear_child_tid;
+        if (ctid != 0 && mem.uaccess_valid(ctid, 4)) {
+            *(ctid as ptr u32) = 0;
+            proc_futex_wake(ctid, 1);
+        }
+
         // Close all open FDs (signals EOF on pipes!)
         var f: usize = 0;
         while (f < MAX_FDS) {
@@ -400,17 +501,33 @@ pub fn proc_exit(status: i32) -> void {
             }
             f = f + 1;
         }
-        // Reparent any orphaned children to PID 1
-        var i: usize = 0;
-        while (i < MAX_PROCS) {
-            if (g_procs[i].state != PROC_UNUSED && g_procs[i].ppid == pid) {
-                g_procs[i].ppid = 1;
+
+        // On exit_group, terminate sibling threads in the same thread group
+        if (exit_group) {
+            var i: usize = 0;
+            while (i < MAX_PROCS) {
+                if (g_procs[i].state != PROC_UNUSED && g_procs[i].pid == pid && (&g_procs[i] as ptr Process) != p) {
+                    var ks: u64 = g_procs[i].kstack_phys;
+                    g_procs[i].state = PROC_UNUSED;
+                    if (ks != 0) { mem.pmm_free_pages(ks, KSTACK_PAGES); }
+                }
+                i = i + 1;
             }
-            i = i + 1;
+        }
+
+        if (!is_thr || exit_group) {
+            // Reparent any orphaned children to PID 1
+            var i: usize = 0;
+            while (i < MAX_PROCS) {
+                if (g_procs[i].state != PROC_UNUSED && g_procs[i].ppid == pid) {
+                    g_procs[i].ppid = 1;
+                }
+                i = i + 1;
+            }
         }
     }
 
-    if (pid == 1) {
+    if (pid == 1 && (!is_thr || exit_group)) {
         serial.serial_puts("\n[craft-kernel] init (pid 1) exited with code ");
         serial.serial_put_i64(status as i64);
         serial.serial_puts(". Shutting down.\n");
@@ -418,13 +535,17 @@ pub fn proc_exit(status: i32) -> void {
     }
 
     unsafe {
-        (*p).state = PROC_ZOMBIE;
+        if (is_thr && !exit_group) {
+            // Non-leader thread exits silently (reaped via futex on clear_child_tid)
+            (*p).state = PROC_UNUSED;
+        } else {
+            (*p).state = PROC_ZOMBIE;
+        }
     }
 
-    // Switch away to another runnable process (never returns to this zombie)
+    // Switch away to another runnable process
     while (true) {
         proc_yield();
-        // If nothing else is runnable, shut down cleanly
         var any: bool = false;
         var i: usize = 0;
         while (i < MAX_PROCS) {
@@ -439,6 +560,10 @@ pub fn proc_exit(status: i32) -> void {
             cpu.vm_shutdown();
         }
     }
+}
+
+pub fn proc_exit(status: i32) -> void {
+    proc_exit_ex(status, true);
 }
 
 pub fn proc_wait4(target_pid: i32, wstatus_ptr: ptr i32, options: i32) -> i64 {
@@ -532,6 +657,7 @@ pub fn proc_spawn_init_argv(path: ptr const u8, argv: ptr const (ptr const u8), 
         (*p).brk_start = info.brk;
         (*p).brk_cur = info.brk;
         (*p).state = PROC_RUNNING;
+        vfs.vfs_normalize_path(&(*p).cwd_path[0] as ptr const u8, path, &(*p).exe_path[0] as ptr u8);
         g_cur_idx = idx;
 
         // Open stdin(0), stdout(1), stderr(2) on serial console
