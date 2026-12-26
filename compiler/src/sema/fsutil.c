@@ -11,13 +11,125 @@
 #include <unistd.h>
 
 #include "hash.h"
+#include "map.h"
+
+typedef struct CraftiBuf {
+    char *data;
+    size_t len;
+} CraftiBuf;
+
+static bool g_crafti_cache_on;
+static Map *g_crafti_cache;
+static bool g_crafti_atexit;
+
+static bool is_crafti_path(const char *path) {
+    size_t n;
+
+    if (!path)
+        return false;
+    n = strlen(path);
+    return n >= 7 && strcmp(path + n - 7, ".crafti") == 0;
+}
+
+static char *fs_strdup_local(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *p = xmalloc(n);
+
+    memcpy(p, s, n);
+    return p;
+}
+
+void fs_cache_clear(void) {
+    size_t it = 0;
+    const void *k = NULL;
+    void *v = NULL;
+
+    if (!g_crafti_cache)
+        return;
+    while (map_next(g_crafti_cache, &it, &k, &v)) {
+        CraftiBuf *cb = (CraftiBuf *)v;
+
+        free((void *)k);
+        if (cb) {
+            free(cb->data);
+            free(cb);
+        }
+    }
+    map_free(g_crafti_cache);
+    g_crafti_cache = NULL;
+}
+
+void fs_cache_enable(bool on) {
+    g_crafti_cache_on = on;
+    if (!on)
+        fs_cache_clear();
+}
+
+void fs_cache_invalidate(const char *path) {
+    CraftiBuf *cb;
+    size_t it = 0;
+    const void *k = NULL;
+    void *v = NULL;
+
+    if (!path || !g_crafti_cache)
+        return;
+    while (map_next(g_crafti_cache, &it, &k, &v)) {
+        if (strcmp((const char *)k, path) == 0) {
+            cb = (CraftiBuf *)v;
+            map_del(g_crafti_cache, k);
+            free((void *)k);
+            if (cb) {
+                free(cb->data);
+                free(cb);
+            }
+            return;
+        }
+    }
+}
+
+void fs_cache_put(const char *path, const char *buf, size_t len) {
+    CraftiBuf *cb;
+
+    if (!g_crafti_cache_on || !is_crafti_path(path) || !buf)
+        return;
+    fs_cache_invalidate(path);
+    if (!g_crafti_cache) {
+        g_crafti_cache = map_new_str();
+        if (!g_crafti_atexit) {
+            atexit(fs_cache_clear);
+            g_crafti_atexit = true;
+        }
+    }
+    cb = xmalloc(sizeof *cb);
+    cb->data = xmalloc(len + 1);
+    if (len)
+        memcpy(cb->data, buf, len);
+    cb->data[len] = '\0';
+    cb->len = len;
+    map_put(g_crafti_cache, fs_strdup_local(path), cb);
+}
 
 char *fs_read_all(const char *path, size_t *len) {
-    FILE *f = fopen(path, "rb");
+    FILE *f;
     struct stat st;
     long n;
     char *buf;
 
+    if (g_crafti_cache_on && g_crafti_cache && is_crafti_path(path)) {
+        CraftiBuf *cb = (CraftiBuf *)map_get(g_crafti_cache, path);
+
+        if (cb) {
+            buf = xmalloc(cb->len + 1);
+            if (cb->len)
+                memcpy(buf, cb->data, cb->len);
+            buf[cb->len] = '\0';
+            if (len)
+                *len = cb->len;
+            return buf;
+        }
+    }
+
+    f = fopen(path, "rb");
     if (!f)
         return NULL;
     /* A directory (or other non-regular file) can be opened with fopen and
@@ -47,15 +159,58 @@ char *fs_read_all(const char *path, size_t *len) {
     fclose(f);
     if (len)
         *len = (size_t)n;
+    if (g_crafti_cache_on && is_crafti_path(path))
+        fs_cache_put(path, buf, (size_t)n);
     return buf;
 }
 
-char *fs_realpath(const char *path) {
-    char *r = realpath(path, NULL);
+static Map *g_rp_cache;
 
-    if (r)
-        return r;
-    return NULL;
+static void rp_cache_free(void) {
+    size_t it = 0;
+    const void *k = NULL;
+    void *v = NULL;
+
+    if (!g_rp_cache)
+        return;
+    while (map_next(g_rp_cache, &it, &k, &v)) {
+        free((void *)k);
+        free(v);
+    }
+    map_free(g_rp_cache);
+    g_rp_cache = NULL;
+}
+
+static char *fs_strdup(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *p = xmalloc(n);
+
+    memcpy(p, s, n);
+    return p;
+}
+
+char *fs_realpath(const char *path) {
+    char *r;
+
+    if (!path)
+        return NULL;
+    if (path[0] == '/' && g_rp_cache) {
+        const char *hit = map_get(g_rp_cache, path);
+
+        if (hit)
+            return fs_strdup(hit);
+    }
+    r = realpath(path, NULL);
+    if (!r)
+        return NULL;
+    if (path[0] == '/') {
+        if (!g_rp_cache) {
+            g_rp_cache = map_new_str();
+            atexit(rp_cache_free);
+        }
+        map_put(g_rp_cache, fs_strdup(path), fs_strdup(r));
+    }
+    return r;
 }
 
 char *fs_join(const char *a, const char *b) {

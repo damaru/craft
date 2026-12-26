@@ -200,9 +200,14 @@ static const char *mangled_cname(Arena *a, const char *rel, const HirDef *d,
 
     mg_unit_path(m, rel ? rel : "");
     if (d && d->kind == DK_METHOD) {
-        const HirDef *recv = d->parent ? d->parent : (d->as.fn.self_ty);
-        if (recv && recv->name) {
-            const char *rn = intern_str_any(recv->name);
+        const HirDef *recv = d->parent ? d->parent : d->as.fn.self_ty;
+        Sym rsym = (recv && recv->name) ? recv->name : 0;
+
+        if (!rsym && d->ast && d->ast->kind == NK_FN &&
+            d->ast->a && d->ast->a->kind == NK_TYPE_HEAD)
+            rsym = d->ast->a->name;
+        if (rsym) {
+            const char *rn = intern_str_any(rsym);
             if (rn && *rn)
                 mg_comp(m, MK_TYPE, rn);
         }

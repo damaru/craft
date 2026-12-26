@@ -739,6 +739,7 @@ static int build_run_plan_parallel(const BuildRunCtx *ctx, const BuildPlan *plan
     }
 
 out:
+    fs_cache_clear();
     free(done);
     free(running);
     free(pids);

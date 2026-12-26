@@ -3,6 +3,7 @@
 
 #include "cmds.h"
 #include "options.h"
+#include "sema/fsutil.h"
 #include "session.h"
 #include "version.h"
 #include "build_id.h"
@@ -20,6 +21,7 @@ int main(int argc, char **argv) {
     Session *s;
     int rc;
 
+    fs_cache_enable(true);
     rc = options_parse(&o, argc, argv, stderr);
     if (rc) {
         /* options_parse fills o before it can fail: every --inject-diag,

@@ -206,11 +206,32 @@ int iface_write_atomic(Sema *s, const HirUnit *u, const char *path) {
         free(tmp);
         return 2;
     }
-    rc = sci_write(s, u, f);
-    if (fclose(f) != 0)
-        rc = 1;
-    if (rc == 0 && rename(tmp, path) != 0)
-        rc = 1;
+    {
+        char *mbuf = NULL;
+        size_t mlen = 0;
+        FILE *mf = open_memstream(&mbuf, &mlen);
+
+        if (!mf) {
+            fclose(f);
+            (void)unlink(tmp);
+            free(tmp);
+            return 2;
+        }
+        rc = sci_write(s, u, mf);
+        if (fclose(mf) != 0)
+            rc = 1;
+        if (rc == 0 && mlen && fwrite(mbuf, 1, mlen, f) != mlen)
+            rc = 1;
+        if (fclose(f) != 0)
+            rc = 1;
+        if (rc == 0 && rename(tmp, path) != 0)
+            rc = 1;
+        if (rc == 0)
+            fs_cache_put(path, mbuf ? mbuf : "", mlen);
+        else
+            fs_cache_invalidate(path);
+        free(mbuf);
+    }
     if (rc) {
         (void)unlink(tmp);
         free(tmp);
