@@ -717,7 +717,18 @@ fn do_mmap(p: ptr proc.Process, addr: u64, length: u64, prot: u64, flags: u64, f
             mem.vmm_map_page(pml4, va, old_phys, pte_flags | mem.PTE_W);
         } else {
             var phys: u64 = mem.pmm_alloc_page();
-            if (phys == 0) { return -12; }
+            if (phys == 0) {
+                serial.serial_puts("[mmap] OOM pages=");
+                serial.serial_put_dec(pages);
+                serial.serial_puts(" prot=");
+                serial.serial_put_hex(prot);
+                serial.serial_puts(" flags=");
+                serial.serial_put_hex(flags);
+                serial.serial_puts(" fd=");
+                serial.serial_put_i64(fd as i64);
+                serial.serial_puts("\n");
+                return -12;
+            }
             mem.vmm_map_page(pml4, va, phys, pte_flags | mem.PTE_W);
         }
         i = i + 1;

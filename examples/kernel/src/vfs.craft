@@ -907,7 +907,7 @@ pub fn memfd_truncate(idx: usize, new_size: u64) -> i64 {
         var cap: usize = g_memfds[idx].pages * 4096;
         if (sz > cap) {
             var need_pages: usize = (sz + 4095) / 4096;
-            if (need_pages > 1024) { need_pages = 1024; } // up to 4 MiB per memfd (for Wayland wl_shm)
+            if (need_pages > 8192) { need_pages = 8192; } // up to 32 MiB per memfd (4K/HiDPI Wayland wl_shm)
             var new_phys: u64 = mem.pmm_alloc_pages(need_pages);
             if (new_phys == 0) { return -12; }
             var new_buf: ptr u8 = boot.phys_to_virt(new_phys) as ptr u8;
